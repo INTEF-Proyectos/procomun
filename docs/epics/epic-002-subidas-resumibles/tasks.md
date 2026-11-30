@@ -73,3 +73,7 @@ En desarrollo
 
 ### Deuda abierta
 - Una subida que termina mientras se aplica un estilo lanza otra regeneración en paralelo. El selector solo evita que se crucen dos cambios de estilo.
+
+## Actualización 2026-11-30 — el cambio de estilo no crea versión
+
+- [x] Cambiar el estilo de un paquete generado sustituye el paquete de la versión vigente: no alarga el historial ni ocupa más cuota. Decisión en la adenda 2026-11-30 de ADR-0039; tareas en la épica 005.

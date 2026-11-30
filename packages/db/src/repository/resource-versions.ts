@@ -165,6 +165,11 @@ async function insertVersion(
  * Crea una nueva versión a partir de un proyecto elpx.
  * Bloquea el recurso, asigna el siguiente número, guarda el snapshot y mueve
  * `resources.current_version_id` a la nueva versión.
+ *
+ * Con `replaceCurrent`, si el recurso ya tiene versión vigente, no crea otra:
+ * la vigente conserva su número y pasa a apuntar al proyecto nuevo, con su
+ * hash, snapshot, autor y fecha. Es la excepción a la inmutabilidad que recoge
+ * la adenda de ADR-0039 para los cambios de estilo de un paquete generado.
  */
 export async function publishResourceVersion(
 	db: DrizzleDB,
@@ -172,6 +177,7 @@ export async function publishResourceVersion(
 		resourceId: string;
 		elpxProjectId: string;
 		createdBy?: string | null;
+		replaceCurrent?: boolean;
 	},
 ) {
 	return db.transaction(async (tx: DrizzleDB) => {
@@ -201,8 +207,40 @@ export async function publishResourceVersion(
 			if (session?.finalChecksum) fileSha256 = session.finalChecksum;
 		}
 
-		const versionNumber = await nextVersionNumber(tx, input.resourceId);
 		const snapshot = await buildResourceSnapshot(tx, input.resourceId);
+		if (input.replaceCurrent) {
+			const [current] = await tx
+				.select({
+					id: resourceVersions.id,
+					versionNumber: resourceVersions.versionNumber,
+				})
+				.from(resources)
+				.innerJoin(
+					resourceVersions,
+					eq(resources.currentVersionId, resourceVersions.id),
+				)
+				.where(eq(resources.id, input.resourceId))
+				.limit(1);
+			if (current) {
+				await tx
+					.update(resourceVersions)
+					.set({
+						elpxProjectId: project.id,
+						fileSha256,
+						metadataSnapshot: snapshot,
+						createdBy: input.createdBy ?? null,
+						createdAt: new Date(),
+					})
+					.where(eq(resourceVersions.id, current.id));
+				await tx
+					.update(resources)
+					.set({ updatedAt: new Date() })
+					.where(eq(resources.id, input.resourceId));
+				return current;
+			}
+		}
+
+		const versionNumber = await nextVersionNumber(tx, input.resourceId);
 		const id = await insertVersion(tx, {
 			resourceId: input.resourceId,
 			versionNumber,

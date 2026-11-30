@@ -47,3 +47,9 @@
 - [x] La ruta de vista previa histórica comprueba el acceso y redirige al enlace firmado de #466; el enlace firmado acepta hashes históricos.
 - [x] Regresión rojo → verde en `apps/api/src/routes/version-preview-access.unit.test.ts` (autora, curator y admin; CSS, script, imagen y subpágina sin cookies; 403 sin acceso).
 - [x] Adendas fechadas en ADR-0026 y ADR-0008, y entrada en `status.yaml`.
+
+## Cambio de estilo sin versión nueva — 2026-11-30 (PR #654)
+- [x] `publishResourceVersion` acepta `replaceCurrent`: la versión vigente conserva su número y apunta al paquete nuevo.
+- [x] La ruta de generación lo usa solo cuando la petición lleva `theme` y la versión vigente es un paquete generado; después retira el paquete sustituido.
+- [x] Pruebas de repositorio (`resource-versions.integration.test.ts`) y de ruta (`elpx-versioning.unit.test.ts`): sustitución, regeneración sin estilo y entrega subida.
+- [x] Adenda fechada en ADR-0039 y entrada en `status.yaml`.

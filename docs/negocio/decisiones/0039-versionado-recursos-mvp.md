@@ -63,3 +63,24 @@ No se implementan inicialmente `content_blobs`, `resource_version_blobs`, dedupl
 * ELPX: los endpoints de subida, guardado y generación crean automáticamente la nueva versión tras registrar `elpx_projects`.
 * Frontend: «Historial de versiones» queda reducido a listado, versión vigente, descarga y restauración; se eliminan el botón «Publicar nueva versión» y las notas de cambio.
 * ADR-0032 se mantiene como referencia para una futura optimización del almacenamiento.
+
+## Adenda 2026-11-30 — cambiar el estilo de un paquete generado no crea versión (#654)
+
+Con el selector de estilo (#653), cada estilo que la autora probaba generaba un paquete nuevo y, por el punto 2 de la decisión, una versión nueva. El paquete generado incluye todos los adjuntos, así que probar cuatro estilos dejaba cuatro copias completas en el historial, y las cuatro contaban para su cuota (punto 8).
+
+Decisión del usuario (2026-11-30): un cambio de estilo no es una entrega nueva.
+
+* Cuando `POST /api/admin/elpx/generate/:id` recibe `theme` y la versión vigente es un paquete generado (`recurso-generado.elpx`), el paquete nuevo **sustituye** al de la versión vigente. La versión conserva su número y pasa a tener el proyecto, el hash, el snapshot, el autor y la fecha de la regeneración.
+* El paquete anterior deja de estar en el historial. Se retira con las guardas de `elpx-retire.ts` y deja de contar para la cuota.
+* Es la única excepción a la inmutabilidad de las versiones. El resto de la decisión no cambia:
+  * Regenerar sin `theme`, que es lo que ocurre al subir adjuntos, sigue creando una versión.
+  * Una entrega subida o guardada desde el editor de eXeLearning nunca se sustituye, aunque la petición lleve `theme`.
+  * Sin versión vigente, la generación crea la primera versión.
+
+Consecuencias:
+
+* El estilo anterior no se puede restaurar desde el historial. Se recupera eligiéndolo de nuevo en el selector.
+* Si el contenido cambió desde la última generación (por ejemplo, una regeneración que falló tras subir un adjunto), el cambio de estilo lo incorpora a la versión vigente sin dejar la anterior en el historial.
+* La reserva de cuota sigue exigiendo sitio para el paquete nuevo y el anterior a la vez, aunque el anterior se libere al terminar.
+
+Implementación: opción `replaceCurrent` de `publishResourceVersion` y la ruta de generación en `apps/api/src/routes/admin/elpx.ts`.

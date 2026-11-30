@@ -234,3 +234,68 @@ describe("estilos del paquete generado (#653)", () => {
 		expect(media.map((m) => m.filename)).toEqual(["recurso-generado.elpx"]);
 	});
 });
+
+// Adenda de ADR-0039: cambiar el estilo de un paquete generado no es una
+// entrega nueva. Sustituye el paquete de la versión vigente.
+describe("cambio de estilo de un paquete generado", () => {
+	function generate(
+		app: ReturnType<typeof createApp>,
+		resourceId: string,
+		theme?: string,
+	) {
+		return app.request(`/api/admin/elpx/generate/${resourceId}`, {
+			method: "POST",
+			...(theme && {
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ theme }),
+			}),
+		});
+	}
+
+	test("no crea otra versión y libera el paquete anterior", async () => {
+		const app = createApp();
+		const { id } = await seedResource();
+		const first = (await (await generate(app, id)).json()) as {
+			uploadId: string;
+			elpxHash: string;
+		};
+
+		const res = await generate(app, id, "base");
+		expect(res.status).toBe(200);
+		const second = (await res.json()) as {
+			versionNumber: number;
+			elpxHash: string;
+		};
+
+		expect(second.versionNumber).toBe(1);
+		const history = await repo.listResourceVersions(getDb().db, id);
+		expect(history.map((v) => v.elpxHash)).toEqual([second.elpxHash]);
+		// El paquete anterior sale del historial: se borra y deja de contar
+		// para la cuota de la autora.
+		expect(
+			await repo.getElpxProjectByHash(getDb().db, first.elpxHash),
+		).toBeNull();
+		const session = await repo.getUploadSessionById(getDb().db, first.uploadId);
+		expect(session?.status).toBe("cancelled");
+		expect(existsSync(path.join(storageDir, first.uploadId))).toBe(false);
+	});
+
+	test("regenerar sin estilo, como al subir archivos, sigue creando versión", async () => {
+		const app = createApp();
+		const { id } = await seedResource();
+		await generate(app, id);
+		await generate(app, id);
+
+		expect(await repo.listResourceVersions(getDb().db, id)).toHaveLength(2);
+	});
+
+	test("una entrega subida no se sustituye al pedir un estilo", async () => {
+		const app = createApp();
+		const { id } = await seedResource();
+		await uploadFixture(app, id);
+
+		const res = await generate(app, id, "base");
+		expect(res.status).toBe(200);
+		expect(await repo.listResourceVersions(getDb().db, id)).toHaveLength(2);
+	});
+});

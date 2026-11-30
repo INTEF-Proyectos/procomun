@@ -326,6 +326,19 @@ elpxAdminRoutes.post(
 			theme = previousTheme;
 		}
 
+		// Cambiar solo el estilo de un paquete generado no es una entrega nueva:
+		// sustituye el paquete de la versión vigente en vez de crear otra versión
+		// (adenda de ADR-0039). Una entrega subida o guardada desde el editor
+		// nunca se sustituye.
+		const generatedFilename = "recurso-generado.elpx";
+		const currentElpx = await repo.getCurrentElpxProjectByResourceId(
+			getDb().db,
+			resourceId,
+		);
+		const replaceCurrent =
+			body.theme !== undefined &&
+			currentElpx?.originalFilename === generatedFilename;
+
 		const config = getUploadConfig();
 		const mediaRows = await repo.listMediaItemsForResource(
 			getDb().db,
@@ -370,7 +383,9 @@ elpxAdminRoutes.post(
 		await mkdir(path.dirname(storagePath), { recursive: true });
 		const buffer = Buffer.from(await Bun.file(tempOutput).arrayBuffer());
 		await unlink(tempOutput).catch(() => {});
-		const generatedFilename = "recurso-generado.elpx";
+		// ponytail: la reserva exige sitio para el paquete nuevo y el anterior a
+		// la vez, aunque al sustituir el anterior se libere después. Si alguien
+		// llega al límite por esto, descontar aquí el paquete que se va a retirar.
 		const reserved = await repo.createUploadSessionWithinQuota(
 			getDb().db,
 			{
@@ -424,6 +439,7 @@ elpxAdminRoutes.post(
 			resourceId,
 			elpxProjectId,
 			createdBy: user.id,
+			replaceCurrent,
 		});
 
 		// El paquete anterior se retira cuando el nuevo ya está listo: si la cuota
@@ -431,9 +447,14 @@ elpxAdminRoutes.post(
 		if (existingElpx) {
 			await retireWorkingCopyProject(getDb().db, existingElpx);
 		}
+		// El paquete sustituido ya no está en el historial. Puede no ser el
+		// último proyecto creado si había una copia de trabajo sin versionar.
+		if (replaceCurrent && currentElpx && currentElpx.id !== existingElpx?.id) {
+			await retireWorkingCopyProject(getDb().db, currentElpx);
+		}
 		await Promise.all(
 			mediaRows
-				.filter((m) => m.filename === "recurso-generado.elpx")
+				.filter((m) => m.filename === generatedFilename)
 				.map(async (m) => {
 					if (m.uploadId) {
 						await retireUploadArtifacts(getDb().db, m.uploadId, config);

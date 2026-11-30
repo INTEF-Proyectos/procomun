@@ -451,3 +451,59 @@ describe("resource versions", () => {
 		expect(await isUploadSessionOfCurrentVersion(db, firstUploadId)).toBe(true);
 	});
 });
+
+// Adenda de ADR-0039 (#654): cambiar el estilo de un paquete generado no es
+// una entrega nueva y no debe alargar el historial.
+describe("sustituir el paquete de la versión vigente", () => {
+	test("conserva el número de versión y apunta al paquete nuevo", async () => {
+		const resourceId = await seedResource("Recurso con estilo");
+		const first = await seedProject(resourceId, "e1".repeat(32));
+		const v1 = await publishResourceVersion(db, {
+			resourceId,
+			elpxProjectId: first.id,
+			createdBy: "autora",
+		});
+		await updateResource(db, resourceId, { title: "Título retocado" });
+		const second = await seedProject(resourceId, "e2".repeat(32));
+
+		const replaced = await publishResourceVersion(db, {
+			resourceId,
+			elpxProjectId: second.id,
+			createdBy: "curadora",
+			replaceCurrent: true,
+		});
+
+		expect(replaced).toEqual({ id: v1.id, versionNumber: 1 });
+		const history = await listResourceVersions(db, resourceId);
+		expect(history).toHaveLength(1);
+		expect(history[0]?.isCurrent).toBe(true);
+		expect(history[0]?.fileSha256).toBe("e2".repeat(32));
+		expect(history[0]?.createdBy).toBe("curadora");
+		const [row] = await db
+			.select({ snapshot: resourceVersions.metadataSnapshot })
+			.from(resourceVersions)
+			.where(eq(resourceVersions.id, v1.id));
+		expect((row?.snapshot as { title?: string } | undefined)?.title).toBe(
+			"Título retocado",
+		);
+		const current = await getCurrentElpxProjectByResourceId(db, resourceId);
+		expect(current?.id).toBe(second.id);
+		// El paquete anterior ya no pertenece al historial y se puede retirar.
+		await deleteElpxProject(db, first.id);
+	});
+
+	test("sin versión vigente crea la primera", async () => {
+		const resourceId = await seedResource("Recurso sin versiones");
+		const project = await seedProject(resourceId, "e3".repeat(32));
+
+		const created = await publishResourceVersion(db, {
+			resourceId,
+			elpxProjectId: project.id,
+			createdBy: "autora",
+			replaceCurrent: true,
+		});
+
+		expect(created.versionNumber).toBe(1);
+		expect(await listResourceVersions(db, resourceId)).toHaveLength(1);
+	});
+});
