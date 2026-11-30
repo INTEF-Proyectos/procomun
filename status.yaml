@@ -5437,3 +5437,13 @@ tasks:
       catalogación tras integrar main. El guardado envía solo los campos
       modificados y el envío a revisión conserva su transición propia.
       Pasan bun test, tipos y siete escenarios en Chromium.
+  T-2026-11-30-23385954:
+    date: 2026-11-30
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Enviar a revisión y publicar guardan antes el formulario de edición"
+    status: Done
+    related: ["#644", "#408", "#448"]
+    notes: >
+      El cambio de estado validaba lo último guardado y pedía un área de
+      conocimiento ya elegida en pantalla. Ahora se comprueba lo que exige el
+      estado sobre el formulario, se guarda y después se cambia el estado.

@@ -18,3 +18,13 @@ describe("EditarPageBase — subidor de archivos (#647)", () => {
 		);
 	});
 });
+
+describe("EditarPageBase — revisar y publicar (#644)", () => {
+	test("guardan el formulario antes de cambiar el estado", () => {
+		// El servidor valida lo guardado: sin guardar antes, pedía campos que ya
+		// estaban rellenos en pantalla, como las áreas de conocimiento.
+		expect(src).toMatch(
+			/STATUSES_REQUIRING_COMPLETE_RESOURCE\.includes\(newStatus\) &&\s*!\(await saveForm\(newStatus\)\)/,
+		);
+	});
+});

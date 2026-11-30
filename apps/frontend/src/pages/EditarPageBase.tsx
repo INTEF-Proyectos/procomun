@@ -1,7 +1,9 @@
 import {
 	DEFAULT_LICENSE,
 	MAX_OTHER_AUTHORS_LENGTH,
+	STATUSES_REQUIRING_COMPLETE_RESOURCE,
 	validateCreateResource,
+	validateResourceForStatus,
 	validateUpdateResource,
 } from "@procomun/db/validation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -420,11 +422,15 @@ export default function EditarPage() {
 		};
 	}, [state, resourceId, isNew]);
 
-	async function handleFormSubmit(e: React.FormEvent) {
-		e.preventDefault();
+	/**
+	 * Valida y guarda lo que hay en el formulario; devuelve si se guardó. Con
+	 * `forStatus` comprueba antes lo que exige ese estado, sin guardar nada si
+	 * falta algo (#644).
+	 */
+	async function saveForm(forStatus?: string): Promise<boolean> {
 		// El formulario solo se renderiza con state === "ready", que implica
 		// resource != null, pero TypeScript no puede correlacionar ambos estados.
-		if (!resource) return;
+		if (!resource) return false;
 		setErrorMsg("");
 		setSuccessMsg("");
 		setFieldErrors({});
@@ -455,14 +461,23 @@ export default function EditarPage() {
 		const validation = isNew
 			? validateCreateResource(payload)
 			: validateUpdateResource(payload);
-		if (!validation.valid) {
-			const errs: Record<string, string> = {};
-			for (const detail of validation.errors) {
-				errs[detail.field] = detail.message;
-			}
-			setFieldErrors(errs);
-			setErrorMsg("Revisa los campos marcados");
-			return;
+		const statusErrors = forStatus
+			? validateResourceForStatus(
+					{ ...payload, knowledgeAreas: knowledgeAreaIds },
+					forStatus,
+				).errors
+			: [];
+		if (!validation.valid || statusErrors.length > 0) {
+			const feedback = statusChangeFeedback({
+				details: [...validation.errors, ...statusErrors],
+			});
+			setFieldErrors(feedback.fieldErrors);
+			setErrorMsg(
+				statusErrors.length > 0
+					? feedback.message
+					: "Revisa los campos marcados",
+			);
+			return false;
 		}
 
 		setSaveBtnDisabled(true);
@@ -481,32 +496,53 @@ export default function EditarPage() {
 					setFieldErrors(errs);
 				}
 				setErrorMsg(result.error ?? "Error al guardar");
-				return;
+				return false;
 			}
 
 			if (isNew) {
 				setSaveBtnText("Generando .elpx...");
 				await api.generateElpx(resource.id);
-				navigate(
-					url(`editar?id=${resource.id}`).replace(window.location.origin, ""),
-				);
-				return;
+			} else {
+				// Las familias que se han borrado al quitar FP ya no se avisan.
+				setProfessionalFamilyIds(payload.professionalFamilyIds);
 			}
-
-			// Las familias que se han borrado al quitar FP ya no se avisan.
-			setProfessionalFamilyIds(payload.professionalFamilyIds);
-			setSuccessMsg("Cambios guardados correctamente");
-			setTimeout(() => setSuccessMsg(""), 3000);
+			return true;
 		} catch {
 			setErrorMsg("Error de conexión");
+			return false;
 		} finally {
 			setSaveBtnDisabled(false);
 			setSaveBtnText(isNew ? "Crear recurso" : "Guardar cambios");
 		}
 	}
 
+	/** Edición del recurso recién creado: la URL del alta lleva `&new=1`. */
+	function editPath(id: string) {
+		return url(`editar?id=${id}`).replace(window.location.origin, "");
+	}
+
+	async function handleFormSubmit(e: React.FormEvent) {
+		e.preventDefault();
+		if (!resource || !(await saveForm())) return;
+		if (isNew) {
+			navigate(editPath(resource.id));
+			return;
+		}
+		setSuccessMsg("Cambios guardados correctamente");
+		setTimeout(() => setSuccessMsg(""), 3000);
+	}
+
 	async function handleWorkflowBtn(newStatus: string) {
 		if (!resource) return;
+		// #644: revisar o publicar actúa sobre lo que se ve en el formulario, así
+		// que antes se guarda. El servidor valida lo guardado, y pedía campos que
+		// ya estaban rellenos pero sin guardar.
+		if (
+			STATUSES_REQUIRING_COMPLETE_RESOURCE.includes(newStatus) &&
+			!(await saveForm(newStatus))
+		) {
+			return;
+		}
 		setErrorMsg("");
 		setSuccessMsg("");
 		setFieldErrors({});
@@ -534,16 +570,22 @@ export default function EditarPage() {
 				);
 				return;
 			}
-			setTimeout(() => window.location.reload(), 800);
+			// Recargar la URL del alta volvería a abrir el formulario de creación.
+			const path = editPath(resource.id);
+			setTimeout(
+				() => (isNew ? window.location.assign(path) : window.location.reload()),
+				800,
+			);
 		} catch (error) {
-			// Issue #408: el servidor valida lo guardado, no lo que hay en el formulario.
 			const feedback = statusChangeFeedback(error);
 			setFieldErrors(feedback.fieldErrors);
 			setErrorMsg(
 				Object.keys(feedback.fieldErrors).length > 0
-					? `${feedback.message} Completa los campos y guarda los cambios antes de volver a intentarlo.`
+					? `${feedback.message} Completa los campos y vuelve a intentarlo.`
 					: feedback.message,
 			);
+			// El alta ya está guardada: sigue como edición para no repetirla.
+			if (isNew) navigate(editPath(resource.id));
 		}
 	}
 
