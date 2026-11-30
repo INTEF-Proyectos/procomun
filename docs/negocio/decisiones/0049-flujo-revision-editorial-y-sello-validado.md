@@ -411,3 +411,13 @@ La adenda 2026-11-16 dejaba una duda abierta: un curator que aprueba su propio r
 Las otras dos dudas quedan como estaban: cualquier guardado del autor quita el sello, y `--mark-certified` no marca un certificado editado después de importarlo. Los importados que ya tienen el sello lo conservan.
 
 Implementación: `validationSealOnStatusChange(from, to, byAuthor)` y `keepsValidationOnEdit(role, isAuthor)` en `packages/db/src/validation-seal.ts`; `onPublicContentChanged` y la ruta de estado en la API; `ValidatedEditWarning` en la edición.
+
+## Adenda 2026-11-30 — «Más del mismo autor» sigue la excepción del autor (#568)
+
+La tabla de superficies trataba los relacionados de la ficha como descubrimiento, «incluida la tira del mismo autor». Respuesta de negocio (jacoboAlcantara, 2026-11-25, en #568): la tira debe seguir la excepción del autor.
+
+* **Relacionados** (`data` de `/resources/:slug/related`): solo validados, sin cambios.
+* **«Más del mismo autor»** (`sameAuthor` de la misma respuesta): todos los publicados del autor, tengan sello o no, igual que su ficha pública.
+* Un publicado sin sello de otra persona sigue sin aparecer en ninguna de las dos listas.
+
+Implementación: `apps/api/src/recommendations/service.ts`. La consulta admite como candidatos los publicados sin sello del mismo autor y `getRelatedResourcesById` los deja fuera de la lista general.

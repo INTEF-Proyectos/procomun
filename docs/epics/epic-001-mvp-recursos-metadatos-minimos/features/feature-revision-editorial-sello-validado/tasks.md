@@ -97,3 +97,9 @@ Decidido en #420 (propuesta del 2026-11-03, aprobada por @jacoboAlcantara): sell
 - [x] Editar el recurso propio quita el sello, también si quien edita es curator o admin; el aviso del editor lo tiene en cuenta.
 - [x] Pruebas en `packages/db/src/validation-seal.unit.test.ts` y `apps/api/src/routes/admin/validation-seal.unit.test.ts`.
 - [x] Adenda 2026-11-30 en ADR-0049.
+
+## Actualización 2026-11-30 — «Más del mismo autor» sigue la excepción del autor (#568)
+
+- [x] La tira «Más del mismo autor» muestra todos los publicados del autor, con sello o sin él; los relacionados siguen solo con validados.
+- [x] Prueba en `apps/api/src/recommendations/service.unit.test.ts`.
+- [x] Adenda 2026-11-30 en ADR-0049.
