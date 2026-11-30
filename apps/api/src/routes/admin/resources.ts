@@ -366,11 +366,13 @@ resourceRoutes.patch("/:id/status", async (c) => {
 		);
 
 	// #420: «Aprobar y publicar» (review → published) pone el sello
-	// «Validado»; volver a borrador lo quita.
+	// «Validado», salvo que quien aprueba sea el autor; volver a borrador lo
+	// quita.
 	await repo.updateEditorialStatus(db(), id, status, user.id, {
 		validationSeal: validationSealOnStatusChange(
 			existing.editorialStatus,
 			status,
+			existing.createdBy === user.id,
 		),
 	});
 

@@ -18,6 +18,9 @@ export type ValidationSealChange = "grant" | "revoke" | "keep";
  *
  * - `review → published` («Aprobar y publicar») lo pone. Solo pueden hacerlo
  *   curator y admin (TRANSITION_RULES).
+ * - Con `byAuthor`, quien aprueba es el autor del recurso: se publica sin
+ *   sello. Tiene que revisarlo otra persona, también si el autor es curator o
+ *   admin (decisión de 2026-11-25 en #420).
  * - Publicar directamente desde borrador no lo pone, y quita el que hubiera
  *   quedado en el borrador por otra vía (por ejemplo, `--fix-published`).
  * - Archivar lo conserva (no se ve mientras está archivado).
@@ -27,19 +30,25 @@ export type ValidationSealChange = "grant" | "revoke" | "keep";
 export function validationSealOnStatusChange(
 	from: string,
 	to: string,
+	byAuthor = false,
 ): ValidationSealChange {
-	if (from === "review" && to === "published") return "grant";
+	if (from === "review" && to === "published") {
+		return byAuthor ? "revoke" : "grant";
+	}
 	if (from === "draft" || to === "draft" || to === "review") return "revoke";
 	return "keep";
 }
 
 /**
  * Si una edición del contenido o de los metadatos públicos conserva el sello.
- * Curator y admin lo conservan; cualquier otro rol (en la práctica, el autor
- * del recurso) lo quita hasta que se revise de nuevo.
+ * Curator y admin lo conservan, salvo en un recurso propio; cualquier otro rol
+ * lo quita hasta que se revise de nuevo.
  */
-export function keepsValidationOnEdit(role: string | null | undefined) {
-	return hasMinRole(role, "curator");
+export function keepsValidationOnEdit(
+	role: string | null | undefined,
+	isAuthor = false,
+) {
+	return !isAuthor && hasMinRole(role, "curator");
 }
 
 /** Un recurso muestra el sello si está publicado y tiene fecha de validación. */

@@ -370,3 +370,15 @@ Es la parte del sello de la fase 1b y el distintivo de la fase 1c, sobre el fluj
 ### Integración tras la migración de metadatos de itinerarios (2026-11-25)
 
 La migración del sello de la PR #587 pasa a `0037_resource_validation_seal` con `when` 1794600000000, después de la `0036_collection_legacy_imported_metadata` ya integrada. Así Drizzle aplica el sello también en las bases que ya ejecutaron la 0036.
+
+## Adenda 2026-11-30 — el sello lo da siempre otra persona (#420)
+
+La adenda 2026-11-16 dejaba una duda abierta: un curator que aprueba su propio recurso también le daba el sello. Respuesta de negocio (jacoboAlcantara, 2026-11-25, en #420): no. Toda validación debe hacerla una persona distinta del autor, y eso incluye a los administradores.
+
+* **Aprobar el recurso propio.** `review → published` hecho por quien creó el recurso lo publica sin sello, y quita el que tuviera. Vale igual para curator y admin.
+* **Editar el recurso propio.** Si quien edita es su autor, el recurso pierde el sello aunque esa persona sea curator o admin. Un curator o un admin que edita un recurso ajeno lo sigue conservando.
+* **Quién es el autor.** La cuenta que creó el recurso (`resources.created_by`).
+
+Las otras dos dudas quedan como estaban: cualquier guardado del autor quita el sello, y `--mark-certified` no marca un certificado editado después de importarlo. Los importados que ya tienen el sello lo conservan.
+
+Implementación: `validationSealOnStatusChange(from, to, byAuthor)` y `keepsValidationOnEdit(role, isAuthor)` en `packages/db/src/validation-seal.ts`; `onPublicContentChanged` y la ruta de estado en la API; `ValidatedEditWarning` en la edición.

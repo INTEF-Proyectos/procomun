@@ -687,11 +687,22 @@ export const NO_VALIDATION = {
  * metadatos públicos hecho por alguien que no es curator ni admin. Devuelve
  * true si el recurso lo tenía.
  */
-export async function revokeResourceValidation(db: DrizzleDB, id: string) {
+/** Quita el sello. Con `createdBy`, solo si el recurso es de esa cuenta. */
+export async function revokeResourceValidation(
+	db: DrizzleDB,
+	id: string,
+	only: { createdBy?: string } = {},
+) {
 	const rows = await db
 		.update(resources)
 		.set(NO_VALIDATION)
-		.where(and(eq(resources.id, id), isNotNull(resources.validatedAt)))
+		.where(
+			and(
+				eq(resources.id, id),
+				isNotNull(resources.validatedAt),
+				only.createdBy ? eq(resources.createdBy, only.createdBy) : undefined,
+			),
+		)
 		.returning({ id: resources.id });
 	return rows.length > 0;
 }

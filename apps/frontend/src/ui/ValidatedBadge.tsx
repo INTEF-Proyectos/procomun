@@ -68,16 +68,22 @@ export function ValidatedBadge({
 
 /**
  * Aviso en el editor (ADR-0049, punto 9): si quien edita no es curator ni
- * admin, guardar cambios quita el sello hasta que se revise de nuevo.
+ * admin, o edita un recurso propio, guardar cambios quita el sello hasta que
+ * se revise de nuevo.
  */
 export function ValidatedEditWarning({
 	resource,
 	userRole,
+	isAuthor = false,
 }: {
 	resource: ValidatedBadgeProps["resource"];
 	userRole: string | null | undefined;
+	isAuthor?: boolean;
 }) {
-	if (!isResourceValidated(resource) || keepsValidationOnEdit(userRole)) {
+	if (
+		!isResourceValidated(resource) ||
+		keepsValidationOnEdit(userRole, isAuthor)
+	) {
 		return null;
 	}
 	return (

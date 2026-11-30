@@ -5482,3 +5482,12 @@ tasks:
       catalogación tras integrar main. El guardado envía solo los campos
       modificados y el envío a revisión conserva su transición propia.
       Pasan bun test, tipos y siete escenarios en Chromium.
+  T-2026-11-30-23513464:
+    date: 2026-11-30
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "El sello «Validado» lo da siempre una persona distinta del autor"
+    status: Done
+    related: ["#420", "#587", "ADR-0049"]
+    notes: >
+      Decisión de negocio de 2026-11-25. Un curator o un admin que aprueba o
+      edita su propio recurso no lo valida. Adenda 2026-11-30 de ADR-0049.
