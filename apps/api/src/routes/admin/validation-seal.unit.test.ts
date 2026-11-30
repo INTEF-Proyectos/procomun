@@ -153,6 +153,22 @@ describe("cuándo se pone el sello (#420)", () => {
 		expect(resource.validationSource).toBe("review");
 	});
 
+	// Decisión de 2026-11-25 en #420: el sello lo da siempre otra persona.
+	for (const role of ["curator", "admin"]) {
+		test(`un ${role} que aprueba su propio recurso lo publica sin sello`, async () => {
+			const own = await adminAppFor(role);
+			const id = await createComplete(own.app);
+			await changeStatus(own.app, id, "review");
+
+			expect((await changeStatus(own.app, id, "published")).status).toBe(200);
+
+			const resource = await stored(id);
+			expect(resource.editorialStatus).toBe("published");
+			expect(resource.validatedAt).toBeNull();
+			expect(resource.validatedBy).toBeNull();
+		});
+	}
+
 	test("lo que publica directamente un editor queda sin sello", async () => {
 		const editor = await adminAppFor("editor");
 		const id = await createComplete(editor.app);
@@ -194,6 +210,21 @@ describe("ediciones posteriores (#420)", () => {
 		expect(resource.validatedAt).toBeNull();
 		expect(resource.validatedBy).toBeNull();
 		expect(resource.validationSource).toBeNull();
+	});
+
+	test("si un curator edita su propio recurso validado, pierde el sello", async () => {
+		const own = await adminAppFor("curator");
+		const other = await adminAppFor("curator");
+		const id = await createComplete(own.app);
+		await changeStatus(own.app, id, "review");
+		expect((await changeStatus(other.app, id, "published")).status).toBe(200);
+		expect((await stored(id)).validatedAt).toBeInstanceOf(Date);
+
+		expect(
+			(await editMetadata(own.app, id, "Retocado por su autora")).status,
+		).toBe(200);
+
+		expect((await stored(id)).validatedAt).toBeNull();
 	});
 
 	for (const role of ["curator", "admin"]) {

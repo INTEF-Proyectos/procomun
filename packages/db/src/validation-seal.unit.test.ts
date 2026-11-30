@@ -61,3 +61,17 @@ describe("isResourceValidated", () => {
 		expect(isResourceValidated({ editorialStatus: "published" })).toBe(false);
 	});
 });
+
+// Decisión de 2026-11-25 en #420: el sello lo da siempre otra persona.
+describe("recurso propio", () => {
+	test("aprobarlo no pone el sello y quita el que hubiera", () => {
+		expect(validationSealOnStatusChange("review", "published", true)).toBe(
+			"revoke",
+		);
+	});
+
+	test("editarlo quita el sello aunque quien edita sea curator o admin", () => {
+		expect(keepsValidationOnEdit("curator", true)).toBe(false);
+		expect(keepsValidationOnEdit("admin", true)).toBe(false);
+	});
+});

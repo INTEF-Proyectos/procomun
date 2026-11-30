@@ -725,7 +725,11 @@ export default function EditarPage() {
 					</div>
 				)}
 				{/* #420: el autor pierde el sello «Validado» si guarda cambios. */}
-				<ValidatedEditWarning resource={res} userRole={userRole} />
+				<ValidatedEditWarning
+					resource={res}
+					userRole={userRole}
+					isAuthor={sessionUser?.id === res.createdBy}
+				/>
 
 				<form className="edit-grid" onSubmit={handleFormSubmit} noValidate>
 					{/* Left column */}

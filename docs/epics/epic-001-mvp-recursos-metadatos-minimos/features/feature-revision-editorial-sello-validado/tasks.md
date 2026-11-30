@@ -90,3 +90,10 @@ Decidido en #420 (propuesta del 2026-11-03, aprobada por @jacoboAlcantara): sell
 - [ ] Evento `validation_removed` cuando exista `resource_editorial_events` (fase 1a)
 - [ ] `validated` en los feeds
 - [ ] Filtro «Solo validados» (#568)
+
+## Actualización 2026-11-30 — el sello lo da siempre otra persona (#420)
+
+- [x] Aprobar el recurso propio lo publica sin sello, también si quien aprueba es curator o admin.
+- [x] Editar el recurso propio quita el sello, también si quien edita es curator o admin; el aviso del editor lo tiene en cuenta.
+- [x] Pruebas en `packages/db/src/validation-seal.unit.test.ts` y `apps/api/src/routes/admin/validation-seal.unit.test.ts`.
+- [x] Adenda 2026-11-30 en ADR-0049.
