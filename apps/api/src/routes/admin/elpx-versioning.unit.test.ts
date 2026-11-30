@@ -191,4 +191,46 @@ describe("estilos del paquete generado (#653)", () => {
 		expect(res.status).toBe(400);
 		expect(await repo.getElpxProjectByResourceId(getDb().db, id)).toBeFalsy();
 	});
+
+	test("al regenerar, el paquete nuevo sustituye al anterior en los adjuntos", async () => {
+		const app = createApp();
+		const { id } = await seedResource();
+		const generate = () =>
+			app.request(`/api/admin/elpx/generate/${id}`, { method: "POST" });
+		const first = (await (await generate()).json()) as { mediaItemId: string };
+		const second = (await (await generate()).json()) as {
+			mediaItemId: string;
+		};
+
+		const media = await repo.listMediaItemsForResource(getDb().db, id);
+		expect(media.map((m) => m.id)).toEqual([second.mediaItemId]);
+		expect(second.mediaItemId).not.toBe(first.mediaItemId);
+	});
+
+	test("si la cuota no alcanza al regenerar, el paquete anterior sigue en los adjuntos", async () => {
+		const app = createApp();
+		const { id } = await seedResource();
+		const first = await app.request(`/api/admin/elpx/generate/${id}`, {
+			method: "POST",
+		});
+		expect(first.status).toBe(200);
+
+		const previousQuota = process.env.UPLOAD_MAX_TOTAL_BYTES_PER_USER;
+		process.env.UPLOAD_MAX_TOTAL_BYTES_PER_USER = "1";
+		try {
+			const res = await app.request(`/api/admin/elpx/generate/${id}`, {
+				method: "POST",
+			});
+			expect(res.status).toBe(413);
+		} finally {
+			if (previousQuota === undefined) {
+				delete process.env.UPLOAD_MAX_TOTAL_BYTES_PER_USER;
+			} else {
+				process.env.UPLOAD_MAX_TOTAL_BYTES_PER_USER = previousQuota;
+			}
+		}
+
+		const media = await repo.listMediaItemsForResource(getDb().db, id);
+		expect(media.map((m) => m.filename)).toEqual(["recurso-generado.elpx"]);
+	});
 });

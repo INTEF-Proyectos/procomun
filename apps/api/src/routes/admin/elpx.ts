@@ -365,22 +365,6 @@ elpxAdminRoutes.post(
 			return c.json({ error: message }, 500);
 		}
 
-		if (existingElpx) {
-			await retireWorkingCopyProject(getDb().db, existingElpx);
-		}
-
-		const prevGenerated = mediaRows.filter(
-			(m) => m.filename === "recurso-generado.elpx",
-		);
-		await Promise.all(
-			prevGenerated.map(async (m) => {
-				if (m.uploadId) {
-					await retireUploadArtifacts(getDb().db, m.uploadId, config);
-				}
-				await repo.deleteMediaItem(getDb().db, m.id).catch(() => {});
-			}),
-		);
-
 		const uploadId = crypto.randomUUID();
 		const storagePath = path.join(config.storageDir, uploadId);
 		await mkdir(path.dirname(storagePath), { recursive: true });
@@ -441,6 +425,22 @@ elpxAdminRoutes.post(
 			elpxProjectId,
 			createdBy: user.id,
 		});
+
+		// El paquete anterior se retira cuando el nuevo ya está listo: si la cuota
+		// no alcanza (413) o falla un paso, el recurso conserva su adjunto.
+		if (existingElpx) {
+			await retireWorkingCopyProject(getDb().db, existingElpx);
+		}
+		await Promise.all(
+			mediaRows
+				.filter((m) => m.filename === "recurso-generado.elpx")
+				.map(async (m) => {
+					if (m.uploadId) {
+						await retireUploadArtifacts(getDb().db, m.uploadId, config);
+					}
+					await repo.deleteMediaItem(getDb().db, m.id).catch(() => {});
+				}),
+		);
 
 		return c.json({
 			ok: true,

@@ -72,8 +72,8 @@ type ElpxProject = {
 } | null;
 
 /**
- * Regenera el .elpx del recurso y refresca la vista previa sin recargar la
- * página (DEF-008). Sin `theme`, el servidor conserva el estilo actual (#653).
+ * Regenera el .elpx del recurso (DEF-008) y devuelve el resultado, o `null` si
+ * falla. Sin `theme`, el servidor conserva el estilo actual (#653).
  */
 async function regenerateElpx(
 	api: Awaited<ReturnType<typeof getApiClient>>,
@@ -82,7 +82,7 @@ async function regenerateElpx(
 	theme?: string,
 ) {
 	const statusEl = document.getElementById("elpx-auto-status");
-	if (!statusEl) return;
+	if (!statusEl) return null;
 	statusEl.textContent = "Generando paquete .elpx...";
 	statusEl.className = "edit-upload-status edit-upload-loading";
 	statusEl.style.display = "block";
@@ -93,20 +93,11 @@ async function regenerateElpx(
 		setTimeout(() => {
 			statusEl.style.display = "none";
 		}, 5000);
-
-		const iframe = document.querySelector<HTMLIFrameElement>(
-			".edit-preview-iframe",
-		);
-		if (iframe && result.previewUrl) {
-			iframe.src = result.previewUrl;
-		} else if (iframe && !result.previewUrl) {
-			// No preview available anymore – hide the section
-			const section = iframe.closest(".edit-preview-section");
-			if (section) (section as HTMLElement).style.display = "none";
-		}
+		return result;
 	} catch (err) {
 		statusEl.textContent = `Error al generar .elpx: ${(err as Error).message || "Error desconocido"}`;
 		statusEl.className = "edit-upload-status edit-upload-error";
+		return null;
 	}
 }
 
@@ -134,6 +125,7 @@ export default function EditarPage() {
 		{ name: string; title: string }[]
 	>([]);
 	const [elpxTheme, setElpxTheme] = useState("base");
+	const [elpxBusy, setElpxBusy] = useState(false);
 	const [userRole, setUserRole] = useState("reader");
 	const [catalogKeywords, setCatalogKeywords] = useState<CatalogKeyword[]>([]);
 	const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
@@ -401,6 +393,35 @@ export default function EditarPage() {
 		// ver la vista previa generada.
 	}, [resourceId, isNew]);
 
+	// Regenera el paquete y pinta su vista previa desde el estado: así el iframe
+	// se monta aunque el recurso aún no tuviera .elpx. Mientras dura, el selector
+	// de estilo queda bloqueado para que no se crucen dos regeneraciones (#653).
+	const regenerate = useCallback(
+		async (id: string, doneText: string, theme?: string) => {
+			setElpxBusy(true);
+			const generated = await regenerateElpx(
+				await getApiClient(),
+				id,
+				doneText,
+				theme,
+			);
+			if (generated) {
+				setResource(
+					(prev) =>
+						prev && {
+							...prev,
+							elpxPreview: generated.previewUrl
+								? { hash: generated.elpxHash, previewUrl: generated.previewUrl }
+								: null,
+						},
+				);
+			}
+			setElpxBusy(false);
+			return generated !== null;
+		},
+		[],
+	);
+
 	// El subidor se monta en un efecto, cuando React ya ha pintado el panel.
 	// Con un setTimeout(0) tras setState("ready"), en producción el panel aún
 	// no existía y el selector de archivos no hacía nada (#647).
@@ -427,14 +448,14 @@ export default function EditarPage() {
 				api,
 				onUploadComplete: isNew
 					? undefined
-					: (count) =>
-							regenerateElpx(
-								api,
+					: async (count) => {
+							await regenerate(
 								id,
 								count > 0
 									? `${count} archivo${count !== 1 ? "s" : ""} subido${count !== 1 ? "s" : ""}. Paquete .elpx actualizado.`
 									: "Paquete .elpx actualizado.",
-							),
+							);
+						},
 			});
 			if (cancelled) uploader?.destroy();
 		})();
@@ -443,7 +464,7 @@ export default function EditarPage() {
 			cancelled = true;
 			uploader?.destroy();
 		};
-	}, [state, resourceId, isNew]);
+	}, [state, resourceId, isNew, regenerate]);
 
 	async function handleFormSubmit(e: React.FormEvent) {
 		e.preventDefault();
@@ -823,17 +844,23 @@ export default function EditarPage() {
 										<select
 											id="ed-elpx-theme"
 											value={elpxTheme}
+											// aria-disabled y no disabled: el selector no pierde el
+											// foco de teclado mientras se regenera.
+											aria-disabled={elpxBusy || undefined}
 											onChange={async (e) => {
+												if (elpxBusy) return;
 												const theme = e.target.value;
+												const confirmed = elpxTheme;
 												setElpxTheme(theme);
 												// Al crear, el estilo se aplica al guardar.
 												if (isNew) return;
-												await regenerateElpx(
-													await getApiClient(),
+												const applied = await regenerate(
 													res.id,
 													"Estilo aplicado. Paquete .elpx actualizado.",
 													theme,
 												);
+												// Si falla, vuelve al último estilo confirmado.
+												if (!applied) setElpxTheme(confirmed);
 											}}
 										>
 											{elpxThemes.map((t) => (

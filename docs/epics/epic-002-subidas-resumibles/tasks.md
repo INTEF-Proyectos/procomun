@@ -62,3 +62,14 @@ En desarrollo
 - [x] `GET /api/admin/elpx/themes` y `theme` opcional en `POST /api/admin/elpx/generate/:id` (sin él se conserva el estilo actual o `base`).
 - [x] Selector «Estilo del recurso» en la edición; al cambiarlo se regenera el paquete.
 - [x] Tests TypeScript del generador (editor simulado) y de la ruta.
+
+## Actualización 2026-11-30 — revisión de #654
+
+### Regeneración del `.elpx` al cambiar de estilo
+- [x] La vista previa aparece tras la primera regeneración sin recargar: se pinta desde el estado de React y no cambiando el `src` de un `iframe` ya montado.
+- [x] El selector de estilo se bloquea (`aria-disabled`, conserva el foco) mientras se regenera y vuelve al último estilo confirmado si falla.
+- [x] El paquete anterior se retira cuando el nuevo ya está publicado: un `413` por cuota no toca el listado de adjuntos.
+- [x] Tests: dos en `elpx-versioning.unit.test.ts` (sustitución y fallo de cuota) y `e2e/tests/author/elpx-theme.e2e.ts`.
+
+### Deuda abierta
+- Una subida que termina mientras se aplica un estilo lanza otra regeneración en paralelo. El selector solo evita que se crucen dos cambios de estilo.

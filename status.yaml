@@ -5436,6 +5436,16 @@ tasks:
       El paquete copia el estilo elegido y los ficheros comunes del export
       desde el editor de la imagen. El estilo queda en elpx_metadata, sin
       migración. Sin editor descargado se genera sin estilo, como antes.
+  T-2026-11-30-22394377:
+    date: 2026-11-30
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Revisión de #654: vista previa tras la primera regeneración, selector bloqueado y paquete anterior conservado si falla la cuota"
+    status: Done
+    related: ["#653", "#654"]
+    notes: >
+      La vista previa se pinta desde el estado de React. El selector usa
+      aria-disabled mientras se regenera para no perder el foco. El paquete
+      anterior se retira cuando el nuevo ya está publicado.
   T-2026-11-25-12514307:
     date: 2026-11-25
     agent: "frontend-ux-accesibilidad + qa-validacion"

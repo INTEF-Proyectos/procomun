@@ -169,6 +169,12 @@
 	box-sizing: border-box;
 }
 
+/* Bloqueado mientras se regenera el paquete (#653); conserva el foco. */
+.edit-field select[aria-disabled="true"] {
+	opacity: 0.5;
+	pointer-events: none;
+}
+
 .edit-field input:focus,
 .edit-field textarea:focus,
 .edit-field select:focus {
