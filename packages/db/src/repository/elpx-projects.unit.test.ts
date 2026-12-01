@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { PGlite } from "@electric-sql/pglite";
+import { getTableConfig } from "drizzle-orm/pg-core";
 import { drizzle } from "drizzle-orm/pglite";
 import * as schema from "../schema/index.ts";
 import { createTables } from "../setup.ts";
@@ -93,5 +94,16 @@ describe("elpx_projects.has_screenshot", () => {
 
 		const [row] = await listElpxProjectsByResourceIds(db, [resourceId]);
 		expect(row?.hasScreenshot).toBe(true);
+	});
+});
+
+// ADR-0039: un recurso guarda un proyecto por versión. La migración 0007 quitó
+// el UNIQUE de resource_id y el esquema Drizzle tiene que decir lo mismo.
+describe("elpx_projects.resource_id", () => {
+	test("el esquema no lo declara único", () => {
+		const column = getTableConfig(schema.elpxProjects).columns.find(
+			(c) => c.name === "resource_id",
+		);
+		expect(column?.isUnique).toBe(false);
 	});
 });
