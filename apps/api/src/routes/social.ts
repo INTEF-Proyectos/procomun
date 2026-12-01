@@ -544,9 +544,9 @@ socialRoutes.post("/collections/:slug/report", requireAuth, async (c) => {
 	if (!slug) return c.json({ error: "Falta slug" }, 400);
 	const currentUser = requireUser(c);
 
-	// Solo se denuncia lo que se ve: una colección publicada.
+	// Solo se denuncia lo que se ve: una colección pública y publicada (#613).
 	const collection = await repo.getCollectionBySlug(getDb().db, slug, {
-		status: "published",
+		publicOnly: true,
 	});
 	if (!collection) {
 		return c.json({ error: "Colección no encontrada" }, 404);

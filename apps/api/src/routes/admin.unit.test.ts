@@ -1296,6 +1296,8 @@ describe("Rutas admin — colecciones", () => {
 				title: "Colección con metadatos",
 				description: "Descripción",
 				editorialStatus: "published",
+				// #613: para comprobar también el detalle público.
+				visibility: "public",
 			}),
 		});
 		expect(created.status).toBe(201);
@@ -1580,10 +1582,15 @@ describe("Rutas admin — colecciones", () => {
 		expect(archived.editorialStatus).toBe("archived");
 	});
 
-	test("reader no puede acceder a colecciones", async () => {
+	// #613: el reader ya entra en /collections, pero solo ve las suyas.
+	test("reader entra en colecciones y solo ve las suyas", async () => {
 		const readerApp = createAdminApp({ id: "r1", role: "reader" });
 		const res = await readerApp.request("/api/admin/collections");
-		expect(res.status).toBe(403);
+		expect(res.status).toBe(200);
+		const body = await res.json();
+		expect(
+			body.data.every((x: { curatorId: string }) => x.curatorId === "r1"),
+		).toBe(true);
 	});
 
 	test("curator puede listar y gestionar colecciones existentes", async () => {
@@ -1593,6 +1600,8 @@ describe("Rutas admin — colecciones", () => {
 			body: JSON.stringify({
 				title: "Colección del admin visible al curator",
 				description: "Colección creada por admin",
+				// #613: una privada ajena no la ve el curator.
+				visibility: "public",
 			}),
 		});
 		expect(adminCreateRes.status).toBe(201);
@@ -2284,7 +2293,12 @@ describe("Rutas admin — borradores de coleccion ajenos (#538)", () => {
 		const res = await app.request("/api/admin/collections", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ title, description: "Coleccion de prueba #538" }),
+			// #613: pública; las privadas ajenas tienen su propio describe.
+			body: JSON.stringify({
+				title,
+				description: "Coleccion de prueba #538",
+				visibility: "public",
+			}),
 		});
 		expect(res.status).toBe(201);
 		return (await res.json()) as { id: string; editorialStatus: string };
@@ -2446,6 +2460,8 @@ describe("Rutas admin — colecciones de su autor no curator (#432)", () => {
 			description: "Importada del Procomún antiguo",
 			curatorId: owner,
 			editorialStatus,
+			// #613: los itinerarios importados son públicos.
+			visibility: "public",
 			isOrdered: true,
 		});
 	}
@@ -2553,12 +2569,14 @@ describe("Rutas admin — colecciones de su autor no curator (#432)", () => {
 		).toBe(403);
 	});
 
-	test("el editor no puede crear colecciones ni borrar la suya", async () => {
+	// #613: el editor ya crea colecciones (privadas), pero su itinerario
+	// público solo lo borra el equipo editorial.
+	test("el editor crea colecciones privadas pero no borra su itinerario público", async () => {
 		const create = await ownerApp.request("/api/admin/collections", {
 			method: "POST",
-			...json({ title: "Nueva", description: "No puede" }),
+			...json({ title: "Nueva", description: "Ahora sí puede" }),
 		});
-		expect(create.status).toBe(403);
+		expect(create.status).toBe(201);
 
 		const { id } = await importedCollection(ownerId);
 		const del = await ownerApp.request(`/api/admin/collections/${id}`, {
@@ -2627,7 +2645,8 @@ describe("Rutas admin — colecciones de su autor no curator (#432)", () => {
 		expect(curatorPublish.status).toBe(200);
 	});
 
-	test("un reader no entra aunque figure como propietario", async () => {
+	// #613: el reader gestiona las suyas, como cualquier dueño.
+	test("un reader entra en la suya", async () => {
 		const db = getDb().db;
 		await repo.ensureUser(db, {
 			id: "reader-432",
@@ -2642,7 +2661,7 @@ describe("Rutas admin — colecciones de su autor no curator (#432)", () => {
 		const readerApp = createAdminApp({ id: "reader-432", role: "reader" });
 		expect(
 			(await readerApp.request(`/api/admin/collections/${id}`)).status,
-		).toBe(403);
+		).toBe(200);
 	});
 
 	test("curator y admin siguen como en #538 con las colecciones importadas", async () => {
@@ -2666,5 +2685,236 @@ describe("Rutas admin — colecciones de su autor no curator (#432)", () => {
 			...json({ title: "Del curator #432", description: "Sí puede" }),
 		});
 		expect(create.status).toBe(201);
+	});
+});
+
+// #613: cualquier usuario crea colecciones privadas. Solo el equipo editorial
+// las hace públicas. Una privada solo la ven su dueño y el admin.
+describe("Rutas admin — colecciones privadas (#613)", () => {
+	const readerId = "reader-613";
+	const authorId = "author-613";
+	const editorId = "editor-613";
+	const curatorId = "curator-613";
+	const otherCuratorId = "curator-613-otro";
+	const readerApp = createAdminApp({ id: readerId, role: "reader" });
+	const authorApp = createAdminApp({ id: authorId, role: "author" });
+	const editorApp = createAdminApp({ id: editorId, role: "editor" });
+	const curatorApp = createAdminApp({ id: curatorId, role: "curator" });
+	const otherCuratorApp = createAdminApp({
+		id: otherCuratorId,
+		role: "curator",
+	});
+	const adminApp = createAdminApp({ id: "admin-613", role: "admin" });
+	const json = (body: unknown) => ({
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(body),
+	});
+
+	async function create(
+		app: ReturnType<typeof createAdminApp>,
+		body: Record<string, unknown> = {},
+	) {
+		const res = await app.request("/api/admin/collections", {
+			method: "POST",
+			...json({
+				title: `Colección #613 ${crypto.randomUUID()}`,
+				description: "Colección de prueba #613",
+				...body,
+			}),
+		});
+		expect(res.status).toBe(201);
+		const created = (await res.json()) as { id: string; slug: string };
+		const detail = await adminApp.request(
+			`/api/admin/collections/${created.id}`,
+		);
+		return {
+			...created,
+			...((await detail.json()) as {
+				visibility: string;
+				editorialStatus: string;
+				curatorId: string;
+			}),
+		};
+	}
+
+	async function ids(app: ReturnType<typeof createAdminApp>) {
+		const res = await app.request("/api/admin/collections?limit=100");
+		expect(res.status).toBe(200);
+		return ((await res.json()).data as Array<{ id: string }>).map((x) => x.id);
+	}
+
+	test("reader, author y editor crean colecciones privadas en borrador, digan lo que digan", async () => {
+		for (const app of [readerApp, authorApp, editorApp]) {
+			const created = await create(app, {
+				visibility: "public",
+				editorialStatus: "published",
+			});
+			expect(created.visibility).toBe("private");
+			expect(created.editorialStatus).toBe("draft");
+		}
+	});
+
+	test("el reader entra en /collections y ve solo las suyas", async () => {
+		const own = await create(readerApp);
+		const others = await create(curatorApp, {
+			visibility: "public",
+			editorialStatus: "published",
+		});
+		const listed = await ids(readerApp);
+		expect(listed).toContain(own.id);
+		expect(listed).not.toContain(others.id);
+		expect(
+			(await readerApp.request(`/api/admin/collections/${own.id}`)).status,
+		).toBe(200);
+		expect(
+			(await readerApp.request(`/api/admin/collections/${others.id}`)).status,
+		).toBe(403);
+	});
+
+	test("el reader gestiona los recursos de su colección", async () => {
+		const own = await create(readerApp);
+		const list = await readerApp.request(
+			`/api/admin/collections/${own.id}/resources`,
+		);
+		expect(list.status).toBe(200);
+	});
+
+	test("el curator crea privada por defecto y pública si lo elige", async () => {
+		const byDefault = await create(curatorApp);
+		expect(byDefault.visibility).toBe("private");
+		const chosen = await create(curatorApp, {
+			visibility: "public",
+			editorialStatus: "published",
+		});
+		expect(chosen.visibility).toBe("public");
+		expect(chosen.editorialStatus).toBe("published");
+	});
+
+	test("quien no es curator no cambia la visibilidad (403); el mismo valor no es un cambio", async () => {
+		const own = await create(readerApp);
+		const change = await readerApp.request(`/api/admin/collections/${own.id}`, {
+			method: "PATCH",
+			...json({ visibility: "public" }),
+		});
+		expect(change.status).toBe(403);
+		const same = await readerApp.request(`/api/admin/collections/${own.id}`, {
+			method: "PATCH",
+			...json({ visibility: "private", title: "Sigo privada #613" }),
+		});
+		expect(same.status).toBe(200);
+		const after = await (
+			await readerApp.request(`/api/admin/collections/${own.id}`)
+		).json();
+		expect(after).toMatchObject({
+			visibility: "private",
+			title: "Sigo privada #613",
+		});
+	});
+
+	test("el curator cambia la visibilidad de la suya", async () => {
+		const own = await create(curatorApp);
+		const patch = await curatorApp.request(`/api/admin/collections/${own.id}`, {
+			method: "PATCH",
+			...json({ visibility: "public" }),
+		});
+		expect(patch.status).toBe(200);
+		expect(
+			(
+				await (
+					await curatorApp.request(`/api/admin/collections/${own.id}`)
+				).json()
+			).visibility,
+		).toBe("public");
+	});
+
+	test("el curator no ve ni toca la privada ajena, en ningún estado; el admin sí", async () => {
+		const mine = await create(curatorApp, { editorialStatus: "published" });
+		const readers = await create(readerApp);
+		for (const target of [mine, readers]) {
+			const path = `/api/admin/collections/${target.id}`;
+			expect((await otherCuratorApp.request(path)).status).toBe(403);
+			expect(
+				(
+					await otherCuratorApp.request(path, {
+						method: "PATCH",
+						...json({ title: "No es mía" }),
+					})
+				).status,
+			).toBe(403);
+			expect(
+				(await otherCuratorApp.request(path, { method: "DELETE" })).status,
+			).toBe(403);
+			expect((await otherCuratorApp.request(`${path}/resources`)).status).toBe(
+				403,
+			);
+			expect(await ids(otherCuratorApp)).not.toContain(target.id);
+			expect((await adminApp.request(path)).status).toBe(200);
+			expect(await ids(adminApp)).toContain(target.id);
+		}
+	});
+
+	test("quien no es curator borra sus privadas, pero no sus públicas", async () => {
+		const own = await create(readerApp);
+		const del = await readerApp.request(`/api/admin/collections/${own.id}`, {
+			method: "DELETE",
+		});
+		expect(del.status).toBe(200);
+		expect(
+			(await adminApp.request(`/api/admin/collections/${own.id}`)).status,
+		).toBe(404);
+
+		// Una pública suya (p. ej. un itinerario importado) no la borra él.
+		const db = getDb().db;
+		await repo.ensureUser(db, {
+			id: editorId,
+			email: `${editorId}@local.invalid`,
+			role: "editor",
+		});
+		const imported = await repo.createCollection(db, {
+			title: "Itinerario público #613",
+			description: "d",
+			curatorId: editorId,
+			editorialStatus: "published",
+			visibility: "public",
+		});
+		const denied = await editorApp.request(
+			`/api/admin/collections/${imported.id}`,
+			{ method: "DELETE" },
+		);
+		expect(denied.status).toBe(403);
+		expect(
+			(await editorApp.request(`/api/admin/collections/${imported.id}`)).status,
+		).toBe(200);
+		// Y tampoco la hace privada.
+		expect(
+			(
+				await editorApp.request(`/api/admin/collections/${imported.id}`, {
+					method: "PATCH",
+					...json({ visibility: "private" }),
+				})
+			).status,
+		).toBe(403);
+	});
+
+	test("una privada no se manda a revisión; una pública de su autor, sí (#575)", async () => {
+		const own = await create(readerApp);
+		const toReview = await readerApp.request(
+			`/api/admin/collections/${own.id}`,
+			{ method: "PATCH", ...json({ editorialStatus: "review" }) },
+		);
+		expect(toReview.status).toBe(400);
+
+		const db = getDb().db;
+		const imported = await repo.createCollection(db, {
+			title: "Itinerario en borrador #613",
+			description: "d",
+			curatorId: editorId,
+			visibility: "public",
+		});
+		const publicToReview = await editorApp.request(
+			`/api/admin/collections/${imported.id}`,
+			{ method: "PATCH", ...json({ editorialStatus: "review" }) },
+		);
+		expect(publicToReview.status).toBe(200);
 	});
 });

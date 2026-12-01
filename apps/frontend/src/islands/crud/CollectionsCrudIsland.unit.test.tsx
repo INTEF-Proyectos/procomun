@@ -9,6 +9,7 @@ import type {
 import {
 	buildCollectionColumns,
 	CollectionsCrudIsland,
+	CollectionVisibilityField,
 	changedFields,
 	createErrorMessage,
 	mergeResourceCandidates,
@@ -17,6 +18,13 @@ import {
 
 function renderCell(node: ReactNode): string {
 	return renderToStaticMarkup(node as ReactElement);
+}
+
+/** Etiqueta `<input>` del radio con ese valor, para mirar sus atributos. */
+function radio(html: string, value: string): string {
+	return (
+		html.match(new RegExp(`<input[^>]*value="${value}"[^>]*/>`))?.[0] ?? ""
+	);
 }
 
 const sample: CollectionRecord = {
@@ -28,6 +36,7 @@ const sample: CollectionRecord = {
 	coverImageUrl:
 		"https://cdn.example.com/very/long/path/to/cover/image/matematicas-portada.jpg",
 	editorialStatus: "published",
+	visibility: "public",
 	curatorId: "user-1",
 	isOrdered: 0,
 	resourceCount: 12,
@@ -54,13 +63,16 @@ describe("CollectionsCrudIsland", () => {
 			<CollectionsCrudIsland user={{ id: "user-1", role: "author" }} />,
 		);
 		expect(html).toContain("Todavía no tienes colecciones.");
+		// #613: el aviso ya no habla solo de los itinerarios importados.
+		expect(html).toContain("Crea una");
 		expect(html).not.toContain("No hay colecciones para los filtros actuales.");
 	});
 
-	test("oculta el alta y el borrado para propietarios sin rol de curación", () => {
+	// #613: el alta ya es para todos; el borrado, solo de las privadas propias.
+	test("quien no es curator crea colecciones y solo borra sus privadas", () => {
 		const user = { id: "user-1", role: "editor" };
 		const html = renderToStaticMarkup(<CollectionsCrudIsland user={user} />);
-		expect(html).not.toContain("Nueva coleccion");
+		expect(html).toContain("Nueva coleccion");
 		const columns = buildCollectionColumns({
 			busyLoadEdit: false,
 			onEdit: () => undefined,
@@ -73,6 +85,64 @@ describe("CollectionsCrudIsland", () => {
 		expect(
 			renderCell(actions?.cell({ ...sample, curatorId: "otro" })),
 		).not.toContain("Editar");
+		expect(
+			renderCell(actions?.cell({ ...sample, visibility: "private" })),
+		).toContain("Eliminar");
+	});
+
+	test("el reader ve el campo «Visibilidad» deshabilitado en «Privada», con su nota (#613)", () => {
+		const html = renderToStaticMarkup(
+			<CollectionsCrudIsland user={{ id: "lector", role: "reader" }} />,
+		);
+		expect(html).toContain("Nueva coleccion");
+		expect(html).toContain("<legend>Visibilidad</legend>");
+		expect(html).toContain(
+			"Solo el equipo editorial puede hacer pública una colección",
+		);
+		expect(html).toMatch(
+			/<fieldset[^>]*aria-describedby="collection-create-visibility-note"[^>]*disabled=""/,
+		);
+		expect(radio(html, "private")).toContain('checked=""');
+	});
+
+	test("el curator elige la visibilidad en el alta (#613)", () => {
+		const html = renderToStaticMarkup(
+			<CollectionsCrudIsland user={{ id: "cur", role: "curator" }} />,
+		);
+		expect(html).toContain("<legend>Visibilidad</legend>");
+		expect(html).not.toMatch(/<fieldset[^>]*disabled=""/);
+		expect(html).not.toContain(
+			"Solo el equipo editorial puede hacer pública una colección",
+		);
+	});
+
+	test("en la edición, el dueño de una pública la ve deshabilitada en «Pública» (#613)", () => {
+		const html = renderToStaticMarkup(
+			<CollectionVisibilityField
+				idPrefix="collection-edit"
+				value="public"
+				canChange={false}
+				onChange={() => undefined}
+			/>,
+		);
+		expect(radio(html, "public")).toContain('checked=""');
+		expect(html).toMatch(/<fieldset[^>]*disabled=""/);
+		expect(html).toContain('id="collection-edit-visibility-note"');
+		expect(html).toContain("Privada");
+		expect(html).toContain("Pública");
+	});
+
+	test("el listado muestra la visibilidad de cada colección (#613)", () => {
+		const columns = buildCollectionColumns({
+			busyLoadEdit: false,
+			onEdit: () => undefined,
+			onDelete: () => undefined,
+		});
+		const visibility = columns.find((column) => column.id === "visibility");
+		expect(renderCell(visibility?.cell(sample))).toContain("Pública");
+		expect(
+			renderCell(visibility?.cell({ ...sample, visibility: "private" })),
+		).toContain("Privada");
 	});
 
 	test("celdas compactas: tipografía, truncado accesible y acciones con aria-label (#304)", () => {

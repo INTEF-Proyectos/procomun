@@ -198,8 +198,9 @@ export async function buildCollectionFeed(
 	const limit = normalizeLimit(opts.limit);
 	const offset = opts.offset ?? 0;
 
+	// #613: solo las públicas y publicadas.
 	const collection = await repo.getCollectionBySlug(db, opts.collectionSlug, {
-		status: "published",
+		publicOnly: true,
 		resourceStatus: "published",
 	});
 

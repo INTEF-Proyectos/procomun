@@ -19,18 +19,29 @@ import { userRoutes } from "./users.ts";
 
 const adminRoutes = new Hono<AuthEnv>();
 
+/** `/api/admin/collections` y sus subrutas (#613). */
+export function isCollectionsPath(path: string) {
+	return /^\/api\/admin\/collections(?:\/|$)/.test(path);
+}
+
 adminRoutes.use("*", requireAuth);
 // Piso mínimo del backoffice: creadores de contenido (author+). Bloquea a reader.
 // Las secciones de recursos/subidas/elpx se sirven a author+ (DEF-221); el resto
 // eleva el requisito a curator o admin con gates explícitos por sección, como
 // defensa adicional al control de acceso interno de cada sub-router.
-adminRoutes.use("*", requireRole("author"));
+//
+// #613: la única excepción son las colecciones, que crea cualquier usuario
+// autenticado (reader incluido). Su puerta va justo debajo.
+const backofficeFloor = requireRole("author");
+adminRoutes.use("*", (c, next) =>
+	isCollectionsPath(c.req.path) ? next() : backofficeFloor(c, next),
+);
 
-// #432: author+ para que el autor de un itinerario importado gestione su
-// colección. collectionRoutes deja crear y borrar solo al curator y
-// canManageCollection limita el resto a las suyas.
-adminRoutes.use("/collections", requireRole("author"));
-adminRoutes.use("/collections/*", requireRole("author"));
+// #613: cualquier usuario autenticado. collectionRoutes decide el resto:
+// canManageCollection (las suyas; el curator, las públicas ajenas),
+// collectionDeleteError y la visibilidad solo para curator y admin.
+adminRoutes.use("/collections", requireRole("reader"));
+adminRoutes.use("/collections/*", requireRole("reader"));
 adminRoutes.use("/taxonomies", requireRole("curator"));
 adminRoutes.use("/taxonomies/*", requireRole("curator"));
 // Alta en el catálogo de palabras clave (ADR-0042)

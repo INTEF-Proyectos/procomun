@@ -274,6 +274,8 @@ async function createCollection(
 			title: `Colección denunciable ${crypto.randomUUID()}`,
 			description: "Colección para probar las denuncias",
 			editorialStatus,
+			// #613: solo se denuncia una colección pública.
+			visibility: "public",
 		}),
 	});
 	expect(res.status).toBe(201);

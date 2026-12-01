@@ -91,9 +91,24 @@ export interface CrudRouteConfig<TEntity> {
 		body: Record<string, unknown>,
 		user: User,
 	) => ValidationResult;
+	/**
+	 * Cambios que el usuario no puede hacer aunque gestione la entidad
+	 * (#613: la visibilidad de una colección). Devuelve el motivo y la
+	 * respuesta es 403, o null si se permite.
+	 */
+	forbiddenUpdate?: (
+		entity: TEntity,
+		body: Record<string, unknown>,
+		user: User,
+	) => string | null;
 	mergeOnUpdate?: boolean;
 
 	canManage?: (user: User, entity: TEntity) => boolean;
+	/**
+	 * Borrado que el usuario no puede hacer aunque gestione la entidad (#613:
+	 * quien no es curator solo borra sus colecciones privadas). Motivo → 403.
+	 */
+	forbiddenRemove?: (user: User, entity: TEntity) => string | null;
 
 	listFilters?: (
 		user: User,
@@ -214,6 +229,8 @@ export function buildCrudRoutes<TEntity>(
 				return c.json({ error: "Permisos insuficientes" }, 403);
 			}
 			const body = await c.req.json();
+			const forbidden = config.forbiddenUpdate?.(entity, body, user);
+			if (forbidden) return c.json({ error: forbidden }, 403);
 			if (config.validateUpdate) {
 				const toValidate = config.mergeOnUpdate
 					? { ...(entity as Record<string, unknown>), ...body }
@@ -270,6 +287,8 @@ export function buildCrudRoutes<TEntity>(
 			if (config.canManage && !config.canManage(user, entity)) {
 				return c.json({ error: "Permisos insuficientes" }, 403);
 			}
+			const forbidden = config.forbiddenRemove?.(user, entity);
+			if (forbidden) return c.json({ error: forbidden }, 403);
 			await remove(db(), id);
 			if (config.afterDelete) {
 				try {

@@ -6,6 +6,7 @@
  * par recurso + sesión ya existe dentro de la ventana, no suma.
  */
 import { createHash } from "node:crypto";
+import { publicCollectionWhere } from "@procomun/db/repository";
 import {
 	collections,
 	collectionViewSessions,
@@ -94,12 +95,8 @@ export async function recordCollectionView(slug: string, sessionId: string) {
 		const [collection] = await tx
 			.select({ id: collections.id, viewCount: collections.viewCount })
 			.from(collections)
-			.where(
-				and(
-					eq(collections.slug, slug),
-					eq(collections.editorialStatus, "published"),
-				),
-			)
+			// #613: solo cuentan las visitas a una colección pública.
+			.where(and(eq(collections.slug, slug), publicCollectionWhere()))
 			.for("update");
 		if (!collection) return null;
 		await tx

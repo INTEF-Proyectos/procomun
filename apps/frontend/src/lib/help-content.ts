@@ -72,7 +72,8 @@ export const HELP_SECTIONS: HelpSection[] = [
 			"Las colecciones permiten agrupar recursos relacionados para compartir secuencias, itinerarios o repositorios temáticos.",
 		icon: "collections_bookmark",
 		items: [
-			"Crea colecciones desde el backoffice para reunir materiales que responden a una misma propuesta didáctica.",
+			"Crea colecciones desde «Mis colecciones», en tu perfil, para reunir materiales que responden a una misma propuesta didáctica. Nacen privadas: solo las ves tú.",
+			"Solo el equipo editorial puede hacer pública una colección.",
 			"Usa títulos y descripciones claras para que otras personas comprendan el propósito de la colección antes de abrirla.",
 			"Revisa periódicamente los recursos incluidos para evitar enlaces rotos o materiales fuera de contexto.",
 		],
@@ -98,7 +99,7 @@ export const HELP_SECTIONS: HelpSection[] = [
 			"Los permisos se organizan para separar lectura pública, autoría, curación y administración.",
 		icon: "admin_panel_settings",
 		items: [
-			"Lector: navega por el catálogo y consulta recursos publicados.",
+			"Lector: navega por el catálogo, consulta recursos publicados y crea sus propias colecciones privadas.",
 			"Autor: crea borradores, edita sus recursos y accede al flujo de publicación.",
 			"Editor: crea borradores y los publica directamente, sin enviarlos a revisión.",
 			"Curador: revisa, devuelve o publica recursos y gestiona taxonomías editoriales.",

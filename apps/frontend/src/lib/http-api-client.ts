@@ -7,6 +7,7 @@ import type {
 	CollectionDetailRecord,
 	CollectionRecord,
 	CollectionResourceRecord,
+	CollectionVisibility,
 	CreateResourceInput,
 	KeywordSuggestion,
 	KnowledgeAreaCatalog,
@@ -745,6 +746,7 @@ export class HttpApiClient implements ApiClient {
 		description: string;
 		coverImageUrl?: string | null;
 		editorialStatus?: string;
+		visibility?: CollectionVisibility;
 		isOrdered?: boolean;
 		language?: string | null;
 		educationalAreas?: { categoryId: string; optionId: string | null }[];
@@ -771,6 +773,7 @@ export class HttpApiClient implements ApiClient {
 			description: string;
 			coverImageUrl: string | null;
 			editorialStatus: string;
+			visibility: CollectionVisibility;
 			isOrdered: boolean;
 			language: string | null;
 			keywordIds: string[];

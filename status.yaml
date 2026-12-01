@@ -5458,3 +5458,17 @@ tasks:
       ignora, y check-types fallaba en local pero no en CI. El esquema Drizzle
       seguía declarando único resource_id, que la migración 0007 ya había
       quitado. Sin migración nueva.
+  T-2026-12-01-09581333:
+    date: 2026-12-01
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Colecciones privadas para cualquier usuario: columna visibility, reglas por rol, filtro público y campo «Visibilidad»"
+    status: Done
+    related: ["#613", "ADR-0008", "#432", "#538", "#575"]
+    notes: >
+      Migración 0038_collection_visibility: lo que ya existía pasa a pública una
+      sola vez y lo nuevo nace privado. Cualquier usuario autenticado crea
+      colecciones privadas en borrador; solo curator y admin cambian la
+      visibilidad (403 al resto). Una privada solo la ven su dueño y el admin,
+      y ninguna superficie pública la muestra (publicCollectionWhere). Quien no
+      es curator borra sus privadas. Detalle y tests cambiados en
+      docs/epics/epic-003/features/feature-colecciones-privadas/tasks.md.

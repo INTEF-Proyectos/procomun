@@ -7,19 +7,46 @@
 En curso
 
 ## Implementación
-- [ ] Migración 0038 `collection_visibility` y `setup.ts`, con relleno a `public` de lo que ya existe.
-- [ ] Reglas en `validation.ts`: `isPublicCollection`, `canManageCollection`, `canSetCollectionVisibility`, `collectionDeleteError` y `collectionStatusChangeError`.
-- [ ] Repositorio: `visibility` en alta, edición y listados; `publicCollectionWhere`; `hidePrivateOf`.
-- [ ] API: puerta de `/collections` a `reader`, alta para todos, borrado de las privadas propias, visibilidad solo para curator y admin.
-- [ ] Superficies públicas filtradas: listado, detalle, portada, feeds, valoraciones, visitas, denuncias y recomendaciones.
-- [ ] Frontend: «Mis colecciones» para todos, campo «Visibilidad», distintivo, borrar las privadas propias y «Enviar a revisión» solo en las públicas.
-- [ ] Textos en los cinco idiomas.
-- [ ] Adenda 2026-12-01 en ADR-0008.
+- [x] Migración 0038 `collection_visibility` y `setup.ts`, con relleno a `public` de lo que ya existe.
+- [x] Reglas en `validation.ts`: `isPublicCollection`, `canManageCollection`, `canSetCollectionVisibility`, `collectionDeleteError` y `collectionStatusChangeError`.
+- [x] Repositorio: `visibility` en alta, edición y listados; `publicCollectionWhere`; `hidePrivateOf`.
+- [x] API: puerta de `/collections` a `reader`, alta para todos, borrado de las privadas propias, visibilidad solo para curator y admin.
+- [x] Superficies públicas filtradas: listado, detalle, portada, feeds, valoraciones, visitas, denuncias y recomendaciones.
+- [x] Frontend: «Mis colecciones» para todos, campo «Visibilidad», distintivo, borrar las privadas propias y «Enviar a revisión» solo en las públicas.
+- [x] Textos en los cinco idiomas.
+- [x] Adenda 2026-12-01 en ADR-0008.
 
 ## Testing
-- [ ] Migración: relleno, idempotencia y `CHECK`.
-- [ ] Reglas puras por rol.
-- [ ] API: alta y edición por rol, 403 al cambiar la visibilidad, curator sin acceso a privadas ajenas, borrado.
-- [ ] API pública: una privada publicada no sale en ninguna superficie.
-- [ ] Frontend: campo deshabilitado para quien no es curator y pestaña para `reader`.
-- [ ] `bun run test`, `bun run check-types` y lint.
+- [x] Migración: relleno, idempotencia y `CHECK`.
+- [x] Reglas puras por rol.
+- [x] API: alta y edición por rol, 403 al cambiar la visibilidad, curator sin acceso a privadas ajenas, borrado.
+- [x] API pública: una privada publicada no sale en ninguna superficie.
+- [x] Frontend: campo deshabilitado para quien no es curator y pestaña para `reader`.
+- [x] `bun run test`, `bun run check-types` y lint.
+
+## Implementación 2026-12-01
+
+Hecho en `feat/issue-613-colecciones-privadas`. Lo que no estaba en el diseño o se decidió al implementar:
+
+- **Migración.** `0038_collection_visibility` crea la columna con `DEFAULT 'public'` y en el mismo bloque `DO` la pasa a `DEFAULT 'private'` y añade el `CHECK`; solo corre si la columna no existía, así que el relleno no se repite. En el journal va justo detrás de la 0036 (`idx` 26, `when` 1794700000000). `setup.ts` usa las mismas sentencias (`COLLECTION_VISIBILITY_SCHEMA`) y un test comprueba que coinciden.
+- **Visibilidad desconocida.** `canManageCollection` trata como privada una colección sin `visibility` (falla cerrado). En la base la columna es `NOT NULL`, así que solo afecta a objetos incompletos.
+- **Puerta del backoffice.** El suelo `author` de `/api/admin` deja pasar `/api/admin/collections` (función `isCollectionsPath`), que tiene su propia puerta `reader`.
+- **`crud-builder`.** Dos ganchos nuevos que responden 403: `forbiddenUpdate` (cambio de visibilidad) y `forbiddenRemove` (borrado de una pública por quien no es curator). `validateUpdateWith` sigue dando 400, como hasta ahora con el estado: mandar a revisión una privada da 400.
+- **Estado en el alta.** Quien no es curator crea siempre en `draft`, aunque mande otro estado.
+- **Importador de itinerarios (#432) y seed de demo.** Crean colecciones `public`, como las que ya existían, para que lo publicado se siga viendo.
+- **Permisos declarativos (`permissions.ts`).** `reader` gana `collection: create, update`. `delete` sigue solo en curator y admin: el borrado de las privadas propias es condicional y lo decide `collectionDeleteError`.
+- **Feeds.** El test va en `apps/api/src/feeds/collection-feed-visibility.unit.test.ts` y no en el de rutas, porque `routes/feeds.unit.test.ts` sustituye el servicio con `mock.module` y la sustitución alcanza a los ficheros que se cargan después.
+- **Ayuda.** `help-content.ts` explica que las colecciones se crean desde «Mis colecciones», que nacen privadas y que el lector también las crea.
+- **e2e.** Nuevo escenario para el lector en `e2e/tests/public/my-collections.e2e.ts`. No se ha ejecutado en local: queda para el CI.
+
+### Tests cambiados porque cambia el comportamiento
+- `admin.unit.test.ts`: «reader no puede acceder a colecciones» pasa a «reader entra en colecciones y solo ve las suyas»; «el editor no puede crear colecciones ni borrar la suya» pasa a «el editor crea colecciones privadas pero no borra su itinerario público»; «un reader no entra aunque figure como propietario» pasa a «un reader entra en la suya».
+- `auth/roles.unit.test.ts`: el curator gestiona la ajena solo si es pública; el reader dueño gestiona la suya.
+- `PublicDashboardIsland.unit.test.tsx`: la pestaña «Mis colecciones» sale también al lector.
+- `CollectionsCrudIsland.unit.test.tsx`: «oculta el alta y el borrado para propietarios sin rol de curación» pasa a «quien no es curator crea colecciones y solo borra sus privadas».
+- Fixtures que crean colecciones que deben verse en público, o que ve otro curator, ahora dicen `visibility: "public"`: `admin.unit.test.ts` (#538, #432, #611 y el del curator), `social.unit.test.ts` (#608, #609), `index.unit.test.ts`, `app/routes.unit.test.ts` (#625), `admin/reports.unit.test.ts` (#539), `recommendations/service.unit.test.ts`, `legacy-collections.unit.test.ts` y los e2e `collections.e2e.ts` y `my-collections.e2e.ts`.
+
+### Riesgos y deuda
+- Una denuncia abierta sobre una colección que después pasa a privada sigue en la cola de moderación; el curator ya no puede actuar sobre ella (403), solo el admin.
+- La condición pública está en `publicCollectionWhere` y, en SQL crudo, en `recommendations/service.ts`: si cambia, hay que tocar los dos sitios.
+

@@ -3,7 +3,10 @@ import { canViewResource, validateCollection } from "@procomun/db/validation";
 import { logActivity } from "../../activity/log.ts";
 import {
 	canManageCollection,
+	canSetCollectionVisibility,
+	collectionDeleteError,
 	collectionStatusChangeError,
+	collectionVisibilityChangeError,
 	getCurrentUser,
 	hasMinRole,
 } from "../../auth/roles.ts";
@@ -13,12 +16,13 @@ import { thumbnailUrlForViewer } from "../../thumbnails/access.ts";
 import { buildCrudRoutes } from "../crud-builder.ts";
 import { parseJsonBodyOrNull, requireManageableCollection } from "./guards.ts";
 
-// #432: author y editor entran solo para las colecciones de las que son
-// propietarios (itinerarios importados). Crear y borrar siguen siendo del
-// curator; canManageCollection decide el resto.
+// #613: cualquier usuario autenticado crea colecciones, que nacen privadas y
+// en borrador si no es curator. canManageCollection limita el resto a las
+// suyas (el curator, además, las públicas ajenas que no son borrador);
+// collectionDeleteError, el borrado, y collectionVisibilityChangeError, la
+// visibilidad, que solo cambian curator y admin.
 const collectionRoutes = buildCrudRoutes({
-	baseRole: "author",
-	roles: { create: "curator", remove: "curator" },
+	baseRole: "reader",
 	list: (db, opts) =>
 		repo.listCollections(
 			db,
@@ -48,6 +52,11 @@ const collectionRoutes = buildCrudRoutes({
 				typeof payload.editorialStatus === "string"
 					? payload.editorialStatus
 					: undefined,
+			// validateCollection ya ha comprobado el valor y forbiddenUpdate, quién.
+			visibility:
+				payload.visibility === "private" || payload.visibility === "public"
+					? payload.visibility
+					: undefined,
 			language: payload.language,
 			educationalAreas: payload.educationalAreas,
 			keywordIds: payload.keywordIds,
@@ -59,6 +68,12 @@ const collectionRoutes = buildCrudRoutes({
 	remove: repo.deleteCollection,
 	validateCreate: validateCollection,
 	validateUpdate: validateCollection,
+	forbiddenUpdate: (entity, body, user) =>
+		collectionVisibilityChangeError(
+			user,
+			entity.visibility,
+			typeof body.visibility === "string" ? body.visibility : undefined,
+		),
 	validateUpdateWith: (entity, body, user) => {
 		const error = collectionStatusChangeError(
 			user,
@@ -66,6 +81,7 @@ const collectionRoutes = buildCrudRoutes({
 			typeof body.editorialStatus === "string"
 				? body.editorialStatus
 				: undefined,
+			entity.visibility,
 		);
 		return error
 			? { valid: false, errors: [{ field: "editorialStatus", message: error }] }
@@ -73,21 +89,26 @@ const collectionRoutes = buildCrudRoutes({
 	},
 	mergeOnUpdate: true,
 	canManage: canManageCollection,
-	listFilters: (user) =>
-		// #432: author y editor solo ven las suyas.
-		!hasMinRole(user.role, "curator")
-			? { curatorId: user.id }
-			: {
-					curatorId: undefined,
-					// #538: el curator no ve en el listado los borradores de otro
-					// curator; el admin, todos. Misma regla que canManageCollection,
-					// y que #460 en los recursos.
-					hideOthersDraftsFor: hasMinRole(user.role, "admin")
-						? undefined
-						: user.id,
-				},
+	forbiddenRemove: collectionDeleteError,
+	listFilters: (user) => {
+		// #432 y #613: quien no es curator solo ve las suyas.
+		if (!hasMinRole(user.role, "curator")) return { curatorId: user.id };
+		// #538 y #613: el curator no ve en el listado los borradores ni las
+		// privadas de otra persona; el admin, todas. Misma regla que
+		// canManageCollection, y que #460 en los recursos.
+		const hideFor = hasMinRole(user.role, "admin") ? undefined : user.id;
+		return {
+			curatorId: undefined,
+			hideOthersDraftsFor: hideFor,
+			hidePrivateOf: hideFor,
+		};
+	},
 	prepareCreate: async (body, user) => {
 		await ensureCurrentUser(user);
+		// #613: quien no es curator crea siempre una privada en borrador, diga
+		// lo que diga la petición. Cierra el hueco de mandar el estado en el
+		// alta.
+		const curates = canSetCollectionVisibility(user);
 		return {
 			title: body.title,
 			description: body.description,
@@ -95,9 +116,11 @@ const collectionRoutes = buildCrudRoutes({
 				typeof body.coverImageUrl === "string" ? body.coverImageUrl : null,
 			curatorId: user.id,
 			editorialStatus:
-				typeof body.editorialStatus === "string"
+				curates && typeof body.editorialStatus === "string"
 					? body.editorialStatus
-					: undefined,
+					: "draft",
+			visibility:
+				curates && body.visibility === "public" ? "public" : "private",
 			isOrdered: !!body.isOrdered,
 			language: body.language,
 			educationalAreas: body.educationalAreas,
