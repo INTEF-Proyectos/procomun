@@ -8,6 +8,7 @@ import { overwriteGetLocale } from "../../paraglide/runtime.js";
 import {
 	activeFilterCount,
 	CollectionDetailContent,
+	collectionsCountLabel,
 	PublicCollectionsIsland,
 	pageOutOfRange,
 	readCollectionLocation,
@@ -187,4 +188,25 @@ test("la tarjeta de un recurso validado lleva el distintivo «Validado» (#420)"
 	});
 	expect(html).toContain("validated-badge");
 	expect(renderCollectionDetail({})).not.toContain("validated-badge");
+});
+
+test("una sola tarjeta conserva el ancho de su columna (#606)", async () => {
+	// Con auto-fit las columnas vacías se colapsan: la única tarjeta de la
+	// última página, o el único recurso de una colección, ocupaba todo el ancho.
+	const css = await Bun.file(
+		new URL("./PublicCollectionsIsland.css", import.meta.url).pathname,
+	).text();
+	for (const grid of ["collection-card-grid", "collection-resource-grid"]) {
+		expect(css).toMatch(
+			new RegExp(
+				`\\.${grid} \\{\\s*grid-template-columns: repeat\\(auto-fill,`,
+			),
+		);
+	}
+});
+
+test("el contador concuerda en número: «1 colección publicada» (#606)", () => {
+	expect(collectionsCountLabel(1)).toBe("1 colección publicada");
+	expect(collectionsCountLabel(0)).toBe("0 colecciones publicadas");
+	expect(collectionsCountLabel(10)).toBe("10 colecciones publicadas");
 });
