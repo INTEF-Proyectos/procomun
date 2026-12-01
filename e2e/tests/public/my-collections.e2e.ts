@@ -89,9 +89,9 @@ for (const role of ["author", "editor"] as const) {
 		await expect(
 			page.getByRole("button", { name: /crear colecci[oó]n/i }),
 		).toHaveCount(1);
-		await expect(
-			page.getByRole("button", { name: /eliminar/i }),
-		).toHaveCount(0);
+		await expect(page.getByRole("button", { name: /eliminar/i })).toHaveCount(
+			0,
+		);
 		await page
 			.getByRole("button", { name: "Editar Itinerario importado" })
 			.click();
