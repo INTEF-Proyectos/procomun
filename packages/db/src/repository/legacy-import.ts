@@ -331,6 +331,7 @@ export async function unpublishUnreviewedLegacyResource(
 			.set({
 				editorialStatus: "draft",
 				updatedAt: new Date(),
+				contentChangedAt: new Date(),
 				...NO_VALIDATION,
 			})
 			.where(
@@ -359,9 +360,17 @@ export type MarkLegacyCertifiedResult =
  * tiene sello y no se ha editado desde la importación: el sello del Procomún
  * antiguo dice que se revisó aquel contenido, no lo cambiado después.
  *
- * «Editado» es tener una versión nueva (`resource_versions`: .elpx subido,
- * guardado o restaurado) o un `resource_updated` en `activity_events`. No se
- * usa `updated_at`, que también cambian la extracción de texto y las
+ * «Editado» es cualquiera de estas marcas:
+ * - `content_changed_at`: metadatos, etiquetas, `.elpx`, adjuntos, versión
+ *   restaurada o vuelta a borrador, desde que existe la columna (#420);
+ * - una versión nueva en `resource_versions` (.elpx subido, guardado o
+ *   restaurado);
+ * - un cambio de metadatos o de estado en `activity_events`;
+ * - más de una subida en `upload_sessions`: el importador crea solo la del
+ *   `.elpx`, así que otra es un adjunto posterior.
+ * Lo anterior a la columna que no deja ninguna de las otras marcas (cambiar
+ * solo las etiquetas o borrar un adjunto) no se detecta.
+ * No se usa `updated_at`, que también cambian la extracción de texto y las
  * correcciones del propio importador. Nunca quita un sello y repetirlo no
  * cambia nada.
  */
@@ -374,11 +383,20 @@ export async function markLegacyResourceCertified(
 	// Columna calificada a mano: dentro de un select, drizzle escribe
 	// `${resources.id}` como "id" a secas y la subconsulta lo tomaría como suyo.
 	const editedSql = sql<boolean>`(
-		exists (select 1 from resource_versions rv where rv.resource_id = "resources"."id")
+		"resources"."content_changed_at" is not null
+		or exists (select 1 from resource_versions rv where rv.resource_id = "resources"."id")
 		or exists (
 			select 1 from activity_events ae
-			where ae.resource_id = "resources"."id" and ae.type = 'resource_updated'
+			where ae.resource_id = "resources"."id"
+				and ae.type in (
+					'resource_updated', 'resource_drafted', 'resource_published',
+					'resource_status_changed', 'resource_version_restored'
+				)
 		)
+		or (
+			select count(*) from upload_sessions us
+			where us.resource_id = "resources"."id"
+		) > 1
 	)`;
 	const [row] = await db
 		.select({

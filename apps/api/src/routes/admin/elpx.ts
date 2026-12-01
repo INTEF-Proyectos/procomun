@@ -85,6 +85,10 @@ elpxAdminRoutes.post(
 			return c.json({ error: "El archivo debe ser .elpx" }, 400);
 		}
 
+		// #420: un .elpx nuevo del autor quita el sello «Validado». Antes del
+		// primer cambio: si el proceso falla a medias, no queda con sello.
+		await onPublicContentChanged(getDb().db, resourceId, user);
+
 		const config = getUploadConfig();
 		const existingMediaRows = await repo.listMediaItemsForResource(
 			getDb().db,
@@ -168,9 +172,6 @@ elpxAdminRoutes.post(
 			elpxProjectId,
 			createdBy: user.id,
 		});
-		// #420: un .elpx nuevo del autor quita el sello «Validado».
-		await onPublicContentChanged(getDb().db, resourceId, user);
-
 		return c.json({
 			ok: true,
 			uploadId,
@@ -201,6 +202,10 @@ elpxAdminRoutes.post("/save/:resourceId", requireRole("author"), async (c) => {
 	if (!file || !(file instanceof File)) {
 		return c.json({ error: "Se requiere un archivo .elpx" }, 400);
 	}
+
+	// #420: guardar desde el editor como autor quita el sello «Validado».
+	// Antes del primer cambio: si el proceso falla a medias, no queda con sello.
+	await onPublicContentChanged(getDb().db, resourceId, user);
 
 	const config = getUploadConfig();
 	const filename = file.name || "project.elpx";
@@ -268,9 +273,6 @@ elpxAdminRoutes.post("/save/:resourceId", requireRole("author"), async (c) => {
 		elpxProjectId,
 		createdBy: user.id,
 	});
-	// #420: guardar desde el editor como autor quita el sello «Validado».
-	await onPublicContentChanged(getDb().db, resourceId, user);
-
 	return c.json({
 		ok: true,
 		hash: result.hash,
@@ -334,6 +336,10 @@ elpxAdminRoutes.post(
 					: "Error al generar el paquete .elpx";
 			return c.json({ error: message }, 500);
 		}
+
+		// #420: un .elpx nuevo del autor quita el sello «Validado». Antes del
+		// primer cambio: si el proceso falla a medias, no queda con sello.
+		await onPublicContentChanged(getDb().db, resourceId, user);
 
 		const existingElpx = await repo.getElpxProjectByResourceId(
 			getDb().db,
@@ -415,9 +421,6 @@ elpxAdminRoutes.post(
 			elpxProjectId,
 			createdBy: user.id,
 		});
-		// #420: un .elpx nuevo del autor quita el sello «Validado».
-		await onPublicContentChanged(getDb().db, resourceId, user);
-
 		return c.json({
 			ok: true,
 			uploadId,

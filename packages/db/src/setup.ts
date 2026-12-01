@@ -681,8 +681,8 @@ export const SCHEMA_STATEMENTS = [
 		ALTER TABLE "elpx_projects" ADD COLUMN has_screenshot BOOLEAN NOT NULL DEFAULT false;
 	EXCEPTION WHEN duplicate_column THEN NULL;
 	END $$`,
-	// Sello «Validado» (issue #420, ADR-0049, migración 0035). La clave ajena
-	// lleva el mismo nombre que en la 0035 para no duplicarla.
+	// Sello «Validado» (issue #420, ADR-0049, migración 0037). La clave ajena
+	// lleva el mismo nombre que en la 0037 para no duplicarla.
 	`ALTER TABLE "resources" ADD COLUMN IF NOT EXISTS validated_at TIMESTAMP`,
 	`ALTER TABLE "resources" ADD COLUMN IF NOT EXISTS validated_by TEXT`,
 	`DO $$ BEGIN
@@ -691,6 +691,7 @@ export const SCHEMA_STATEMENTS = [
 	EXCEPTION WHEN duplicate_object THEN NULL;
 	END $$`,
 	`ALTER TABLE "resources" ADD COLUMN IF NOT EXISTS validation_source VARCHAR(20)`,
+	`ALTER TABLE "resources" ADD COLUMN IF NOT EXISTS content_changed_at TIMESTAMP`,
 	`DO $$ BEGIN
 		ALTER TABLE "resources" ADD CONSTRAINT resources_validation_source_check
 			CHECK (validation_source IS NULL OR validation_source IN ('review', 'legacy'));

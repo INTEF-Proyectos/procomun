@@ -103,3 +103,13 @@ Decidido en #420 (propuesta del 2026-11-03, aprobada por @jacoboAlcantara): sell
 - [x] La tira «Más del mismo autor» muestra todos los publicados del autor, con sello o sin él; los relacionados siguen solo con validados.
 - [x] Prueba en `apps/api/src/recommendations/service.unit.test.ts`.
 - [x] Adenda 2026-11-30 en ADR-0049.
+
+## Actualización 2026-12-01 — revisión de #587
+
+- [x] Restaurar una versión de un recurso propio quita el sello, también a curator y admin; si la restaura otra persona, lo conserva.
+- [x] `content_changed_at` (migración 0037) anota cada cambio de contenido o metadatos públicos y la vuelta a borrador. `--mark-certified` no sella lo que la tenga, ni lo que tenga un cambio de estado o más de una subida.
+- [x] El sello se quita antes del primer cambio en las rutas del `.elpx` (subir, guardar y generar) y al terminar una subida por tus: un fallo a medias ya no lo deja puesto.
+- [x] El aviso del editor desaparece tras guardar, y el texto ya no promete una revisión que no hay forma de pedir.
+- [x] Distintivo «Validado» en las tarjetas de la página de una colección.
+- [x] El servidor tus se rehace si cambia `UPLOAD_STORAGE_DIR`; los tests ya no dependen del orden de los ficheros.
+- [x] Nota: las menciones a la migración 0026 de este fichero y de `status.yaml` corresponden a la `0037_resource_validation_seal` actual.

@@ -51,6 +51,20 @@ export function keepsValidationOnEdit(
 	return !isAuthor && hasMinRole(role, "curator");
 }
 
+/**
+ * Copia del recurso tras guardar una edición: sin sello si quien guarda no lo
+ * conserva (la API ya lo ha quitado). Si lo conserva, la devuelve igual.
+ */
+export function withSealAfterEdit<
+	T extends {
+		validatedAt?: Date | string | null;
+		validationSource?: string | null;
+	},
+>(resource: T, role: string | null | undefined, isAuthor = false): T {
+	if (keepsValidationOnEdit(role, isAuthor)) return resource;
+	return { ...resource, validatedAt: null, validationSource: null };
+}
+
 /** Un recurso muestra el sello si está publicado y tiene fecha de validación. */
 export function isResourceValidated(resource: {
 	editorialStatus?: string | null;

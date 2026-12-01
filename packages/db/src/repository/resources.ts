@@ -671,6 +671,8 @@ export async function updateEditorialStatus(
 	} else if (options.validationSeal === "revoke") {
 		Object.assign(updates, NO_VALIDATION);
 	}
+	// Volver a borrador abre la edición: `--mark-certified` ya no lo sella.
+	if (status === "draft") updates.contentChangedAt = now;
 
 	await db
 		.update(resources)
@@ -686,11 +688,23 @@ export const NO_VALIDATION = {
 };
 
 /**
- * Quita el sello «Validado» (#420) tras un cambio del contenido o de los
- * metadatos públicos hecho por alguien que no es curator ni admin. Devuelve
- * true si el recurso lo tenía.
+ * Anota que cambió el contenido o los metadatos públicos del recurso (#420),
+ * edite quien edite. `--mark-certified` no sella lo que tenga esta marca:
+ * etiquetas y adjuntos no dejan versión ni `resource_updated`.
  */
-/** Quita el sello. Con `createdBy`, solo si el recurso es de esa cuenta. */
+export async function markResourceContentChanged(db: DrizzleDB, id: string) {
+	await db
+		.update(resources)
+		.set({ contentChangedAt: new Date() })
+		.where(eq(resources.id, id));
+}
+
+/**
+ * Quita el sello «Validado» (#420) tras un cambio del contenido o de los
+ * metadatos públicos. Sin opciones lo quita siempre (edita alguien que no es
+ * curator ni admin). Con `createdBy`, solo si el recurso es de esa cuenta: un
+ * curator o un admin que edita su propio recurso. Devuelve true si lo tenía.
+ */
 export async function revokeResourceValidation(
 	db: DrizzleDB,
 	id: string,

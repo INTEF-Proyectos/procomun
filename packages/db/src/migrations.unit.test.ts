@@ -1568,10 +1568,17 @@ describe("migración 0037_resource_validation_seal", () => {
 			expect(
 				(
 					await db.query(
-						"SELECT id, validated_at, validation_source FROM resources",
+						"SELECT id, validated_at, validation_source, content_changed_at FROM resources",
 					)
 				).rows,
-			).toEqual([{ id: "r1", validated_at: null, validation_source: null }]);
+			).toEqual([
+				{
+					id: "r1",
+					validated_at: null,
+					validation_source: null,
+					content_changed_at: null,
+				},
+			]);
 		} finally {
 			await db.close();
 		}
@@ -1643,6 +1650,7 @@ describe("migración 0037_resource_validation_seal", () => {
 			"validated_at",
 			"validated_by",
 			"validation_source",
+			"content_changed_at",
 		]) {
 			expect(
 				SCHEMA_STATEMENTS.some((statement) => statement.includes(column)),

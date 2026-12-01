@@ -421,3 +421,9 @@ La tabla de superficies trataba los relacionados de la ficha como descubrimiento
 * Un publicado sin sello de otra persona sigue sin aparecer en ninguna de las dos listas.
 
 Implementación: `apps/api/src/recommendations/service.ts`. La consulta admite como candidatos los publicados sin sello del mismo autor y `getRelatedResourcesById` los deja fuera de la lista general.
+
+## Adenda 2026-12-01 — revisión de #587
+
+* **Restaurar una versión.** Cambia el contenido público, así que sigue la misma regla que editar: si quien restaura es el autor del recurso, se pierde el sello, aunque sea curator o admin. Si restaura otra persona curator o admin, se conserva. Sustituye a lo que decía la adenda 2026-11-16, según la cual restaurar conservaba siempre el sello.
+* **`--mark-certified` y lo cambiado después de importar.** La columna `resources.content_changed_at` (migración 0037) anota el último cambio del contenido o de los metadatos públicos, sea quien sea quien lo hace, y la vuelta a borrador. `--mark-certified` no sella un recurso que la tenga. Tampoco sella uno con una versión nueva, un cambio de metadatos o de estado en `activity_events` o más de una subida en `upload_sessions`. Lo anterior a la columna que no deja ninguna de esas marcas (cambiar solo las etiquetas o borrar un adjunto) no se detecta.
+* **Texto del aviso.** «Lo perderá hasta que vuelva a pasar por revisión». Un recurso publicado no se puede devolver a revisión directamente, así que el aviso ya no dice que lo revisará un curator.

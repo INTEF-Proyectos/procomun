@@ -6,11 +6,15 @@ import {
 	ensureUser,
 	importLegacyResourceWithElpx,
 	markLegacyResourceCertified,
+	markResourceContentChanged,
+	revokeResourceValidation,
 	unpublishUnreviewedLegacyResource,
+	updateEditorialStatus,
 	updateResource,
 } from "../repository.ts";
 import * as schema from "../schema/index.ts";
 import { activityEvents } from "../schema/social.ts";
+import { uploadSessions } from "../schema/uploads.ts";
 import { createTables } from "../setup.ts";
 import type { DrizzleDB } from "./shared.ts";
 
@@ -217,6 +221,65 @@ describe("sello de los importados con certified (#420)", () => {
 
 			expect(result).toEqual({ outcome: "edited", resourceId: id });
 			expect((await row(id))?.validatedAt).toBeNull();
+		});
+
+		// Revisión de #587: etiquetas y adjuntos no dejan versión ni
+		// `resource_updated`, así que hace falta una marca propia.
+		test("no vuelve a sellar uno al que se le quitó el sello", async () => {
+			const { resourceId: id } = await importLegacyResourceWithElpx(
+				db,
+				legacyInput("m7", { certified: true }),
+			);
+			await markResourceContentChanged(db, id);
+			await revokeResourceValidation(db, id);
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"m7",
+				{ dryRun: false },
+			);
+
+			expect(result).toEqual({ outcome: "edited", resourceId: id });
+			expect((await row(id))?.validatedAt).toBeNull();
+		});
+
+		test("no marca uno que volvió a borrador y se publicó de nuevo", async () => {
+			const id = await imported("m8");
+			await updateEditorialStatus(db, id, "archived", SYSTEM_USER);
+			await updateEditorialStatus(db, id, "draft", SYSTEM_USER);
+			await updateEditorialStatus(db, id, "published", SYSTEM_USER);
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"m8",
+				{ dryRun: false },
+			);
+
+			expect(result).toEqual({ outcome: "edited", resourceId: id });
+		});
+
+		test("no marca uno con un adjunto subido después de importarlo", async () => {
+			const id = await imported("m9");
+			await db.insert(uploadSessions).values({
+				id: crypto.randomUUID(),
+				resourceId: id,
+				ownerId: SYSTEM_USER,
+				originalFilename: "anexo.pdf",
+				mimeType: "application/pdf",
+				storageKey: `resource/${id}/anexo.pdf`,
+				status: "completed",
+			});
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"m9",
+				{ dryRun: false },
+			);
+
+			expect(result).toEqual({ outcome: "edited", resourceId: id });
 		});
 
 		test("--fix-published quita el sello al pasar a borrador", async () => {

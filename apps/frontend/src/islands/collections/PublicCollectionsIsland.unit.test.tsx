@@ -178,3 +178,13 @@ test("la ficha presenta a quien creó la colección como autoría, no como «Cur
 	expect(html).toContain("Autoría: Curadora");
 	expect(html).not.toContain("Curator:");
 });
+
+// Revisión de #587: la API ya manda el sello en los recursos de la colección.
+test("la tarjeta de un recurso validado lleva el distintivo «Validado» (#420)", () => {
+	const html = renderCollectionDetail({
+		validatedAt: "2026-11-30T10:00:00.000Z",
+		validationSource: "review",
+	});
+	expect(html).toContain("validated-badge");
+	expect(renderCollectionDetail({})).not.toContain("validated-badge");
+});
