@@ -5524,6 +5524,16 @@ tasks:
     notes: >
       Decisión de negocio de 2026-11-25. Los relacionados siguen proponiendo
       solo validados. Adenda 2026-11-30 de ADR-0049.
+  T-2026-11-30-23462189:
+    date: 2026-11-30
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Listado público de colecciones: una tarjeta sola conserva su ancho y el contador concuerda en número"
+    status: Done
+    related: ["#606"]
+    notes: >
+      El contador de #606 era correcto: la demo trae 8 colecciones y las 2
+      importadas dan 10. Lo que fallaba era la rejilla, que con auto-fit
+      estiraba la única tarjeta de la última página, y el texto «1 colecciones».
   T-2026-11-30-22552522:
     date: 2026-11-30
     agent: "devops-sre + backend-api-servicios + qa-validacion"

@@ -65,6 +65,13 @@ function coverStyle(coverImageUrl?: string | null) {
 	};
 }
 
+/** Texto del contador de resultados, concordado en número (#606). */
+function collectionsCountLabel(total: number): string {
+	return total === 1
+		? "1 colección publicada"
+		: `${total} colecciones publicadas`;
+}
+
 /** La página pedida queda más allá de la última con resultados. */
 function pageOutOfRange(page: number, total: number): boolean {
 	return page > Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -607,7 +614,7 @@ export function PublicCollectionsIsland() {
 						<h2 id="collections-results-title" aria-live="polite">
 							{loading
 								? "Cargando colecciones..."
-								: `${total} colecciones publicadas`}
+								: collectionsCountLabel(total)}
 						</h2>
 					</div>
 				</div>
@@ -691,4 +698,9 @@ export function PublicCollectionsIsland() {
 	);
 }
 
-export { activeFilterCount, pageOutOfRange, readCollectionLocation };
+export {
+	activeFilterCount,
+	collectionsCountLabel,
+	pageOutOfRange,
+	readCollectionLocation,
+};
