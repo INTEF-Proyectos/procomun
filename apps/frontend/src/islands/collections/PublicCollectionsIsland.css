@@ -136,12 +136,14 @@
 	gap: 1rem;
 }
 
+/* auto-fill y no auto-fit: una tarjeta sola conserva el ancho de su columna
+   en vez de estirarse por las columnas vacías (#606). */
 .collection-card-grid {
-	grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
 }
 
 .collection-resource-grid {
-	grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
 }
 
 .collection-public-card,
