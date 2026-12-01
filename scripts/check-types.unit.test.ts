@@ -141,3 +141,14 @@ describe("check-types: tsc que falla sin diagnósticos", () => {
 		expect(tscFailedWithoutDiagnostics(0, 0)).toBe(false);
 	});
 });
+
+describe("check-types: ficheros que no se comprueban", () => {
+	test("tsconfig excluye local-data: son subidas locales que git ignora", async () => {
+		// Sin la exclusión, tsc analiza el JavaScript de los .elpx extraídos en
+		// local y la cuenta de errores depende de cada máquina, no del código.
+		const tsconfig = await Bun.file(
+			new URL("../tsconfig.json", import.meta.url).pathname,
+		).text();
+		expect(tsconfig).toMatch(/"exclude":\s*\[[^\]]*"local-data"/);
+	});
+});
