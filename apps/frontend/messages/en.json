@@ -504,5 +504,5 @@
 	"validated_badge": "Validated",
 	"validated_badge_explanation": "Reviewed by the Procomún curation team",
 	"validated_badge_on": "Validated on {date}",
-	"validated_edit_warning": "This resource has the “Validated” badge. If you save changes, it will lose it until a curator reviews it again."
+	"validated_edit_warning": "This resource has the “Validated” badge. If you save changes, it will lose it until it goes through review again."
 }

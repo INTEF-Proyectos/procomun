@@ -4,6 +4,7 @@ import {
 	validateCreateResource,
 	validateUpdateResource,
 } from "@procomun/db/validation";
+import { withSealAfterEdit } from "@procomun/db/validation-seal";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { EducationalClassificationEditor } from "../islands/resources/EducationalClassificationFields.tsx";
@@ -171,6 +172,24 @@ export default function EditarPage() {
 		}
 		exeHasChangesRef.current = false;
 	}, []);
+
+	// #420: tras guardar, la API ya ha quitado el sello si quien edita no lo
+	// conserva; se refleja en la copia local para retirar el aviso.
+	function dropSealIfLost() {
+		setResource((current) =>
+			current
+				? withSealAfterEdit(
+						current,
+						userRole,
+						sessionUser?.id === current.createdBy,
+					)
+				: current,
+		);
+	}
+	// El uploader se crea una vez; el ref le da siempre el rol y la sesión
+	// actuales sin volver a crearlo.
+	const dropSealIfLostRef = useRef(dropSealIfLost);
+	dropSealIfLostRef.current = dropSealIfLost;
 
 	const handleExeSave = useCallback(
 		async (payload: {
@@ -385,6 +404,8 @@ export default function EditarPage() {
 							statusEl.style.display = "block";
 							try {
 								const result = await api.generateElpx(id);
+								// #420: los adjuntos y el .elpx nuevo quitan el sello.
+								dropSealIfLostRef.current();
 								statusEl.textContent =
 									count > 0
 										? `${count} archivo${count !== 1 ? "s" : ""} subido${count !== 1 ? "s" : ""}. Paquete .elpx actualizado.`
@@ -496,6 +517,8 @@ export default function EditarPage() {
 
 			// Las familias que se han borrado al quitar FP ya no se avisan.
 			setProfessionalFamilyIds(payload.professionalFamilyIds);
+			// #420: si quien guarda pierde el sello, el aviso ya no tiene sentido.
+			dropSealIfLost();
 			setSuccessMsg("Cambios guardados correctamente");
 			setTimeout(() => setSuccessMsg(""), 3000);
 		} catch {

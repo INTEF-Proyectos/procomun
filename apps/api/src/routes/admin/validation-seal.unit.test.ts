@@ -109,6 +109,20 @@ function editMetadata(app: App, id: string, title: string) {
 	});
 }
 
+function uploadElpx(app: App, id: string) {
+	const form = new FormData();
+	form.append(
+		"file",
+		new File([readFileSync(ELPX_FIXTURE)], "entrega.elpx", {
+			type: "application/zip",
+		}),
+	);
+	return app.request(`/api/admin/elpx/upload/${id}`, {
+		method: "POST",
+		body: form,
+	});
+}
+
 /** Lee la fila tal cual: `validated_by` no sale en las selecciones públicas. */
 async function stored(id: string) {
 	const [resource] = await getDb()
@@ -275,25 +289,77 @@ describe("ediciones posteriores (#420)", () => {
 	test("subir un .elpx nuevo del autor lo quita; el de un curator, no", async () => {
 		const { id, author, curator } = await approvedByCurator();
 
-		const upload = (app: App) => {
-			const form = new FormData();
-			form.append(
-				"file",
-				new File([readFileSync(ELPX_FIXTURE)], "entrega.elpx", {
-					type: "application/zip",
-				}),
-			);
-			return app.request(`/api/admin/elpx/upload/${id}`, {
-				method: "POST",
-				body: form,
-			});
-		};
-
-		expect((await upload(curator.app)).status).toBe(200);
+		expect((await uploadElpx(curator.app, id)).status).toBe(200);
 		expect((await stored(id)).validatedAt).toBeInstanceOf(Date);
 
-		expect((await upload(author.app)).status).toBe(200);
+		expect((await uploadElpx(author.app, id)).status).toBe(200);
 		expect((await stored(id)).validatedAt).toBeNull();
+	});
+
+	test("un .elpx roto del autor también lo quita, aunque falle el proceso", async () => {
+		const { id, author } = await approvedByCurator();
+		const form = new FormData();
+		form.append(
+			"file",
+			new File(["no es un zip"], "roto.elpx", { type: "application/zip" }),
+		);
+
+		const res = await author.app.request(`/api/admin/elpx/upload/${id}`, {
+			method: "POST",
+			body: form,
+		});
+
+		expect(res.status).toBeGreaterThanOrEqual(400);
+		expect((await stored(id)).validatedAt).toBeNull();
+	});
+});
+
+describe("restaurar una versión (#420)", () => {
+	/**
+	 * Un curator crea el recurso con dos versiones del .elpx y otro lo aprueba:
+	 * queda con sello. Devuelve el id de la primera versión.
+	 */
+	async function sealedWithTwoVersions() {
+		const own = await adminAppFor("curator");
+		const reviewer = await adminAppFor("curator");
+		const id = await createComplete(own.app);
+		expect((await uploadElpx(own.app, id)).status).toBe(200);
+		expect((await uploadElpx(own.app, id)).status).toBe(200);
+		await changeStatus(own.app, id, "review");
+		expect((await changeStatus(reviewer.app, id, "published")).status).toBe(
+			200,
+		);
+		expect((await stored(id)).validatedAt).toBeInstanceOf(Date);
+
+		const versions = (await (
+			await own.app.request(`/api/admin/resources/${id}/versions`)
+		).json()) as Array<{ id: string; versionNumber: number }>;
+		const first = versions.find((version) => version.versionNumber === 1);
+		if (!first) throw new Error("sin versión 1");
+		return { id, own, reviewer, firstVersionId: first.id };
+	}
+
+	function restore(app: App, id: string, versionId: string) {
+		return app.request(
+			`/api/admin/resources/${id}/versions/${versionId}/restore`,
+			{ method: "POST" },
+		);
+	}
+
+	test("si un curator restaura una versión de su propio recurso, pierde el sello", async () => {
+		const { id, own, firstVersionId } = await sealedWithTwoVersions();
+
+		expect((await restore(own.app, id, firstVersionId)).status).toBe(200);
+
+		expect((await stored(id)).validatedAt).toBeNull();
+	});
+
+	test("si la restaura otro curator, lo conserva", async () => {
+		const { id, reviewer, firstVersionId } = await sealedWithTwoVersions();
+
+		expect((await restore(reviewer.app, id, firstVersionId)).status).toBe(200);
+
+		expect((await stored(id)).validatedAt).toBeInstanceOf(Date);
 	});
 });
 

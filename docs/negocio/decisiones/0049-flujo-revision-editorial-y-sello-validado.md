@@ -382,3 +382,10 @@ La adenda 2026-11-16 dejaba una duda abierta: un curator que aprueba su propio r
 Las otras dos dudas quedan como estaban: cualquier guardado del autor quita el sello, y `--mark-certified` no marca un certificado editado después de importarlo. Los importados que ya tienen el sello lo conservan.
 
 Implementación: `validationSealOnStatusChange(from, to, byAuthor)` y `keepsValidationOnEdit(role, isAuthor)` en `packages/db/src/validation-seal.ts`; `onPublicContentChanged` y la ruta de estado en la API; `ValidatedEditWarning` en la edición.
+
+## Adenda 2026-12-01 — revisión de #587
+
+* **Restaurar una versión.** Cambia el contenido público, así que sigue la misma regla que editar: si quien restaura es el autor del recurso, se pierde el sello, aunque sea curator o admin. Si restaura otra persona curator o admin, se conserva. Sustituye a lo que decía la adenda 2026-11-16, según la cual restaurar conservaba siempre el sello.
+* **`--mark-certified` y lo cambiado después de importar.** La columna `resources.content_changed_at` (migración 0037) anota el último cambio del contenido o de los metadatos públicos, sea quien sea quien lo hace, y la vuelta a borrador. `--mark-certified` no sella un recurso que la tenga. Tampoco sella uno con una versión nueva, un cambio de metadatos o de estado en `activity_events` o más de una subida en `upload_sessions`. Lo anterior a la columna que no deja ninguna de esas marcas (cambiar solo las etiquetas o borrar un adjunto) no se detecta.
+* **Texto del aviso.** «Lo perderá hasta que vuelva a pasar por revisión». Un recurso publicado no se puede devolver a revisión directamente, así que el aviso ya no dice que lo revisará un curator.
+

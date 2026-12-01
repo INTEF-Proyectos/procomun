@@ -5043,7 +5043,7 @@ tasks:
     date: 2026-11-19
     agent: "ingestas-y-migraciones"
     task: "Renumera la migración de #587 tras integrar la 0027"
-    status: In Progress
+    status: Done
     related: ["#587", "#596"]
     notes: "La migración 0026_resource_validation_seal pasa a 0031_resource_validation_seal. Se conserva su marca temporal y se actualiza el journal."
   T-2026-11-19-07351269:
@@ -5502,3 +5502,17 @@ tasks:
       ignora, y check-types fallaba en local pero no en CI. El esquema Drizzle
       seguía declarando único resource_id, que la migración 0007 ya había
       quitado. Sin migración nueva.
+  T-2026-12-01-08305754:
+    date: 2026-12-01
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Corrige lo encontrado en la revisión de #587 (sello «Validado»)"
+    status: Done
+    related: ["#420", "#587", "ADR-0049"]
+    notes: >
+      Restaurar una versión pasa por onPublicContentChanged. La columna
+      content_changed_at (en la 0037) impide que --mark-certified vuelva a
+      sellar lo cambiado o lo que volvió a borrador. El sello se quita antes de
+      tocar ficheros en las rutas del .elpx y de adjuntos. El aviso del editor
+      desaparece al guardar y las tarjetas de las colecciones muestran el
+      distintivo. tus se rehace si cambia UPLOAD_STORAGE_DIR. La entrada
+      T-2026-11-19-07271242 queda cerrada: la migración es ya la 0037.

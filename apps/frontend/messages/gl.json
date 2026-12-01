@@ -504,5 +504,5 @@
 	"validated_badge": "Validado",
 	"validated_badge_explanation": "Revisado polo equipo de curación de Procomún",
 	"validated_badge_on": "Validado o {date}",
-	"validated_edit_warning": "Este recurso ten o selo «Validado». Se gardas cambios, perderao ata que un curador o revise de novo."
+	"validated_edit_warning": "Este recurso ten o selo «Validado». Se gardas cambios, perderao ata que volva pasar por revisión."
 }

@@ -3,6 +3,7 @@ import {
 	isResourceValidated,
 	keepsValidationOnEdit,
 	validationSealOnStatusChange,
+	withSealAfterEdit,
 } from "./validation-seal.ts";
 
 // Issue #420, ADR-0049 (adenda 2026-11-16): reglas del sello «Validado».
@@ -73,5 +74,30 @@ describe("recurso propio", () => {
 	test("editarlo quita el sello aunque quien edita sea curator o admin", () => {
 		expect(keepsValidationOnEdit("curator", true)).toBe(false);
 		expect(keepsValidationOnEdit("admin", true)).toBe(false);
+	});
+});
+
+// Revisión de #587: el editor actualiza su copia tras guardar, sin recargar.
+describe("withSealAfterEdit", () => {
+	const sealed = {
+		editorialStatus: "published",
+		validatedAt: "2026-11-30T10:00:00.000Z",
+		validationSource: "review",
+	};
+
+	test("si guarda el autor, la copia queda sin sello", () => {
+		const after = withSealAfterEdit(sealed, "author", true);
+		expect(isResourceValidated(after)).toBe(false);
+		expect(after.validationSource).toBeNull();
+	});
+
+	test("si guarda un curator un recurso ajeno, no cambia", () => {
+		expect(withSealAfterEdit(sealed, "curator", false)).toBe(sealed);
+	});
+
+	test("si un curator guarda el suyo, también lo pierde", () => {
+		expect(
+			isResourceValidated(withSealAfterEdit(sealed, "curator", true)),
+		).toBe(false);
 	});
 });

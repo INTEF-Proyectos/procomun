@@ -2,11 +2,16 @@
 -- validated_at no nulo = recurso validado. validated_by es el curator o admin
 -- que lo aprobó (nulo en los importados con `certified`), y validation_source
 -- dice de dónde sale el sello: «review» (aprobado tras revisión) o «legacy».
+-- content_changed_at es el último cambio del contenido o los metadatos públicos
+-- (o la vuelta a borrador): con él, `--mark-certified` no sella lo cambiado
+-- después de importarlo.
 ALTER TABLE "resources" ADD COLUMN IF NOT EXISTS "validated_at" timestamp;
 --> statement-breakpoint
 ALTER TABLE "resources" ADD COLUMN IF NOT EXISTS "validated_by" text;
 --> statement-breakpoint
 ALTER TABLE "resources" ADD COLUMN IF NOT EXISTS "validation_source" varchar(20);
+--> statement-breakpoint
+ALTER TABLE "resources" ADD COLUMN IF NOT EXISTS "content_changed_at" timestamp;
 --> statement-breakpoint
 DO $$ BEGIN
 	ALTER TABLE "resources" ADD CONSTRAINT "resources_validated_by_user_id_fk"

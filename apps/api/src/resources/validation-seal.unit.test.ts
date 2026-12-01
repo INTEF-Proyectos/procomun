@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
+import { resources } from "@procomun/db/schema";
+import { eq } from "drizzle-orm";
 import { getDb } from "../db.ts";
 import { onPublicContentChanged } from "./validation-seal.ts";
 
@@ -52,6 +54,21 @@ describe("onPublicContentChanged", () => {
 				false,
 			);
 			expect(await validatedAt(id)).toBeInstanceOf(Date);
+		});
+	}
+
+	// Revisión de #587: `--mark-certified` lo usa para no volver a sellar.
+	for (const role of ["author", "curator"]) {
+		test(`anota el cambio de contenido aunque edite un ${role}`, async () => {
+			const id = await validatedResource();
+
+			await onPublicContentChanged(getDb().db, id, { role });
+
+			const [resource] = await getDb()
+				.db.select({ contentChangedAt: resources.contentChangedAt })
+				.from(resources)
+				.where(eq(resources.id, id));
+			expect(resource?.contentChangedAt).toBeInstanceOf(Date);
 		});
 	}
 

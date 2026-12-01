@@ -199,6 +199,9 @@ export interface CollectionResourceRecord {
 	/** La cuenta creadora existe y no está dada de baja (#541). */
 	createdByActive?: boolean;
 	editorialStatus: string;
+	/** Sello «Validado» (#420). */
+	validatedAt?: string | null;
+	validationSource?: string | null;
 	thumbnailUrl?: string | null;
 	elpxPreview?: ElpxCardPreview | null;
 }
