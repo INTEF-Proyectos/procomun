@@ -84,8 +84,13 @@ for (const role of ["author", "editor"] as const) {
 		await expect(
 			page.getByRole("tab", { name: "Mis colecciones" }),
 		).toHaveAttribute("aria-selected", "true");
+		// #613: cualquiera crea colecciones, pero una pública (como este
+		// itinerario importado) solo la borra el equipo editorial.
 		await expect(
-			page.getByRole("button", { name: /crear colecci[oó]n|eliminar/i }),
+			page.getByRole("button", { name: /crear colecci[oó]n/i }),
+		).toHaveCount(1);
+		await expect(
+			page.getByRole("button", { name: /eliminar/i }),
 		).toHaveCount(0);
 		await page
 			.getByRole("button", { name: "Editar Itinerario importado" })
