@@ -38,5 +38,11 @@
 	// mide nada.
 	// node_modules se lista explícitamente: declarar `exclude` anula el valor por
 	// defecto de TypeScript.
-	"exclude": ["node_modules", "apps/api/static/exelearning-editor"]
+	// local-data tampoco está versionado (.gitignore:19): guarda los .elpx que se
+	// extraen en local, con su JavaScript, y tsc daba errores que el CI no ve.
+	"exclude": [
+		"node_modules",
+		"apps/api/static/exelearning-editor",
+		"local-data"
+	]
 }

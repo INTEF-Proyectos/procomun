@@ -12,10 +12,10 @@ import { resources } from "./resources.ts";
 
 export const elpxProjects = pgTable("elpx_projects", {
 	id: text("id").primaryKey(),
+	// Sin UNIQUE: un recurso guarda un proyecto por versión (ADR-0039).
 	resourceId: text("resource_id")
 		.notNull()
-		.references(() => resources.id, { onDelete: "cascade" })
-		.unique(),
+		.references(() => resources.id, { onDelete: "cascade" }),
 	hash: varchar("hash", { length: 64 }).notNull().unique(),
 	extractPath: text("extract_path").notNull(),
 	originalFilename: text("original_filename").notNull(),

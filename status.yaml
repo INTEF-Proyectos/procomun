@@ -5491,3 +5491,14 @@ tasks:
     notes: >
       Decisión de negocio de 2026-11-25. Un curator o un admin que aprueba o
       edita su propio recurso no lo valida. Adenda 2026-11-30 de ADR-0049.
+  T-2026-11-30-22552522:
+    date: 2026-11-30
+    agent: "devops-sre + backend-api-servicios + qa-validacion"
+    task: "Excluir local-data de la comprobación de tipos y quitar del esquema el UNIQUE de elpx_projects.resource_id"
+    status: Done
+    related: ["ADR-0039"]
+    notes: >
+      tsc analizaba el JavaScript de los .elpx extraídos en local-data, que git
+      ignora, y check-types fallaba en local pero no en CI. El esquema Drizzle
+      seguía declarando único resource_id, que la migración 0007 ya había
+      quitado. Sin migración nueva.
