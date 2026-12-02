@@ -35,6 +35,9 @@ export type RelatedResourceCard = {
 	license: string;
 	author: string | null;
 	editorialStatus: string;
+	/** Sello «Validado» (#420). */
+	validatedAt: Date | string | null;
+	validationSource: string | null;
 	updatedAt: Date | string | null;
 	score: number;
 	signals: RecommendationSignals;
@@ -60,6 +63,8 @@ type SignalRow = {
 	license: string;
 	author: string | null;
 	editorial_status: string;
+	validated_at: Date | string | null;
+	validation_source: string | null;
 	updated_at: Date | string | null;
 	shared_subjects: string | number;
 	shared_levels: string | number;
@@ -179,6 +184,8 @@ export async function loadRecommendationSignalRows(
 			c.license,
 			c.author,
 			c.editorial_status,
+			c.validated_at,
+			c.validation_source,
 			c.updated_at,
 			(
 				SELECT count(*)::int
@@ -228,6 +235,24 @@ export async function loadRecommendationSignalRows(
 		CROSS JOIN seed_query sq
 		WHERE c.deleted_at IS NULL
 			AND c.editorial_status = 'published'
+			-- #568: los relacionados son descubrimiento: solo validados. Los del
+			-- mismo autor entran sin sello para su tira, que sigue la excepción
+			-- del autor; getRelatedResourcesById los deja fuera de la lista general.
+			AND (
+				c.validated_at IS NOT NULL
+				OR (
+					s.created_by IS NOT NULL
+					AND c.created_by IS NOT NULL
+					AND s.created_by = c.created_by
+				)
+				OR (
+					s.author IS NOT NULL
+					AND trim(s.author) <> ''
+					AND c.author IS NOT NULL
+					AND lower(regexp_replace(trim(c.author), '\\s+', ' ', 'g'))
+						= lower(regexp_replace(trim(s.author), '\\s+', ' ', 'g'))
+				)
+			)
 			AND c.id <> s.id
 			AND (
 				EXISTS (
@@ -297,6 +322,8 @@ function toCard(
 		license: row.license,
 		author: row.author,
 		editorialStatus: row.editorial_status,
+		validatedAt: row.validated_at ?? null,
+		validationSource: row.validation_source ?? null,
 		updatedAt: row.updated_at,
 		score: scored.score,
 		signals: scored.signals,
@@ -331,7 +358,11 @@ export async function getRelatedResourcesById(
 		Math.max(limit + SAME_AUTHOR_LIMIT, RELATED_POOL_CAP),
 	);
 
-	const relatedScored = allScored.slice(0, limit);
+	// #568: la lista general solo propone validados. «Más del mismo autor»
+	// muestra todos sus publicados, como su ficha de autor.
+	const relatedScored = allScored
+		.filter((scored) => byId.get(scored.id)?.validated_at != null)
+		.slice(0, limit);
 	const sameAuthorScored = pickSameAuthorExtras(
 		relatedScored,
 		allScored,

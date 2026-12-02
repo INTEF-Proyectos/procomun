@@ -4,6 +4,7 @@ import {
 	validateCreateResource,
 	validateUpdateResource,
 } from "@procomun/db/validation";
+import { withSealAfterEdit } from "@procomun/db/validation-seal";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { EducationalClassificationEditor } from "../islands/resources/EducationalClassificationFields.tsx";
@@ -30,6 +31,7 @@ import { url } from "../lib/paths.ts";
 import { keepsAccessAfterStatusChange } from "../lib/resource-access.ts";
 import { hasMinRole } from "../lib/shared-utils.ts";
 import { statusChangeFeedback } from "../lib/status-change-errors.ts";
+import { ValidatedEditWarning } from "../ui/ValidatedBadge.tsx";
 import {
 	DeleteResourceAction,
 	deleteResourceRedirectPath,
@@ -206,6 +208,24 @@ export default function EditarPage() {
 		}
 		exeHasChangesRef.current = false;
 	}, []);
+
+	// #420: tras guardar, la API ya ha quitado el sello si quien edita no lo
+	// conserva; se refleja en la copia local para retirar el aviso.
+	function dropSealIfLost() {
+		setResource((current) =>
+			current
+				? withSealAfterEdit(
+						current,
+						userRole,
+						sessionUser?.id === current.createdBy,
+					)
+				: current,
+		);
+	}
+	// El uploader se crea una vez; el ref le da siempre el rol y la sesión
+	// actuales sin volver a crearlo.
+	const dropSealIfLostRef = useRef(dropSealIfLost);
+	dropSealIfLostRef.current = dropSealIfLost;
 
 	const handleExeSave = useCallback(
 		async (payload: {
@@ -455,6 +475,40 @@ export default function EditarPage() {
 									? `${count} archivo${count !== 1 ? "s" : ""} subido${count !== 1 ? "s" : ""}. Paquete .elpx actualizado.`
 									: "Paquete .elpx actualizado.",
 							);
+							const statusEl = document.getElementById("elpx-auto-status");
+							if (!statusEl) return;
+							statusEl.textContent = "Generando paquete .elpx...";
+							statusEl.className = "edit-upload-status edit-upload-loading";
+							statusEl.style.display = "block";
+							try {
+								const result = await api.generateElpx(id);
+								// #420: los adjuntos y el .elpx nuevo quitan el sello.
+								dropSealIfLostRef.current();
+								statusEl.textContent =
+									count > 0
+										? `${count} archivo${count !== 1 ? "s" : ""} subido${count !== 1 ? "s" : ""}. Paquete .elpx actualizado.`
+										: "Paquete .elpx actualizado.";
+								statusEl.className = "edit-upload-status edit-upload-success";
+								setTimeout(() => {
+									statusEl.style.display = "none";
+								}, 5000);
+
+								// Refresh the preview iframe with the new URL so deleted
+								// files disappear without a full page reload (DEF-008).
+								const iframe = document.querySelector<HTMLIFrameElement>(
+									".edit-preview-iframe",
+								);
+								if (iframe && result.previewUrl) {
+									iframe.src = result.previewUrl;
+								} else if (iframe && !result.previewUrl) {
+									// No preview available anymore – hide the section
+									const section = iframe.closest(".edit-preview-section");
+									if (section) (section as HTMLElement).style.display = "none";
+								}
+							} catch (err) {
+								statusEl.textContent = `Error al generar .elpx: ${(err as Error).message || "Error desconocido"}`;
+								statusEl.className = "edit-upload-status edit-upload-error";
+							}
 						},
 			});
 			if (cancelled) uploader?.destroy();
@@ -541,6 +595,8 @@ export default function EditarPage() {
 
 			// Las familias que se han borrado al quitar FP ya no se avisan.
 			setProfessionalFamilyIds(payload.professionalFamilyIds);
+			// #420: si quien guarda pierde el sello, el aviso ya no tiene sentido.
+			dropSealIfLost();
 			setSuccessMsg("Cambios guardados correctamente");
 			setTimeout(() => setSuccessMsg(""), 3000);
 		} catch {
@@ -769,6 +825,12 @@ export default function EditarPage() {
 						{successMsg}
 					</div>
 				)}
+				{/* #420: el autor pierde el sello «Validado» si guarda cambios. */}
+				<ValidatedEditWarning
+					resource={res}
+					userRole={userRole}
+					isAuthor={sessionUser?.id === res.createdBy}
+				/>
 
 				<form className="edit-grid" onSubmit={handleFormSubmit} noValidate>
 					{/* Left column */}

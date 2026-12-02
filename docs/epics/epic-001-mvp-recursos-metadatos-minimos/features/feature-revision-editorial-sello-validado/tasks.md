@@ -74,3 +74,42 @@ Se añade a la fase 1:
 - [ ] `validation_status` en `resources`, con las acciones `request_validation`, `withdraw_validation_request`, `validate`, `request_changes` y `deny_validation` sobre publicados
 - [ ] Vistas «Validación solicitada» y «Publicados sin validar» en la cola, con sus filtros
 - [ ] e2e de la validación de lo publicado: el editor publica y pide la validación, y el curator la valida
+
+## 2026-11-16 — Sello «Validado» (#420)
+
+Decidido en #420 (propuesta del 2026-11-03, aprobada por @jacoboAlcantara): sello al «Aprobar y publicar» de un curator o un admin, sin sello en la publicación directa del editor, sello en los importados con `certified`, visible en la ficha y en las tarjetas, se conserva con las ediciones de curator y admin y se pierde con las del autor. El filtro «Solo validados» va en #568. Detalle en la adenda 2026-11-16 de ADR-0049.
+
+- [x] Migración 0026 (`validated_at`, `validated_by`, `validation_source`) y `setup.ts`
+- [x] `packages/db/src/validation-seal.ts`: `validationSealOnStatusChange`, `keepsValidationOnEdit` e `isResourceValidated`
+- [x] Sello al «Aprobar y publicar» (`review → published`), que se conserva al archivar y se quita al volver a borrador
+- [x] `onPublicContentChanged` en metadatos (admin y API v1), etiquetas, `.elpx` (subir, guardar y generar) y adjuntos (subir y borrar), con un test por ruta
+- [x] `validatedAt` y `validationSource` en el detalle, los listados, las colecciones, los relacionados y los favoritos, sin `validated_by`
+- [x] Distintivo «Validado» en la ficha y en las tarjetas, y aviso en el editor, en los cinco idiomas
+- [x] `isLegacyCertified` y sello al importar, con `importedValidated` y `certifiedAsDraft` en el informe
+- [x] `import:legacy-procomun --mark-certified [--dry-run]` con informe
+- [ ] Evento `validation_removed` cuando exista `resource_editorial_events` (fase 1a)
+- [ ] `validated` en los feeds
+- [ ] Filtro «Solo validados» (#568)
+
+## Actualización 2026-11-30 — el sello lo da siempre otra persona (#420)
+
+- [x] Aprobar el recurso propio lo publica sin sello, también si quien aprueba es curator o admin.
+- [x] Editar el recurso propio quita el sello, también si quien edita es curator o admin; el aviso del editor lo tiene en cuenta.
+- [x] Pruebas en `packages/db/src/validation-seal.unit.test.ts` y `apps/api/src/routes/admin/validation-seal.unit.test.ts`.
+- [x] Adenda 2026-11-30 en ADR-0049.
+
+## Actualización 2026-11-30 — «Más del mismo autor» sigue la excepción del autor (#568)
+
+- [x] La tira «Más del mismo autor» muestra todos los publicados del autor, con sello o sin él; los relacionados siguen solo con validados.
+- [x] Prueba en `apps/api/src/recommendations/service.unit.test.ts`.
+- [x] Adenda 2026-11-30 en ADR-0049.
+
+## Actualización 2026-12-01 — revisión de #587
+
+- [x] Restaurar una versión de un recurso propio quita el sello, también a curator y admin; si la restaura otra persona, lo conserva.
+- [x] `content_changed_at` (migración 0037) anota cada cambio de contenido o metadatos públicos y la vuelta a borrador. `--mark-certified` no sella lo que la tenga, ni lo que tenga un cambio de estado o más de una subida.
+- [x] El sello se quita antes del primer cambio en las rutas del `.elpx` (subir, guardar y generar) y al terminar una subida por tus: un fallo a medias ya no lo deja puesto.
+- [x] El aviso del editor desaparece tras guardar, y el texto ya no promete una revisión que no hay forma de pedir.
+- [x] Distintivo «Validado» en las tarjetas de la página de una colección.
+- [x] El servidor tus se rehace si cambia `UPLOAD_STORAGE_DIR`; los tests ya no dependen del orden de los ficheros.
+- [x] Nota: las menciones a la migración 0026 de este fichero y de `status.yaml` corresponden a la `0037_resource_validation_seal` actual.

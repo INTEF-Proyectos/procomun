@@ -13,6 +13,8 @@ import {
 	generateElpxFromFiles,
 	listElpxThemes,
 } from "../../services/elpx-generator.ts";
+import { onPublicContentChanged } from "../../resources/validation-seal.ts";
+import { generateElpxFromFiles } from "../../services/elpx-generator.ts";
 import {
 	parseElpxMetadata,
 	processElpxUpload,
@@ -92,6 +94,10 @@ elpxAdminRoutes.post(
 		if (!isElpxFile(file.name)) {
 			return c.json({ error: "El archivo debe ser .elpx" }, 400);
 		}
+
+		// #420: un .elpx nuevo del autor quita el sello «Validado». Antes del
+		// primer cambio: si el proceso falla a medias, no queda con sello.
+		await onPublicContentChanged(getDb().db, resourceId, user);
 
 		const config = getUploadConfig();
 		const existingMediaRows = await repo.listMediaItemsForResource(
@@ -176,7 +182,6 @@ elpxAdminRoutes.post(
 			elpxProjectId,
 			createdBy: user.id,
 		});
-
 		return c.json({
 			ok: true,
 			uploadId,
@@ -207,6 +212,10 @@ elpxAdminRoutes.post("/save/:resourceId", requireRole("author"), async (c) => {
 	if (!file || !(file instanceof File)) {
 		return c.json({ error: "Se requiere un archivo .elpx" }, 400);
 	}
+
+	// #420: guardar desde el editor como autor quita el sello «Validado».
+	// Antes del primer cambio: si el proceso falla a medias, no queda con sello.
+	await onPublicContentChanged(getDb().db, resourceId, user);
 
 	const config = getUploadConfig();
 	const filename = file.name || "project.elpx";
@@ -274,7 +283,6 @@ elpxAdminRoutes.post("/save/:resourceId", requireRole("author"), async (c) => {
 		elpxProjectId,
 		createdBy: user.id,
 	});
-
 	return c.json({
 		ok: true,
 		hash: result.hash,
@@ -377,6 +385,30 @@ elpxAdminRoutes.post(
 					: "Error al generar el paquete .elpx";
 			return c.json({ error: message }, 500);
 		}
+
+		// #420: un .elpx nuevo del autor quita el sello «Validado». Antes del
+		// primer cambio: si el proceso falla a medias, no queda con sello.
+		await onPublicContentChanged(getDb().db, resourceId, user);
+
+		const existingElpx = await repo.getElpxProjectByResourceId(
+			getDb().db,
+			resourceId,
+		);
+		if (existingElpx) {
+			await retireWorkingCopyProject(getDb().db, existingElpx);
+		}
+
+		const prevGenerated = mediaRows.filter(
+			(m) => m.filename === "recurso-generado.elpx",
+		);
+		await Promise.all(
+			prevGenerated.map(async (m) => {
+				if (m.uploadId) {
+					await retireUploadArtifacts(getDb().db, m.uploadId, config);
+				}
+				await repo.deleteMediaItem(getDb().db, m.id).catch(() => {});
+			}),
+		);
 
 		const uploadId = crypto.randomUUID();
 		const storagePath = path.join(config.storageDir, uploadId);

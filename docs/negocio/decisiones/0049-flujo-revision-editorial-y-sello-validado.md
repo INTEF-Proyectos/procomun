@@ -317,3 +317,113 @@ Después, las del flujo:
 11. **Lo ya aprobado en la plataforma nueva:** ¿se recupera el sello de los recursos que un curator publicó desde `review`, a partir de `activity_events`? Es posible para lo que siga en esa tabla, con un informe previo.
 12. **Quién validó:** ¿se muestra en la ficha? La propuesta es que no: solo «Validado» y la fecha.
 13. **Relevancia y filtro:** ¿suben los validados en los resultados? La propuesta es que no por ahora. Si el sello va a ser escaso, ¿se adelanta el filtro «Solo validados» a la fase 1?
+
+## Adenda 2026-11-16 — Sello «Validado» implementado (#420)
+
+### Decidido en #420
+
+El 2026-11-03 @jacoboAlcantara aprobó la propuesta («Veo genial la propuesta»):
+
+* Llevan el sello los recursos que un curator o un admin publica tras revisarlos: el resultado de «Aprobar y publicar» (`review → published`).
+* Los que publica directamente un editor quedan publicados, pero sin sello.
+* Los importados con `certified` activo también lo llevan.
+* El sello se ve en la ficha y en la tarjeta de los listados.
+* Si edita un curator o un admin, el recurso lo conserva. Si lo edita su autor, lo pierde hasta que se revise de nuevo.
+* El filtro «Solo validados» del buscador queda para #568.
+
+### Qué se implementa
+
+Es la parte del sello de la fase 1b y el distintivo de la fase 1c, sobre el flujo de estados actual. No incluye los estados nuevos, el historial, los comentarios, las notificaciones ni la validación de lo publicado (opciones H2 y H3), que siguen pendientes de R1 a R4.
+
+* **Columnas (punto 9, opción F2).** Migración 0026: `validated_at`, `validated_by` (FK a `user`, `ON DELETE SET NULL`) y `validation_source` (`review` o `legacy`, con `CHECK`), también en `setup.ts`. Un recurso está validado si está publicado y tiene `validated_at`.
+* **Reglas compartidas.** `packages/db/src/validation-seal.ts`, que usan el servidor y el frontend:
+  * `validationSealOnStatusChange(desde, hacia)`: `review → published` pone el sello; volver a `draft` o a `review` lo quita (`archived → draft`); el resto lo deja igual. `draft → published` no lo pone y archivar lo conserva.
+  * `keepsValidationOnEdit(rol)`: curator y admin lo conservan.
+  * `isResourceValidated(recurso)`.
+* **Al cambiar de estado.** `PATCH /api/admin/resources/:id/status` pasa el resultado a `updateEditorialStatus`, que guarda fecha, quien aprueba y `review`. La moderación de denuncias archiva sin tocar el sello.
+* **Al editar.** `onPublicContentChanged` (`apps/api/src/resources/validation-seal.ts`) quita el sello si quien edita no es curator ni admin. Se llama en todas las rutas que cambian lo público: metadatos (`PATCH /api/admin/resources/:id` y `PUT /api/v1/publish/resources/:id`, que incluyen palabras clave, áreas y familias), etiquetas (`PUT /api/admin/tags/resources/:id`), `.elpx` (subir, guardar desde el editor y generar) y adjuntos (subida tus y borrado). Restaurar una versión solo lo pueden hacer curator y admin, así que lo conserva. No hay evento `validation_removed` porque aún no existe `resource_editorial_events` (fase 1a).
+* **Lectura.** `validatedAt` y `validationSource` salen en el detalle, los listados, los recursos de una colección y los relacionados. `validated_by` no sale en ninguna respuesta pública (pregunta 12).
+* **Interfaz.** Distintivo «Validado» (`ui/ValidatedBadge.tsx`) en la tarjeta de los listados (catálogo, autor, etiqueta, favoritos y relacionados) y en la cabecera de la ficha, con «Revisado por el equipo de curación de Procomún» y la fecha. En los importados no hay fecha. Se identifica por el texto; el icono va con `aria-hidden` y los colores salen de los tokens. En el editor, el autor de un recurso validado ve el aviso de que lo perderá si guarda cambios. Textos en es, en, ca, gl y eu.
+* **Importados (punto 10).** `isLegacyCertified` cuenta `1`, como número o como texto. El importador pone el sello (`legacy`, sin `validated_by`) solo si el recurso entra publicado; el informe da `importedValidated` y `certifiedAsDraft`. Para lo ya importado, `import:legacy-procomun --mark-certified --source-dir <ruta> [--dry-run]`. Marca solo los certificados con `published: 1` en origen que siguen publicados, sin sello y sin editar. «Editado» es tener una fila en `resource_versions` o un `resource_updated` en `activity_events`. No se usa `updated_at`, porque también lo cambian la extracción de texto y las correcciones del importador. Nunca quita un sello y repetirlo no cambia nada.
+
+### Decisiones tomadas al implementar
+
+* **Autoaprobación (pregunta 6).** Si un curator o un admin aprueba su propio recurso desde `review`, también recibe el sello: es la regla literal de #420. Queda como pregunta para el equipo.
+* **`validated_at` de los importados.** Es la fecha de la importación o de `--mark-certified`, porque el JSON no trae la de la validación. Por eso la ficha no la enseña.
+* **Cualquier guardado del autor quita el sello**, aunque no cambie nada. Detectar cambios reales obligaría a comparar todos los campos y asociaciones. El aviso del editor lo advierte.
+
+### Pendiente
+
+* La fecha, el actor y el motivo de la retirada del sello, cuando exista el historial (fase 1a).
+* La validación de lo publicado (H2 y H3), pendiente de R1 a R4.
+* El filtro «Solo validados» y la regla de visibilidad de #568.
+* `validated` en los feeds.
+
+## Renumeración de la migración — 2026-11-19
+
+`0026_resource_validation_seal` pasa a `0031_resource_validation_seal` tras integrar la 0027 de «Artículo». Se conserva el orden de integración #586, #585 y #587.
+
+## Adenda 2026-11-17 — solo lo validado sale en el descubrimiento (#568)
+
+**Decisión del equipo (#568, 2026-11-16).** Desde el primer día, sin periodo transitorio, los buscadores, Novedades, el sitemap y los listados generales de la API pública solo enseñan recursos publicados con el sello. Hay dos excepciones, que solo abarcan recursos **publicados** (nunca borradores, en revisión, archivados ni eliminados) y no cambian ningún permiso:
+
+* **Dentro de una colección** se ven todos sus recursos publicados, validados o no.
+* **La búsqueda por autor** (su ficha pública) trae todos sus publicados.
+
+Un publicado sin sello se sigue abriendo por su enlace directo, y su creador lo ve en su espacio personal.
+
+**Superficies.** Un único filtro `validatedOnly` (`validated_at IS NOT NULL`) en `listResources` y en la búsqueda de texto completo:
+
+| Superficie | Regla |
+| --- | --- |
+| `GET /api/v1/resources` (Explorar, Novedades de la portada, filtros, paginación y total) | solo validados |
+| `GET /api/v1/tags/…` (recursos de una etiqueta) | solo validados |
+| `GET /api/v1/search` (texto completo) | solo validados |
+| Feeds generales (`/feeds/atom/resources`, `/feeds/rss/resources`) | solo validados |
+| Relacionados de la ficha (`/resources/:slug/related`), incluida la tira del mismo autor | solo validados |
+| Ficha pública del autor (`/authors/:id`) y su feed | todos sus publicados |
+| Colecciones (ficha, API y feed) | todos sus publicados |
+| Ficha por enlace (`/resources/:slug`) | sin cambios |
+
+* **Relacionados.** Son una superficie de descubrimiento, así que se tratan como un listado general. La tira «Más del mismo autor» sale del mismo conjunto de candidatos y hereda la regla.
+* **Sitemap.** No existe todavía; cuando se haga, debe usar `validatedOnly`.
+* **Semilla de desarrollo.** Los recursos publicados de `seed` y `seed:resources` llevan el sello, para que Explorar y los e2e no se queden vacíos.
+* **Pérdida del sello.** Como la regla se evalúa en cada consulta, un recurso que pierde el sello (#420) desaparece de inmediato de esas superficies y sigue accesible por enlace.
+
+**Validación.** `apps/api/src/public/validated-discovery.unit.test.ts` (listado y total, texto completo, feed general, relacionados, pérdida del sello, enlace directo, autor y su feed, colección) y los casos nuevos de `apps/cli/src/commands/seed.unit.test.ts` (demo) y `apps/api/src/routes/dev.unit.test.ts` (`seed:resources`).
+
+## Renumeración de la migración — 2026-11-23
+
+`0031_resource_validation_seal` pasa a `0035_resource_validation_seal`, con `when` 1794400000000. Al integrar `main` entra la `0032_collection_views` (1794100000000). Además, el stack de colecciones (#622 y #623) reserva la 0033 y la 0034. Con la marca anterior, el migrador de Drizzle se saltaría el sello en cualquier base que ya tuviera la 0032. El stack del sello (#518, #587 y #588) debe mezclarse después del de colecciones. Si se mezcla antes, la 0033 y la 0034 tendrán que pasar detrás de la 0035.
+
+### Integración tras la migración de metadatos de itinerarios (2026-11-25)
+
+La migración del sello de la PR #587 pasa a `0037_resource_validation_seal` con `when` 1794600000000, después de la `0036_collection_legacy_imported_metadata` ya integrada. Así Drizzle aplica el sello también en las bases que ya ejecutaron la 0036.
+
+## Adenda 2026-11-30 — el sello lo da siempre otra persona (#420)
+
+La adenda 2026-11-16 dejaba una duda abierta: un curator que aprueba su propio recurso también le daba el sello. Respuesta de negocio (jacoboAlcantara, 2026-11-25, en #420): no. Toda validación debe hacerla una persona distinta del autor, y eso incluye a los administradores.
+
+* **Aprobar el recurso propio.** `review → published` hecho por quien creó el recurso lo publica sin sello, y quita el que tuviera. Vale igual para curator y admin.
+* **Editar el recurso propio.** Si quien edita es su autor, el recurso pierde el sello aunque esa persona sea curator o admin. Un curator o un admin que edita un recurso ajeno lo sigue conservando.
+* **Quién es el autor.** La cuenta que creó el recurso (`resources.created_by`).
+
+Las otras dos dudas quedan como estaban: cualquier guardado del autor quita el sello, y `--mark-certified` no marca un certificado editado después de importarlo. Los importados que ya tienen el sello lo conservan.
+
+Implementación: `validationSealOnStatusChange(from, to, byAuthor)` y `keepsValidationOnEdit(role, isAuthor)` en `packages/db/src/validation-seal.ts`; `onPublicContentChanged` y la ruta de estado en la API; `ValidatedEditWarning` en la edición.
+
+## Adenda 2026-11-30 — «Más del mismo autor» sigue la excepción del autor (#568)
+
+La tabla de superficies trataba los relacionados de la ficha como descubrimiento, «incluida la tira del mismo autor». Respuesta de negocio (jacoboAlcantara, 2026-11-25, en #568): la tira debe seguir la excepción del autor.
+
+* **Relacionados** (`data` de `/resources/:slug/related`): solo validados, sin cambios.
+* **«Más del mismo autor»** (`sameAuthor` de la misma respuesta): todos los publicados del autor, tengan sello o no, igual que su ficha pública.
+* Un publicado sin sello de otra persona sigue sin aparecer en ninguna de las dos listas.
+
+Implementación: `apps/api/src/recommendations/service.ts`. La consulta admite como candidatos los publicados sin sello del mismo autor y `getRelatedResourcesById` los deja fuera de la lista general.
+
+## Adenda 2026-12-01 — revisión de #587
+
+* **Restaurar una versión.** Cambia el contenido público, así que sigue la misma regla que editar: si quien restaura es el autor del recurso, se pierde el sello, aunque sea curator o admin. Si restaura otra persona curator o admin, se conserva. Sustituye a lo que decía la adenda 2026-11-16, según la cual restaurar conservaba siempre el sello.
+* **`--mark-certified` y lo cambiado después de importar.** La columna `resources.content_changed_at` (migración 0037) anota el último cambio del contenido o de los metadatos públicos, sea quien sea quien lo hace, y la vuelta a borrador. `--mark-certified` no sella un recurso que la tenga. Tampoco sella uno con una versión nueva, un cambio de metadatos o de estado en `activity_events` o más de una subida en `upload_sessions`. Lo anterior a la columna que no deja ninguna de esas marcas (cambiar solo las etiquetas o borrar un adjunto) no se detecta.
+* **Texto del aviso.** «Lo perderá hasta que vuelva a pasar por revisión». Un recurso publicado no se puede devolver a revisión directamente, así que el aviso ya no dice que lo revisará un curator.

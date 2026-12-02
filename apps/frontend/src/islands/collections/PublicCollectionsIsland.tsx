@@ -34,6 +34,7 @@ import { formatDateLong } from "../../lib/shared-utils.ts";
 import { trackViewOnce } from "../../lib/view-tracking.ts";
 import { ResourceByline } from "../../ui/AuthorLinks.tsx";
 import { CardTypeMarker } from "../../ui/CardTypeMarker.tsx";
+import { ValidatedBadge } from "../../ui/ValidatedBadge.tsx";
 import { EducationalSearchFilters } from "../catalog/EducationalSearchFilters.tsx";
 import { KnowledgeAreaSearchFilters } from "../catalog/KnowledgeAreaSearchFilters.tsx";
 import { KeywordCatalogField } from "../resources/KeywordCatalogField.tsx";
@@ -62,6 +63,13 @@ function coverStyle(coverImageUrl?: string | null) {
 	return {
 		backgroundImage: `linear-gradient(rgba(15, 76, 207, 0.12), rgba(15, 76, 207, 0.42)), url("${coverImageUrl}")`,
 	};
+}
+
+/** Texto del contador de resultados, concordado en número (#606). */
+function collectionsCountLabel(total: number): string {
+	return total === 1
+		? "1 colección publicada"
+		: `${total} colecciones publicadas`;
 }
 
 /** La página pedida queda más allá de la última con resultados. */
@@ -268,6 +276,7 @@ export function CollectionDetailContent({
 									<span>
 										<ResourceByline resource={resource} />
 									</span>
+									<ValidatedBadge resource={resource} />
 								</div>
 							</article>
 						);
@@ -605,7 +614,7 @@ export function PublicCollectionsIsland() {
 						<h2 id="collections-results-title" aria-live="polite">
 							{loading
 								? "Cargando colecciones..."
-								: `${total} colecciones publicadas`}
+								: collectionsCountLabel(total)}
 						</h2>
 					</div>
 				</div>
@@ -689,4 +698,9 @@ export function PublicCollectionsIsland() {
 	);
 }
 
-export { activeFilterCount, pageOutOfRange, readCollectionLocation };
+export {
+	activeFilterCount,
+	collectionsCountLabel,
+	pageOutOfRange,
+	readCollectionLocation,
+};
