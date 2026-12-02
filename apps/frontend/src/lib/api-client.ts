@@ -46,6 +46,9 @@ export interface Resource {
 	/** La cuenta creadora existe y no está dada de baja (#541). */
 	createdByActive?: boolean;
 	assignedCuratorId?: string | null;
+	/** Sello «Validado» (#420): fecha y origen («review» o «legacy»). */
+	validatedAt?: string | null;
+	validationSource?: string | null;
 	createdAt: string | number | Date | null;
 	updatedAt: string | number | Date | null;
 	deletedAt: unknown;
@@ -110,6 +113,9 @@ export interface RelatedResource {
 	license: string;
 	author: string | null;
 	editorialStatus?: string;
+	/** Sello «Validado» (#420). */
+	validatedAt?: string | null;
+	validationSource?: string | null;
 	score: number;
 	elpxPreview?: ElpxCardPreview | null;
 	signals?: {
@@ -198,6 +204,9 @@ export interface CollectionResourceRecord {
 	/** La cuenta creadora existe y no está dada de baja (#541). */
 	createdByActive?: boolean;
 	editorialStatus: string;
+	/** Sello «Validado» (#420). */
+	validatedAt?: string | null;
+	validationSource?: string | null;
 	thumbnailUrl?: string | null;
 	elpxPreview?: ElpxCardPreview | null;
 }

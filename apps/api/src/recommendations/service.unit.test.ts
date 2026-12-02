@@ -31,6 +31,10 @@ async function publish(
 		...data,
 		editorialStatus: "published",
 	});
+	// #568: los relacionados solo proponen recursos validados.
+	await repo.updateEditorialStatus(db(), created.id, "published", "1", {
+		validationSeal: "grant",
+	});
 	return created;
 }
 
@@ -211,6 +215,38 @@ describe("getRelatedResourcesById — multi-signal ranking", () => {
 		}
 		expect(result.sameAuthor.every((r) => r.signals.sameAuthor)).toBe(true);
 		expect(result.sameAuthor.some((r) => relatedIds.has(r.id))).toBe(false);
+	});
+
+	// Decisión de 2026-11-25 en #568: la tira sigue la excepción del autor.
+	test("«Más del mismo autor» incluye sus publicados sin sello; los relacionados no", async () => {
+		const author = `Autora Excepción ${crypto.randomUUID().slice(0, 8)}`;
+		const seed = await publish({
+			title: `Seed excepción ${crypto.randomUUID().slice(0, 8)}`,
+			author,
+			subjects: ["ciencias"],
+		});
+		const unsealed = await repo.createResource(db(), {
+			...base,
+			title: `Sin sello de la autora ${crypto.randomUUID().slice(0, 8)}`,
+			author,
+			subjects: ["ciencias"],
+			editorialStatus: "published",
+		});
+		const stranger = await repo.createResource(db(), {
+			...base,
+			title: `Sin sello de otra persona ${crypto.randomUUID().slice(0, 8)}`,
+			author: "Otra Persona",
+			subjects: ["ciencias"],
+			editorialStatus: "published",
+		});
+
+		const result = await getRelatedResourcesById(db(), seed.id, 6);
+
+		expect(result.data.map((r) => r.id)).not.toContain(unsealed.id);
+		expect(result.sameAuthor.map((r) => r.id)).toContain(unsealed.id);
+		expect(
+			[...result.data, ...result.sameAuthor].map((r) => r.id),
+		).not.toContain(stranger.id);
 	});
 
 	test("dos recursos sin idioma no cuentan como mismo idioma (#473)", async () => {
