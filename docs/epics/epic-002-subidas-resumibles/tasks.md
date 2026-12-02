@@ -77,3 +77,10 @@ En desarrollo
 ## Actualización 2026-11-30 — el cambio de estilo no crea versión
 
 - [x] Cambiar el estilo de un paquete generado sustituye el paquete de la versión vigente: no alarga el historial ni ocupa más cuota. Decisión en la adenda 2026-11-30 de ADR-0039; tareas en la épica 005.
+
+## Actualización 2026-12-02 — integración de #654 con main
+
+- [x] Unificar la regeneración. Retira el sello «Validado» después de reservar cuota y conserva los adjuntos anteriores hasta publicar el paquete nuevo.
+- [x] Añadir una regresión para el sello en la regeneración rechazada por cuota y en el cambio de estilo que sí se publica.
+- [ ] Identificar los paquetes generados por su procedencia. Una entrega subida con el nombre `recurso-generado.elpx` puede confundirse con un paquete generado.
+- [ ] Comprobar bajo el bloqueo de la transacción que la versión vigente sigue siendo la prevista antes de sustituirla al cambiar de estilo.

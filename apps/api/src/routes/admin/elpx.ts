@@ -8,13 +8,12 @@ import { type AuthEnv, requireRole } from "../../auth/middleware.ts";
 import { canManageResource, getCurrentUser } from "../../auth/roles.ts";
 import { getDb } from "../../db.ts";
 import { elpxPreviewUrlForStatus } from "../../elpx/preview-token.ts";
+import { onPublicContentChanged } from "../../resources/validation-seal.ts";
 import {
 	DEFAULT_ELPX_THEME,
 	generateElpxFromFiles,
 	listElpxThemes,
 } from "../../services/elpx-generator.ts";
-import { onPublicContentChanged } from "../../resources/validation-seal.ts";
-import { generateElpxFromFiles } from "../../services/elpx-generator.ts";
 import {
 	parseElpxMetadata,
 	processElpxUpload,
@@ -386,30 +385,6 @@ elpxAdminRoutes.post(
 			return c.json({ error: message }, 500);
 		}
 
-		// #420: un .elpx nuevo del autor quita el sello «Validado». Antes del
-		// primer cambio: si el proceso falla a medias, no queda con sello.
-		await onPublicContentChanged(getDb().db, resourceId, user);
-
-		const existingElpx = await repo.getElpxProjectByResourceId(
-			getDb().db,
-			resourceId,
-		);
-		if (existingElpx) {
-			await retireWorkingCopyProject(getDb().db, existingElpx);
-		}
-
-		const prevGenerated = mediaRows.filter(
-			(m) => m.filename === "recurso-generado.elpx",
-		);
-		await Promise.all(
-			prevGenerated.map(async (m) => {
-				if (m.uploadId) {
-					await retireUploadArtifacts(getDb().db, m.uploadId, config);
-				}
-				await repo.deleteMediaItem(getDb().db, m.id).catch(() => {});
-			}),
-		);
-
 		const uploadId = crypto.randomUUID();
 		const storagePath = path.join(config.storageDir, uploadId);
 		await mkdir(path.dirname(storagePath), { recursive: true });
@@ -435,6 +410,8 @@ elpxAdminRoutes.post(
 		if (!reserved) {
 			return c.json({ error: "Cuota de almacenamiento superada" }, 413);
 		}
+		// #420: retira el sello antes de modificar el contenido público.
+		await onPublicContentChanged(getDb().db, resourceId, user);
 		await writeFile(storagePath, buffer);
 		const checksum = await computeFileSha256(storagePath);
 		const media = await repo.createMediaItem(getDb().db, {
