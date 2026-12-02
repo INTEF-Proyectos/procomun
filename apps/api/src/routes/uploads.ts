@@ -6,6 +6,7 @@ import { type Context, Hono } from "hono";
 import type { AuthEnv } from "../auth/middleware.ts";
 import { getDb } from "../db.ts";
 import { enqueueExtraction } from "../fts/worker.ts";
+import { onPublicContentChanged } from "../resources/validation-seal.ts";
 import { processElpxUpload } from "../services/elpx-processor.ts";
 import {
 	buildUploadPublicUrl,
@@ -23,6 +24,8 @@ import {
 const USER_HEADER = "x-procomun-upload-user";
 
 let tusServerPromise: Promise<Server> | null = null;
+/** Carpeta con la que se creó el servidor tus de `tusServerPromise`. */
+let tusServerDir: string | null = null;
 
 function encodeUser(user: UploadUser | null) {
 	return user ? Buffer.from(JSON.stringify(user)).toString("base64url") : "";
@@ -55,7 +58,12 @@ function withUserHeader(request: Request, user: UploadUser | null) {
 }
 
 async function getTusServer() {
-	if (tusServerPromise) return tusServerPromise;
+	// Si cambia la carpeta de subidas (UPLOAD_STORAGE_DIR), el servidor se
+	// rehace: si no, seguiría escribiendo en la anterior mientras
+	// readUploadContent lee de la nueva. En producción no cambia.
+	const storageDir = getUploadConfig().storageDir;
+	if (tusServerPromise && tusServerDir === storageDir) return tusServerPromise;
+	tusServerDir = storageDir;
 
 	tusServerPromise = (async () => {
 		const config = getUploadConfig();
@@ -176,7 +184,7 @@ async function getTusServer() {
 					},
 				};
 			},
-			async onUploadFinish(_req, upload) {
+			async onUploadFinish(req, upload) {
 				const session = await repo.getUploadSessionById(getDb().db, upload.id);
 				if (!session) {
 					throw { status_code: 404, body: "Upload no encontrado" };
@@ -195,6 +203,16 @@ async function getTusServer() {
 					});
 					throw { status_code: 400, body: "Checksum final inválido" };
 				}
+
+				// #420: un adjunto nuevo del autor quita el sello «Validado». Sin
+				// usuario en la petición se trata como autor: el sello solo se
+				// conserva si consta que edita un curator o un admin. Va antes de crear
+				// el adjunto: un fallo después no deja el recurso con sello.
+				await onPublicContentChanged(
+					getDb().db,
+					session.resourceId,
+					decodeUser(req) ?? {},
+				);
 
 				const media = await repo.createMediaItem(getDb().db, {
 					resourceId: session.resourceId,

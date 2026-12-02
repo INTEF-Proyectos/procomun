@@ -4641,6 +4641,37 @@ tasks:
       La revision del 08-nov ya estaba resuelta en 733e4fe0; se ha
       verificado el journal y el migrador real de Drizzle sobre una base en
       main.
+  T-2026-11-17-06132851:
+    date: 2026-11-17
+    agent: "busqueda-y-descubrimiento + backend-api-servicios + qa-validacion"
+    task: "Solo recursos validados en buscadores y Novedades (#568)"
+    status: Done
+    related: ["#568", "#420", "#496", "ADR-0049"]
+    notes: >
+      Filtro validatedOnly en listResources y en la búsqueda FTS. Lo aplican
+      el listado público (Explorar, Novedades, etiquetas), /search, los feeds
+      generales y los relacionados. Quedan fuera, por decisión de #568, la
+      ficha del autor y su feed, y las colecciones, que siguen enseñando todos
+      sus publicados. El enlace directo no cambia. La semilla de demo da el
+      sello a sus publicados. Adenda 2026-11-17 en ADR-0049. No hay sitemap
+      todavía.
+  T-2026-11-16-15193773:
+    date: 2026-11-16
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + ingestas-y-migraciones"
+    task: "Sello «Validado» de los recursos (#420)"
+    status: Done
+    related: ["#420", "#496", "#518", "#568", "ADR-0049", "ADR-0029"]
+    notes: >
+      Migración 0026 con validated_at, validated_by y validation_source. El
+      sello lo pone «Aprobar y publicar» (review -> published) de un curator
+      o un admin; la publicación directa del editor no. Se conserva con las
+      ediciones de curator y admin y al archivar, y se quita si edita el
+      autor (metadatos, API v1, etiquetas, .elpx y adjuntos) o si el recurso
+      vuelve a borrador. Distintivo en la ficha y en las tarjetas, y aviso en
+      el editor. El importador pone el sello legacy a los certified que
+      entran publicados y --mark-certified lo aplica a lo ya importado sin
+      editar. Adenda 2026-11-16 en ADR-0049. Pendiente: el evento de
+      retirada (fase 1a), los feeds y el filtro de #568.
   T-2026-11-18-13305617:
     date: 2026-11-18
     agent: "backend-api-servicios + qa-validacion"
@@ -5022,6 +5053,13 @@ tasks:
       cubria el Referer. Tests rojo -> verde en transport.unit.test.ts,
       password-reset.integration.test.ts y nginx-log-redaction.unit.test.ts;
       comprobado con nginx:alpine. Adenda de ADR-0007 y operaciones.md.
+  T-2026-11-19-07271242:
+    date: 2026-11-19
+    agent: "ingestas-y-migraciones"
+    task: "Renumera la migración de #587 tras integrar la 0027"
+    status: Done
+    related: ["#587", "#596"]
+    notes: "La migración 0026_resource_validation_seal pasa a 0031_resource_validation_seal. Se conserva su marca temporal y se actualiza el journal."
   T-2026-11-19-07351269:
     date: 2026-11-19
     agent: "documentacion-y-roadmap"
@@ -5327,6 +5365,17 @@ tasks:
       Se incorporó la reordenación de recursos visibles de #619 y se conservó
       la migración 0032. Pasaron 214 pruebas específicas, 223 pruebas de
       interfaz y la comprobación de tipos.
+  T-2026-11-23-09145449:
+    date: 2026-11-23
+    agent: "ingestas-y-migraciones"
+    task: "Renumera la migración de #587 tras integrar main y apilar las colecciones"
+    status: Done
+    related: ["#587", "#518", "#622", "#623", "#608"]
+    notes: >
+      La migración 0031_resource_validation_seal pasa a 0035_resource_validation_seal
+      con when 1794400000000. Main ya tiene la 0032 (when 1794100000000) y el
+      stack de colecciones reserva la 0033 y la 0034, así que con la marca anterior
+      el migrador se saltaría el sello en las bases que ya tengan la 0032.
   T-2026-11-23-07211424:
     date: 2026-11-23
     agent: "backend-api-servicios + qa-validacion"
@@ -5426,6 +5475,26 @@ tasks:
       Se conservan las pruebas de autoría y de traducción de la ficha.
       La fusión y el borrado con reasignación revierten los cambios si falla
       una escritura. Pasan 25 pruebas específicas y la comprobación de tipos.
+  T-2026-11-25-13021943:
+    date: 2026-11-25
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Resolver los conflictos de la PR #587 con main"
+    status: Done
+    related: ["#587", "#420", "#628"]
+    notes: >
+      Se conservan las traducciones de colecciones y del sello Validado.
+      La migración del sello pasa a 0037, después de la 0036 ya integrada.
+      Pasan tipos y las pruebas del migrador, incluida una base con la 0036 ya aplicada.
+  T-2026-11-25-13050984:
+    date: 2026-11-25
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Actualizar la PR #588 sobre el sello Validado"
+    status: Done
+    related: ["#588", "#587", "#568"]
+    notes: >
+      Se integra la rama corregida del sello de validación y su migración 0037.
+      Pasan los tipos y las pruebas del catálogo público, la búsqueda, los feeds,
+      las recomendaciones y las excepciones de autor y colecciones.
   T-2026-11-25-12514307:
     date: 2026-11-25
     agent: "frontend-ux-accesibilidad + qa-validacion"
@@ -5447,6 +5516,24 @@ tasks:
       El cambio de estado validaba lo último guardado y pedía un área de
       conocimiento ya elegida en pantalla. Ahora se comprueba lo que exige el
       estado sobre el formulario, se guarda y después se cambia el estado.
+  T-2026-11-30-23513464:
+    date: 2026-11-30
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "El sello «Validado» lo da siempre una persona distinta del autor"
+    status: Done
+    related: ["#420", "#587", "ADR-0049"]
+    notes: >
+      Decisión de negocio de 2026-11-25. Un curator o un admin que aprueba o
+      edita su propio recurso no lo valida. Adenda 2026-11-30 de ADR-0049.
+  T-2026-11-30-23545618:
+    date: 2026-11-30
+    agent: "busqueda-y-descubrimiento + backend-api-servicios + qa-validacion"
+    task: "«Más del mismo autor» muestra los publicados del autor aunque no tengan sello"
+    status: Done
+    related: ["#568", "#588", "ADR-0049"]
+    notes: >
+      Decisión de negocio de 2026-11-25. Los relacionados siguen proponiendo
+      solo validados. Adenda 2026-11-30 de ADR-0049.
   T-2026-11-30-23462189:
     date: 2026-11-30
     agent: "frontend-ux-accesibilidad + qa-validacion"
@@ -5468,3 +5555,17 @@ tasks:
       ignora, y check-types fallaba en local pero no en CI. El esquema Drizzle
       seguía declarando único resource_id, que la migración 0007 ya había
       quitado. Sin migración nueva.
+  T-2026-12-01-08305754:
+    date: 2026-12-01
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Corrige lo encontrado en la revisión de #587 (sello «Validado»)"
+    status: Done
+    related: ["#420", "#587", "ADR-0049"]
+    notes: >
+      Restaurar una versión pasa por onPublicContentChanged. La columna
+      content_changed_at (en la 0037) impide que --mark-certified vuelva a
+      sellar lo cambiado o lo que volvió a borrador. El sello se quita antes de
+      tocar ficheros en las rutas del .elpx y de adjuntos. El aviso del editor
+      desaparece al guardar y las tarjetas de las colecciones muestran el
+      distintivo. tus se rehace si cambia UPLOAD_STORAGE_DIR. La entrada
+      T-2026-11-19-07271242 queda cerrada: la migración es ya la 0037.

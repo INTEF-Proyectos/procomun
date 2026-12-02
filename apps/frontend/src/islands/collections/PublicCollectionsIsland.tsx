@@ -34,6 +34,7 @@ import { formatDateLong } from "../../lib/shared-utils.ts";
 import { trackViewOnce } from "../../lib/view-tracking.ts";
 import { ResourceByline } from "../../ui/AuthorLinks.tsx";
 import { CardTypeMarker } from "../../ui/CardTypeMarker.tsx";
+import { ValidatedBadge } from "../../ui/ValidatedBadge.tsx";
 import { EducationalSearchFilters } from "../catalog/EducationalSearchFilters.tsx";
 import { KnowledgeAreaSearchFilters } from "../catalog/KnowledgeAreaSearchFilters.tsx";
 import { KeywordCatalogField } from "../resources/KeywordCatalogField.tsx";
@@ -275,6 +276,7 @@ export function CollectionDetailContent({
 									<span>
 										<ResourceByline resource={resource} />
 									</span>
+									<ValidatedBadge resource={resource} />
 								</div>
 							</article>
 						);
