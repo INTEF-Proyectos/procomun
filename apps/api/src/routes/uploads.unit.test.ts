@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import type { AuthEnv } from "../auth/middleware.ts";
 import { getDb } from "../db.ts";
 import { adminRoutes } from "./admin/index.ts";
-import { uploadRoutes } from "./uploads.ts";
+import { readUploadContent, uploadRoutes } from "./uploads.ts";
 
 function createUploadApp(mockUser: Record<string, unknown> | null = null) {
 	const app = new Hono<AuthEnv>();
@@ -116,6 +116,72 @@ describe("Rutas uploads — tus resumable", () => {
 		const media = await mediaRes.json();
 		expect(media.length).toBe(1);
 		expect(media[0].filename).toBe("video-demo.mp4");
+	});
+
+	// Revisión de #587: un fichero de test que cambia UPLOAD_STORAGE_DIR dejaba
+	// el servidor tus escribiendo en la carpeta anterior.
+	test("si cambia la carpeta de subidas, tus escribe en la nueva", async () => {
+		const app = createUploadApp({
+			id: "upload-author",
+			role: "author",
+			email: "author@example.com",
+			name: "Author",
+		});
+		const db = getDb().db;
+		await repo.ensureUser(db, {
+			id: "upload-author",
+			email: "author@example.com",
+			name: "Author",
+			role: "author",
+		});
+		const resource = await repo.createResource(db, {
+			title: `Recurso carpeta ${crypto.randomUUID()}`,
+			description: "desc",
+			language: "es",
+			license: "cc-by",
+			resourceType: "video",
+			createdBy: "upload-author",
+		});
+
+		async function uploadOnce(body: string) {
+			const created = await app.request("/api/uploads", {
+				method: "POST",
+				headers: {
+					"Tus-Resumable": "1.0.0",
+					"Upload-Length": String(body.length),
+					"Upload-Metadata": encodeMetadata({
+						resourceId: resource.id,
+						filename: "nota.mp4",
+						mimeType: "video/mp4",
+					}),
+				},
+			});
+			expect(created.status).toBe(201);
+			const location = created.headers.get("location") ?? "";
+			const patched = await app.request(location, {
+				method: "PATCH",
+				headers: {
+					"Tus-Resumable": "1.0.0",
+					"Upload-Offset": "0",
+					"Content-Type": "application/offset+octet-stream",
+				},
+				body,
+			});
+			expect(patched.status).toBe(204);
+			return location.split("/").pop() ?? "";
+		}
+
+		await uploadOnce("primera");
+		const previousDir = process.env.UPLOAD_STORAGE_DIR;
+		process.env.UPLOAD_STORAGE_DIR = await mkdtemp(
+			path.join(tmpdir(), "procomun-uploads-otra-"),
+		);
+		try {
+			const uploadId = await uploadOnce("segunda");
+			expect((await readUploadContent(uploadId)).toString()).toBe("segunda");
+		} finally {
+			process.env.UPLOAD_STORAGE_DIR = previousDir;
+		}
 	});
 
 	test("DELETE cancela una subida incompleta", async () => {

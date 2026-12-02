@@ -9,6 +9,7 @@ import {
 	elpxPreviewUrlForStatus,
 } from "../../elpx/preview-token.ts";
 import { updateSearchVector } from "../../fts/search.ts";
+import { onPublicContentChanged } from "../../resources/validation-seal.ts";
 import { remainingPathAfter } from "../elpx-content.ts";
 import { requireManageableResource } from "./guards.ts";
 
@@ -126,6 +127,9 @@ export function registerResourceVersionRoutes(routes: Hono<AuthEnv>) {
 		});
 
 		await updateSearchVector(db(), id);
+		// #420: restaurar cambia el contenido público. Un curator o un admin que
+		// restaura su propio recurso le quita el sello, como al editarlo.
+		await onPublicContentChanged(db(), id, user);
 
 		await logActivity({
 			userId: user.id,
