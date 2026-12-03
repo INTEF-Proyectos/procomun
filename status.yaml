@@ -5879,3 +5879,16 @@ tasks:
       áreas o etapa, palabras clave, mismo autor; relleno con las más
       visitadas. Solo publicadas y nunca la actual; el usuario del importador
       no cuenta como autor. Sin migración.
+  T-2026-12-03-13011183:
+    date: 2026-12-03
+    agent: "frontend-ux-accesibilidad + metadatos-y-curacion + qa-validacion"
+    task: "Portada predeterminada fija para las colecciones sin portada propia"
+    status: Done
+    related: ["#607", "#432", "#605"]
+    notes: >
+      Decisión del hilo de #607: no se usa la miniatura del primer recurso. Las
+      colecciones sin portada propia, incluidas las importadas sin imagen,
+      muestran un mosaico genérico fijo (images/collection-default-cover.svg)
+      en la tarjeta y en la ficha, en lugar del degradado azul. Si tienen
+      portada propia, se muestra esa. La portada es un fondo decorativo
+      (aria-hidden en la tarjeta); el título ya nombra la colección.
