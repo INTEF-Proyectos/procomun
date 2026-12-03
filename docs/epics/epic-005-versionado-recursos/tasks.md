@@ -53,3 +53,7 @@
 - [x] La ruta de generación lo usa solo cuando la petición lleva `theme` y la versión vigente es un paquete generado; después retira el paquete sustituido.
 - [x] Pruebas de repositorio (`resource-versions.integration.test.ts`) y de ruta (`elpx-versioning.unit.test.ts`): sustitución, regeneración sin estilo y entrega subida.
 - [x] Adenda fechada en ADR-0039 y entrada en `status.yaml`.
+
+## Sustitución protegida — 2026-12-03 (revisión de #654)
+- [x] `publishResourceVersion` cambia `replaceCurrent` por `replaceElpxProjectId`: con el recurso bloqueado comprueba que la versión vigente apunta a ese proyecto y que es un paquete generado; si no, lanza `ResourceVersionConflictError` (409 en la ruta).
+- [x] El origen del paquete generado se registra en `elpx_metadata.origin`, no se deduce del nombre del archivo.

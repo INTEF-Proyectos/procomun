@@ -84,3 +84,10 @@ Consecuencias:
 * La reserva de cuota sigue exigiendo sitio para el paquete nuevo y el anterior a la vez, aunque el anterior se libere al terminar.
 
 Implementación: opción `replaceCurrent` de `publishResourceVersion` y la ruta de generación en `apps/api/src/routes/admin/elpx.ts`.
+
+### Nota 2026-12-03 — cómo se reconoce el paquete generado (#654)
+
+Corrige dos detalles de la adenda anterior tras la revisión:
+
+* Un paquete es «generado» si el servidor lo marcó al generarlo (`origin: "procomun-generated"` en `elpx_metadata`), no por llamarse `recurso-generado.elpx`. Una entrega subida con ese nombre se trata como entrega y crea versión. Un paquete sin marca, incluidos los generados antes de este cambio, también.
+* La sustitución indica el proyecto que espera reemplazar (`replaceElpxProjectId`). Con el recurso bloqueado se comprueba que sigue siendo el de la versión vigente y que es generado; si una subida lo ha cambiado entretanto, la API responde `409` y no toca el historial.

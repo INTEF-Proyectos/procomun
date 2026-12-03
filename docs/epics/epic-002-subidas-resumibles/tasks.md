@@ -84,3 +84,13 @@ En desarrollo
 - [x] Añadir una regresión para el sello en la regeneración rechazada por cuota y en el cambio de estilo que sí se publica.
 - [ ] Identificar los paquetes generados por su procedencia. Una entrega subida con el nombre `recurso-generado.elpx` puede confundirse con un paquete generado.
 - [ ] Comprobar bajo el bloqueo de la transacción que la versión vigente sigue siendo la prevista antes de sustituirla al cambiar de estilo.
+
+## Actualización 2026-12-03 — segunda revisión de #654
+
+- [x] Identificar los paquetes generados por su procedencia: el servidor marca `origin: "procomun-generated"` en `elpx_metadata` al generarlos. Una entrega subida con el nombre `recurso-generado.elpx` crea versión y conserva su archivo.
+- [x] Comprobar bajo el bloqueo de la transacción que la versión vigente sigue siendo la prevista antes de sustituirla. Si una subida en paralelo la ha cambiado, la API responde `409` y retira el paquete provisional y su reserva de cuota.
+- [x] Subir o quitar un adjunto regenera el paquete una sola vez (`regenerate()`), con la vista previa y el aviso del sello actualizados desde ahí.
+- [x] Tests: `elpx-metadata.unit.test.ts` (origen), `resource-versions.integration.test.ts` (conflicto y origen desconocido), `elpx-versioning.unit.test.ts` (entrega con el nombre del generado y subida intercalada) y `elpx-theme.e2e.ts` (una sola petición al quitar un adjunto).
+
+### Deuda abierta
+- Los paquetes generados antes de este cambio no llevan la marca de origen: un cambio de estilo sobre ellos crea versión en vez de sustituir. Desaparece con la siguiente regeneración.

@@ -5600,3 +5600,13 @@ tasks:
       Una sola regeneración reserva cuota, retira el sello del autor, publica
       el paquete y retira los adjuntos anteriores. Los riesgos de procedencia
       del paquete y sustitución concurrente quedan en las tareas de la épica 002.
+  T-2026-12-03-13062995:
+    date: 2026-12-03
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Segunda revisión de #654: procedencia del paquete generado, sustitución con conflicto y una sola regeneración por subida"
+    status: Done
+    related: ["#654", "#653", "#420", "ADR-0039"]
+    notes: >
+      El origen del paquete generado queda en elpx_metadata, sin migración.
+      La sustitución comprueba bajo bloqueo el proyecto vigente y responde 409
+      si cambió. El aviso de subida ya no lanza una segunda generación.
