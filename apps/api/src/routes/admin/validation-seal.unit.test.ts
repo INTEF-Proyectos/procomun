@@ -296,6 +296,32 @@ describe("ediciones posteriores (#420)", () => {
 		expect((await stored(id)).validatedAt).toBeNull();
 	});
 
+	test("regenerar el .elpx quita el sello del autor solo si hay cuota", async () => {
+		const { id, author } = await approvedByCurator();
+		const regenerate = () =>
+			author.app.request(`/api/admin/elpx/generate/${id}`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ theme: "base" }),
+			});
+
+		const previousQuota = process.env.UPLOAD_MAX_TOTAL_BYTES_PER_USER;
+		process.env.UPLOAD_MAX_TOTAL_BYTES_PER_USER = "1";
+		try {
+			expect((await regenerate()).status).toBe(413);
+			expect((await stored(id)).validatedAt).toBeInstanceOf(Date);
+		} finally {
+			if (previousQuota === undefined) {
+				delete process.env.UPLOAD_MAX_TOTAL_BYTES_PER_USER;
+			} else {
+				process.env.UPLOAD_MAX_TOTAL_BYTES_PER_USER = previousQuota;
+			}
+		}
+
+		expect((await regenerate()).status).toBe(200);
+		expect((await stored(id)).validatedAt).toBeNull();
+	});
+
 	test("un .elpx roto del autor también lo quita, aunque falle el proceso", async () => {
 		const { id, author } = await approvedByCurator();
 		const form = new FormData();
