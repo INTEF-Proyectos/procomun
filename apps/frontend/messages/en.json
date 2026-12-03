@@ -192,6 +192,7 @@
 	"detail_not_found": "Resource not found.",
 	"detail_related_title": "You may also like",
 	"detail_related_desc": "Related resources by subject, level, tags, author or similar content.",
+	"collection_related_desc": "Similar collections by knowledge area, educational stage, keywords or author; otherwise, the most visited.",
 	"detail_same_author_title": "More from the same author",
 	"profile_my_collections": "My collections",
 	"collection_title": "Title",

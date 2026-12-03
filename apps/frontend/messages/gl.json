@@ -192,6 +192,7 @@
 	"detail_not_found": "Non se atopou o recurso.",
 	"detail_related_title": "Tamén che pode interesar",
 	"detail_related_desc": "Recursos relacionados por materia, nivel, etiquetas, autor ou contido similar.",
+	"collection_related_desc": "Coleccións semellantes por área de coñecemento, etapa educativa, palabras clave ou autor; se non as hai, as máis visitadas.",
 	"detail_same_author_title": "Máis do mesmo autor",
 	"profile_my_collections": "As miñas coleccións",
 	"collection_title": "Título",

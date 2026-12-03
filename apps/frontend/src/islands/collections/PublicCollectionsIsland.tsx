@@ -1,5 +1,6 @@
 import {
 	type FormEvent,
+	type MouseEvent,
 	useCallback,
 	useEffect,
 	useRef,
@@ -9,6 +10,8 @@ import type {
 	CollectionDetailRecord,
 	CollectionRecord,
 	PublicKnowledgeAreaCatalog,
+	RelatedCollection,
+	RelatedCollectionsResult,
 } from "../../lib/api-client.ts";
 import {
 	classificationLineText,
@@ -111,17 +114,103 @@ function buildCollectionUrl(state: CollectionLocationState) {
 	return buildListingUrl(url("colecciones"), slug.toString(), state);
 }
 
+function isModifiedClick(event: MouseEvent<HTMLAnchorElement>): boolean {
+	return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+}
+
+/** Tarjeta de colección del listado y de las relacionadas (#610). */
+function CollectionCard({
+	collection,
+	href,
+	onOpen,
+}: {
+	collection: CollectionRecord;
+	href: string;
+	onOpen?: () => void;
+}) {
+	return (
+		<a
+			href={href}
+			className="collection-public-card"
+			onClick={(event) => {
+				if (!onOpen || isModifiedClick(event)) return;
+				event.preventDefault();
+				onOpen();
+			}}
+		>
+			<div
+				className="collection-public-card-cover"
+				style={coverStyle(collection.coverImageUrl)}
+			/>
+			<div className="collection-public-card-body">
+				<p className="collection-public-card-eyebrow">Colección</p>
+				<h3>{collection.title}</h3>
+				<p>{truncate(collection.description ?? "", 180)}</p>
+				<div className="collection-public-card-meta">
+					<span>{collection.resourceCount ?? 0} recursos</span>
+					<span>{collection.curatorName ?? "Equipo editorial"}</span>
+				</div>
+			</div>
+		</a>
+	);
+}
+
+/** Bloque de colecciones relacionadas, como el de los recursos (#610). */
+function RelatedCollectionsSection({
+	headingId,
+	title,
+	description,
+	items,
+	hrefFor,
+	onOpen,
+}: {
+	headingId: string;
+	title: string;
+	description?: string;
+	items: RelatedCollection[];
+	hrefFor: (slug: string) => string;
+	onOpen?: (slug: string) => void;
+}) {
+	if (items.length === 0) return null;
+	return (
+		<section className="collection-detail-section" aria-labelledby={headingId}>
+			<div className="collections-section-head">
+				<div>
+					<h2 id={headingId}>{title}</h2>
+					{description ? <p>{description}</p> : null}
+				</div>
+			</div>
+			<div className="collection-card-grid">
+				{items.map((item) => (
+					<CollectionCard
+						key={item.id}
+						collection={item}
+						href={hrefFor(item.slug)}
+						onOpen={onOpen ? () => onOpen(item.slug) : undefined}
+					/>
+				))}
+			</div>
+		</section>
+	);
+}
+
 /** Detalle de una colección pública; sin estado, para poder probarlo. */
 export function CollectionDetailContent({
 	detail,
 	onBack,
 	backHref = url("colecciones"),
 	currentUserId = null,
+	related = null,
+	relatedHref = (slug) => url(`colecciones?slug=${encodeURIComponent(slug)}`),
+	onOpenRelated,
 }: {
 	detail: CollectionDetailRecord;
 	onBack: () => void;
 	backHref?: string;
 	currentUserId?: string | null;
+	related?: RelatedCollectionsResult | null;
+	relatedHref?: (slug: string) => string;
+	onOpenRelated?: (slug: string) => void;
 }) {
 	const metadata = [
 		{
@@ -291,6 +380,25 @@ export function CollectionDetailContent({
 					currentUserId={currentUserId}
 				/>
 			</div>
+			{related ? (
+				<>
+					<RelatedCollectionsSection
+						headingId="related-collections-heading"
+						title={m.detail_related_title()}
+						description={m.collection_related_desc()}
+						items={related.data}
+						hrefFor={relatedHref}
+						onOpen={onOpenRelated}
+					/>
+					<RelatedCollectionsSection
+						headingId="same-author-collections-heading"
+						title={m.detail_same_author_title()}
+						items={related.sameAuthor}
+						hrefFor={relatedHref}
+						onOpen={onOpenRelated}
+					/>
+				</>
+			) : null}
 		</section>
 	);
 }
@@ -342,6 +450,23 @@ export function PublicCollectionsIsland() {
 	}, [loadAreaCatalog]);
 
 	const detailSlug = detail?.slug;
+	const [related, setRelated] = useState<RelatedCollectionsResult | null>(null);
+	// #610: las relacionadas llegan después de la ficha y no la bloquean.
+	useEffect(() => {
+		setRelated(null);
+		if (!detailSlug) return;
+		let active = true;
+		void getApiClient()
+			.then((api) => api.getRelatedCollections(detailSlug))
+			.then((result) => {
+				if (active) setRelated(result);
+			})
+			.catch(() => {});
+		return () => {
+			active = false;
+		};
+	}, [detailSlug]);
+
 	useEffect(() => {
 		if (!detailSlug) return;
 		let active = true;
@@ -476,6 +601,12 @@ export function PublicCollectionsIsland() {
 				currentUserId={currentUserId}
 				backHref={buildCollectionUrl(back)}
 				onBack={() => navigate(back, "push")}
+				related={related}
+				relatedHref={(slug) => buildCollectionUrl({ ...back, slug })}
+				onOpenRelated={(slug) => {
+					navigate({ ...back, slug }, "push");
+					window.scrollTo({ top: 0 });
+				}}
 			/>
 		);
 	}
@@ -629,36 +760,14 @@ export function PublicCollectionsIsland() {
 				    el foco no se pierda al cambiar de página. */}
 				<div className="collection-card-grid">
 					{collections.map((collection) => (
-						<a
+						<CollectionCard
 							key={collection.id}
+							collection={collection}
 							href={buildCollectionUrl({ ...listing, slug: collection.slug })}
-							className="collection-public-card"
-							onClick={(event) => {
-								if (
-									event.metaKey ||
-									event.ctrlKey ||
-									event.shiftKey ||
-									event.altKey
-								)
-									return;
-								event.preventDefault();
-								navigate({ ...listing, slug: collection.slug }, "push");
-							}}
-						>
-							<div
-								className="collection-public-card-cover"
-								style={coverStyle(collection.coverImageUrl)}
-							/>
-							<div className="collection-public-card-body">
-								<p className="collection-public-card-eyebrow">Colección</p>
-								<h3>{collection.title}</h3>
-								<p>{truncate(collection.description ?? "", 180)}</p>
-								<div className="collection-public-card-meta">
-									<span>{collection.resourceCount ?? 0} recursos</span>
-									<span>{collection.curatorName ?? "Equipo editorial"}</span>
-								</div>
-							</div>
-						</a>
+							onOpen={() =>
+								navigate({ ...listing, slug: collection.slug }, "push")
+							}
+						/>
 					))}
 				</div>
 
