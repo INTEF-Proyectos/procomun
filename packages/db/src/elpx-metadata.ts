@@ -11,6 +11,8 @@ export type ElpxMetadata = {
 	odeVersionId: string;
 	/** Versión de eXeLearning que generó el paquete (clave exe_version). */
 	exeVersion: string;
+	/** Estilo de eXeLearning del paquete (clave pp_theme). */
+	theme: string;
 };
 
 export const METADATA_KEYS: Record<string, keyof ElpxMetadata> = {
@@ -22,6 +24,7 @@ export const METADATA_KEYS: Record<string, keyof ElpxMetadata> = {
 	lom_general_language: "language",
 	pp_lang: "language",
 	pp_learningResourceType: "learningResourceType",
+	pp_theme: "theme",
 };
 
 // Identificadores que eXeLearning serializa como <odeResource> (no <odeProperty>).
@@ -43,6 +46,7 @@ export function emptyMetadata(): ElpxMetadata {
 		odeId: "",
 		odeVersionId: "",
 		exeVersion: "",
+		theme: "",
 	};
 }
 
@@ -75,4 +79,27 @@ export function parseContentXml(xml: string): ElpxMetadata {
 	}
 
 	return metadata;
+}
+
+/**
+ * Origen de un paquete generado por la plataforma (#654). Lo añade el servidor
+ * al registrar el proyecto y no sale nunca del content.xml: `parseContentXml`
+ * solo rellena las claves conocidas. El nombre del archivo no sirve, porque
+ * cualquiera puede subir una entrega llamada «recurso-generado.elpx».
+ */
+export const GENERATED_ELPX_ORIGIN = "procomun-generated";
+
+export function withGeneratedOrigin<T extends object>(
+	metadata: T,
+): T & { origin: typeof GENERATED_ELPX_ORIGIN } {
+	return { ...metadata, origin: GENERATED_ELPX_ORIGIN };
+}
+
+/** Sin la marca, el origen es desconocido y el paquete no se sustituye. */
+export function isGeneratedElpx(metadata: unknown): boolean {
+	return (
+		typeof metadata === "object" &&
+		metadata !== null &&
+		(metadata as { origin?: unknown }).origin === GENERATED_ELPX_ORIGIN
+	);
 }
