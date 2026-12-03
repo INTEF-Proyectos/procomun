@@ -23,7 +23,7 @@ import {
 	readListingState,
 	writeListingStateToHistory,
 } from "../../lib/listing-history.ts";
-import { url } from "../../lib/paths.ts";
+import { getBaseUrl, url } from "../../lib/paths.ts";
 import { resourceCardMedia } from "../../lib/resource-card-media.ts";
 import { languageLabel } from "../../lib/resource-display.ts";
 import {
@@ -56,12 +56,26 @@ function truncate(text: string, maxLength: number) {
 	return `${text.slice(0, maxLength)}...`;
 }
 
-function coverStyle(coverImageUrl?: string | null) {
-	if (!coverImageUrl) {
-		return { backgroundImage: "linear-gradient(135deg, #0f4ccf, #60a5fa)" };
+/**
+ * Portada fija de las colecciones sin portada propia, incluidas las importadas
+ * sin imagen (#607). No sale de los recursos: no cambia al añadirlos o
+ * reordenarlos. Es un fondo decorativo; el título de la colección ya la nombra.
+ */
+export const COLLECTION_DEFAULT_COVER_PATH =
+	"images/collection-default-cover.svg";
+
+/** Fondo de la tarjeta y de la ficha: la portada propia o la predeterminada. */
+export function collectionCoverStyle(coverImageUrl?: string | null): {
+	backgroundImage: string;
+} {
+	const cover = coverImageUrl?.trim();
+	if (!cover) {
+		return {
+			backgroundImage: `url("${getBaseUrl()}${COLLECTION_DEFAULT_COVER_PATH}")`,
+		};
 	}
 	return {
-		backgroundImage: `linear-gradient(rgba(15, 76, 207, 0.12), rgba(15, 76, 207, 0.42)), url("${coverImageUrl}")`,
+		backgroundImage: `linear-gradient(rgba(15, 76, 207, 0.12), rgba(15, 76, 207, 0.42)), url("${cover}")`,
 	};
 }
 
@@ -175,7 +189,7 @@ export function CollectionDetailContent({
 
 			<header
 				className="collection-detail-hero"
-				style={coverStyle(detail.coverImageUrl)}
+				style={collectionCoverStyle(detail.coverImageUrl)}
 			>
 				<div className="collection-detail-overlay">
 					<p className="collections-eyebrow">Colección pública</p>
@@ -647,7 +661,8 @@ export function PublicCollectionsIsland() {
 						>
 							<div
 								className="collection-public-card-cover"
-								style={coverStyle(collection.coverImageUrl)}
+								aria-hidden="true"
+								style={collectionCoverStyle(collection.coverImageUrl)}
 							/>
 							<div className="collection-public-card-body">
 								<p className="collection-public-card-eyebrow">Colección</p>
