@@ -54,3 +54,11 @@ Restaurar una versión anterior crea una nueva versión vigente que reutiliza el
 - La URL del historial sigue siendo `GET /api/admin/resources/:resourceId/versions/:versionId/preview/*`. Comprueba el acceso con la sesión y responde `302` al enlace firmado `/api/v1/elpx/preview/<hash>/<token>/` (ADR-0026, adendas 2026-10-27 y 2026-11-03).
 - Los subrecursos y las subpáginas se reescriben con el prefijo firmado, no con la ruta de administración: el iframe de origen opaco no manda la cookie en esas peticiones.
 - El hash histórico sigue sin servirse por `GET /api/v1/elpx/:hash/` (RF-008).
+
+## Cambio de estilo de un paquete generado — 2026-11-30 (PR #654)
+
+Excepción a RF-001 y a la inmutabilidad de las versiones, decidida en la adenda 2026-11-30 de ADR-0039:
+
+- Una generación con `theme` sobre una versión vigente que es un paquete generado sustituye el paquete de esa versión. No se crea otra versión.
+- El paquete sustituido se retira (proyecto, extracción, archivo y sesión de subida) y deja de contar para la cuota.
+- Regenerar sin `theme` y las entregas subidas o guardadas desde el editor siguen creando versión.

@@ -5475,6 +5475,37 @@ tasks:
       Se conservan las pruebas de autoría y de traducción de la ficha.
       La fusión y el borrado con reasignación revierten los cambios si falla
       una escritura. Pasan 25 pruebas específicas y la comprobación de tipos.
+  T-2026-11-27-09350390:
+    date: 2026-11-27
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Estilo de eXeLearning en el .elpx generado para recursos creados a mano, con selector"
+    status: Done
+    related: ["#653"]
+    notes: >
+      El paquete copia el estilo elegido y los ficheros comunes del export
+      desde el editor de la imagen. El estilo queda en elpx_metadata, sin
+      migración. Sin editor descargado se genera sin estilo, como antes.
+  T-2026-11-30-22394377:
+    date: 2026-11-30
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Revisión de #654: vista previa tras la primera regeneración, selector bloqueado y paquete anterior conservado si falla la cuota"
+    status: Done
+    related: ["#653", "#654"]
+    notes: >
+      La vista previa se pinta desde el estado de React. El selector usa
+      aria-disabled mientras se regenera para no perder el foco. El paquete
+      anterior se retira cuando el nuevo ya está publicado.
+  T-2026-11-30-23062051:
+    date: 2026-11-30
+    agent: "arquitectura-solucion + backend-api-servicios + qa-validacion"
+    task: "Cambiar el estilo de un paquete generado sustituye el paquete de la versión vigente en vez de crear otra versión"
+    status: Done
+    related: ["#653", "#654", "ADR-0039"]
+    notes: >
+      Decisión del usuario, recogida en la adenda 2026-11-30 de ADR-0039. Cada
+      estilo probado dejaba una copia completa del paquete en el historial y
+      en la cuota. Regenerar sin estilo y las entregas subidas siguen creando
+      versión.
   T-2026-11-25-13021943:
     date: 2026-11-25
     agent: "backend-api-servicios + qa-validacion"
@@ -5506,6 +5537,16 @@ tasks:
       catalogación tras integrar main. El guardado envía solo los campos
       modificados y el envío a revisión conserva su transición propia.
       Pasan bun test, tipos y siete escenarios en Chromium.
+  T-2026-11-30-23385954:
+    date: 2026-11-30
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Enviar a revisión y publicar guardan antes el formulario de edición"
+    status: Done
+    related: ["#644", "#408", "#448"]
+    notes: >
+      El cambio de estado validaba lo último guardado y pedía un área de
+      conocimiento ya elegida en pantalla. Ahora se comprueba lo que exige el
+      estado sobre el formulario, se guarda y después se cambia el estado.
   T-2026-11-30-23513464:
     date: 2026-11-30
     agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
@@ -5571,3 +5612,67 @@ tasks:
       los recursos. Reimportar actualiza solo ese valor y no toca view_count,
       así que no duplica ni pisa las visitas contadas después. La ficha y la
       ruta de visitas devuelven la suma.
+  T-2026-12-03-13013166:
+    date: 2026-12-03
+    agent: "backend-api-servicios + busqueda-y-descubrimiento + qa-validacion"
+    task: "Distinguir cuentas con el mismo nombre en «Más del mismo autor»"
+    status: Done
+    related: ["#663", "#568", "#588"]
+    notes: >
+      El nombre normalizado del autor solo agrupa si alguno de los dos recursos
+      no tiene cuenta. Si los dos la tienen y son distintas, no cuentan como del
+      mismo autor ni entran sin sello por la excepción del autor. La condición
+      se comparte entre la señal, la excepción y el filtro de candidatos. Sin
+      migración ni ADR.
+  T-2026-12-03-07161789:
+    date: 2026-12-03
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Corregir la integración de la PR #657 con main"
+    status: Done
+    related: ["#657", "#644", "#420"]
+    notes: >
+      El guardado vuelve a actualizar el sello Validado antes de devolver
+      éxito. Se elimina el bloque inalcanzable de la integración y se añade
+      una prueba de regresión. Pasan la prueba del editor, Biome y los tipos.
+  T-2026-12-03-13314602:
+    date: 2026-12-03
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Atender la revisión de la PR #657: no pisar otra sesión ni solapar operaciones"
+    status: Done
+    related: ["#657", "#644"]
+    notes: >
+      El guardado previo a publicar o enviar a revisión envía solo los campos
+      cambiados desde la carga y omite el PATCH si no hay cambios. Guardar y
+      las acciones editoriales comparten un bloqueo síncrono que deshabilita
+      los botones hasta el éxito o el error. Dos E2E nuevos, en rojo antes del
+      cambio y en verde después; bun test y tipos en verde.
+  T-2026-12-02-18411382:
+    date: 2026-12-02
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Corregir la integración de la PR #654 con main"
+    status: Done
+    related: ["#654", "#653", "#420", "ADR-0039"]
+    notes: >
+      Una sola regeneración reserva cuota, retira el sello del autor, publica
+      el paquete y retira los adjuntos anteriores. Los riesgos de procedencia
+      del paquete y sustitución concurrente quedan en las tareas de la épica 002.
+  T-2026-12-03-13062995:
+    date: 2026-12-03
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Segunda revisión de #654: procedencia del paquete generado, sustitución con conflicto y una sola regeneración por subida"
+    status: Done
+    related: ["#654", "#653", "#420", "ADR-0039"]
+    notes: >
+      El origen del paquete generado queda en elpx_metadata, sin migración.
+      La sustitución comprueba bajo bloqueo el proyecto vigente y responde 409
+      si cambió. El aviso de subida ya no lanza una segunda generación.
+  T-2026-12-03-15202126:
+    date: 2026-12-03
+    agent: "devops-sre + qa-validacion"
+    task: "Resolver el conflicto de la PR #657 con el selector de estilo ELPX"
+    status: Done
+    related: ["#657", "#644", "#654"]
+    notes: >
+      El guardado común del alta genera un solo paquete .elpx con el estilo
+      elegido, también al publicar o enviar a revisión. Prueba de regresión,
+      tipos, Biome y ocho E2E de edición en Chromium en verde.
