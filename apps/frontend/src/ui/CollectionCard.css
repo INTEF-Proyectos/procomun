@@ -1,0 +1,57 @@
+/* Tarjeta de colección publicada: listado de colecciones y ficha de autor (#605). */
+
+/* auto-fill y no auto-fit: una tarjeta sola conserva el ancho de su columna
+   en vez de estirarse por las columnas vacías (#606). */
+.collection-card-grid {
+	grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+	display: grid;
+	gap: 1rem;
+}
+
+.collection-public-card {
+	display: block;
+	border-radius: 1.25rem;
+	background: white;
+	text-decoration: none;
+	box-shadow: 0 16px 32px rgba(15, 23, 42, 0.08);
+	overflow: hidden;
+}
+
+.collection-public-card-cover {
+	height: 12rem;
+	background-size: cover;
+	background-position: center;
+}
+
+.collection-public-card-body {
+	padding: 1.25rem;
+}
+
+.collection-public-card-eyebrow {
+	margin: 0 0 0.5rem;
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: #2563eb;
+}
+
+.collection-public-card p {
+	color: #334155;
+	line-height: 1.7;
+}
+
+.collection-public-card h3 {
+	margin: 0;
+	font-family: var(--font-display);
+	color: #0f172a;
+}
+
+.collection-public-card-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	margin-top: 1rem;
+	color: #475569;
+	font-size: 0.875rem;
+}

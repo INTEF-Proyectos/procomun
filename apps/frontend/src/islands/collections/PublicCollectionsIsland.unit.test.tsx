@@ -200,10 +200,13 @@ test("la tarjeta de un recurso validado lleva el distintivo «Validado» (#420)"
 test("una sola tarjeta conserva el ancho de su columna (#606)", async () => {
 	// Con auto-fit las columnas vacías se colapsan: la única tarjeta de la
 	// última página, o el único recurso de una colección, ocupaba todo el ancho.
-	const css = await Bun.file(
-		new URL("./PublicCollectionsIsland.css", import.meta.url).pathname,
-	).text();
-	for (const grid of ["collection-card-grid", "collection-resource-grid"]) {
+	// #605: la rejilla de colecciones pasó a ui/CollectionCard.css.
+	const cssFor = {
+		"collection-card-grid": "../../ui/CollectionCard.css",
+		"collection-resource-grid": "./PublicCollectionsIsland.css",
+	};
+	for (const [grid, file] of Object.entries(cssFor)) {
+		const css = await Bun.file(new URL(file, import.meta.url).pathname).text();
 		expect(css).toMatch(
 			new RegExp(
 				`\\.${grid} \\{\\s*grid-template-columns: repeat\\(auto-fill,`,

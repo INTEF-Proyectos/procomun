@@ -75,6 +75,8 @@ export async function listPublishedCollections(opts: {
 	knowledgeAreaIds?: string[];
 	educationalCategory?: string;
 	educationalOption?: string;
+	/** Cuenta propietaria (#605): colecciones de la ficha pública de autor. */
+	curatorId?: string;
 }) {
 	const db = getDb().db;
 	const result = await repo.listCollections(db, {
