@@ -45,3 +45,30 @@ describe("HttpApiClient.getPublicAuthor (#458)", () => {
 		await expect(new HttpApiClient().getPublicAuthor("x")).rejects.toBeTruthy();
 	});
 });
+
+describe("HttpApiClient.listPublicAuthorCollections (#605)", () => {
+	afterEach(() => {
+		mock.restore();
+		globalThis.fetch = originalFetch;
+	});
+
+	test("pide las colecciones con el id codificado y la paginación", async () => {
+		const body = { data: [], total: 0, limit: 6, offset: 6 };
+		const calls = stubFetch(Response.json(body));
+		const result = await new HttpApiClient().listPublicAuthorCollections(
+			"a:1",
+			{ limit: 6, offset: 6 },
+		);
+		expect(calls).toEqual([
+			"/api/v1/authors/a%3A1/collections?limit=6&offset=6",
+		]);
+		expect(result).toEqual(body);
+	});
+
+	test("lanza si la respuesta no es correcta", async () => {
+		stubFetch(Response.json({ error: "boom" }, { status: 500 }));
+		await expect(
+			new HttpApiClient().listPublicAuthorCollections("x"),
+		).rejects.toBeTruthy();
+	});
+});
