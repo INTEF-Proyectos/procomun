@@ -5537,6 +5537,16 @@ tasks:
       catalogación tras integrar main. El guardado envía solo los campos
       modificados y el envío a revisión conserva su transición propia.
       Pasan bun test, tipos y siete escenarios en Chromium.
+  T-2026-11-30-23385954:
+    date: 2026-11-30
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Enviar a revisión y publicar guardan antes el formulario de edición"
+    status: Done
+    related: ["#644", "#408", "#448"]
+    notes: >
+      El cambio de estado validaba lo último guardado y pedía un área de
+      conocimiento ya elegida en pantalla. Ahora se comprueba lo que exige el
+      estado sobre el formulario, se guarda y después se cambia el estado.
   T-2026-11-30-23513464:
     date: 2026-11-30
     agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
@@ -5604,6 +5614,28 @@ tasks:
       las enlaza después de importar). El criterio para los candidatos
       anteriores a la 0037 sin rastro seguro queda pendiente de acordar en #662. Sin
       migración.
+  T-2026-12-03-07161789:
+    date: 2026-12-03
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Corregir la integración de la PR #657 con main"
+    status: Done
+    related: ["#657", "#644", "#420"]
+    notes: >
+      El guardado vuelve a actualizar el sello Validado antes de devolver
+      éxito. Se elimina el bloque inalcanzable de la integración y se añade
+      una prueba de regresión. Pasan la prueba del editor, Biome y los tipos.
+  T-2026-12-03-13314602:
+    date: 2026-12-03
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Atender la revisión de la PR #657: no pisar otra sesión ni solapar operaciones"
+    status: Done
+    related: ["#657", "#644"]
+    notes: >
+      El guardado previo a publicar o enviar a revisión envía solo los campos
+      cambiados desde la carga y omite el PATCH si no hay cambios. Guardar y
+      las acciones editoriales comparten un bloqueo síncrono que deshabilita
+      los botones hasta el éxito o el error. Dos E2E nuevos, en rojo antes del
+      cambio y en verde después; bun test y tipos en verde.
   T-2026-12-02-18411382:
     date: 2026-12-02
     agent: "backend-api-servicios + qa-validacion"
@@ -5624,3 +5656,13 @@ tasks:
       El origen del paquete generado queda en elpx_metadata, sin migración.
       La sustitución comprueba bajo bloqueo el proyecto vigente y responde 409
       si cambió. El aviso de subida ya no lanza una segunda generación.
+  T-2026-12-03-15202126:
+    date: 2026-12-03
+    agent: "devops-sre + qa-validacion"
+    task: "Resolver el conflicto de la PR #657 con el selector de estilo ELPX"
+    status: Done
+    related: ["#657", "#644", "#654"]
+    notes: >
+      El guardado común del alta genera un solo paquete .elpx con el estilo
+      elegido, también al publicar o enviar a revisión. Prueba de regresión,
+      tipos, Biome y ocho E2E de edición en Chromium en verde.

@@ -71,12 +71,15 @@ interface EditorialActionsProps {
 	status: string;
 	role: string;
 	onTransition: (to: string) => void;
+	/** Mientras se guarda o cambia el estado (#657). */
+	disabled?: boolean;
 }
 
 export function EditorialActions({
 	status,
 	role,
 	onTransition,
+	disabled = false,
 }: EditorialActionsProps) {
 	const actions = editorialActionsFor(status, role);
 	if (actions.length === 0) return null;
@@ -87,6 +90,7 @@ export function EditorialActions({
 					key={action.to}
 					type="button"
 					className={`edit-wf-btn ${action.cssClass}`}
+					disabled={disabled}
 					onClick={() => onTransition(action.to)}
 				>
 					<span className="material-symbols-outlined">{action.icon}</span>
