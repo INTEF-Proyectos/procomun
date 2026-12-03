@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { emptyMetadata, parseContentXml } from "./elpx-metadata.ts";
+import {
+	emptyMetadata,
+	isGeneratedElpx,
+	parseContentXml,
+	withGeneratedOrigin,
+} from "./elpx-metadata.ts";
 
 const CONTENT_XML = `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE ode SYSTEM "content.dtd">
@@ -57,5 +62,27 @@ describe("parseContentXml — identificadores eXeLearning (issue #31)", () => {
 		expect(metadata.odeId).toBe("");
 		expect(metadata.odeVersionId).toBe("");
 		expect(metadata.exeVersion).toBe("");
+	});
+});
+
+// #654: el origen lo registra el servidor al generar el paquete. Un .elpx
+// subido no puede hacerse pasar por generado, ni por su nombre ni por su
+// content.xml.
+describe("origen del paquete .elpx", () => {
+	test("un paquete marcado al generarlo es generado", () => {
+		expect(isGeneratedElpx(withGeneratedOrigin(emptyMetadata()))).toBe(true);
+	});
+
+	test("lo que sale del content.xml no se considera generado", () => {
+		const xml = CONTENT_XML.replace(
+			"</odeProperties>",
+			"<odeProperty><key>origin</key><value>procomun-generated</value></odeProperty></odeProperties>",
+		);
+		expect(isGeneratedElpx(parseContentXml(xml))).toBe(false);
+	});
+
+	test("sin metadatos el origen es desconocido", () => {
+		expect(isGeneratedElpx(null)).toBe(false);
+		expect(isGeneratedElpx({ theme: "base" })).toBe(false);
 	});
 });
