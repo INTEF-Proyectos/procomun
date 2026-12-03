@@ -399,3 +399,10 @@ La regla de propietario del apartado de itinerarios se actualiza con la atribuci
 Sustituye la fila «`knowledgeArea`, `labelsStr`, `learningContext`, `educationalDescription` — Se descartan» del apartado de itinerarios. Las colecciones ya tienen áreas de conocimiento, palabras clave del catálogo y clasificación educativa, y el importador las rellena como se describe en `epic-001-mvp-recursos-metadatos-minimos/features/collection-metadata/import.md`. `educationalDescription` se añade a la descripción de la colección.
 
 En el informe, `discardedFields` pasa a listar los campos con algún valor que no se ha podido importar, y el nuevo `metadataIssues` da el detalle por campo (`unmatched`, `ambiguous`, `overLimit`, `eleOutsideSpanish`), sin valores de origen. `totals.discardedMetadata` cuenta los registros con incidencias en `knowledgeArea`, `labelsStr` o `learningContext`.
+
+## Miniaturas de los artículos con ruta relativa — 2026-12-03 (#521)
+
+- La `preview` de los artículos es una ruta relativa al portal (`/sites/default/files/articulos/...`). El equipo del Procomún confirma que la base es `https://procomun.intef.es` y que, si el portal cambia de dominio, las rutas se mantienen.
+- `mapLegacyRecord` resuelve contra esa base solo las rutas que empiezan por una barra. No resuelve las relativas al protocolo (`//host/...`) ni las que no empiezan por barra. La base se puede cambiar con `--legacy-base-url` o `LEGACY_PROCOMUN_BASE_URL`, y tiene que ser un origen http(s) sin ruta ni credenciales.
+- `copyLegacyPreviewImage` admite `procomun.intef.es` además de `ode.educacion.es` y, con `extraHosts`, el host de la base configurada, también en las redirecciones. Se mantienen el límite de tamaño y la detección del tipo por los primeros bytes.
+- Si la descarga falla, el artículo entra sin miniatura y el informe lo avisa, como en #409.

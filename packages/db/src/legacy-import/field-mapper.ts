@@ -240,7 +240,26 @@ function parseImportedAt(json: LegacyOdeJson): Date | null {
 
 const MAX_PREVIEW_URL_LENGTH = 2000;
 
-function mapPreviewImageUrl(raw: string | null | undefined): {
+/**
+ * Portal del Procomún antiguo (#521). La `preview` de los artículos es una
+ * ruta relativa a él (`/sites/default/files/articulos/...`). Si el portal
+ * cambia de dominio, las rutas se mantienen y basta con indicar la nueva base.
+ */
+export const DEFAULT_LEGACY_PROCOMUN_BASE_URL = "https://procomun.intef.es";
+
+export interface MapLegacyRecordOptions {
+	/** Base para resolver una `preview` relativa (por defecto, el portal). */
+	legacyBaseUrl?: string;
+}
+
+/** Ruta absoluta del mismo sitio: `/x`, pero no `//host/x` ni `/\\host`. */
+const isSiteRelativePath = (value: string) =>
+	value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\");
+
+function mapPreviewImageUrl(
+	raw: string | null | undefined,
+	legacyBaseUrl: string,
+): {
 	url: string | null;
 	warning: string | null;
 } {
@@ -252,9 +271,10 @@ function mapPreviewImageUrl(raw: string | null | undefined): {
 			warning: `preview supera ${MAX_PREVIEW_URL_LENGTH} caracteres y no se importa`,
 		};
 	}
+	const relative = isSiteRelativePath(value);
 	let parsed: URL;
 	try {
-		parsed = new URL(value);
+		parsed = relative ? new URL(value, legacyBaseUrl) : new URL(value);
 	} catch {
 		return {
 			url: null,
@@ -267,7 +287,15 @@ function mapPreviewImageUrl(raw: string | null | undefined): {
 			warning: "preview debe usar http o https y no se importa",
 		};
 	}
-	return { url: value, warning: null };
+	// El parser de URL quita tabuladores y saltos de línea, así que "/\t/host"
+	// se resuelve como "//host": una ruta relativa solo vale si sigue en el portal.
+	if (relative && parsed.origin !== new URL(legacyBaseUrl).origin) {
+		return {
+			url: null,
+			warning: "preview relativa fuera del portal y no se importa",
+		};
+	}
+	return { url: relative ? parsed.href : value, warning: null };
 }
 
 /**
@@ -289,6 +317,7 @@ export function resolveLegacyExternalId(json: LegacyOdeJson): string {
 export function mapLegacyRecord(
 	json: LegacyOdeJson,
 	fallbackTitle: string,
+	options: MapLegacyRecordOptions = {},
 ): MappingResult {
 	const warnings: MappingWarning[] = [];
 	const blockingErrors: string[] = [];
@@ -455,7 +484,10 @@ export function mapLegacyRecord(
 		firstNonEmpty([json.rutaAccesoContenidos, json.technicalLocationStr]) ||
 		null;
 
-	const previewImage = mapPreviewImageUrl(json.preview);
+	const previewImage = mapPreviewImageUrl(
+		json.preview,
+		options.legacyBaseUrl ?? DEFAULT_LEGACY_PROCOMUN_BASE_URL,
+	);
 	if (previewImage.warning) {
 		warnings.push({ field: "preview", message: previewImage.warning });
 	}

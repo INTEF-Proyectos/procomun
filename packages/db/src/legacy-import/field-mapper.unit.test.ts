@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { DEFAULT_LICENSE } from "../validation.ts";
-import { mapLegacyRecord, resolveLegacyExternalId } from "./field-mapper.ts";
+import {
+	DEFAULT_LEGACY_PROCOMUN_BASE_URL,
+	mapLegacyRecord,
+	resolveLegacyExternalId,
+} from "./field-mapper.ts";
 import type { LegacyOdeJson } from "./types.ts";
 
 const FIXTURES_DIR = path.join(
@@ -440,6 +444,57 @@ describe("mapLegacyRecord", () => {
 			expect(result.warnings.map((warning) => warning.field)).toContain(
 				"preview",
 			);
+		});
+
+		// #521: los artículos traen la preview como ruta relativa del Drupal antiguo.
+		describe("preview con ruta relativa del Procomún antiguo (#521)", () => {
+			it("la resuelve contra https://procomun.intef.es por defecto", async () => {
+				const json = await loadFixture("es_2024052212_9181312");
+				const result = mapLegacyRecord(
+					{
+						...json,
+						preview: "/sites/default/files/articulos/2026-11/dele.png",
+					},
+					"fallback.elpx",
+				);
+
+				expect(result.resource.previewImageUrl).toBe(
+					"https://procomun.intef.es/sites/default/files/articulos/2026-11/dele.png",
+				);
+				expect(result.warnings.map((w) => w.field)).not.toContain("preview");
+				expect(DEFAULT_LEGACY_PROCOMUN_BASE_URL).toBe(
+					"https://procomun.intef.es",
+				);
+			});
+
+			it("usa la base configurada si el dominio cambia", async () => {
+				const json = await loadFixture("es_2024052212_9181312");
+				const result = mapLegacyRecord(
+					{ ...json, preview: "/files/articulos/a b.jpg" },
+					"fallback.elpx",
+					{ legacyBaseUrl: "https://bancomultimedia.intef.es/" },
+				);
+
+				expect(result.resource.previewImageUrl).toBe(
+					"https://bancomultimedia.intef.es/files/articulos/a%20b.jpg",
+				);
+			});
+
+			it("no acepta rutas relativas al protocolo ni sin barra inicial", async () => {
+				const json = await loadFixture("es_2024052212_9181312");
+				// El parser de URL quita tabuladores y saltos de línea: "/\t/host"
+				// acabaría siendo "//host" y saldría del portal.
+				for (const preview of [
+					"//evil.example/a.png",
+					"files/a.png",
+					"/\t/evil.example/a.png",
+					"/\n/evil.example/a.png",
+				]) {
+					const result = mapLegacyRecord({ ...json, preview }, "fallback.elpx");
+					expect(result.resource.previewImageUrl).toBeNull();
+					expect(result.warnings.map((w) => w.field)).toContain("preview");
+				}
+			});
 		});
 
 		it("deja la miniatura vacía cuando el JSON no trae preview", async () => {
