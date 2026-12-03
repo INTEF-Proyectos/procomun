@@ -64,3 +64,8 @@ Hecho en `feat/issue-613-colecciones-privadas`. Lo que no estaba en el diseño o
 ### Riesgos y deuda
 - Sustituye al riesgo anterior: la denuncia de una colección que pasa a privada sigue en la cola, pero solo la ven su dueño y el admin.
 - La regla del curator sobre colecciones está ahora en `canManageCollection`, en `listCollections({ hideOthersDraftsFor, hidePrivateOf })` y en `listReports({ collectionManagerId })`.
+
+## Segunda revisión de #661 (2026-12-03)
+
+- [x] **Recursos de una colección que pasa a privada.** Añadir, quitar y reordenar recursos vuelven a comprobar `canManageCollection` sobre la colección bloqueada, en la transacción que escribe (`withLockedManageableCollection` en `admin/guards.ts`). Tests intercalados en `admin.unit.test.ts`: el curator ajeno recibe 403 y no cambia nada; el dueño sigue reordenando.
+- [x] **Feeds de colección sin copia pública en caché.** Los feeds Atom y RSS de colecciones responden `Cache-Control: public, no-cache`: la caché revalida y recibe el 404 en cuanto la colección es privada. Test en `feeds.unit.test.ts`.

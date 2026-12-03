@@ -5689,3 +5689,13 @@ tasks:
       El guardado común del alta genera un solo paquete .elpx con el estilo
       elegido, también al publicar o enviar a revisión. Prueba de regresión,
       tipos, Biome y ocho E2E de edición en Chromium en verde.
+  T-2026-12-03-17025220:
+    date: 2026-12-03
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Atender la segunda revisión de la PR #661 (colecciones privadas)"
+    status: Done
+    related: ["#661", "#613"]
+    notes: >
+      Añadir, quitar y reordenar recursos comprueban el permiso sobre la
+      colección bloqueada en la misma transacción. Los feeds de colección
+      exigen revalidación (no-cache). Pruebas de regresión, tipos y Biome en verde.
