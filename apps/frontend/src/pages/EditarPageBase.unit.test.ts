@@ -17,6 +17,12 @@ describe("EditarPageBase — subidor de archivos (#647)", () => {
 			/useEffect\(\(\) => \{\s*const panel = uploadPanelRef\.current;/,
 		);
 	});
+
+	test("recarga el recurso al pasar de nuevo a editar (isNew en las dependencias)", () => {
+		// Al crear, la URL pierde `&new=1`; sin recargar no aparece la vista
+		// previa del paquete recién generado.
+		expect(src).toContain("}, [resourceId, isNew]);");
+	});
 });
 
 describe("EditarPageBase — revisar y publicar (#644)", () => {
@@ -70,4 +76,15 @@ describe("EditarPageBase — una operación a la vez (#657)", () => {
 			/onTransition=\{handleWorkflowBtn\}\s*disabled=\{busy\}/,
 		);
 	});
+});
+
+test("el guardado común genera una sola vez el .elpx del alta con el estilo elegido (#654, #657)", () => {
+	const saveForm = src.slice(
+		src.indexOf("async function saveForm("),
+		src.indexOf("function readFormPayload("),
+	);
+	expect(saveForm).toMatch(
+		/if \(isNew\) \{\s*setSaveBtnText\("Generando \.elpx\.\.\."\);\s*await api\.generateElpx\(resource\.id, elpxTheme\);/,
+	);
+	expect(src.match(/api\.generateElpx\(resource\.id\b/g)).toHaveLength(1);
 });

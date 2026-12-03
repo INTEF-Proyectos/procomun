@@ -76,8 +76,39 @@ type ElpxProject = {
 		author: string;
 		license: string;
 		language: string;
+		theme?: string;
 	} | null;
 } | null;
+
+/**
+ * Regenera el .elpx del recurso (DEF-008) y devuelve el resultado, o `null` si
+ * falla. Sin `theme`, el servidor conserva el estilo actual (#653).
+ */
+async function regenerateElpx(
+	api: Awaited<ReturnType<typeof getApiClient>>,
+	id: string,
+	doneText: string,
+	theme?: string,
+) {
+	const statusEl = document.getElementById("elpx-auto-status");
+	if (!statusEl) return null;
+	statusEl.textContent = "Generando paquete .elpx...";
+	statusEl.className = "edit-upload-status edit-upload-loading";
+	statusEl.style.display = "block";
+	try {
+		const result = await api.generateElpx(id, theme);
+		statusEl.textContent = doneText;
+		statusEl.className = "edit-upload-status edit-upload-success";
+		setTimeout(() => {
+			statusEl.style.display = "none";
+		}, 5000);
+		return result;
+	} catch (err) {
+		statusEl.textContent = `Error al generar .elpx: ${(err as Error).message || "Error desconocido"}`;
+		statusEl.className = "edit-upload-status edit-upload-error";
+		return null;
+	}
+}
 
 function formatDate(d: string | number | Date | null | undefined) {
 	if (!d) return "";
@@ -101,6 +132,11 @@ export default function EditarPage() {
 	// #657: el formulario tal como se cargó o se guardó por última vez.
 	const loadedPayloadRef = useRef<Record<string, unknown> | null>(null);
 	const [elpx, setElpx] = useState<ElpxProject>(null);
+	const [elpxThemes, setElpxThemes] = useState<
+		{ name: string; title: string }[]
+	>([]);
+	const [elpxTheme, setElpxTheme] = useState("base");
+	const [elpxBusy, setElpxBusy] = useState(false);
 	const [userRole, setUserRole] = useState("reader");
 	const [catalogKeywords, setCatalogKeywords] = useState<CatalogKeyword[]>([]);
 	const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
@@ -372,8 +408,14 @@ export default function EditarPage() {
 					.then(setAreaCatalog)
 					.catch(() => {});
 				setElpx(elpxData);
+				setElpxTheme(elpxData?.metadata?.theme || "base");
+				api
+					.getElpxThemes()
+					.then(setElpxThemes)
+					.catch(() => {});
 				setUserRole(role);
 				setSessionUser(session.user);
+				setSaveBtnText(isNew ? "Crear recurso" : "Guardar cambios");
 				setState("ready");
 			} catch {
 				setState("notfound");
@@ -381,8 +423,40 @@ export default function EditarPage() {
 		}
 
 		init();
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [resourceId]);
+		// Al crear el recurso la URL pierde `&new=1` y hay que recargarlo para
+		// ver la vista previa generada.
+	}, [resourceId, isNew]);
+
+	// Regenera el paquete y pinta su vista previa desde el estado: así el iframe
+	// se monta aunque el recurso aún no tuviera .elpx. Mientras dura, el selector
+	// de estilo queda bloqueado para que no se crucen dos regeneraciones (#653).
+	const regenerate = useCallback(
+		async (id: string, doneText: string, theme?: string) => {
+			setElpxBusy(true);
+			const generated = await regenerateElpx(
+				await getApiClient(),
+				id,
+				doneText,
+				theme,
+			);
+			if (generated) {
+				setResource(
+					(prev) =>
+						prev && {
+							...prev,
+							elpxPreview: generated.previewUrl
+								? { hash: generated.elpxHash, previewUrl: generated.previewUrl }
+								: null,
+						},
+				);
+				// #420: el .elpx nuevo quita el sello, también al cambiar el estilo.
+				dropSealIfLostRef.current();
+			}
+			setElpxBusy(false);
+			return generated !== null;
+		},
+		[],
+	);
 
 	// El subidor se monta en un efecto, cuando React ya ha pintado el panel.
 	// Con un setTimeout(0) tras setState("ready"), en producción el panel aún
@@ -411,40 +485,12 @@ export default function EditarPage() {
 				onUploadComplete: isNew
 					? undefined
 					: async (count) => {
-							const statusEl = document.getElementById("elpx-auto-status");
-							if (!statusEl) return;
-							statusEl.textContent = "Generando paquete .elpx...";
-							statusEl.className = "edit-upload-status edit-upload-loading";
-							statusEl.style.display = "block";
-							try {
-								const result = await api.generateElpx(id);
-								// #420: los adjuntos y el .elpx nuevo quitan el sello.
-								dropSealIfLostRef.current();
-								statusEl.textContent =
-									count > 0
-										? `${count} archivo${count !== 1 ? "s" : ""} subido${count !== 1 ? "s" : ""}. Paquete .elpx actualizado.`
-										: "Paquete .elpx actualizado.";
-								statusEl.className = "edit-upload-status edit-upload-success";
-								setTimeout(() => {
-									statusEl.style.display = "none";
-								}, 5000);
-
-								// Refresh the preview iframe with the new URL so deleted
-								// files disappear without a full page reload (DEF-008).
-								const iframe = document.querySelector<HTMLIFrameElement>(
-									".edit-preview-iframe",
-								);
-								if (iframe && result.previewUrl) {
-									iframe.src = result.previewUrl;
-								} else if (iframe && !result.previewUrl) {
-									// No preview available anymore – hide the section
-									const section = iframe.closest(".edit-preview-section");
-									if (section) (section as HTMLElement).style.display = "none";
-								}
-							} catch (err) {
-								statusEl.textContent = `Error al generar .elpx: ${(err as Error).message || "Error desconocido"}`;
-								statusEl.className = "edit-upload-status edit-upload-error";
-							}
+							await regenerate(
+								id,
+								count > 0
+									? `${count} archivo${count !== 1 ? "s" : ""} subido${count !== 1 ? "s" : ""}. Paquete .elpx actualizado.`
+									: "Paquete .elpx actualizado.",
+							);
 						},
 			});
 			if (cancelled) uploader?.destroy();
@@ -454,7 +500,7 @@ export default function EditarPage() {
 			cancelled = true;
 			uploader?.destroy();
 		};
-	}, [state, resourceId, isNew]);
+	}, [state, resourceId, isNew, regenerate]);
 
 	// #657: referencia para guardar solo lo editado. Se lee del formulario ya
 	// pintado, con la misma normalización que al guardar. También cuando un
@@ -529,7 +575,7 @@ export default function EditarPage() {
 
 			if (isNew) {
 				setSaveBtnText("Generando .elpx...");
-				await api.generateElpx(resource.id);
+				await api.generateElpx(resource.id, elpxTheme);
 			} else {
 				loadedPayloadRef.current = payload;
 				// Las familias que se han borrado al quitar FP ya no se avisan.
@@ -918,6 +964,39 @@ export default function EditarPage() {
 								className="edit-files-section"
 							>
 								<h3>Archivos adjuntos</h3>
+								{elpxThemes.length > 1 && (
+									<div className="edit-field">
+										<label htmlFor="ed-elpx-theme">Estilo del recurso</label>
+										<select
+											id="ed-elpx-theme"
+											value={elpxTheme}
+											// aria-disabled y no disabled: el selector no pierde el
+											// foco de teclado mientras se regenera.
+											aria-disabled={elpxBusy || undefined}
+											onChange={async (e) => {
+												if (elpxBusy) return;
+												const theme = e.target.value;
+												const confirmed = elpxTheme;
+												setElpxTheme(theme);
+												// Al crear, el estilo se aplica al guardar.
+												if (isNew) return;
+												const applied = await regenerate(
+													res.id,
+													"Estilo aplicado. Paquete .elpx actualizado.",
+													theme,
+												);
+												// Si falla, vuelve al último estilo confirmado.
+												if (!applied) setElpxTheme(confirmed);
+											}}
+										>
+											{elpxThemes.map((t) => (
+												<option key={t.name} value={t.name}>
+													{t.title}
+												</option>
+											))}
+										</select>
+									</div>
+								)}
 								<div
 									data-upload-dropzone
 									className="edit-dropzone"
