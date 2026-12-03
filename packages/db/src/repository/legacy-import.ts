@@ -347,63 +347,66 @@ export async function unpublishUnreviewedLegacyResource(
 	return { outcome: "unpublished", resourceId: row.id };
 }
 
+/**
+ * Indicios de un cambio que el historial no permite confirmar (#662). Solo
+ * van al informe: no impiden el sello.
+ * - `tags_after_import`: una etiqueta libre enlazada más de un minuto después
+ *   de la subida del `.elpx` de la importación. Antes de la migración 0037,
+ *   cambiar solo las etiquetas no dejaba otra marca. También salta si las
+ *   etiquetas se crearon después con una pasada masiva o una fusión.
+ */
+export type LegacyCertifiedHint = "tags_after_import";
+
 export type MarkLegacyCertifiedResult =
 	| { outcome: "not_found"; resourceId: null }
+	| { outcome: "marked"; resourceId: string; hints: LegacyCertifiedHint[] }
 	| {
-			outcome: "marked" | "already_validated" | "not_published" | "edited";
+			outcome: "already_validated" | "not_published" | "edited";
 			resourceId: string;
 	  };
 
-/**
- * `--mark-certified` (#420): da el sello «Validado» de origen a un recurso
- * legacy ya importado con `certified: 1`. Solo si está publicado, aún no
- * tiene sello y no se ha editado desde la importación: el sello del Procomún
- * antiguo dice que se revisó aquel contenido, no lo cambiado después.
- *
- * «Editado» es cualquiera de estas marcas:
- * - `content_changed_at`: metadatos, etiquetas, `.elpx`, adjuntos, versión
- *   restaurada o vuelta a borrador, desde que existe la columna (#420);
- * - una versión nueva en `resource_versions` (.elpx subido, guardado o
- *   restaurado);
- * - un cambio de metadatos o de estado en `activity_events`;
- * - más de una subida en `upload_sessions`: el importador crea solo la del
- *   `.elpx`, así que otra es un adjunto posterior.
- * Lo anterior a la columna que no deja ninguna de las otras marcas (cambiar
- * solo las etiquetas o borrar un adjunto) no se detecta.
- * No se usa `updated_at`, que también cambian la extracción de texto y las
- * correcciones del propio importador. Nunca quita un sello y repetirlo no
- * cambia nada.
- */
-export async function markLegacyResourceCertified(
+// Columnas calificadas a mano: dentro de un select, drizzle escribe
+// `${resources.id}` como "id" a secas y la subconsulta lo tomaría como suyo.
+const LEGACY_EDITED_SQL = sql<boolean>`(
+	"resources"."content_changed_at" is not null
+	or exists (select 1 from resource_versions rv where rv.resource_id = "resources"."id")
+	or exists (
+		select 1 from activity_events ae
+		where ae.resource_id = "resources"."id"
+			and ae.type in (
+				'resource_updated', 'resource_drafted', 'resource_published',
+				'resource_status_changed', 'resource_version_restored'
+			)
+	)
+	or (
+		select count(*) from upload_sessions us
+		where us.resource_id = "resources"."id"
+	) > 1
+)`;
+
+const LEGACY_TAGS_AFTER_IMPORT_SQL = sql<boolean>`exists (
+	select 1 from resource_tags rt
+	join tags t on t.id = rt.tag_id
+	where rt.resource_id = "resources"."id"
+		and not t.catalog
+		and rt.created_at > (
+			select min(us.created_at) from upload_sessions us
+			where us.resource_id = "resources"."id"
+		) + interval '1 minute'
+)`;
+
+async function classifyLegacyCertified(
 	db: DrizzleDB,
 	importSource: string,
 	externalId: string,
-	options: { dryRun: boolean },
 ): Promise<MarkLegacyCertifiedResult> {
-	// Columna calificada a mano: dentro de un select, drizzle escribe
-	// `${resources.id}` como "id" a secas y la subconsulta lo tomaría como suyo.
-	const editedSql = sql<boolean>`(
-		"resources"."content_changed_at" is not null
-		or exists (select 1 from resource_versions rv where rv.resource_id = "resources"."id")
-		or exists (
-			select 1 from activity_events ae
-			where ae.resource_id = "resources"."id"
-				and ae.type in (
-					'resource_updated', 'resource_drafted', 'resource_published',
-					'resource_status_changed', 'resource_version_restored'
-				)
-		)
-		or (
-			select count(*) from upload_sessions us
-			where us.resource_id = "resources"."id"
-		) > 1
-	)`;
 	const [row] = await db
 		.select({
 			id: resources.id,
 			editorialStatus: resources.editorialStatus,
 			validatedAt: resources.validatedAt,
-			edited: editedSql,
+			edited: LEGACY_EDITED_SQL,
+			tagsAfterImport: LEGACY_TAGS_AFTER_IMPORT_SQL,
 		})
 		.from(resources)
 		.where(
@@ -422,19 +425,66 @@ export async function markLegacyResourceCertified(
 		return { outcome: "not_published", resourceId: row.id };
 	}
 	if (row.edited) return { outcome: "edited", resourceId: row.id };
-	if (!options.dryRun) {
-		await db
-			.update(resources)
-			.set({ validatedAt: new Date(), validationSource: "legacy" })
-			.where(
-				and(
-					eq(resources.id, row.id),
-					eq(resources.editorialStatus, "published"),
-					isNull(resources.validatedAt),
-				),
-			);
-	}
-	return { outcome: "marked", resourceId: row.id };
+	const hints: LegacyCertifiedHint[] = row.tagsAfterImport
+		? ["tags_after_import"]
+		: [];
+	return { outcome: "marked", resourceId: row.id, hints };
+}
+
+/**
+ * `--mark-certified` (#420): da el sello «Validado» de origen a un recurso
+ * legacy ya importado con `certified: 1`. Solo si está publicado, aún no
+ * tiene sello y no se ha editado desde la importación: el sello del Procomún
+ * antiguo dice que se revisó aquel contenido, no lo cambiado después.
+ *
+ * «Editado» es cualquiera de estas marcas:
+ * - `content_changed_at`: metadatos, etiquetas, `.elpx`, adjuntos, versión
+ *   restaurada o vuelta a borrador, desde que existe la columna (#420);
+ * - una versión nueva en `resource_versions` (.elpx subido, guardado o
+ *   restaurado);
+ * - un cambio de metadatos o de estado en `activity_events`;
+ * - más de una subida en `upload_sessions`: el importador crea solo la del
+ *   `.elpx`, así que otra es un adjunto posterior.
+ * Lo anterior a la columna que no deja ninguna de las otras marcas (cambiar
+ * solo las etiquetas o borrar un adjunto) no se detecta; las etiquetas libres
+ * añadidas después salen como indicio en `hints` (#662).
+ * No se usa `updated_at`, que también cambian la extracción de texto y las
+ * correcciones del propio importador. Nunca quita un sello y repetirlo no
+ * cambia nada.
+ *
+ * #662: las mismas condiciones van en el propio UPDATE, así que una edición
+ * entre la lectura y la escritura deja el recurso sin sello. Solo es
+ * `marked` si el UPDATE devolvió la fila; si no, se vuelve a clasificar.
+ * `beforeWrite` solo sirve a las pruebas para simular esa edición.
+ */
+export async function markLegacyResourceCertified(
+	db: DrizzleDB,
+	importSource: string,
+	externalId: string,
+	options: { dryRun: boolean; beforeWrite?: () => Promise<void> },
+): Promise<MarkLegacyCertifiedResult> {
+	const candidate = await classifyLegacyCertified(db, importSource, externalId);
+	if (candidate.outcome !== "marked" || options.dryRun) return candidate;
+	await options.beforeWrite?.();
+	const updated = await db
+		.update(resources)
+		.set({ validatedAt: new Date(), validationSource: "legacy" })
+		.where(
+			and(
+				eq(resources.id, candidate.resourceId),
+				eq(resources.editorialStatus, "published"),
+				isNull(resources.validatedAt),
+				isNull(resources.deletedAt),
+				sql`not ${LEGACY_EDITED_SQL}`,
+			),
+		)
+		.returning({ id: resources.id });
+	if (updated.length > 0) return candidate;
+	const now = await classifyLegacyCertified(db, importSource, externalId);
+	// Sin fila actualizada nunca se cuenta como marcado.
+	return now.outcome === "marked"
+		? { outcome: "edited", resourceId: now.resourceId }
+		: now;
 }
 
 export type FixLegacyLanguageResult =

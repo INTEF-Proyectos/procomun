@@ -558,7 +558,7 @@ async function runImportLegacyProcomunCommand(
 		console.log(
 			`[import:legacy-procomun] Completado. ${options.dryRun ? "(dry-run) " : ""}` +
 				`revisados=${t.processed} certificados_en_origen=${t.certifiedAtSource} ` +
-				`marcados=${t.marked} ya_validados=${t.alreadyValidated} ` +
+				`marcados=${t.marked} con_indicios=${t.markedWithHints} ya_validados=${t.alreadyValidated} ` +
 				`no_publicados=${t.notPublished} editados=${t.edited} ` +
 				`no_importados=${t.notFound} errores=${t.errored}`,
 		);
@@ -838,12 +838,16 @@ export async function runFixLegacyPublished(
 
 type MarkCertifiedRecord = { externalId: string } & (
 	| {
-			outcome:
-				| "marked"
-				| "would_mark"
-				| "already_validated"
-				| "not_published"
-				| "edited";
+			outcome: "marked" | "would_mark";
+			resourceId: string;
+			/**
+			 * Indicios de un cambio sin rastro seguro (#662), p. ej.
+			 * `tags_after_import`. Revisarlos en el informe de `--dry-run`.
+			 */
+			hints: string[];
+	  }
+	| {
+			outcome: "already_validated" | "not_published" | "edited";
 			resourceId: string;
 	  }
 	| { outcome: "not_found" }
@@ -859,7 +863,10 @@ export interface MarkLegacyCertifiedReport {
 	totals: {
 		processed: number;
 		certifiedAtSource: number;
+		/** Solo filas que el UPDATE selló de verdad (o sellaría, en seco). */
 		marked: number;
+		/** Marcados con algún indicio en `hints` (#662). */
+		markedWithHints: number;
 		alreadyValidated: number;
 		notPublished: number;
 		edited: number;
@@ -875,6 +882,12 @@ export interface MarkLegacyCertifiedReport {
  * que lo importado antes de leer `certified` se quedaría sin sello. Esta pasada
  * relee los JSON y da el sello de origen a los certificados que siguen
  * publicados, sin sello y sin cambios (ver markLegacyResourceCertified).
+ *
+ * #662: `marked` cuenta solo las filas que el UPDATE selló. Lo editado entre
+ * la lectura y la escritura sale como `edited`. Antes de marcar en
+ * producción, ejecutar con `--dry-run` y revisar los `would_mark` con
+ * `hints`: son candidatos cuyo historial (anterior a la migración 0037) no
+ * permite confirmar que siguen intactos.
  */
 export async function runMarkLegacyCertified(
 	options: { sourceDir: string; dryRun: boolean },
@@ -889,6 +902,7 @@ export async function runMarkLegacyCertified(
 		processed: 0,
 		certifiedAtSource: 0,
 		marked: 0,
+		markedWithHints: 0,
 		alreadyValidated: 0,
 		notPublished: 0,
 		edited: 0,
@@ -946,24 +960,31 @@ export async function runMarkLegacyCertified(
 				records.push({ externalId, outcome: "not_found" });
 				continue;
 			}
-			if (result.outcome === "marked") totals.marked++;
-			else if (result.outcome === "already_validated")
-				totals.alreadyValidated++;
+			if (result.outcome === "marked") {
+				totals.marked++;
+				if (result.hints.length > 0) totals.markedWithHints++;
+				records.push({
+					externalId,
+					outcome: options.dryRun ? "would_mark" : "marked",
+					resourceId: result.resourceId,
+					hints: result.hints,
+				});
+				console.log(
+					`[sello${options.dryRun ? " (dry-run)" : ""}] ${externalId}: validado en origen` +
+						(result.hints.length > 0
+							? ` (indicios: ${result.hints.join(", ")})`
+							: ""),
+				);
+				continue;
+			}
+			if (result.outcome === "already_validated") totals.alreadyValidated++;
 			else if (result.outcome === "not_published") totals.notPublished++;
 			else totals.edited++;
 			records.push({
 				externalId,
-				outcome:
-					result.outcome === "marked" && options.dryRun
-						? "would_mark"
-						: result.outcome,
+				outcome: result.outcome,
 				resourceId: result.resourceId,
 			});
-			if (result.outcome === "marked") {
-				console.log(
-					`[sello${options.dryRun ? " (dry-run)" : ""}] ${externalId}: validado en origen`,
-				);
-			}
 		} catch (err) {
 			totals.errored++;
 			// Solo usa la base de datos: nunca se copia el mensaje (#488).

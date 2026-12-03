@@ -10,6 +10,7 @@ import {
 	revokeResourceValidation,
 	unpublishUnreviewedLegacyResource,
 	updateEditorialStatus,
+	setResourceTagsByLabels,
 	updateResource,
 } from "../repository.ts";
 import * as schema from "../schema/index.ts";
@@ -151,7 +152,7 @@ describe("sello de los importados con certified (#420)", () => {
 				{ dryRun: false },
 			);
 
-			expect(result).toEqual({ outcome: "marked", resourceId: id });
+			expect(result).toEqual({ outcome: "marked", resourceId: id, hints: [] });
 			expect((await row(id))?.validationSource).toBe("legacy");
 		});
 
@@ -280,6 +281,114 @@ describe("sello de los importados con certified (#420)", () => {
 			);
 
 			expect(result).toEqual({ outcome: "edited", resourceId: id });
+		});
+
+		// #662: la elegibilidad se comprueba en el propio UPDATE. Una edición
+		// entre la lectura y la escritura deja el recurso sin sello.
+		test("no sella uno editado entre la lectura y la escritura", async () => {
+			const id = await imported("r1");
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"r1",
+				{
+					dryRun: false,
+					beforeWrite: async () => {
+						await updateResource(db, id, { title: "Editado a la vez" });
+						await markResourceContentChanged(db, id);
+					},
+				},
+			);
+
+			expect(result).toEqual({ outcome: "edited", resourceId: id });
+			expect((await row(id))?.validatedAt).toBeNull();
+		});
+
+		test("no cuenta como marcado uno que otro proceso selló antes", async () => {
+			const id = await imported("r2");
+			let firstSeal: Date | null | undefined;
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"r2",
+				{
+					dryRun: false,
+					beforeWrite: async () => {
+						await markLegacyResourceCertified(db, "legacy-procomun", "r2", {
+							dryRun: false,
+						});
+						firstSeal = (await row(id))?.validatedAt;
+					},
+				},
+			);
+
+			expect(result).toEqual({ outcome: "already_validated", resourceId: id });
+			expect((await row(id))?.validatedAt?.getTime()).toBe(
+				firstSeal?.getTime(),
+			);
+		});
+
+		test("no sella uno que pasó a borrador entre la lectura y la escritura", async () => {
+			const id = await imported("r3");
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"r3",
+				{
+					dryRun: false,
+					beforeWrite: async () => {
+						await db
+							.update(schema.resources)
+							.set({ editorialStatus: "draft" })
+							.where(eq(schema.resources.id, id));
+					},
+				},
+			);
+
+			expect(result).toEqual({ outcome: "not_published", resourceId: id });
+			expect((await row(id))?.validatedAt).toBeNull();
+		});
+
+		// #662: sin `content_changed_at` (antes de la 0037), cambiar solo las
+		// etiquetas no dejaba otra marca que la fecha del enlace. Se avisa en el
+		// informe; no impide el sello.
+		test("avisa de etiquetas libres añadidas después de importar", async () => {
+			const id = await imported("h1");
+			await db
+				.update(uploadSessions)
+				.set({ createdAt: new Date(Date.now() - 60 * 60 * 1000) })
+				.where(eq(uploadSessions.resourceId, id));
+			await setResourceTagsByLabels(db, id, ["etiqueta nueva"]);
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"h1",
+				{ dryRun: true },
+			);
+
+			expect(result).toEqual({
+				outcome: "marked",
+				resourceId: id,
+				hints: ["tags_after_import"],
+			});
+		});
+
+		test("no avisa de las etiquetas puestas al importar", async () => {
+			const id = await imported("h2");
+			await setResourceTagsByLabels(db, id, ["de origen"]);
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"h2",
+				{ dryRun: true },
+			);
+
+			expect(result).toEqual({ outcome: "marked", resourceId: id, hints: [] });
 		});
 
 		test("--fix-published quita el sello al pasar a borrador", async () => {

@@ -5559,3 +5559,17 @@ tasks:
       desaparece al guardar y las tarjetas de las colecciones muestran el
       distintivo. tus se rehace si cambia UPLOAD_STORAGE_DIR. La entrada
       T-2026-11-19-07271242 queda cerrada: la migración es ya la 0037.
+  T-2026-12-03-13052651:
+    date: 2026-12-03
+    agent: "backend-api-servicios + ingestas-y-migraciones + qa-validacion"
+    task: "--mark-certified comprueba la elegibilidad en el propio UPDATE y avisa de lo que el historial no confirma"
+    status: Done
+    related: ["#662", "#420", "#587", "ADR-0049"]
+    notes: >
+      El UPDATE repite las condiciones de la lectura y solo cuenta como marcado
+      un recurso cuya fila se actualizó; lo editado entre la lectura y la
+      escritura sale como «edited». El informe añade «hints»
+      (tags_after_import) y totals.markedWithHints para revisar en --dry-run
+      los candidatos anteriores a la 0037 sin rastro seguro. El criterio para
+      esos candidatos (sellarlos o no) queda pendiente de acordar en #662. Sin
+      migración.

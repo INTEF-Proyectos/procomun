@@ -399,3 +399,14 @@ La regla de propietario del apartado de itinerarios se actualiza con la atribuci
 Sustituye la fila «`knowledgeArea`, `labelsStr`, `learningContext`, `educationalDescription` — Se descartan» del apartado de itinerarios. Las colecciones ya tienen áreas de conocimiento, palabras clave del catálogo y clasificación educativa, y el importador las rellena como se describe en `epic-001-mvp-recursos-metadatos-minimos/features/collection-metadata/import.md`. `educationalDescription` se añade a la descripción de la colección.
 
 En el informe, `discardedFields` pasa a listar los campos con algún valor que no se ha podido importar, y el nuevo `metadataIssues` da el detalle por campo (`unmatched`, `ambiguous`, `overLimit`, `eleOutsideSpanish`), sin valores de origen. `totals.discardedMetadata` cuenta los registros con incidencias en `knowledgeArea`, `labelsStr` o `learningContext`.
+
+## Sello de los certificados ya importados — 2026-12-03 (#662)
+
+Instrucciones de `import:legacy-procomun --mark-certified --source-dir <ruta>`:
+
+1. Ejecutar con `--dry-run --report-dir <ruta>` y abrir el informe `sello-certificados`.
+2. Revisar los registros `would_mark` con `hints` no vacío (`totals.markedWithHints`). `tags_after_import` indica una etiqueta libre enlazada después de la importación: antes de la migración 0037, cambiar solo las etiquetas no dejaba otra marca.
+3. Criterio propuesto (pendiente de acordar en #662): no sellar esos candidatos sin revisarlos a mano. El comando todavía no los excluye.
+4. Ejecutar sin `--dry-run`. `marked` cuenta solo las filas que el `UPDATE` selló; lo editado entre el ensayo y la ejecución sale como `edited`. Repetir el comando no cambia los sellos existentes.
+
+Detalle en ADR-0049, adenda 2026-12-03.
