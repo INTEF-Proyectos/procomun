@@ -28,13 +28,19 @@ const collectionRoutes = buildCrudRoutes({
 			db,
 			opts as Parameters<typeof repo.listCollections>[1],
 		),
-	getById: repo.getCollectionById,
+	getById: (db, id) => repo.getCollectionById(db, id),
+	// Review de #661: la edición y el borrado deciden sobre la fila bloqueada,
+	// en la misma transacción que escriben (visibilidad y estado vigentes).
+	lockForWrite: async (tx, id) => {
+		if (!(await repo.lockCollectionForUpdate(tx, id))) return null;
+		return repo.getCollectionById(tx, id);
+	},
 	create: (db, data) =>
 		repo.createCollection(
 			db,
 			data as Parameters<typeof repo.createCollection>[1],
 		),
-	update: (db, id, data) => {
+	update: (db, id, data, user) => {
 		const payload = data as Record<string, unknown>;
 		return repo.updateCollection(db, id, {
 			title: typeof payload.title === "string" ? payload.title : undefined,
@@ -53,8 +59,12 @@ const collectionRoutes = buildCrudRoutes({
 					? payload.editorialStatus
 					: undefined,
 			// validateCollection ya ha comprobado el valor y forbiddenUpdate, quién.
+			// Review de #661: quien no es curator nunca la escribe, ni siquiera
+			// el valor que leyó, para no revertir el cambio que haga otra persona
+			// mientras tanto.
 			visibility:
-				payload.visibility === "private" || payload.visibility === "public"
+				canSetCollectionVisibility(user) &&
+				(payload.visibility === "private" || payload.visibility === "public")
 					? payload.visibility
 					: undefined,
 			language: payload.language,

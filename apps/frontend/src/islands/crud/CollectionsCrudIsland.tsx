@@ -361,14 +361,22 @@ export function metadataPayload({
 	};
 }
 
-/** Cuerpo del PATCH de edición a partir de los valores del formulario. */
-function editPayload(form: CollectionFormState, metadata: CollectionMetadata) {
+/**
+ * Cuerpo del PATCH de edición a partir de los valores del formulario. Review
+ * de #661: quien no puede cambiar la visibilidad no la envía, para no pisar
+ * el cambio que haga el equipo editorial mientras edita.
+ */
+export function editPayload(
+	form: CollectionFormState,
+	metadata: CollectionMetadata,
+	canChangeVisibility: boolean,
+) {
 	return {
 		title: form.title,
 		description: form.description,
 		coverImageUrl: form.coverImageUrl || null,
 		editorialStatus: form.editorialStatus,
-		visibility: form.visibility,
+		...(canChangeVisibility && { visibility: form.visibility }),
 		isOrdered: form.isOrdered,
 		...metadataPayload(metadata),
 	};
@@ -666,7 +674,7 @@ export function CollectionsCrudIsland({
 				areas: collection.knowledgeAreas?.map(({ id }) => id) ?? [],
 				educational: assignmentsToSelections(collection.educationalAreas ?? []),
 			};
-			loadedPayload.current = editPayload(form, metadata);
+			loadedPayload.current = editPayload(form, metadata, canChangeVisibility);
 			setEditMetadata(metadata);
 			setEditing(collection);
 			// Si el catálogo no cargó al montar, se reintenta al abrir la edición.
@@ -750,6 +758,7 @@ export function CollectionsCrudIsland({
 							editorialStatus: requestedStatus ?? editing.editorialStatus,
 						},
 						editMetadata,
+						canChangeVisibility,
 					),
 				),
 			);

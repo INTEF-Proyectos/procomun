@@ -12,6 +12,7 @@ import {
 	CollectionVisibilityField,
 	changedFields,
 	createErrorMessage,
+	editPayload,
 	mergeResourceCandidates,
 	metadataPayload,
 } from "./CollectionsCrudIsland.tsx";
@@ -266,6 +267,28 @@ describe("CollectionsCrudIsland", () => {
 			language: null,
 			keywordIds: [],
 		});
+	});
+});
+
+describe("editPayload (review de #661)", () => {
+	const form = {
+		title: "Título",
+		description: "Descripción",
+		coverImageUrl: "",
+		editorialStatus: "draft",
+		visibility: "public" as const,
+		isOrdered: false,
+	};
+	const metadata = { language: "", keywords: [], areas: [], educational: [] };
+
+	test("quien no puede cambiar la visibilidad no la envía nunca", () => {
+		const payload = editPayload(form, metadata, false);
+		expect("visibility" in payload).toBe(false);
+		expect(payload.title).toBe("Título");
+	});
+
+	test("curator y admin sí la envían", () => {
+		expect(editPayload(form, metadata, true).visibility).toBe("public");
 	});
 });
 

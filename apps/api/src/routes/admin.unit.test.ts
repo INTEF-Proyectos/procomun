@@ -2917,4 +2917,113 @@ describe("Rutas admin — colecciones privadas (#613)", () => {
 		);
 		expect(publicToReview.status).toBe(200);
 	});
+
+	// Review de #661: dos guardados intercalados. La petición lee la colección,
+	// otra persona cambia la visibilidad y después escribe la primera. Lo que
+	// depende de la visibilidad se decide sobre la fila bloqueada en la misma
+	// transacción que escribe, y quien no es curator nunca escribe la visibilidad.
+	async function interleaved(
+		id: string,
+		change: Parameters<typeof repo.updateCollection>[2],
+		request: () => Response | Promise<Response>,
+	) {
+		const real = repo.getCollectionById;
+		const spy = spyOn(repo, "getCollectionById").mockImplementationOnce(
+			async (db, target) => {
+				const read = await real(db, target);
+				await repo.updateCollection(db, id, change);
+				return read;
+			},
+		);
+		try {
+			return await request();
+		} finally {
+			spy.mockRestore();
+		}
+	}
+
+	async function importedPublic(editorialStatus: "draft" | "published") {
+		const db = getDb().db;
+		await repo.ensureUser(db, {
+			id: editorId,
+			email: `${editorId}@local.invalid`,
+			role: "editor",
+		});
+		const created = await repo.createCollection(db, {
+			title: `Itinerario público #661 ${crypto.randomUUID()}`,
+			description: "d",
+			curatorId: editorId,
+			editorialStatus,
+			visibility: "public",
+		});
+		return created.id;
+	}
+
+	test("la edición del propietario no revierte la visibilidad que el admin cambió mientras tanto", async () => {
+		const id = await importedPublic("published");
+		const res = await interleaved(id, { visibility: "private" }, () =>
+			editorApp.request(`/api/admin/collections/${id}`, {
+				method: "PATCH",
+				// El valor que leyó: no es un cambio, pero tampoco se escribe.
+				...json({ title: "Editado a la vez #661", visibility: "public" }),
+			}),
+		);
+		expect(res.status).toBe(200);
+		const after = await (
+			await adminApp.request(`/api/admin/collections/${id}`)
+		).json();
+		expect(after).toMatchObject({
+			title: "Editado a la vez #661",
+			visibility: "private",
+		});
+	});
+
+	test("no manda a revisión una colección que pasó a privada mientras tanto", async () => {
+		const id = await importedPublic("draft");
+		const res = await interleaved(id, { visibility: "private" }, () =>
+			editorApp.request(`/api/admin/collections/${id}`, {
+				method: "PATCH",
+				...json({ editorialStatus: "review" }),
+			}),
+		);
+		expect(res.status).toBe(400);
+		const after = await (
+			await adminApp.request(`/api/admin/collections/${id}`)
+		).json();
+		expect(after).toMatchObject({
+			editorialStatus: "draft",
+			visibility: "private",
+		});
+	});
+
+	test("quien no es curator no borra una privada suya que pasó a pública mientras tanto", async () => {
+		const own = await create(readerApp);
+		const res = await interleaved(own.id, { visibility: "public" }, () =>
+			readerApp.request(`/api/admin/collections/${own.id}`, {
+				method: "DELETE",
+			}),
+		);
+		expect(res.status).toBe(403);
+		expect(
+			(await adminApp.request(`/api/admin/collections/${own.id}`)).status,
+		).toBe(200);
+	});
+
+	test("el curator ajeno no edita una pública que pasó a privada mientras tanto", async () => {
+		const theirs = await create(curatorApp, {
+			visibility: "public",
+			editorialStatus: "published",
+		});
+		const res = await interleaved(theirs.id, { visibility: "private" }, () =>
+			otherCuratorApp.request(`/api/admin/collections/${theirs.id}`, {
+				method: "PATCH",
+				...json({ title: "No es mía #661" }),
+			}),
+		);
+		expect(res.status).toBe(403);
+		const after = await (
+			await adminApp.request(`/api/admin/collections/${theirs.id}`)
+		).json();
+		expect((after as { title: string }).title).not.toBe("No es mía #661");
+	});
 });
