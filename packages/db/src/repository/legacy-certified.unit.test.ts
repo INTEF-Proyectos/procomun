@@ -10,7 +10,6 @@ import {
 	revokeResourceValidation,
 	unpublishUnreviewedLegacyResource,
 	updateEditorialStatus,
-	setResourceTagsByLabels,
 	updateResource,
 } from "../repository.ts";
 import * as schema from "../schema/index.ts";
@@ -152,7 +151,7 @@ describe("sello de los importados con certified (#420)", () => {
 				{ dryRun: false },
 			);
 
-			expect(result).toEqual({ outcome: "marked", resourceId: id, hints: [] });
+			expect(result).toEqual({ outcome: "marked", resourceId: id });
 			expect((await row(id))?.validationSource).toBe("legacy");
 		});
 
@@ -350,45 +349,6 @@ describe("sello de los importados con certified (#420)", () => {
 
 			expect(result).toEqual({ outcome: "not_published", resourceId: id });
 			expect((await row(id))?.validatedAt).toBeNull();
-		});
-
-		// #662: sin `content_changed_at` (antes de la 0037), cambiar solo las
-		// etiquetas no dejaba otra marca que la fecha del enlace. Se avisa en el
-		// informe; no impide el sello.
-		test("avisa de etiquetas libres añadidas después de importar", async () => {
-			const id = await imported("h1");
-			await db
-				.update(uploadSessions)
-				.set({ createdAt: new Date(Date.now() - 60 * 60 * 1000) })
-				.where(eq(uploadSessions.resourceId, id));
-			await setResourceTagsByLabels(db, id, ["etiqueta nueva"]);
-
-			const result = await markLegacyResourceCertified(
-				db,
-				"legacy-procomun",
-				"h1",
-				{ dryRun: true },
-			);
-
-			expect(result).toEqual({
-				outcome: "marked",
-				resourceId: id,
-				hints: ["tags_after_import"],
-			});
-		});
-
-		test("no avisa de las etiquetas puestas al importar", async () => {
-			const id = await imported("h2");
-			await setResourceTagsByLabels(db, id, ["de origen"]);
-
-			const result = await markLegacyResourceCertified(
-				db,
-				"legacy-procomun",
-				"h2",
-				{ dryRun: true },
-			);
-
-			expect(result).toEqual({ outcome: "marked", resourceId: id, hints: [] });
 		});
 
 		test("--fix-published quita el sello al pasar a borrador", async () => {

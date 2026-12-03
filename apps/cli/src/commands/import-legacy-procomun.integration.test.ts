@@ -8,7 +8,6 @@ import {
 	listMediaItemsForResource,
 	listResources,
 	listTaxonomies,
-	setResourceTagsByLabels,
 } from "@procomun/db/repository";
 import {
 	resourceEducationalAreas,
@@ -1488,7 +1487,6 @@ describe("import:legacy-procomun — certified (issue #420)", () => {
 			processed: 3,
 			certifiedAtSource: 2,
 			marked: 1,
-			markedWithHints: 0,
 			alreadyValidated: 0,
 			notPublished: 1,
 			edited: 0,
@@ -1499,7 +1497,6 @@ describe("import:legacy-procomun — certified (issue #420)", () => {
 			externalId: "es_certified_cert-pub",
 			outcome: "would_mark",
 			resourceId: id,
-			hints: [],
 		});
 		expect((await sealOf("es_certified_cert-pub")).validatedAt).toBeNull();
 
@@ -1521,29 +1518,21 @@ describe("import:legacy-procomun — certified (issue #420)", () => {
 		expect(again.totals.alreadyValidated).toBe(1);
 	});
 
-	// #662: el informe de --dry-run avisa de lo que el historial anterior a la
-	// 0037 no permite confirmar, y lo editado después del ensayo no se sella.
-	test("--mark-certified avisa de etiquetas añadidas tras importar y no sella lo editado después del ensayo", async () => {
+	// #662: lo editado después del ensayo no se sella ni cuenta como marcado.
+	test("--mark-certified no sella lo editado después del ensayo", async () => {
 		const { id } = await sealOf("es_certified_cert-pub");
 		const db = deps.getDb().db;
 		await db
 			.update(resources)
 			.set({ validatedAt: null, validationSource: null })
 			.where(eq(resources.id, id));
-		await db
-			.update(uploadSessions)
-			.set({ createdAt: new Date(Date.now() - 60 * 60 * 1000) })
-			.where(eq(uploadSessions.resourceId, id));
-		await setResourceTagsByLabels(db, id, ["añadida después"]);
 
 		const dry = await runMarkLegacyCertified({ sourceDir, dryRun: true }, deps);
 		expect(dry.totals.marked).toBe(1);
-		expect(dry.totals.markedWithHints).toBe(1);
 		expect(dry.records).toContainEqual({
 			externalId: "es_certified_cert-pub",
 			outcome: "would_mark",
 			resourceId: id,
-			hints: ["tags_after_import"],
 		});
 
 		// Alguien edita entre el ensayo y la ejecución real.

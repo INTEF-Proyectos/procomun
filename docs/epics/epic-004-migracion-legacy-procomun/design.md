@@ -405,8 +405,8 @@ En el informe, `discardedFields` pasa a listar los campos con algún valor que n
 Instrucciones de `import:legacy-procomun --mark-certified --source-dir <ruta>`:
 
 1. Ejecutar con `--dry-run --report-dir <ruta>` y abrir el informe `sello-certificados`.
-2. Revisar los registros `would_mark` con `hints` no vacío (`totals.markedWithHints`). `tags_after_import` indica una etiqueta libre enlazada después de la importación: antes de la migración 0037, cambiar solo las etiquetas no dejaba otra marca.
-3. Criterio propuesto (pendiente de acordar en #662): no sellar esos candidatos sin revisarlos a mano. El comando todavía no los excluye.
+2. Revisar en el informe `sello-certificados` los registros `would_mark` antes de la ejecución real.
+3. Lo anterior a la migración 0037 que no dejó marca (cambiar solo etiquetas o quitar un adjunto) no se detecta. El criterio para esos candidatos está pendiente de acordar en #662.
 4. Ejecutar sin `--dry-run`. `marked` cuenta solo las filas que el `UPDATE` selló; lo editado entre el ensayo y la ejecución sale como `edited`. Repetir el comando no cambia los sellos existentes.
 
 Detalle en ADR-0049, adenda 2026-12-03.

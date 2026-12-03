@@ -347,21 +347,10 @@ export async function unpublishUnreviewedLegacyResource(
 	return { outcome: "unpublished", resourceId: row.id };
 }
 
-/**
- * Indicios de un cambio que el historial no permite confirmar (#662). Solo
- * van al informe: no impiden el sello.
- * - `tags_after_import`: una etiqueta libre enlazada más de un minuto después
- *   de la subida del `.elpx` de la importación. Antes de la migración 0037,
- *   cambiar solo las etiquetas no dejaba otra marca. También salta si las
- *   etiquetas se crearon después con una pasada masiva o una fusión.
- */
-export type LegacyCertifiedHint = "tags_after_import";
-
 export type MarkLegacyCertifiedResult =
 	| { outcome: "not_found"; resourceId: null }
-	| { outcome: "marked"; resourceId: string; hints: LegacyCertifiedHint[] }
 	| {
-			outcome: "already_validated" | "not_published" | "edited";
+			outcome: "marked" | "already_validated" | "not_published" | "edited";
 			resourceId: string;
 	  };
 
@@ -384,17 +373,6 @@ const LEGACY_EDITED_SQL = sql<boolean>`(
 	) > 1
 )`;
 
-const LEGACY_TAGS_AFTER_IMPORT_SQL = sql<boolean>`exists (
-	select 1 from resource_tags rt
-	join tags t on t.id = rt.tag_id
-	where rt.resource_id = "resources"."id"
-		and not t.catalog
-		and rt.created_at > (
-			select min(us.created_at) from upload_sessions us
-			where us.resource_id = "resources"."id"
-		) + interval '1 minute'
-)`;
-
 async function classifyLegacyCertified(
 	db: DrizzleDB,
 	importSource: string,
@@ -406,7 +384,6 @@ async function classifyLegacyCertified(
 			editorialStatus: resources.editorialStatus,
 			validatedAt: resources.validatedAt,
 			edited: LEGACY_EDITED_SQL,
-			tagsAfterImport: LEGACY_TAGS_AFTER_IMPORT_SQL,
 		})
 		.from(resources)
 		.where(
@@ -425,10 +402,7 @@ async function classifyLegacyCertified(
 		return { outcome: "not_published", resourceId: row.id };
 	}
 	if (row.edited) return { outcome: "edited", resourceId: row.id };
-	const hints: LegacyCertifiedHint[] = row.tagsAfterImport
-		? ["tags_after_import"]
-		: [];
-	return { outcome: "marked", resourceId: row.id, hints };
+	return { outcome: "marked", resourceId: row.id };
 }
 
 /**
@@ -446,8 +420,8 @@ async function classifyLegacyCertified(
  * - más de una subida en `upload_sessions`: el importador crea solo la del
  *   `.elpx`, así que otra es un adjunto posterior.
  * Lo anterior a la columna que no deja ninguna de las otras marcas (cambiar
- * solo las etiquetas o borrar un adjunto) no se detecta; las etiquetas libres
- * añadidas después salen como indicio en `hints` (#662).
+ * solo las etiquetas o borrar un adjunto) no se detecta (#662: criterio
+ * pendiente de acordar).
  * No se usa `updated_at`, que también cambian la extracción de texto y las
  * correcciones del propio importador. Nunca quita un sello y repetirlo no
  * cambia nada.

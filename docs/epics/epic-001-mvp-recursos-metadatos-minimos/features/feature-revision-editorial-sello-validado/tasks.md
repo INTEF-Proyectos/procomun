@@ -119,6 +119,5 @@ Decidido en #420 (propuesta del 2026-11-03, aprobada por @jacoboAlcantara): sell
 - [x] La elegibilidad se comprueba en el propio `UPDATE`; `marked` cuenta solo filas actualizadas.
 - [x] Prueba de regresión: edición entre la lectura y la escritura, sin sello y con `edited` en el informe.
 - [x] Repetir conserva los sellos y `--dry-run` no escribe (pruebas existentes y nueva del ensayo seguido de edición).
-- [x] Indicio `tags_after_import` y `totals.markedWithHints` en el informe `sello-certificados`.
-- [ ] Acordar qué hacer con los candidatos con indicios (propuesta: no sellarlos sin revisión manual).
+- [ ] Acordar el criterio para los candidatos anteriores a la 0037 cuyo historial no confirma que sigan intactos (#662). Se descartó un indicio por fecha de enlace de etiquetas: el importador no enlaza etiquetas y las enlaza después la pasada masiva `migrateKeywordsToTags`, así que saltaría en casi todos.
 - [x] Adenda 2026-12-03 en ADR-0049.
