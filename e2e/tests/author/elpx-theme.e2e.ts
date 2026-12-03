@@ -71,3 +71,56 @@ test("el selector se bloquea al regenerar y vuelve al estilo confirmado si falla
 	await expect(select).toBeEnabled();
 	await expect(select).toHaveValue("base");
 });
+
+test("quitar un adjunto regenera el paquete una sola vez (#654)", async ({
+	page,
+}) => {
+	let deleted = false;
+	await page.route("**/api/admin/resources/*/media", (route) =>
+		route.fulfill({
+			json: deleted
+				? []
+				: [
+						{
+							id: "media-e2e",
+							resourceId: "r",
+							type: "file",
+							url: "/uploads/media-e2e",
+							fileSize: 10,
+							filename: "apuntes.pdf",
+							isPrimary: 0,
+						},
+					],
+		}),
+	);
+	await page.route("**/api/admin/resources/*/media/*", (route) => {
+		deleted = true;
+		return route.fulfill({ json: { id: "media-e2e", deleted: true } });
+	});
+	let generateCalls = 0;
+	await page.route("**/api/admin/elpx/generate/*", (route) => {
+		generateCalls += 1;
+		return route.fulfill({
+			json: {
+				ok: true,
+				elpxHash: `hash-${generateCalls}`,
+				hasPreview: true,
+				previewUrl: "about:blank",
+				elpxFileUrl: null,
+			},
+		});
+	});
+	await openResourceWithoutElpx(page);
+	page.on("dialog", (dialog) => dialog.accept());
+
+	await page.getByTitle("Eliminar archivo").click();
+
+	await expect(page.getByTitle("Vista previa")).toHaveAttribute(
+		"src",
+		"about:blank",
+	);
+	await expect(page.getByText("Paquete .elpx actualizado.")).toBeVisible();
+	// Da tiempo a una segunda petición antes de contar.
+	await page.waitForTimeout(500);
+	expect(generateCalls).toBe(1);
+});
