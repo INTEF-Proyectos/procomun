@@ -3026,4 +3026,92 @@ describe("Rutas admin — colecciones privadas (#613)", () => {
 		).json();
 		expect((after as { title: string }).title).not.toBe("No es mía #661");
 	});
+
+	// Segunda review de #661: añadir, quitar y reordenar recursos también
+	// deciden el permiso sobre la fila bloqueada.
+	describe("recursos de una pública que pasa a privada mientras tanto", () => {
+		async function publishedResource() {
+			const id = crypto.randomUUID();
+			await getDb()
+				.db.insert(resourcesTable)
+				.values({
+					id,
+					slug: `recurso-661-${id}`,
+					title: "Recurso publicado #661",
+					description: "d",
+					language: "es",
+					license: "cc-by",
+					resourceType: "documento",
+					editorialStatus: "published",
+					createdBy: "1",
+				});
+			return id;
+		}
+
+		async function setup() {
+			const theirs = await create(curatorApp, {
+				visibility: "public",
+				editorialStatus: "published",
+			});
+			const first = await publishedResource();
+			const second = await publishedResource();
+			await repo.addResourceToCollection(getDb().db, theirs.id, first);
+			await repo.addResourceToCollection(getDb().db, theirs.id, second);
+			return { id: theirs.id, first, second };
+		}
+
+		const linked = async (id: string) =>
+			(await repo.listCollectionResources(getDb().db, id)).map(
+				(item) => item.resourceId,
+			);
+
+		test("el curator ajeno no añade un recurso", async () => {
+			const { id, first, second } = await setup();
+			const extra = await publishedResource();
+			const res = await interleaved(id, { visibility: "private" }, () =>
+				otherCuratorApp.request(`/api/admin/collections/${id}/resources`, {
+					method: "POST",
+					...json({ resourceId: extra }),
+				}),
+			);
+			expect(res.status).toBe(403);
+			expect(await linked(id)).toEqual([first, second]);
+		});
+
+		test("el curator ajeno no quita un recurso", async () => {
+			const { id, first, second } = await setup();
+			const res = await interleaved(id, { visibility: "private" }, () =>
+				otherCuratorApp.request(
+					`/api/admin/collections/${id}/resources/${first}`,
+					{ method: "DELETE" },
+				),
+			);
+			expect(res.status).toBe(403);
+			expect(await linked(id)).toEqual([first, second]);
+		});
+
+		test("el curator ajeno no reordena", async () => {
+			const { id, first, second } = await setup();
+			const res = await interleaved(id, { visibility: "private" }, () =>
+				otherCuratorApp.request(
+					`/api/admin/collections/${id}/resources/reorder`,
+					{ method: "PATCH", ...json({ resourceId: second, direction: "up" }) },
+				),
+			);
+			expect(res.status).toBe(403);
+			expect(await linked(id)).toEqual([first, second]);
+		});
+
+		test("el dueño sigue gestionando los recursos de su privada", async () => {
+			const { id, first, second } = await setup();
+			const res = await interleaved(id, { visibility: "private" }, () =>
+				curatorApp.request(`/api/admin/collections/${id}/resources/reorder`, {
+					method: "PATCH",
+					...json({ resourceId: second, direction: "up" }),
+				}),
+			);
+			expect(res.status).toBe(200);
+			expect(await linked(id)).toEqual([second, first]);
+		});
+	});
 });

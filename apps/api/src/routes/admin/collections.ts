@@ -14,7 +14,11 @@ import { ensureCurrentUser } from "../../auth/user-sync.ts";
 import { getDb } from "../../db.ts";
 import { thumbnailUrlForViewer } from "../../thumbnails/access.ts";
 import { buildCrudRoutes } from "../crud-builder.ts";
-import { parseJsonBodyOrNull, requireManageableCollection } from "./guards.ts";
+import {
+	parseJsonBodyOrNull,
+	requireManageableCollection,
+	withLockedManageableCollection,
+} from "./guards.ts";
 
 // #613: cualquier usuario autenticado crea colecciones, que nacen privadas y
 // en borrador si no es curator. canManageCollection limita el resto a las
@@ -202,14 +206,21 @@ collectionRoutes.post("/:id/resources", async (c) => {
 		return c.json({ error: "Recurso no encontrado" }, 404);
 	}
 
-	const linkedResources = await repo.listCollectionResources(getDb().db, id, {
-		limit: 100,
+	const resourceId = body.resourceId;
+	const added = await withLockedManageableCollection(c, id, async (tx) => {
+		const linkedResources = await repo.listCollectionResources(tx, id, {
+			limit: 100,
+		});
+		if (linkedResources.some((item) => item.resourceId === resourceId)) {
+			return false;
+		}
+		await repo.addResourceToCollection(tx, id, resourceId);
+		return true;
 	});
-	if (linkedResources.some((item) => item.resourceId === body.resourceId)) {
+	if ("response" in added) return added.response;
+	if (!added.data) {
 		return c.json({ error: "El recurso ya está asociado a la colección" }, 409);
 	}
-
-	await repo.addResourceToCollection(getDb().db, id, body.resourceId);
 	return c.json({ ok: true }, 201);
 });
 
@@ -218,7 +229,10 @@ collectionRoutes.delete("/:id/resources/:resourceId", async (c) => {
 	const check = await requireManageableCollection(c, id);
 	if ("response" in check) return check.response;
 
-	await repo.removeResourceFromCollection(getDb().db, id, resourceId);
+	const removed = await withLockedManageableCollection(c, id, (tx) =>
+		repo.removeResourceFromCollection(tx, id, resourceId),
+	);
+	if ("response" in removed) return removed.response;
 	return c.json({ ok: true });
 });
 
@@ -242,14 +256,18 @@ collectionRoutes.patch("/:id/resources/reorder", async (c) => {
 		);
 	}
 
-	const reordered = await repo.reorderCollectionResource(
-		getDb().db,
-		id,
-		body.resourceId,
-		body.direction,
-		getCurrentUser(c),
+	const { resourceId, direction } = body;
+	const reordered = await withLockedManageableCollection(c, id, (tx) =>
+		repo.reorderCollectionResource(
+			tx,
+			id,
+			resourceId,
+			direction,
+			getCurrentUser(c),
+		),
 	);
-	if (!reordered) {
+	if ("response" in reordered) return reordered.response;
+	if (!reordered.data) {
 		return c.json({ error: "No se pudo reordenar el recurso" }, 400);
 	}
 
