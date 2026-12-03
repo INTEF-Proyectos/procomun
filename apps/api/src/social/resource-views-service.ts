@@ -85,14 +85,21 @@ export async function recordResourceView(
 	return getResourceViewCount(resourceId);
 }
 
-/** Bloquea la colección mientras registra la visita y actualiza el total. */
+/**
+ * Bloquea la colección mientras registra la visita y actualiza el contador.
+ * Devuelve el total: las visitas del Procomún antiguo (#574) más las contadas.
+ */
 export async function recordCollectionView(slug: string, sessionId: string) {
 	const db = getDb().db;
 	const now = new Date();
 	const sessionHash = hashViewSession(`collection:${sessionId}`);
 	return db.transaction(async (tx: typeof db) => {
 		const [collection] = await tx
-			.select({ id: collections.id, viewCount: collections.viewCount })
+			.select({
+				id: collections.id,
+				viewCount: collections.viewCount,
+				legacyViewCount: collections.legacyViewCount,
+			})
 			.from(collections)
 			.where(
 				and(
@@ -118,12 +125,13 @@ export async function recordCollectionView(slug: string, sessionId: string) {
 			.values({ collectionId: collection.id, sessionHash, createdAt: now })
 			.onConflictDoNothing()
 			.returning({ collectionId: collectionViewSessions.collectionId });
-		if (!inserted) return collection.viewCount;
+		const legacy = collection.legacyViewCount ?? 0;
+		if (!inserted) return collection.viewCount + legacy;
 		const viewCount = collection.viewCount + 1;
 		await tx
 			.update(collections)
 			.set({ viewCount })
 			.where(eq(collections.id, collection.id));
-		return viewCount;
+		return viewCount + legacy;
 	});
 }

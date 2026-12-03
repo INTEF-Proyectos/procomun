@@ -5600,6 +5600,18 @@ tasks:
       desaparece al guardar y las tarjetas de las colecciones muestran el
       distintivo. tus se rehace si cambia UPLOAD_STORAGE_DIR. La entrada
       T-2026-11-19-07271242 queda cerrada: la migración es ya la 0037.
+  T-2026-12-03-13080713:
+    date: 2026-12-03
+    agent: "ingestas-y-migraciones + backend-api-servicios + qa-validacion"
+    task: "Importar las visitas de los itinerarios del Procomún antiguo como valor inicial de las colecciones"
+    status: Done
+    related: ["#574", "#432", "#620", "ADR-0044"]
+    notes: >
+      El campo `visits` del JSON de itinerarios se guarda en la columna nueva
+      collections.legacy_view_count (migración 0039), como legacy_view_count en
+      los recursos. Reimportar actualiza solo ese valor y no toca view_count,
+      así que no duplica ni pisa las visitas contadas después. La ficha y la
+      ruta de visitas devuelven la suma.
   T-2026-12-03-13013166:
     date: 2026-12-03
     agent: "backend-api-servicios + busqueda-y-descubrimiento + qa-validacion"

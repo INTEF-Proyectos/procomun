@@ -1519,6 +1519,35 @@ test("la migración 0036 coincide con setup.ts y conserva las colecciones (#615)
 	}
 });
 
+test("la migración 0039 coincide con setup.ts y deja sin visitas de origen las colecciones existentes (#574)", async () => {
+	const migration = await readFile(
+		path.join(migrationsDir, "0039_collection_legacy_view_count.sql"),
+		"utf8",
+	);
+	const { COLLECTION_LEGACY_VIEW_COUNT_SCHEMA } = await import("./setup.ts");
+	expect([migration.trim().replace(/;$/, "")]).toEqual(
+		COLLECTION_LEGACY_VIEW_COUNT_SCHEMA,
+	);
+	const db = new PGlite();
+	try {
+		await db.exec(`
+			CREATE TABLE collections (id TEXT PRIMARY KEY, view_count INTEGER NOT NULL DEFAULT 0);
+			INSERT INTO collections (id, view_count) VALUES ('existente', 7);
+		`);
+		await db.exec(migration);
+		await db.exec(migration);
+		expect(
+			(
+				await db.query(
+					"SELECT id, view_count, legacy_view_count FROM collections",
+				)
+			).rows,
+		).toEqual([{ id: "existente", view_count: 7, legacy_view_count: null }]);
+	} finally {
+		await db.close();
+	}
+});
+
 // Issue #420, ADR-0049 (adenda 2026-11-16): sello «Validado».
 describe("migración 0037_resource_validation_seal", () => {
 	const OLD_SCHEMA = `CREATE TABLE "user" (id TEXT PRIMARY KEY);
@@ -1553,6 +1582,8 @@ describe("migración 0037_resource_validation_seal", () => {
 			await db.exec(OLD_SCHEMA);
 			await db.exec(`
 				INSERT INTO resources VALUES ('r1', 'Existente');
+				-- Las migraciones posteriores a la 0037 tocan collections (#574).
+				CREATE TABLE "collections" (id TEXT PRIMARY KEY);
 				CREATE SCHEMA drizzle;
 				CREATE TABLE drizzle.__drizzle_migrations (
 					id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint
