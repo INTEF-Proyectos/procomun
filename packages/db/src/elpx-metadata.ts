@@ -80,3 +80,26 @@ export function parseContentXml(xml: string): ElpxMetadata {
 
 	return metadata;
 }
+
+/**
+ * Origen de un paquete generado por la plataforma (#654). Lo añade el servidor
+ * al registrar el proyecto y no sale nunca del content.xml: `parseContentXml`
+ * solo rellena las claves conocidas. El nombre del archivo no sirve, porque
+ * cualquiera puede subir una entrega llamada «recurso-generado.elpx».
+ */
+export const GENERATED_ELPX_ORIGIN = "procomun-generated";
+
+export function withGeneratedOrigin<T extends object>(
+	metadata: T,
+): T & { origin: typeof GENERATED_ELPX_ORIGIN } {
+	return { ...metadata, origin: GENERATED_ELPX_ORIGIN };
+}
+
+/** Sin la marca, el origen es desconocido y el paquete no se sustituye. */
+export function isGeneratedElpx(metadata: unknown): boolean {
+	return (
+		typeof metadata === "object" &&
+		metadata !== null &&
+		(metadata as { origin?: unknown }).origin === GENERATED_ELPX_ORIGIN
+	);
+}

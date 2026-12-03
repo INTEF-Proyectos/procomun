@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -60,11 +60,12 @@ async function seedResource() {
 async function uploadFixture(
 	app: ReturnType<typeof createApp>,
 	resourceId: string,
+	filename = "nueva-entrega.elpx",
 ) {
 	const form = new FormData();
 	form.append(
 		"file",
-		new File([readFileSync(FIXTURE)], "nueva-entrega.elpx", {
+		new File([readFileSync(FIXTURE)], filename, {
 			type: "application/zip",
 		}),
 	);
@@ -297,5 +298,75 @@ describe("cambio de estilo de un paquete generado", () => {
 		const res = await generate(app, id, "base");
 		expect(res.status).toBe(200);
 		expect(await repo.listResourceVersions(getDb().db, id)).toHaveLength(2);
+	});
+
+	// #654 (revisión): el nombre del archivo no dice quién lo generó.
+	test("una entrega subida con el nombre del paquete generado no se sustituye", async () => {
+		const app = createApp();
+		const { id } = await seedResource();
+		const upload = (await (
+			await uploadFixture(app, id, "recurso-generado.elpx")
+		).json()) as { uploadId: string; elpxHash: string };
+
+		const res = await generate(app, id, "base");
+		expect(res.status).toBe(200);
+
+		const history = await repo.listResourceVersions(getDb().db, id);
+		expect(history).toHaveLength(2);
+		expect(history[1]?.elpxHash).toBe(upload.elpxHash);
+		expect(history[1]?.uploadSessionId).toBe(upload.uploadId);
+		expect(existsSync(path.join(storageDir, upload.uploadId))).toBe(true);
+	});
+
+	test("una subida que termina mientras se aplica el estilo conserva su versión", async () => {
+		const app = createApp();
+		const { id } = await seedResource();
+		expect((await generate(app, id)).status).toBe(200);
+
+		// La subida termina justo antes de que la regeneración registre su
+		// paquete: ya ha leído la versión vigente, que deja de serlo.
+		let upload: { uploadId: string; elpxHash: string } | undefined;
+		const original = repo.createElpxProject;
+		const spy = spyOn(repo, "createElpxProject").mockImplementation(
+			async (...args: Parameters<typeof original>) => {
+				if (!upload && args[1].originalFilename === "recurso-generado.elpx") {
+					spy.mockRestore();
+					upload = (await (await uploadFixture(app, id)).json()) as {
+						uploadId: string;
+						elpxHash: string;
+					};
+				}
+				return original(...args);
+			},
+		);
+		let res: Response;
+		try {
+			res = await generate(app, id, "base");
+		} finally {
+			spy.mockRestore();
+		}
+
+		expect(upload).toBeDefined();
+		expect(res.status).toBe(409);
+		const history = await repo.listResourceVersions(getDb().db, id);
+		expect(history).toHaveLength(2);
+		expect(history[0]?.isCurrent).toBe(true);
+		expect(history[0]?.elpxHash).toBe(upload?.elpxHash);
+		expect(existsSync(path.join(storageDir, upload?.uploadId ?? ""))).toBe(
+			true,
+		);
+		// El paquete provisional no queda en el recurso ni cuenta para la cuota.
+		const media = await repo.listMediaItemsForResource(getDb().db, id);
+		expect(media.map((m) => m.filename)).toEqual(["nueva-entrega.elpx"]);
+		const latest = await repo.getElpxProjectByResourceId(getDb().db, id);
+		expect(latest?.hash).toBe(upload?.elpxHash);
+		const sessions = await repo.listUploadSessionsForResource(getDb().db, id);
+		const live = sessions.filter(
+			(s) =>
+				s.originalFilename === "recurso-generado.elpx" &&
+				s.status !== "cancelled",
+		);
+		// Solo la del primer paquete, que sigue en el historial como v1.
+		expect(live).toHaveLength(1);
 	});
 });

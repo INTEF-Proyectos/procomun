@@ -1,6 +1,10 @@
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import {
+	isGeneratedElpx,
+	withGeneratedOrigin,
+} from "@procomun/db/elpx-metadata";
 import * as repo from "@procomun/db/repository";
 import { DEFAULT_LICENSE } from "@procomun/db/validation";
 import { Hono } from "hono";
@@ -336,15 +340,19 @@ elpxAdminRoutes.post(
 		// Cambiar solo el estilo de un paquete generado no es una entrega nueva:
 		// sustituye el paquete de la versión vigente en vez de crear otra versión
 		// (adenda de ADR-0039). Una entrega subida o guardada desde el editor
-		// nunca se sustituye.
+		// nunca se sustituye: el origen lo marca el servidor al generar, no el
+		// nombre del archivo, y uno desconocido crea versión (#654).
 		const generatedFilename = "recurso-generado.elpx";
 		const currentElpx = await repo.getCurrentElpxProjectByResourceId(
 			getDb().db,
 			resourceId,
 		);
-		const replaceCurrent =
+		const replaceElpxProjectId =
 			body.theme !== undefined &&
-			currentElpx?.originalFilename === generatedFilename;
+			currentElpx &&
+			isGeneratedElpx(currentElpx.elpxMetadata)
+				? currentElpx.id
+				: undefined;
 
 		const config = getUploadConfig();
 		const mediaRows = await repo.listMediaItemsForResource(
@@ -442,14 +450,35 @@ elpxAdminRoutes.post(
 			version: 3,
 			hasPreview: result.hasPreview,
 			hasScreenshot: result.hasScreenshot,
-			elpxMetadata: result.metadata,
+			elpxMetadata: withGeneratedOrigin(result.metadata),
 		});
-		const version = await repo.publishResourceVersion(getDb().db, {
-			resourceId,
-			elpxProjectId,
-			createdBy: user.id,
-			replaceCurrent,
-		});
+		let version: { versionNumber: number };
+		try {
+			version = await repo.publishResourceVersion(getDb().db, {
+				resourceId,
+				elpxProjectId,
+				createdBy: user.id,
+				replaceElpxProjectId,
+			});
+		} catch (err) {
+			if (!(err instanceof repo.ResourceVersionConflictError)) throw err;
+			// Otra entrega ha pasado a ser la versión vigente mientras se generaba
+			// (#654). Se retira el paquete provisional y su reserva de cuota, y la
+			// entrega conserva su versión y su archivo.
+			await retireWorkingCopyProject(getDb().db, {
+				id: elpxProjectId,
+				extractPath: result.extractPath,
+			});
+			await retireUploadArtifacts(getDb().db, uploadId, config);
+			await repo.deleteMediaItem(getDb().db, media.id).catch(() => {});
+			return c.json(
+				{
+					error:
+						"El paquete del recurso ha cambiado mientras se aplicaba el estilo. Vuelve a intentarlo.",
+				},
+				409,
+			);
+		}
 
 		// El paquete anterior se retira cuando el nuevo ya está listo: si la cuota
 		// no alcanza (413) o falla un paso, el recurso conserva su adjunto.
@@ -458,7 +487,11 @@ elpxAdminRoutes.post(
 		}
 		// El paquete sustituido ya no está en el historial. Puede no ser el
 		// último proyecto creado si había una copia de trabajo sin versionar.
-		if (replaceCurrent && currentElpx && currentElpx.id !== existingElpx?.id) {
+		if (
+			replaceElpxProjectId &&
+			currentElpx &&
+			currentElpx.id !== existingElpx?.id
+		) {
 			await retireWorkingCopyProject(getDb().db, currentElpx);
 		}
 		await Promise.all(

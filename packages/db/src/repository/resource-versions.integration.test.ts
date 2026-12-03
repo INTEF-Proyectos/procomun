@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
+import { emptyMetadata, withGeneratedOrigin } from "../elpx-metadata.ts";
 import * as schema from "../schema/index.ts";
 import { resourceVersions } from "../schema/versions.ts";
 import { createTables } from "../setup.ts";
@@ -15,6 +16,7 @@ import {
 	isUploadSessionOfCurrentVersion,
 	listResourceVersions,
 	publishResourceVersion,
+	ResourceVersionConflictError,
 	restoreResourceVersion,
 } from "./resource-versions.ts";
 import {
@@ -52,12 +54,19 @@ async function seedResource(title = "Recurso versionable") {
 	return id;
 }
 
-async function seedProject(resourceId: string, hash: string) {
+async function seedProject(
+	resourceId: string,
+	hash: string,
+	options: { generated?: boolean } = {},
+) {
 	return createElpxProject(db, {
 		resourceId,
 		hash,
 		extractPath: `/data/elpx/${hash}`,
 		originalFilename: `recurso-${hash.slice(0, 6)}.elpx`,
+		elpxMetadata: options.generated
+			? withGeneratedOrigin(emptyMetadata())
+			: null,
 	});
 }
 
@@ -457,7 +466,9 @@ describe("resource versions", () => {
 describe("sustituir el paquete de la versión vigente", () => {
 	test("conserva el número de versión y apunta al paquete nuevo", async () => {
 		const resourceId = await seedResource("Recurso con estilo");
-		const first = await seedProject(resourceId, "e1".repeat(32));
+		const first = await seedProject(resourceId, "e1".repeat(32), {
+			generated: true,
+		});
 		const v1 = await publishResourceVersion(db, {
 			resourceId,
 			elpxProjectId: first.id,
@@ -470,7 +481,7 @@ describe("sustituir el paquete de la versión vigente", () => {
 			resourceId,
 			elpxProjectId: second.id,
 			createdBy: "curadora",
-			replaceCurrent: true,
+			replaceElpxProjectId: first.id,
 		});
 
 		expect(replaced).toEqual({ id: v1.id, versionNumber: 1 });
@@ -500,10 +511,75 @@ describe("sustituir el paquete de la versión vigente", () => {
 			resourceId,
 			elpxProjectId: project.id,
 			createdBy: "autora",
-			replaceCurrent: true,
+			replaceElpxProjectId: project.id,
 		});
 
 		expect(created.versionNumber).toBe(1);
 		expect(await listResourceVersions(db, resourceId)).toHaveLength(1);
+	});
+
+	// #654: una subida que termina mientras se aplica un estilo pasa a ser la
+	// versión vigente. La sustitución no puede pisarla.
+	test("si la versión vigente ya no es el paquete esperado, da conflicto y no toca el historial", async () => {
+		const resourceId = await seedResource("Recurso con subida en paralelo");
+		const generated = await seedProject(resourceId, "e4".repeat(32), {
+			generated: true,
+		});
+		await publishResourceVersion(db, {
+			resourceId,
+			elpxProjectId: generated.id,
+			createdBy: "autora",
+		});
+		const uploaded = await seedProject(resourceId, "e5".repeat(32));
+		const v2 = await publishResourceVersion(db, {
+			resourceId,
+			elpxProjectId: uploaded.id,
+			createdBy: "autora",
+		});
+		const restyled = await seedProject(resourceId, "e6".repeat(32), {
+			generated: true,
+		});
+
+		await expect(
+			publishResourceVersion(db, {
+				resourceId,
+				elpxProjectId: restyled.id,
+				createdBy: "autora",
+				replaceElpxProjectId: generated.id,
+			}),
+		).rejects.toBeInstanceOf(ResourceVersionConflictError);
+
+		const history = await listResourceVersions(db, resourceId);
+		expect(history.map((v) => v.elpxProjectId)).toEqual([
+			uploaded.id,
+			generated.id,
+		]);
+		expect(history[0]?.id).toBe(v2.id);
+		expect(history[0]?.isCurrent).toBe(true);
+	});
+
+	test("un paquete vigente sin origen generado no se sustituye", async () => {
+		const resourceId = await seedResource("Recurso con entrega subida");
+		const uploaded = await seedProject(resourceId, "e7".repeat(32));
+		await publishResourceVersion(db, {
+			resourceId,
+			elpxProjectId: uploaded.id,
+			createdBy: "autora",
+		});
+		const restyled = await seedProject(resourceId, "e8".repeat(32), {
+			generated: true,
+		});
+
+		await expect(
+			publishResourceVersion(db, {
+				resourceId,
+				elpxProjectId: restyled.id,
+				createdBy: "autora",
+				replaceElpxProjectId: uploaded.id,
+			}),
+		).rejects.toBeInstanceOf(ResourceVersionConflictError);
+
+		const history = await listResourceVersions(db, resourceId);
+		expect(history.map((v) => v.elpxProjectId)).toEqual([uploaded.id]);
 	});
 });
