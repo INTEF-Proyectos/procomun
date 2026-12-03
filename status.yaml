@@ -5579,3 +5579,15 @@ tasks:
       El guardado vuelve a actualizar el sello Validado antes de devolver
       éxito. Se elimina el bloque inalcanzable de la integración y se añade
       una prueba de regresión. Pasan la prueba del editor, Biome y los tipos.
+  T-2026-12-03-13314602:
+    date: 2026-12-03
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Atender la revisión de la PR #657: no pisar otra sesión ni solapar operaciones"
+    status: Done
+    related: ["#657", "#644"]
+    notes: >
+      El guardado previo a publicar o enviar a revisión envía solo los campos
+      cambiados desde la carga y omite el PATCH si no hay cambios. Guardar y
+      las acciones editoriales comparten un bloqueo síncrono que deshabilita
+      los botones hasta el éxito o el error. Dos E2E nuevos, en rojo antes del
+      cambio y en verde después; bun test y tipos en verde.
