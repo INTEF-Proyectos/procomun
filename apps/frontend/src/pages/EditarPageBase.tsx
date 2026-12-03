@@ -1,7 +1,9 @@
 import {
 	DEFAULT_LICENSE,
 	MAX_OTHER_AUTHORS_LENGTH,
+	STATUSES_REQUIRING_COMPLETE_RESOURCE,
 	validateCreateResource,
+	validateResourceForStatus,
 	validateUpdateResource,
 } from "@procomun/db/validation";
 import { withSealAfterEdit } from "@procomun/db/validation-seal";
@@ -27,8 +29,13 @@ import {
 } from "../lib/educational-classification.ts";
 import { getApiClient } from "../lib/get-api-client.ts";
 import { familiesToSave } from "../lib/knowledge-area-field.ts";
+import {
+	createOperationLock,
+	type OperationLock,
+} from "../lib/operation-lock.ts";
 import { url } from "../lib/paths.ts";
 import { keepsAccessAfterStatusChange } from "../lib/resource-access.ts";
+import { changedResourceFields } from "../lib/resource-form-changes.ts";
 import { hasMinRole } from "../lib/shared-utils.ts";
 import { statusChangeFeedback } from "../lib/status-change-errors.ts";
 import { ValidatedEditWarning } from "../ui/ValidatedBadge.tsx";
@@ -122,6 +129,8 @@ export default function EditarPage() {
 		"loading",
 	);
 	const [resource, setResource] = useState<Resource | null>(null);
+	// #657: el formulario tal como se cargó o se guardó por última vez.
+	const loadedPayloadRef = useRef<Record<string, unknown> | null>(null);
 	const [elpx, setElpx] = useState<ElpxProject>(null);
 	const [elpxThemes, setElpxThemes] = useState<
 		{ name: string; title: string }[]
@@ -134,7 +143,12 @@ export default function EditarPage() {
 	const [errorMsg, setErrorMsg] = useState("");
 	const [successMsg, setSuccessMsg] = useState("");
 	const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-	const [saveBtnDisabled, setSaveBtnDisabled] = useState(false);
+	// #657: guardar y cambiar de estado no se solapan. El bloqueo es síncrono
+	// (un doble clic llega antes del repintado) y `busy` deshabilita los botones.
+	const [busy, setBusy] = useState(false);
+	const operationLockRef = useRef<OperationLock | null>(null);
+	operationLockRef.current ??= createOperationLock(setBusy);
+	const operationLock = operationLockRef.current;
 	const [saveBtnText, setSaveBtnText] = useState(
 		isNew ? "Crear recurso" : "Guardar cambios",
 	);
@@ -488,18 +502,100 @@ export default function EditarPage() {
 		};
 	}, [state, resourceId, isNew, regenerate]);
 
-	async function handleFormSubmit(e: React.FormEvent) {
-		e.preventDefault();
+	// #657: referencia para guardar solo lo editado. Se lee del formulario ya
+	// pintado, con la misma normalización que al guardar. También cuando un
+	// alta pasa a edición sin recargar.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: solo al cargar, no en cada edición.
+	useEffect(() => {
+		if (state !== "ready" || isNew || !resource) return;
+		loadedPayloadRef.current = readFormPayload(resource);
+	}, [state, isNew]);
+
+	/**
+	 * Valida y guarda lo que hay en el formulario; devuelve si se guardó. Con
+	 * `forStatus` comprueba antes lo que exige ese estado, sin guardar nada si
+	 * falta algo (#644).
+	 */
+	async function saveForm(forStatus?: string): Promise<boolean> {
 		// El formulario solo se renderiza con state === "ready", que implica
 		// resource != null, pero TypeScript no puede correlacionar ambos estados.
-		if (!resource) return;
+		if (!resource) return false;
 		setErrorMsg("");
 		setSuccessMsg("");
 		setFieldErrors({});
 
+		const payload = readFormPayload(resource);
+		const validation = isNew
+			? validateCreateResource(payload)
+			: validateUpdateResource(payload);
+		const statusErrors = forStatus
+			? validateResourceForStatus(
+					{ ...payload, knowledgeAreas: knowledgeAreaIds },
+					forStatus,
+				).errors
+			: [];
+		if (!validation.valid || statusErrors.length > 0) {
+			const feedback = statusChangeFeedback({
+				details: [...validation.errors, ...statusErrors],
+			});
+			setFieldErrors(feedback.fieldErrors);
+			setErrorMsg(
+				statusErrors.length > 0
+					? feedback.message
+					: "Revisa los campos marcados",
+			);
+			return false;
+		}
+
+		// #657: en edición solo se envía lo que ha cambiado en esta pestaña, para
+		// no devolver al servidor valores que otra sesión ya ha corregido.
+		const changes =
+			isNew || !loadedPayloadRef.current
+				? payload
+				: changedResourceFields(loadedPayloadRef.current, payload);
+		if (Object.keys(changes).length === 0) return true;
+
+		setSaveBtnText("Guardando...");
+
+		try {
+			const api = await getApiClient();
+			const result = await api.updateResource(resource.id, changes);
+
+			if (!result.ok) {
+				if (result.details) {
+					const errs: Record<string, string> = {};
+					result.details.forEach((d: { field: string; message: string }) => {
+						errs[d.field] = d.message;
+					});
+					setFieldErrors(errs);
+				}
+				setErrorMsg(result.error ?? "Error al guardar");
+				return false;
+			}
+
+			if (isNew) {
+				setSaveBtnText("Generando .elpx...");
+				await api.generateElpx(resource.id, elpxTheme);
+			} else {
+				loadedPayloadRef.current = payload;
+				// Las familias que se han borrado al quitar FP ya no se avisan.
+				setProfessionalFamilyIds(payload.professionalFamilyIds);
+				dropSealIfLost();
+			}
+			return true;
+		} catch {
+			setErrorMsg("Error de conexión");
+			return false;
+		} finally {
+			setSaveBtnText(isNew ? "Crear recurso" : "Guardar cambios");
+		}
+	}
+
+	/** Lo que hay en el formulario, tal como se envía al guardar. */
+	function readFormPayload(current: Resource) {
 		const author = authorRef.current?.value ?? "";
 		const educationalAreas = selectionsToAssignments(educationalSelections);
-		const payload = {
+		return {
 			title: titleRef.current?.value ?? "",
 			description: descriptionRef.current?.value ?? "",
 			// Vacío = «Sin indicar»: se omite para no asignar un idioma (#473).
@@ -508,7 +604,7 @@ export default function EditarPage() {
 			resourceType: resourceTypeRef.current?.value ?? "documento",
 			// Al crear el autor es obligatorio y uno existente no se puede borrar,
 			// pero un recurso antiguo sin autor se sigue guardando sin él.
-			author: isNew || resource.author || author.trim() ? author : undefined,
+			author: isNew || current.author || author.trim() ? author : undefined,
 			// Opcional (issue #417): se envía siempre para poder vaciarlo.
 			otherAuthors: otherAuthorsRef.current?.value ?? "",
 			keywordIds: catalogKeywords.map((keyword) => keyword.id),
@@ -520,69 +616,61 @@ export default function EditarPage() {
 				professionalFamilyIds,
 			),
 		};
-		const validation = isNew
-			? validateCreateResource(payload)
-			: validateUpdateResource(payload);
-		if (!validation.valid) {
-			const errs: Record<string, string> = {};
-			for (const detail of validation.errors) {
-				errs[detail.field] = detail.message;
-			}
-			setFieldErrors(errs);
-			setErrorMsg("Revisa los campos marcados");
-			return;
-		}
+	}
 
-		setSaveBtnDisabled(true);
-		setSaveBtnText("Guardando...");
+	/** Edición del recurso recién creado: la URL del alta lleva `&new=1`. */
+	function editPath(id: string) {
+		return url(`editar?id=${id}`).replace(window.location.origin, "");
+	}
 
+	async function handleFormSubmit(e: React.FormEvent) {
+		e.preventDefault();
+		if (!resource || !operationLock.tryAcquire()) return;
 		try {
-			const api = await getApiClient();
-			const result = await api.updateResource(resource.id, payload);
-
-			if (!result.ok) {
-				if (result.details) {
-					const errs: Record<string, string> = {};
-					result.details.forEach((d: { field: string; message: string }) => {
-						errs[d.field] = d.message;
-					});
-					setFieldErrors(errs);
-				}
-				setErrorMsg(result.error ?? "Error al guardar");
-				return;
-			}
-
+			if (!(await saveForm())) return;
 			if (isNew) {
-				setSaveBtnText("Generando .elpx...");
-				await api.generateElpx(resource.id, elpxTheme);
-				navigate(
-					url(`editar?id=${resource.id}`).replace(window.location.origin, ""),
-				);
+				navigate(editPath(resource.id));
 				return;
 			}
-
-			// Las familias que se han borrado al quitar FP ya no se avisan.
-			setProfessionalFamilyIds(payload.professionalFamilyIds);
-			// #420: si quien guarda pierde el sello, el aviso ya no tiene sentido.
-			dropSealIfLost();
 			setSuccessMsg("Cambios guardados correctamente");
 			setTimeout(() => setSuccessMsg(""), 3000);
-		} catch {
-			setErrorMsg("Error de conexión");
 		} finally {
-			setSaveBtnDisabled(false);
-			setSaveBtnText(isNew ? "Crear recurso" : "Guardar cambios");
+			operationLock.release();
 		}
 	}
 
 	async function handleWorkflowBtn(newStatus: string) {
-		if (!resource) return;
+		if (!resource || !operationLock.tryAcquire()) return;
+		// Tras el éxito la página se recarga o cambia: sigue bloqueada hasta
+		// entonces para no repetir la transición. Tras un error se puede reintentar.
+		let leavingPage = false;
+		try {
+			leavingPage = await changeStatus(resource, newStatus);
+		} finally {
+			if (!leavingPage) operationLock.release();
+		}
+	}
+
+	/** Guarda si hace falta y cambia el estado; devuelve si se sale de la página. */
+	async function changeStatus(
+		target: Resource,
+		newStatus: string,
+	): Promise<boolean> {
+		// #644: revisar o publicar actúa sobre lo que se ve en el formulario, así
+		// que antes se guarda. El servidor valida lo guardado, y pedía campos que
+		// ya estaban rellenos pero sin guardar.
+		if (
+			STATUSES_REQUIRING_COMPLETE_RESOURCE.includes(newStatus) &&
+			!(await saveForm(newStatus))
+		) {
+			return false;
+		}
 		setErrorMsg("");
 		setSuccessMsg("");
 		setFieldErrors({});
 		try {
 			const api = await getApiClient();
-			await api.updateResourceStatus(resource.id, newStatus);
+			await api.updateResourceStatus(target.id, newStatus);
 			setSuccessMsg(
 				`Estado actualizado a "${labelFor(STATUS_LABELS, newStatus)?.label ?? newStatus}"`,
 			);
@@ -590,7 +678,7 @@ export default function EditarPage() {
 			// poder verlo; vuelve al listado de Administrar en vez de recargar.
 			if (
 				sessionUser &&
-				!keepsAccessAfterStatusChange(sessionUser, resource, newStatus)
+				!keepsAccessAfterStatusChange(sessionUser, target, newStatus)
 			) {
 				setTimeout(
 					() =>
@@ -602,18 +690,26 @@ export default function EditarPage() {
 						),
 					800,
 				);
-				return;
+				return true;
 			}
-			setTimeout(() => window.location.reload(), 800);
+			// Recargar la URL del alta volvería a abrir el formulario de creación.
+			const path = editPath(target.id);
+			setTimeout(
+				() => (isNew ? window.location.assign(path) : window.location.reload()),
+				800,
+			);
+			return true;
 		} catch (error) {
-			// Issue #408: el servidor valida lo guardado, no lo que hay en el formulario.
 			const feedback = statusChangeFeedback(error);
 			setFieldErrors(feedback.fieldErrors);
 			setErrorMsg(
 				Object.keys(feedback.fieldErrors).length > 0
-					? `${feedback.message} Completa los campos y guarda los cambios antes de volver a intentarlo.`
+					? `${feedback.message} Completa los campos y vuelve a intentarlo.`
 					: feedback.message,
 			);
+			// El alta ya está guardada: sigue como edición para no repetirla.
+			if (isNew) navigate(editPath(target.id));
+			return false;
 		}
 	}
 
@@ -1165,11 +1261,7 @@ export default function EditarPage() {
 					<aside className="edit-sidebar">
 						<div className="edit-sidebar-card">
 							<h3 className="edit-sidebar-title">Acciones</h3>
-							<button
-								type="submit"
-								className="edit-save-btn"
-								disabled={saveBtnDisabled}
-							>
+							<button type="submit" className="edit-save-btn" disabled={busy}>
 								<span className="material-symbols-outlined">save</span>
 								{saveBtnText}
 							</button>
@@ -1177,6 +1269,7 @@ export default function EditarPage() {
 								status={res.editorialStatus}
 								role={userRole}
 								onTransition={handleWorkflowBtn}
+								disabled={busy}
 							/>
 							{elpx?.metadata &&
 								(elpx.metadata.title || elpx.metadata.description) && (
