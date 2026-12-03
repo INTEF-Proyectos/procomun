@@ -2,9 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EditorialActions, editorialActionsFor } from "./EditorialActions.tsx";
 
-function render(status: string, role: string): string {
+function render(status: string, role: string, disabled = false): string {
 	return renderToStaticMarkup(
-		<EditorialActions status={status} role={role} onTransition={() => {}} />,
+		<EditorialActions
+			status={status}
+			role={role}
+			onTransition={() => {}}
+			disabled={disabled}
+		/>,
 	);
 }
 
@@ -28,6 +33,17 @@ describe("EditorialActions — el editor publica directamente (#506)", () => {
 
 	test("los botones llevan type=button para no enviar el formulario", () => {
 		expect(render("draft", "editor")).toContain('type="button"');
+	});
+});
+
+describe("EditorialActions — bloqueo durante una operación (#657)", () => {
+	test("con disabled se deshabilitan todos los botones", () => {
+		const html = render("draft", "admin", true);
+		expect(html.match(/<button[^>]*disabled=""/g)).toHaveLength(2);
+	});
+
+	test("sin disabled siguen activos", () => {
+		expect(render("draft", "admin")).not.toContain("disabled");
 	});
 });
 
