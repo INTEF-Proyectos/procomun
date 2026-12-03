@@ -31,6 +31,7 @@ import { getApiClient } from "../lib/get-api-client.ts";
 import { familiesToSave } from "../lib/knowledge-area-field.ts";
 import { url } from "../lib/paths.ts";
 import { keepsAccessAfterStatusChange } from "../lib/resource-access.ts";
+import { changedResourceFields } from "../lib/resource-form-changes.ts";
 import { hasMinRole } from "../lib/shared-utils.ts";
 import { statusChangeFeedback } from "../lib/status-change-errors.ts";
 import { ValidatedEditWarning } from "../ui/ValidatedBadge.tsx";
@@ -93,6 +94,8 @@ export default function EditarPage() {
 		"loading",
 	);
 	const [resource, setResource] = useState<Resource | null>(null);
+	// #657: el formulario tal como se cargó o se guardó por última vez.
+	const loadedPayloadRef = useRef<Record<string, unknown> | null>(null);
 	const [elpx, setElpx] = useState<ElpxProject>(null);
 	const [userRole, setUserRole] = useState("reader");
 	const [catalogKeywords, setCatalogKeywords] = useState<CatalogKeyword[]>([]);
@@ -444,6 +447,14 @@ export default function EditarPage() {
 		};
 	}, [state, resourceId, isNew]);
 
+	// #657: referencia para guardar solo lo editado. Se lee del formulario ya
+	// pintado, con la misma normalización que al guardar.
+	useEffect(() => {
+		if (state !== "ready" || isNew || !resource) return;
+		loadedPayloadRef.current = readFormPayload(resource);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [state]);
+
 	/**
 	 * Valida y guarda lo que hay en el formulario; devuelve si se guardó. Con
 	 * `forStatus` comprueba antes lo que exige ese estado, sin guardar nada si
@@ -457,29 +468,7 @@ export default function EditarPage() {
 		setSuccessMsg("");
 		setFieldErrors({});
 
-		const author = authorRef.current?.value ?? "";
-		const educationalAreas = selectionsToAssignments(educationalSelections);
-		const payload = {
-			title: titleRef.current?.value ?? "",
-			description: descriptionRef.current?.value ?? "",
-			// Vacío = «Sin indicar»: se omite para no asignar un idioma (#473).
-			language: languageRef.current?.value || undefined,
-			license: licenseRef.current?.value ?? DEFAULT_LICENSE,
-			resourceType: resourceTypeRef.current?.value ?? "documento",
-			// Al crear el autor es obligatorio y uno existente no se puede borrar,
-			// pero un recurso antiguo sin autor se sigue guardando sin él.
-			author: isNew || resource.author || author.trim() ? author : undefined,
-			// Opcional (issue #417): se envía siempre para poder vaciarlo.
-			otherAuthors: otherAuthorsRef.current?.value ?? "",
-			keywordIds: catalogKeywords.map((keyword) => keyword.id),
-			educationalAreas,
-			// #448: sin FP no se guardan familias (el campo avisa antes).
-			knowledgeAreaIds,
-			professionalFamilyIds: familiesToSave(
-				educationalAreas.map((area) => area.categoryId),
-				professionalFamilyIds,
-			),
-		};
+		const payload = readFormPayload(resource);
 		const validation = isNew
 			? validateCreateResource(payload)
 			: validateUpdateResource(payload);
@@ -502,12 +491,20 @@ export default function EditarPage() {
 			return false;
 		}
 
+		// #657: en edición solo se envía lo que ha cambiado en esta pestaña, para
+		// no devolver al servidor valores que otra sesión ya ha corregido.
+		const changes =
+			isNew || !loadedPayloadRef.current
+				? payload
+				: changedResourceFields(loadedPayloadRef.current, payload);
+		if (Object.keys(changes).length === 0) return true;
+
 		setSaveBtnDisabled(true);
 		setSaveBtnText("Guardando...");
 
 		try {
 			const api = await getApiClient();
-			const result = await api.updateResource(resource.id, payload);
+			const result = await api.updateResource(resource.id, changes);
 
 			if (!result.ok) {
 				if (result.details) {
@@ -525,6 +522,7 @@ export default function EditarPage() {
 				setSaveBtnText("Generando .elpx...");
 				await api.generateElpx(resource.id);
 			} else {
+				loadedPayloadRef.current = payload;
 				// Las familias que se han borrado al quitar FP ya no se avisan.
 				setProfessionalFamilyIds(payload.professionalFamilyIds);
 				dropSealIfLost();
@@ -537,6 +535,33 @@ export default function EditarPage() {
 			setSaveBtnDisabled(false);
 			setSaveBtnText(isNew ? "Crear recurso" : "Guardar cambios");
 		}
+	}
+
+	/** Lo que hay en el formulario, tal como se envía al guardar. */
+	function readFormPayload(current: Resource) {
+		const author = authorRef.current?.value ?? "";
+		const educationalAreas = selectionsToAssignments(educationalSelections);
+		return {
+			title: titleRef.current?.value ?? "",
+			description: descriptionRef.current?.value ?? "",
+			// Vacío = «Sin indicar»: se omite para no asignar un idioma (#473).
+			language: languageRef.current?.value || undefined,
+			license: licenseRef.current?.value ?? DEFAULT_LICENSE,
+			resourceType: resourceTypeRef.current?.value ?? "documento",
+			// Al crear el autor es obligatorio y uno existente no se puede borrar,
+			// pero un recurso antiguo sin autor se sigue guardando sin él.
+			author: isNew || current.author || author.trim() ? author : undefined,
+			// Opcional (issue #417): se envía siempre para poder vaciarlo.
+			otherAuthors: otherAuthorsRef.current?.value ?? "",
+			keywordIds: catalogKeywords.map((keyword) => keyword.id),
+			educationalAreas,
+			// #448: sin FP no se guardan familias (el campo avisa antes).
+			knowledgeAreaIds,
+			professionalFamilyIds: familiesToSave(
+				educationalAreas.map((area) => area.categoryId),
+				professionalFamilyIds,
+			),
+		};
 	}
 
 	/** Edición del recurso recién creado: la URL del alta lleva `&new=1`. */

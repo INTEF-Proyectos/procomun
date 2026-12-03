@@ -34,3 +34,22 @@ test("actualiza el sello al guardar una edición antes de devolver éxito (#420)
 		/setProfessionalFamilyIds\(payload\.professionalFamilyIds\);\s*dropSealIfLost\(\);\s*\}\s*return true;/,
 	);
 });
+
+describe("EditarPageBase — guardar sin pisar otra sesión (#657)", () => {
+	test("en edición solo envía los campos cambiados desde la carga", () => {
+		expect(src).toMatch(
+			/changedResourceFields\(\s*loadedPayloadRef\.current,\s*payload,?\s*\)/,
+		);
+		expect(src).toMatch(/updateResource\(resource\.id,\s*changes\)/);
+	});
+
+	test("sin cambios no hace el PATCH", () => {
+		expect(src).toMatch(
+			/if \(Object\.keys\(changes\)\.length === 0\) return true;/,
+		);
+	});
+
+	test("lo guardado pasa a ser la nueva referencia", () => {
+		expect(src).toMatch(/loadedPayloadRef\.current = payload;/);
+	});
+});
