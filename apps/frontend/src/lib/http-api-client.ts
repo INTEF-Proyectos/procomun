@@ -18,6 +18,7 @@ import type {
 	PaginatedResult,
 	PublicAuthor,
 	PublicKnowledgeAreaCatalog,
+	RelatedCollectionsResult,
 	RelatedResourcesResult,
 	ReportRecord,
 	Resource,
@@ -246,6 +247,14 @@ export class HttpApiClient implements ApiClient {
 	): Promise<CollectionDetailRecord | null> {
 		const res = await fetch(`/api/v1/collections/${slug}`);
 		if (!res.ok) return null;
+		return res.json();
+	}
+
+	async getRelatedCollections(slug: string): Promise<RelatedCollectionsResult> {
+		const res = await fetch(
+			`/api/v1/collections/${encodeURIComponent(slug)}/related`,
+		);
+		if (!res.ok) return { data: [], sameAuthor: [], limit: 6 };
 		return res.json();
 	}
 
