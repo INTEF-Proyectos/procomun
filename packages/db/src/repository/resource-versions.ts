@@ -3,6 +3,7 @@ import {
 	type EducationalAssignment,
 	inspectEducationalAssignments,
 } from "../educational-areas.ts";
+import { isGeneratedElpx } from "../elpx-metadata.ts";
 import { user } from "../schema/auth.ts";
 import { elpxProjects } from "../schema/elpx.ts";
 import {
@@ -162,9 +163,28 @@ async function insertVersion(
 }
 
 /**
+ * La versión vigente ya no es la que se pidió sustituir, o su paquete no es
+ * uno generado por la plataforma (#654). La ruta responde 409.
+ */
+export class ResourceVersionConflictError extends Error {
+	constructor() {
+		super("La versión vigente ha cambiado y no se puede sustituir");
+		this.name = "ResourceVersionConflictError";
+	}
+}
+
+/**
  * Crea una nueva versión a partir de un proyecto elpx.
  * Bloquea el recurso, asigna el siguiente número, guarda el snapshot y mueve
  * `resources.current_version_id` a la nueva versión.
+ *
+ * Con `replaceElpxProjectId`, si el recurso ya tiene versión vigente, no crea
+ * otra: la vigente conserva su número y pasa a apuntar al proyecto nuevo, con
+ * su hash, snapshot, autor y fecha. Es la excepción a la inmutabilidad que
+ * recoge la adenda de ADR-0039 para los cambios de estilo de un paquete
+ * generado. Con el recurso bloqueado se comprueba que la versión vigente sigue
+ * apuntando a ese proyecto y que es un paquete generado; si no, lanza
+ * `ResourceVersionConflictError` sin tocar el historial (#654).
  */
 export async function publishResourceVersion(
 	db: DrizzleDB,
@@ -172,6 +192,7 @@ export async function publishResourceVersion(
 		resourceId: string;
 		elpxProjectId: string;
 		createdBy?: string | null;
+		replaceElpxProjectId?: string;
 	},
 ) {
 	return db.transaction(async (tx: DrizzleDB) => {
@@ -201,8 +222,52 @@ export async function publishResourceVersion(
 			if (session?.finalChecksum) fileSha256 = session.finalChecksum;
 		}
 
-		const versionNumber = await nextVersionNumber(tx, input.resourceId);
 		const snapshot = await buildResourceSnapshot(tx, input.resourceId);
+		if (input.replaceElpxProjectId) {
+			const [current] = await tx
+				.select({
+					id: resourceVersions.id,
+					versionNumber: resourceVersions.versionNumber,
+					elpxProjectId: resourceVersions.elpxProjectId,
+					elpxMetadata: elpxProjects.elpxMetadata,
+				})
+				.from(resources)
+				.innerJoin(
+					resourceVersions,
+					eq(resources.currentVersionId, resourceVersions.id),
+				)
+				.leftJoin(
+					elpxProjects,
+					eq(resourceVersions.elpxProjectId, elpxProjects.id),
+				)
+				.where(eq(resources.id, input.resourceId))
+				.limit(1);
+			if (current) {
+				if (
+					current.elpxProjectId !== input.replaceElpxProjectId ||
+					!isGeneratedElpx(current.elpxMetadata)
+				) {
+					throw new ResourceVersionConflictError();
+				}
+				await tx
+					.update(resourceVersions)
+					.set({
+						elpxProjectId: project.id,
+						fileSha256,
+						metadataSnapshot: snapshot,
+						createdBy: input.createdBy ?? null,
+						createdAt: new Date(),
+					})
+					.where(eq(resourceVersions.id, current.id));
+				await tx
+					.update(resources)
+					.set({ updatedAt: new Date() })
+					.where(eq(resources.id, input.resourceId));
+				return { id: current.id, versionNumber: current.versionNumber };
+			}
+		}
+
+		const versionNumber = await nextVersionNumber(tx, input.resourceId);
 		const id = await insertVersion(tx, {
 			resourceId: input.resourceId,
 			versionNumber,
