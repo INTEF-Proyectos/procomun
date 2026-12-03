@@ -54,3 +54,13 @@ Hecho en `feat/issue-613-colecciones-privadas`. Lo que no estaba en el diseño o
 
 - [x] Registrar la 0038 después de la 0037 del sello «Validado», con índice 27 y el timestamp reservado.
 - [x] Validar las actualizaciones desde la 0036 y la 0037, y declarar pública la colección de prueba del descubrimiento de recursos sin validar.
+
+## Revisión de #661 (2026-12-03)
+
+- [x] **Denuncias de una colección que pasa a privada.** El listado y su total, el detalle y toda actualización de la denuncia aplican `canManageCollection`: un curator ajeno deja de verla y de atenderla (403), y su dueño y el admin la conservan. La actualización bloquea la colección en la transacción aunque no lleve acción. El listado usa `listReports({ collectionManagerId })`, que repite en SQL la regla del curator (la suya, o pública que no esté en borrador). Tests en `admin/reports.unit.test.ts`, bloque «colección que pasa a privada (#613)».
+- [x] **La edición no revierte la visibilidad.** Quien no es curator nunca escribe `visibility`: el formulario no la envía (`editPayload`) y el servidor la descarta aunque coincida con la que leyó.
+- [x] **Reglas sobre la fila bloqueada.** `buildCrudRoutes` acepta `lockForWrite`: la edición y el borrado de colecciones vuelven a comprobar el permiso, el paso a revisión y el borrado de privadas sobre la fila bloqueada, en la transacción que escribe. Tests con guardados intercalados en `admin.unit.test.ts`.
+
+### Riesgos y deuda
+- Sustituye al riesgo anterior: la denuncia de una colección que pasa a privada sigue en la cola, pero solo la ven su dueño y el admin.
+- La regla del curator sobre colecciones está ahora en `canManageCollection`, en `listCollections({ hideOthersDraftsFor, hidePrivateOf })` y en `listReports({ collectionManagerId })`.

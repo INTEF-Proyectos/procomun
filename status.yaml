@@ -5584,3 +5584,15 @@ tasks:
       pruebas del sello y de visibilidad, con actualización desde la 0036
       y la 0037. Se declara pública la colección de prueba de descubrimiento.
       Pasan 68 pruebas de base de datos, 193 de API, Biome y tipos.
+  T-2026-12-03-13153592:
+    date: 2026-12-03
+    agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
+    task: "Atender la revisión de #661: denuncias de colecciones privadas y carrera al editar la visibilidad"
+    status: Done
+    related: ["#661", "#613", "#539", "#585"]
+    notes: >
+      La cola de denuncias aplica canManageCollection al listado, su total, el
+      detalle y toda actualización, con la colección bloqueada en la
+      transacción. Quien no es curator nunca escribe la visibilidad, y la
+      edición y el borrado de colecciones deciden sobre la fila bloqueada
+      (lockForWrite). Sin migración nueva.
