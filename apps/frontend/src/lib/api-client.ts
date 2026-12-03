@@ -211,6 +211,19 @@ export interface CollectionDetailRecord extends CollectionRecord {
 	resources: CollectionResourceRecord[];
 }
 
+/** Tarjeta de colección relacionada (#610). */
+export interface RelatedCollection extends CollectionRecord {
+	viewCount?: number;
+	/** Parecida a la actual o relleno con las más visitadas. */
+	reason: "similar" | "popular";
+}
+
+export interface RelatedCollectionsResult {
+	data: RelatedCollection[];
+	sameAuthor: RelatedCollection[];
+	limit: number;
+}
+
 export interface TaxonomyRecord {
 	id: string;
 	slug: string;
@@ -516,6 +529,11 @@ export interface ApiClient {
 		id: string,
 		opts?: { limit?: number; offset?: number },
 	): Promise<(PaginatedResult<Resource> & { author: PublicAuthor }) | null>;
+	/** Colecciones publicadas de las que la cuenta es propietaria (#605). */
+	listPublicAuthorCollections(
+		id: string,
+		opts?: { limit?: number; offset?: number },
+	): Promise<PaginatedResult<CollectionRecord>>;
 	getPublicTagBySlug(slug: string): Promise<TagRecord | null>;
 	listPublicTagResources(
 		slug: string,
@@ -534,6 +552,8 @@ export interface ApiClient {
 	getPublicCollectionBySlug(
 		slug: string,
 	): Promise<CollectionDetailRecord | null>;
+	/** Colecciones relacionadas de la ficha de colección (#610). */
+	getRelatedCollections(slug: string): Promise<RelatedCollectionsResult>;
 	getConfig(): Promise<AppConfig>;
 	getPlatformStats(): Promise<{ users: number }>;
 

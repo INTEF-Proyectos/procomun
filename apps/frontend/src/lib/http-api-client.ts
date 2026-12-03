@@ -18,6 +18,7 @@ import type {
 	PaginatedResult,
 	PublicAuthor,
 	PublicKnowledgeAreaCatalog,
+	RelatedCollectionsResult,
 	RelatedResourcesResult,
 	ReportRecord,
 	Resource,
@@ -163,6 +164,21 @@ export class HttpApiClient implements ApiClient {
 		return res.json();
 	}
 
+	async listPublicAuthorCollections(
+		id: string,
+		opts?: { limit?: number; offset?: number },
+	): Promise<PaginatedResult<CollectionRecord>> {
+		const params = new URLSearchParams();
+		if (opts?.limit) params.set("limit", String(opts.limit));
+		if (opts?.offset) params.set("offset", String(opts.offset));
+		const qs = params.toString();
+		const res = await fetch(
+			`/api/v1/authors/${encodeURIComponent(id)}/collections${qs ? `?${qs}` : ""}`,
+		);
+		if (!res.ok) throw await res.json().catch(() => ({}));
+		return res.json();
+	}
+
 	async getPublicTagBySlug(slug: string): Promise<TagRecord | null> {
 		const res = await fetch(`/api/v1/tags/${encodeURIComponent(slug)}`);
 		if (!res.ok) return null;
@@ -231,6 +247,14 @@ export class HttpApiClient implements ApiClient {
 	): Promise<CollectionDetailRecord | null> {
 		const res = await fetch(`/api/v1/collections/${slug}`);
 		if (!res.ok) return null;
+		return res.json();
+	}
+
+	async getRelatedCollections(slug: string): Promise<RelatedCollectionsResult> {
+		const res = await fetch(
+			`/api/v1/collections/${encodeURIComponent(slug)}/related`,
+		);
+		if (!res.ok) return { data: [], sameAuthor: [], limit: 6 };
 		return res.json();
 	}
 

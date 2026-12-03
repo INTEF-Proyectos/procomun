@@ -13,6 +13,7 @@ import {
 	listPublishedCollections,
 	listPublishedResources,
 } from "../public/service.ts";
+import { getRelatedCollectionsBySlug } from "../recommendations/collection-service.ts";
 import { getRelatedResourcesBySlug } from "../recommendations/service.ts";
 import { thumbnailUrlForStatus } from "../thumbnails/access.ts";
 import { contentDisposition } from "../uploads/config.ts";
@@ -137,6 +138,17 @@ publicRoutes.get("/authors/:id", async (c) => {
 	return c.json({ ...resources, author });
 });
 
+// #605: colecciones publicadas de las que la cuenta es propietaria, incluidas
+// las importadas de itinerarios. Solo si la ficha existe: misma respuesta 404.
+publicRoutes.get("/authors/:id/collections", async (c) => {
+	const author = await repo.getPublicAuthor(getDb().db, c.req.param("id"));
+	if (!author) return c.json({ error: "Ficha no encontrada" }, 404);
+	const { limit, offset } = parsePagination(c);
+	return c.json(
+		await listPublishedCollections({ limit, offset, curatorId: author.id }),
+	);
+});
+
 publicRoutes.get("/uploads/:id/content", async (c) => {
 	const { id } = c.req.param();
 	const session = await repo.getUploadSessionById(getDb().db, id);
@@ -201,6 +213,18 @@ publicRoutes.get("/collections", async (c) => {
 			educationalOption: c.req.query("educationalOption"),
 		}),
 	);
+});
+
+// Más específica que /collections/:slug: colecciones relacionadas (#610).
+publicRoutes.get("/collections/:slug/related", async (c) => {
+	const related = await getRelatedCollectionsBySlug(
+		getDb().db,
+		c.req.param("slug"),
+	);
+	if (!related) {
+		return c.json({ error: "Colección no encontrada" }, 404);
+	}
+	return c.json(related);
 });
 
 publicRoutes.get("/collections/:slug", async (c) => {

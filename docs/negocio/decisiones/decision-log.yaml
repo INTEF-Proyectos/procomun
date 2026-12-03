@@ -422,3 +422,14 @@ ADR-0051:
     exención del contador de visitas o se adapta. Regla común de comunidades
     con ADR-0050: recuento y administradores públicos, invitaciones a 14 días,
     correo y solicitud borrados en cualquier cierre.
+ADR-0052:
+  title: "Colecciones relacionadas en la ficha de colección"
+  status: Aceptado
+  date: 2026-12-03
+  file: 0052-colecciones-relacionadas.md
+  notes: >
+    Issue #610. Orden por escalones aprobado por negocio: áreas de conocimiento
+    o etapa educativa, palabras clave y mismo autor. Hasta seis relacionadas y
+    cuatro más del mismo autor; si faltan, las más visitadas. Solo publicadas,
+    nunca la actual; las importadas igual que el resto. Reutiliza el módulo de
+    ADR-0036 sin migración.

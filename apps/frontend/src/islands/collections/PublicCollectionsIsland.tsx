@@ -9,6 +9,8 @@ import type {
 	CollectionDetailRecord,
 	CollectionRecord,
 	PublicKnowledgeAreaCatalog,
+	RelatedCollection,
+	RelatedCollectionsResult,
 } from "../../lib/api-client.ts";
 import {
 	classificationLineText,
@@ -23,7 +25,7 @@ import {
 	readListingState,
 	writeListingStateToHistory,
 } from "../../lib/listing-history.ts";
-import { getBaseUrl, url } from "../../lib/paths.ts";
+import { url } from "../../lib/paths.ts";
 import { resourceCardMedia } from "../../lib/resource-card-media.ts";
 import { languageLabel } from "../../lib/resource-display.ts";
 import {
@@ -34,6 +36,11 @@ import { formatDateLong } from "../../lib/shared-utils.ts";
 import { trackViewOnce } from "../../lib/view-tracking.ts";
 import { ResourceByline } from "../../ui/AuthorLinks.tsx";
 import { CardTypeMarker } from "../../ui/CardTypeMarker.tsx";
+import {
+	CollectionCard,
+	CollectionCardGrid,
+	collectionCoverStyle,
+} from "../../ui/CollectionCard.tsx";
 import { ValidatedBadge } from "../../ui/ValidatedBadge.tsx";
 import { EducationalSearchFilters } from "../catalog/EducationalSearchFilters.tsx";
 import { KnowledgeAreaSearchFilters } from "../catalog/KnowledgeAreaSearchFilters.tsx";
@@ -54,29 +61,6 @@ interface CollectionLocationState extends ListingState {
 function truncate(text: string, maxLength: number) {
 	if (text.length <= maxLength) return text;
 	return `${text.slice(0, maxLength)}...`;
-}
-
-/**
- * Portada fija de las colecciones sin portada propia, incluidas las importadas
- * sin imagen (#607). No sale de los recursos: no cambia al añadirlos o
- * reordenarlos. Es un fondo decorativo; el título de la colección ya la nombra.
- */
-export const COLLECTION_DEFAULT_COVER_PATH =
-	"images/collection-default-cover.svg";
-
-/** Fondo de la tarjeta y de la ficha: la portada propia o la predeterminada. */
-export function collectionCoverStyle(coverImageUrl?: string | null): {
-	backgroundImage: string;
-} {
-	const cover = coverImageUrl?.trim();
-	if (!cover) {
-		return {
-			backgroundImage: `url("${getBaseUrl()}${COLLECTION_DEFAULT_COVER_PATH}")`,
-		};
-	}
-	return {
-		backgroundImage: `linear-gradient(rgba(15, 76, 207, 0.12), rgba(15, 76, 207, 0.42)), url("${cover}")`,
-	};
 }
 
 /** Texto del contador de resultados, concordado en número (#606). */
@@ -125,17 +109,62 @@ function buildCollectionUrl(state: CollectionLocationState) {
 	return buildListingUrl(url("colecciones"), slug.toString(), state);
 }
 
+/** Bloque de colecciones relacionadas, como el de los recursos (#610). */
+function RelatedCollectionsSection({
+	headingId,
+	title,
+	description,
+	items,
+	hrefFor,
+	onOpen,
+}: {
+	headingId: string;
+	title: string;
+	description?: string;
+	items: RelatedCollection[];
+	hrefFor: (slug: string) => string;
+	onOpen?: (slug: string) => void;
+}) {
+	if (items.length === 0) return null;
+	return (
+		<section className="collection-detail-section" aria-labelledby={headingId}>
+			<div className="collections-section-head">
+				<div>
+					<h2 id={headingId}>{title}</h2>
+					{description ? <p>{description}</p> : null}
+				</div>
+			</div>
+			<CollectionCardGrid>
+				{items.map((item) => (
+					<CollectionCard
+						key={item.id}
+						collection={item}
+						href={hrefFor(item.slug)}
+						onNavigate={onOpen ? () => onOpen(item.slug) : undefined}
+					/>
+				))}
+			</CollectionCardGrid>
+		</section>
+	);
+}
+
 /** Detalle de una colección pública; sin estado, para poder probarlo. */
 export function CollectionDetailContent({
 	detail,
 	onBack,
 	backHref = url("colecciones"),
 	currentUserId = null,
+	related = null,
+	relatedHref = (slug) => url(`colecciones?slug=${encodeURIComponent(slug)}`),
+	onOpenRelated,
 }: {
 	detail: CollectionDetailRecord;
 	onBack: () => void;
 	backHref?: string;
 	currentUserId?: string | null;
+	related?: RelatedCollectionsResult | null;
+	relatedHref?: (slug: string) => string;
+	onOpenRelated?: (slug: string) => void;
 }) {
 	const metadata = [
 		{
@@ -305,6 +334,25 @@ export function CollectionDetailContent({
 					currentUserId={currentUserId}
 				/>
 			</div>
+			{related ? (
+				<>
+					<RelatedCollectionsSection
+						headingId="related-collections-heading"
+						title={m.detail_related_title()}
+						description={m.collection_related_desc()}
+						items={related.data}
+						hrefFor={relatedHref}
+						onOpen={onOpenRelated}
+					/>
+					<RelatedCollectionsSection
+						headingId="same-author-collections-heading"
+						title={m.detail_same_author_title()}
+						items={related.sameAuthor}
+						hrefFor={relatedHref}
+						onOpen={onOpenRelated}
+					/>
+				</>
+			) : null}
 		</section>
 	);
 }
@@ -356,6 +404,23 @@ export function PublicCollectionsIsland() {
 	}, [loadAreaCatalog]);
 
 	const detailSlug = detail?.slug;
+	const [related, setRelated] = useState<RelatedCollectionsResult | null>(null);
+	// #610: las relacionadas llegan después de la ficha y no la bloquean.
+	useEffect(() => {
+		setRelated(null);
+		if (!detailSlug) return;
+		let active = true;
+		void getApiClient()
+			.then((api) => api.getRelatedCollections(detailSlug))
+			.then((result) => {
+				if (active) setRelated(result);
+			})
+			.catch(() => {});
+		return () => {
+			active = false;
+		};
+	}, [detailSlug]);
+
 	useEffect(() => {
 		if (!detailSlug) return;
 		let active = true;
@@ -490,6 +555,12 @@ export function PublicCollectionsIsland() {
 				currentUserId={currentUserId}
 				backHref={buildCollectionUrl(back)}
 				onBack={() => navigate(back, "push")}
+				related={related}
+				relatedHref={(slug) => buildCollectionUrl({ ...back, slug })}
+				onOpenRelated={(slug) => {
+					navigate({ ...back, slug }, "push");
+					window.scrollTo({ top: 0 });
+				}}
 			/>
 		);
 	}
@@ -641,41 +712,18 @@ export function PublicCollectionsIsland() {
 
 				{/* La rejilla y la paginación siguen montadas mientras carga para que
 				    el foco no se pierda al cambiar de página. */}
-				<div className="collection-card-grid">
+				<CollectionCardGrid>
 					{collections.map((collection) => (
-						<a
+						<CollectionCard
 							key={collection.id}
+							collection={collection}
 							href={buildCollectionUrl({ ...listing, slug: collection.slug })}
-							className="collection-public-card"
-							onClick={(event) => {
-								if (
-									event.metaKey ||
-									event.ctrlKey ||
-									event.shiftKey ||
-									event.altKey
-								)
-									return;
-								event.preventDefault();
-								navigate({ ...listing, slug: collection.slug }, "push");
-							}}
-						>
-							<div
-								className="collection-public-card-cover"
-								aria-hidden="true"
-								style={collectionCoverStyle(collection.coverImageUrl)}
-							/>
-							<div className="collection-public-card-body">
-								<p className="collection-public-card-eyebrow">Colección</p>
-								<h3>{collection.title}</h3>
-								<p>{truncate(collection.description ?? "", 180)}</p>
-								<div className="collection-public-card-meta">
-									<span>{collection.resourceCount ?? 0} recursos</span>
-									<span>{collection.curatorName ?? "Equipo editorial"}</span>
-								</div>
-							</div>
-						</a>
+							onNavigate={() =>
+								navigate({ ...listing, slug: collection.slug }, "push")
+							}
+						/>
 					))}
-				</div>
+				</CollectionCardGrid>
 
 				{!loading && !collections.length && !error ? (
 					<p className="collections-feedback">

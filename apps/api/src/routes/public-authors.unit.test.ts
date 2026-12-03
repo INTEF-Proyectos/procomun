@@ -191,3 +191,79 @@ describe("GET /api/v1/authors/:id sin recursos publicados (#487)", () => {
 		]);
 	});
 });
+
+// #605: la ficha pública enseña también las colecciones publicadas de las que
+// la cuenta es propietaria (curatorId), incluidas las importadas de itinerarios.
+describe("GET /api/v1/authors/:id/collections (#605)", () => {
+	const OWNER = "duena-colecciones-605";
+	const OTHER = "otra-cuenta-605";
+
+	beforeAll(async () => {
+		for (const id of [OWNER, OTHER]) {
+			await repo.ensureUser(getDb().db, {
+				id,
+				email: `${id}@test.com`,
+				name: `Nombre ${id}`,
+				role: "author",
+			});
+		}
+		const { id: resourceId } = await repo.createResource(getDb().db, {
+			title: "Publicado 605",
+			description: "Descripción",
+			language: "es",
+			license: "cc-by",
+			resourceType: "documento",
+			createdBy: OWNER,
+		});
+		await repo.updateEditorialStatus(
+			getDb().db,
+			resourceId,
+			"published",
+			"system",
+		);
+		for (const [title, curatorId, editorialStatus] of [
+			["Publicada 605", OWNER, "published"],
+			["Borrador 605", OWNER, "draft"],
+			["En revisión 605", OWNER, "review"],
+			["Ajena 605", OTHER, "published"],
+		] as const) {
+			await repo.createCollection(getDb().db, {
+				title,
+				description: "Colección de prueba",
+				curatorId,
+				editorialStatus,
+			});
+		}
+	});
+
+	async function getCollections(id: string, query = "") {
+		const res = await app.request(
+			`/api/v1/authors/${encodeURIComponent(id)}/collections${query}`,
+		);
+		return { status: res.status, body: await res.json() };
+	}
+
+	test("lista solo las colecciones publicadas de las que la cuenta es propietaria", async () => {
+		const { status, body } = await getCollections(OWNER);
+		expect(status).toBe(200);
+		expect(body.total).toBe(1);
+		expect(body.data.map((c: { title: string }) => c.title)).toEqual([
+			"Publicada 605",
+		]);
+		expect(body.data[0].curatorName).toBe(`Nombre ${OWNER}`);
+		expect(JSON.stringify(body)).not.toContain("@");
+	});
+
+	test("pagina con limit y offset sin cambiar el total", async () => {
+		const { body } = await getCollections(OWNER, "?limit=1&offset=1");
+		expect(body.total).toBe(1);
+		expect(body.data).toEqual([]);
+	});
+
+	test("404 igual que la ficha para cuentas sin ficha pública", async () => {
+		const unknown = await getCollections("no-existe-605");
+		const other = await getCollections(OTHER);
+		expect(unknown.status).toBe(404);
+		expect(other).toEqual(unknown);
+	});
+});
