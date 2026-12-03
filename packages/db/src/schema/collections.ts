@@ -37,6 +37,11 @@ export const collections = pgTable(
 			.default([]),
 		coverImageUrl: text("cover_image_url"),
 		viewCount: integer("view_count").notNull().default(0),
+		/**
+		 * Visitas del itinerario en el Procomún antiguo (#574, migración 0039).
+		 * Se suman a `viewCount` al mostrarlas; el importador solo toca esta.
+		 */
+		legacyViewCount: integer("legacy_view_count"),
 		isOrdered: boolean("is_ordered").notNull().default(false),
 		editorialStatus: varchar("editorial_status", { length: 50 })
 			.notNull()

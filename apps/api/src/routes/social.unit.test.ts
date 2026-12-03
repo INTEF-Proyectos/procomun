@@ -900,6 +900,27 @@ test("las fichas de colecciones publicadas cuentan una visita por pestaña (#608
 		})
 		.where(eq(schema.collectionViewSessions.collectionId, collection.id));
 	expect(await (await visit(sessionA)).json()).toEqual({ viewCount: 3 });
+
+	// #574: las visitas del Procomún antiguo se suman a las contadas aquí.
+	await db
+		.update(schema.collections)
+		.set({ legacyViewCount: 2186 })
+		.where(eq(schema.collections.id, collection.id));
+	expect(await (await visit(sessionA)).json()).toEqual({ viewCount: 2189 });
+	expect(await (await visit(crypto.randomUUID())).json()).toEqual({
+		viewCount: 2190,
+	});
+	expect(await (await app.request(detailPath)).json()).toMatchObject({
+		viewCount: 2190,
+	});
+	const [stored] = await db
+		.select({
+			viewCount: schema.collections.viewCount,
+			legacyViewCount: schema.collections.legacyViewCount,
+		})
+		.from(schema.collections)
+		.where(eq(schema.collections.id, collection.id));
+	expect(stored).toEqual({ viewCount: 4, legacyViewCount: 2186 });
 });
 
 test("las cuentas pueden valorar y modificar su voto en colecciones públicas (#609)", async () => {

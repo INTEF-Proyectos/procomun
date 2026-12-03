@@ -192,7 +192,8 @@ export async function getCollectionBySlug(
 	const rows = await db
 		.select({
 			...collectionSelection(opts.resourceStatus),
-			viewCount: collections.viewCount,
+			// #574: las del Procomún antiguo más las contadas aquí.
+			viewCount: sql<number>`(${collections.viewCount} + coalesce(${collections.legacyViewCount}, 0))::int`,
 			language: collections.language,
 			educationalAreas: collections.educationalAreas,
 		})
