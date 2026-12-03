@@ -5573,3 +5573,14 @@ tasks:
       desaparece al guardar y las tarjetas de las colecciones muestran el
       distintivo. tus se rehace si cambia UPLOAD_STORAGE_DIR. La entrada
       T-2026-11-19-07271242 queda cerrada: la migración es ya la 0037.
+  T-2026-12-03-07284296:
+    date: 2026-12-03
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Corregir la integración de las migraciones 0037 y 0038 en la PR #661"
+    status: Done
+    related: ["#661", "#613", "#587", "#568"]
+    notes: >
+      Las dos migraciones tienen entradas separadas. Se conservan las
+      pruebas del sello y de visibilidad, con actualización desde la 0036
+      y la 0037. Se declara pública la colección de prueba de descubrimiento.
+      Pasan 68 pruebas de base de datos, 193 de API, Biome y tipos.

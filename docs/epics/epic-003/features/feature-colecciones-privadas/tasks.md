@@ -50,3 +50,7 @@ Hecho en `feat/issue-613-colecciones-privadas`. Lo que no estaba en el diseño o
 - Una denuncia abierta sobre una colección que después pasa a privada sigue en la cola de moderación; el curator ya no puede actuar sobre ella (403), solo el admin.
 - La condición pública está en `publicCollectionWhere` y, en SQL crudo, en `recommendations/service.ts`: si cambia, hay que tocar los dos sitios.
 
+## Integración con main (2026-12-03)
+
+- [x] Registrar la 0038 después de la 0037 del sello «Validado», con índice 27 y el timestamp reservado.
+- [x] Validar las actualizaciones desde la 0036 y la 0037, y declarar pública la colección de prueba del descubrimiento de recursos sin validar.
