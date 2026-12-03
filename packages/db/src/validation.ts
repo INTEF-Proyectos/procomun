@@ -247,7 +247,7 @@ export function validateCreateResource(body: unknown): ValidationResult {
 }
 
 /** Estados que exigen el recurso completo (issue #408). */
-const STATUSES_REQUIRING_COMPLETE_RESOURCE: readonly string[] = [
+export const STATUSES_REQUIRING_COMPLETE_RESOURCE: readonly string[] = [
 	"review",
 	"published",
 ];

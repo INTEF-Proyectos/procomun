@@ -24,3 +24,67 @@ describe("EditarPageBase — subidor de archivos (#647)", () => {
 		expect(src).toContain("}, [resourceId, isNew]);");
 	});
 });
+
+describe("EditarPageBase — revisar y publicar (#644)", () => {
+	test("guardan el formulario antes de cambiar el estado", () => {
+		// El servidor valida lo guardado: sin guardar antes, pedía campos que ya
+		// estaban rellenos en pantalla, como las áreas de conocimiento.
+		expect(src).toMatch(
+			/STATUSES_REQUIRING_COMPLETE_RESOURCE\.includes\(newStatus\) &&\s*!\(await saveForm\(newStatus\)\)/,
+		);
+	});
+});
+
+test("actualiza el sello al guardar una edición antes de devolver éxito (#420)", () => {
+	expect(src).toMatch(
+		/setProfessionalFamilyIds\(payload\.professionalFamilyIds\);\s*dropSealIfLost\(\);\s*\}\s*return true;/,
+	);
+});
+
+describe("EditarPageBase — guardar sin pisar otra sesión (#657)", () => {
+	test("en edición solo envía los campos cambiados desde la carga", () => {
+		expect(src).toMatch(
+			/changedResourceFields\(\s*loadedPayloadRef\.current,\s*payload,?\s*\)/,
+		);
+		expect(src).toMatch(/updateResource\(resource\.id,\s*changes\)/);
+	});
+
+	test("sin cambios no hace el PATCH", () => {
+		expect(src).toMatch(
+			/if \(Object\.keys\(changes\)\.length === 0\) return true;/,
+		);
+	});
+
+	test("lo guardado pasa a ser la nueva referencia", () => {
+		expect(src).toMatch(/loadedPayloadRef\.current = payload;/);
+	});
+});
+
+describe("EditarPageBase — una operación a la vez (#657)", () => {
+	test("guardar y cambiar de estado entran por el mismo bloqueo síncrono", () => {
+		expect(src).toMatch(
+			/async function handleFormSubmit\(e: React\.FormEvent\) \{\s*e\.preventDefault\(\);\s*if \(!resource \|\| !operationLock\.tryAcquire\(\)\) return;/,
+		);
+		expect(src).toMatch(
+			/async function handleWorkflowBtn\(newStatus: string\) \{\s*if \(!resource \|\| !operationLock\.tryAcquire\(\)\) return;/,
+		);
+	});
+
+	test("los botones se deshabilitan mientras dura", () => {
+		expect(src).toMatch(/className="edit-save-btn"\s*disabled=\{busy\}/);
+		expect(src).toMatch(
+			/onTransition=\{handleWorkflowBtn\}\s*disabled=\{busy\}/,
+		);
+	});
+});
+
+test("el guardado común genera una sola vez el .elpx del alta con el estilo elegido (#654, #657)", () => {
+	const saveForm = src.slice(
+		src.indexOf("async function saveForm("),
+		src.indexOf("function readFormPayload("),
+	);
+	expect(saveForm).toMatch(
+		/if \(isNew\) \{\s*setSaveBtnText\("Generando \.elpx\.\.\."\);\s*await api\.generateElpx\(resource\.id, elpxTheme\);/,
+	);
+	expect(src.match(/api\.generateElpx\(resource\.id\b/g)).toHaveLength(1);
+});
