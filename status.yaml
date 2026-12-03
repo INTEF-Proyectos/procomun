@@ -5854,3 +5854,16 @@ tasks:
       atribución de cobertura entre workspaces: una campaña acotada con
       Bun 1.4.5 y dos archivos de pruebas de la API dejó ocho mutantes de
       validation.ts en NoCoverage.
+  T-2026-12-03-13052450:
+    date: 2026-12-03
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "La ficha pública de autor muestra sus colecciones publicadas"
+    status: Done
+    related: ["#605", "#458", "#487", "#493"]
+    notes: >
+      Nuevo GET /api/v1/authors/:id/collections con las colecciones publicadas
+      de las que la cuenta es propietaria (curatorId), incluidas las importadas
+      de itinerarios; responde 404 si la ficha no existe, igual que la ficha.
+      La ficha añade el apartado «Colecciones» y su contador con la tarjeta del
+      listado, que pasa a ui/CollectionCard.tsx. Sin colecciones no se muestra.
+      Comunidades fuera de alcance hasta #493 (decidido: solo las que administra).
