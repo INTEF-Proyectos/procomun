@@ -134,6 +134,26 @@ export async function loadRecommendationSignalRows(
 			AND cr_cand.resource_id = c.id
 		WHERE cr_seed.resource_id = s.id
 	`;
+	// Mismo autor: la misma cuenta, o el mismo nombre normalizado cuando al
+	// menos uno de los dos no tiene cuenta (históricos). Si los dos tienen
+	// cuenta y son distintas, el nombre no basta: dos personas pueden
+	// llamarse igual (#663). Se comparte entre la señal, la excepción del
+	// sello (#568) y el filtro de candidatos.
+	const sameAuthor = sql`(
+		(
+			s.created_by IS NOT NULL
+			AND c.created_by IS NOT NULL
+			AND s.created_by = c.created_by
+		)
+		OR (
+			(s.created_by IS NULL OR c.created_by IS NULL)
+			AND s.author IS NOT NULL
+			AND trim(s.author) <> ''
+			AND c.author IS NOT NULL
+			AND lower(regexp_replace(trim(c.author), '\\s+', ' ', 'g'))
+				= lower(regexp_replace(trim(s.author), '\\s+', ' ', 'g'))
+		)
+	)`;
 	const raw: unknown = await db.execute(sql`
 		WITH seed AS (
 			SELECT
@@ -212,18 +232,7 @@ export async function loadRecommendationSignalRows(
 				) ck
 				INNER JOIN seed_keywords sk ON sk.keyword = ck.keyword
 			) AS shared_keywords,
-			CASE
-				WHEN s.created_by IS NOT NULL
-					AND c.created_by IS NOT NULL
-					AND s.created_by = c.created_by THEN 1
-				WHEN s.author IS NOT NULL
-					AND trim(s.author) <> ''
-					AND c.author IS NOT NULL
-					AND lower(regexp_replace(trim(c.author), '\\s+', ' ', 'g'))
-						= lower(regexp_replace(trim(s.author), '\\s+', ' ', 'g'))
-					THEN 1
-				ELSE 0
-			END AS same_author,
+			CASE WHEN ${sameAuthor} THEN 1 ELSE 0 END AS same_author,
 			(
 				SELECT count(DISTINCT cr_seed.collection_id)::int
 				${publishedCollectionPairs}
@@ -242,18 +251,7 @@ export async function loadRecommendationSignalRows(
 			-- del autor; getRelatedResourcesById los deja fuera de la lista general.
 			AND (
 				c.validated_at IS NOT NULL
-				OR (
-					s.created_by IS NOT NULL
-					AND c.created_by IS NOT NULL
-					AND s.created_by = c.created_by
-				)
-				OR (
-					s.author IS NOT NULL
-					AND trim(s.author) <> ''
-					AND c.author IS NOT NULL
-					AND lower(regexp_replace(trim(c.author), '\\s+', ' ', 'g'))
-						= lower(regexp_replace(trim(s.author), '\\s+', ' ', 'g'))
-				)
+				OR ${sameAuthor}
 			)
 			AND c.id <> s.id
 			AND (
@@ -279,18 +277,7 @@ export async function loadRecommendationSignalRows(
 					) ck
 					INNER JOIN seed_keywords sk ON sk.keyword = ck.keyword
 				)
-				OR (
-					s.created_by IS NOT NULL
-					AND c.created_by IS NOT NULL
-					AND s.created_by = c.created_by
-				)
-				OR (
-					s.author IS NOT NULL
-					AND trim(s.author) <> ''
-					AND c.author IS NOT NULL
-					AND lower(regexp_replace(trim(c.author), '\\s+', ' ', 'g'))
-						= lower(regexp_replace(trim(s.author), '\\s+', ' ', 'g'))
-				)
+				OR ${sameAuthor}
 				OR EXISTS (
 					SELECT 1
 					${publishedCollectionPairs}

@@ -5637,6 +5637,18 @@ tasks:
       transacción. Quien no es curator nunca escribe la visibilidad, y la
       edición y el borrado de colecciones deciden sobre la fila bloqueada
       (lockForWrite). Sin migración nueva.
+  T-2026-12-03-13013166:
+    date: 2026-12-03
+    agent: "backend-api-servicios + busqueda-y-descubrimiento + qa-validacion"
+    task: "Distinguir cuentas con el mismo nombre en «Más del mismo autor»"
+    status: Done
+    related: ["#663", "#568", "#588"]
+    notes: >
+      El nombre normalizado del autor solo agrupa si alguno de los dos recursos
+      no tiene cuenta. Si los dos la tienen y son distintas, no cuentan como del
+      mismo autor ni entran sin sello por la excepción del autor. La condición
+      se comparte entre la señal, la excepción y el filtro de candidatos. Sin
+      migración ni ADR.
   T-2026-12-03-07161789:
     date: 2026-12-03
     agent: "frontend-ux-accesibilidad + qa-validacion"

@@ -249,6 +249,73 @@ describe("getRelatedResourcesById — multi-signal ranking", () => {
 		).not.toContain(stranger.id);
 	});
 
+	// #663: el nombre del autor solo agrupa si las cuentas no se contradicen.
+	test("dos cuentas con el mismo nombre no comparten «Más del mismo autor» (#663)", async () => {
+		const unique = () => crypto.randomUUID().slice(0, 8);
+		async function account(): Promise<string> {
+			const id = `editor-${crypto.randomUUID()}`;
+			await repo.ensureUser(db(), {
+				id,
+				role: "editor",
+				email: `${id}@local.invalid`,
+				name: `User ${id}`,
+			});
+			return id;
+		}
+		const mine = await account();
+		const other = await account();
+		const author = `Nombre Compartido ${unique()}`;
+
+		const seed = await publish({
+			title: `Seed cuenta ${unique()}`,
+			author,
+			createdBy: mine,
+			subjects: ["ciencias"],
+		});
+		const ownUnsealed = await repo.createResource(db(), {
+			...base,
+			title: `Sin sello de la misma cuenta ${unique()}`,
+			author,
+			createdBy: mine,
+			subjects: ["ciencias"],
+			editorialStatus: "published",
+		});
+		const homonymUnsealed = await repo.createResource(db(), {
+			...base,
+			title: `Sin sello de otra cuenta ${unique()}`,
+			author,
+			createdBy: other,
+			subjects: ["ciencias"],
+			editorialStatus: "published",
+		});
+		const homonymSealed = await publish({
+			title: `Con sello de otra cuenta ${unique()}`,
+			author,
+			createdBy: other,
+			resourceType: `tipo-${unique()}`,
+			keywords: `kw-${unique()}`,
+		});
+		const legacy = await repo.createResource(db(), {
+			...base,
+			title: `Histórico sin cuenta ${unique()}`,
+			author,
+			subjects: ["ciencias"],
+			editorialStatus: "published",
+		});
+
+		const result = await getRelatedResourcesById(db(), seed.id, 6);
+		const strip = result.sameAuthor.map((r) => r.id);
+		const all = [...result.data, ...result.sameAuthor];
+
+		expect(strip).toContain(ownUnsealed.id);
+		expect(strip).toContain(legacy.id);
+		expect(all.map((r) => r.id)).not.toContain(homonymUnsealed.id);
+		expect(strip).not.toContain(homonymSealed.id);
+		expect(
+			all.find((r) => r.id === homonymSealed.id)?.signals.sameAuthor ?? false,
+		).toBe(false);
+	});
+
 	test("dos recursos sin idioma no cuentan como mismo idioma (#473)", async () => {
 		const subject = `sin-idioma-${crypto.randomUUID().slice(0, 8)}`;
 		const seed = await publish({
