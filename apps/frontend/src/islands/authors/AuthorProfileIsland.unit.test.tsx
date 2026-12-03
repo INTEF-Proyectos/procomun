@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type { Resource } from "../../lib/api-client.ts";
+import { COLLECTION_DEFAULT_COVER_PATH } from "../../ui/CollectionCard.tsx";
 import {
 	AuthorNotFound,
 	AuthorProfileContent,
@@ -129,6 +130,8 @@ describe("AuthorProfileIsland (#458)", () => {
 		expect(html).toContain('href="/colecciones?slug=itinerario-1"');
 		expect(html).toContain(">7<");
 		expect(html).toContain('aria-label="Paginación de colecciones"');
+		// #607: la colección sin portada lleva la portada predeterminada.
+		expect(html).toContain(COLLECTION_DEFAULT_COVER_PATH);
 	});
 
 	test("sin colecciones publicadas no aparece el apartado (#605)", () => {

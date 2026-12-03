@@ -7,6 +7,7 @@ import type {
 	RelatedCollectionsResult,
 } from "../../lib/api-client.ts";
 import { overwriteGetLocale } from "../../paraglide/runtime.js";
+import { COLLECTION_DEFAULT_COVER_PATH } from "../../ui/CollectionCard.tsx";
 import {
 	activeFilterCount,
 	CollectionDetailContent,
@@ -266,4 +267,33 @@ test("sin relacionadas no aparece el bloque (#610)", () => {
 	expect(
 		renderCollectionDetail({}, 0, {}, { data: [], sameAuthor: [], limit: 6 }),
 	).not.toContain("También te puede interesar");
+});
+
+describe("portada predeterminada de las colecciones (#607)", () => {
+	test("la portada predeterminada no depende de los recursos de la colección", () => {
+		const first = renderCollectionDetail({ thumbnailUrl: "/a.png" });
+		const second = renderCollectionDetail({
+			resourceId: "res-2",
+			thumbnailUrl: "/b.png",
+		});
+		const hero = (html: string) =>
+			html.match(/<header class="collection-detail-hero"[^>]*>/)?.[0] ?? "";
+		expect(hero(first)).toContain(COLLECTION_DEFAULT_COVER_PATH);
+		expect(hero(first)).toBe(hero(second));
+		expect(hero(first)).not.toContain("/a.png");
+	});
+
+	test("las colecciones relacionadas sin portada usan la predeterminada (#607)", () => {
+		const html = renderCollectionDetail(
+			{},
+			0,
+			{},
+			{ data: [relatedCollection("a")], sameAuthor: [], limit: 6 },
+		);
+		const cards =
+			html.match(/<div class="collection-public-card-cover"[^>]*>/g) ?? [];
+		expect(cards).toHaveLength(1);
+		expect(cards[0]).toContain(COLLECTION_DEFAULT_COVER_PATH);
+		expect(cards[0]).toContain('aria-hidden="true"');
+	});
 });

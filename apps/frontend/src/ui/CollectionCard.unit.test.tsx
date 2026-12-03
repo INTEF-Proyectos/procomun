@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
+	COLLECTION_DEFAULT_COVER_PATH,
 	CollectionCard,
 	CollectionCardGrid,
 	collectionCoverStyle,
@@ -45,13 +46,32 @@ describe("CollectionCard (#605)", () => {
 		expect(html).toContain("0 recursos");
 		expect(html).toContain("Equipo editorial");
 	});
+});
 
-	test("la portada usa la imagen o un degradado", () => {
-		expect(collectionCoverStyle(null).backgroundImage).toContain(
-			"linear-gradient(135deg",
+describe("portada predeterminada de las colecciones (#607)", () => {
+	test("sin portada propia usa la imagen predeterminada fija, no el degradado azul", () => {
+		for (const cover of [null, undefined, "", "   "]) {
+			const style = collectionCoverStyle(cover);
+			expect(style.backgroundImage).toContain(COLLECTION_DEFAULT_COVER_PATH);
+			expect(style.backgroundImage).not.toContain("#0f4ccf");
+		}
+	});
+
+	test("con portada propia muestra esa y no la predeterminada", () => {
+		const style = collectionCoverStyle("https://example.org/portada.jpg");
+		expect(style.backgroundImage).toContain(
+			'url("https://example.org/portada.jpg")',
 		);
-		expect(
-			collectionCoverStyle("https://x.test/c.png").backgroundImage,
-		).toContain('url("https://x.test/c.png")');
+		expect(style.backgroundImage).not.toContain(COLLECTION_DEFAULT_COVER_PATH);
+	});
+
+	test("la tarjeta común sin portada muestra la predeterminada como fondo decorativo", () => {
+		const html = renderToStaticMarkup(
+			<CollectionCard collection={collection} href="/c" />,
+		);
+		const cover =
+			html.match(/<div class="collection-public-card-cover"[^>]*>/)?.[0] ?? "";
+		expect(cover).toContain(COLLECTION_DEFAULT_COVER_PATH);
+		expect(cover).toContain('aria-hidden="true"');
 	});
 });

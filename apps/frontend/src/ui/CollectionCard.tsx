@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
 import type { CollectionRecord } from "../lib/api-client.ts";
+import { getBaseUrl } from "../lib/paths.ts";
 import "./CollectionCard.css";
 
 function truncate(text: string, maxLength: number) {
@@ -7,18 +8,36 @@ function truncate(text: string, maxLength: number) {
 	return `${text.slice(0, maxLength)}...`;
 }
 
-export function collectionCoverStyle(coverImageUrl?: string | null) {
-	if (!coverImageUrl) {
-		return { backgroundImage: "linear-gradient(135deg, #0f4ccf, #60a5fa)" };
+/**
+ * Portada fija de las colecciones sin portada propia, incluidas las importadas
+ * sin imagen (#607). No sale de los recursos: no cambia al añadirlos o
+ * reordenarlos. Es un fondo decorativo; el título de la colección ya la nombra.
+ */
+export const COLLECTION_DEFAULT_COVER_PATH =
+	"images/collection-default-cover.svg";
+
+/**
+ * Fondo de la tarjeta y de la ficha: la portada propia o la predeterminada
+ * (#607). Lo usan la tarjeta común (listado, relacionadas y ficha de autor) y
+ * el hero de la ficha de colección.
+ */
+export function collectionCoverStyle(coverImageUrl?: string | null): {
+	backgroundImage: string;
+} {
+	const cover = coverImageUrl?.trim();
+	if (!cover) {
+		return {
+			backgroundImage: `url("${getBaseUrl()}${COLLECTION_DEFAULT_COVER_PATH}")`,
+		};
 	}
 	return {
-		backgroundImage: `linear-gradient(rgba(15, 76, 207, 0.12), rgba(15, 76, 207, 0.42)), url("${coverImageUrl}")`,
+		backgroundImage: `linear-gradient(rgba(15, 76, 207, 0.12), rgba(15, 76, 207, 0.42)), url("${cover}")`,
 	};
 }
 
 /**
- * Tarjeta de una colección publicada: la del listado de colecciones y la de
- * la ficha pública de autor (#605). `onNavigate` recibe solo los clics sin
+ * Tarjeta de una colección publicada: la del listado de colecciones, la de
+ * las relacionadas (#610) y la de la ficha pública de autor (#605). `onNavigate` recibe solo los clics sin
  * teclas modificadoras, para que abrir en otra pestaña siga funcionando.
  */
 export function CollectionCard({
@@ -53,6 +72,7 @@ export function CollectionCard({
 		>
 			<div
 				className="collection-public-card-cover"
+				aria-hidden="true"
 				style={collectionCoverStyle(collection.coverImageUrl)}
 			/>
 			<div className="collection-public-card-body">
