@@ -136,6 +136,8 @@ describe("importación de itinerarios como colecciones (#432)", () => {
 			title: "Itinerario de prueba",
 			description: "Descripción",
 			editorialStatus: "published",
+			// #613: los itinerarios del Procomún antiguo eran públicos.
+			visibility: "public",
 			curatorId: "u-1",
 			isOrdered: true,
 			importSource: "legacy-procomun",
@@ -160,6 +162,7 @@ describe("importación de itinerarios como colecciones (#432)", () => {
 		const [row] = await collectionRows();
 		expect(row?.curatorId).toBe(LEGACY_IMPORT_SYSTEM_USER_ID);
 		expect(row?.editorialStatus).toBe("draft");
+		expect(row?.visibility).toBe("public");
 	});
 
 	test("un recurso dado de baja se omite como borrado", async () => {

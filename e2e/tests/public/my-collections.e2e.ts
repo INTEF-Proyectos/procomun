@@ -19,6 +19,8 @@ async function collectionsForOwner(
 		title: "Itinerario importado",
 		description: "Descripción original",
 		editorialStatus: "draft",
+		// #613: los itinerarios importados son públicos.
+		visibility: "public",
 		curatorId: session.user.id,
 		isOrdered: 1,
 		language: "es",
@@ -82,9 +84,14 @@ for (const role of ["author", "editor"] as const) {
 		await expect(
 			page.getByRole("tab", { name: "Mis colecciones" }),
 		).toHaveAttribute("aria-selected", "true");
+		// #613: cualquiera crea colecciones, pero una pública (como este
+		// itinerario importado) solo la borra el equipo editorial.
 		await expect(
-			page.getByRole("button", { name: /crear colecci[oó]n|eliminar/i }),
-		).toHaveCount(0);
+			page.getByRole("button", { name: /crear colecci[oó]n/i }),
+		).toHaveCount(1);
+		await expect(page.getByRole("button", { name: /eliminar/i })).toHaveCount(
+			0,
+		);
 		await page
 			.getByRole("button", { name: "Editar Itinerario importado" })
 			.click();
@@ -168,6 +175,30 @@ test("un editor sin colecciones ve la pestaña con un aviso", async ({
 	await expect(
 		page.getByText("Todavía no tienes colecciones.", { exact: false }),
 	).toBeVisible();
+});
+
+// #613: cualquier usuario crea colecciones, que nacen privadas.
+test("un lector ve «Mis colecciones» y crea con la visibilidad fija en «Privada»", async ({
+	page,
+}) => {
+	await loginAs(page, "reader");
+	await page.goto("/perfil?tab=collections");
+	await expect(
+		page.getByRole("tab", { name: "Mis colecciones" }),
+	).toHaveAttribute("aria-selected", "true");
+	await expect(
+		page.getByRole("button", { name: /Crear coleccion/i }),
+	).toBeVisible();
+	const visibility = page.getByRole("group", { name: "Visibilidad" }).first();
+	await expect(
+		visibility.getByRole("radio", { name: "Privada" }),
+	).toBeChecked();
+	await expect(
+		visibility.getByRole("radio", { name: "Pública" }),
+	).toBeDisabled();
+	await expect(visibility).toHaveAccessibleDescription(
+		"Solo el equipo editorial puede hacer pública una colección.",
+	);
 });
 
 for (const role of ["curator", "admin"] as const) {

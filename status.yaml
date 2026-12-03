@@ -5586,6 +5586,20 @@ tasks:
       ignora, y check-types fallaba en local pero no en CI. El esquema Drizzle
       seguía declarando único resource_id, que la migración 0007 ya había
       quitado. Sin migración nueva.
+  T-2026-12-01-09581333:
+    date: 2026-12-01
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Colecciones privadas para cualquier usuario: columna visibility, reglas por rol, filtro público y campo «Visibilidad»"
+    status: Done
+    related: ["#613", "ADR-0008", "#432", "#538", "#575"]
+    notes: >
+      Migración 0038_collection_visibility: lo que ya existía pasa a pública una
+      sola vez y lo nuevo nace privado. Cualquier usuario autenticado crea
+      colecciones privadas en borrador; solo curator y admin cambian la
+      visibilidad (403 al resto). Una privada solo la ven su dueño y el admin,
+      y ninguna superficie pública la muestra (publicCollectionWhere). Quien no
+      es curator borra sus privadas. Detalle y tests cambiados en
+      docs/epics/epic-003/features/feature-colecciones-privadas/tasks.md.
   T-2026-12-01-08305754:
     date: 2026-12-01
     agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
@@ -5600,6 +5614,29 @@ tasks:
       desaparece al guardar y las tarjetas de las colecciones muestran el
       distintivo. tus se rehace si cambia UPLOAD_STORAGE_DIR. La entrada
       T-2026-11-19-07271242 queda cerrada: la migración es ya la 0037.
+  T-2026-12-03-07284296:
+    date: 2026-12-03
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Corregir la integración de las migraciones 0037 y 0038 en la PR #661"
+    status: Done
+    related: ["#661", "#613", "#587", "#568"]
+    notes: >
+      Las dos migraciones tienen entradas separadas. Se conservan las
+      pruebas del sello y de visibilidad, con actualización desde la 0036
+      y la 0037. Se declara pública la colección de prueba de descubrimiento.
+      Pasan 68 pruebas de base de datos, 193 de API, Biome y tipos.
+  T-2026-12-03-13153592:
+    date: 2026-12-03
+    agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
+    task: "Atender la revisión de #661: denuncias de colecciones privadas y carrera al editar la visibilidad"
+    status: Done
+    related: ["#661", "#613", "#539", "#585"]
+    notes: >
+      La cola de denuncias aplica canManageCollection al listado, su total, el
+      detalle y toda actualización, con la colección bloqueada en la
+      transacción. Quien no es curator nunca escribe la visibilidad, y la
+      edición y el borrado de colecciones deciden sobre la fila bloqueada
+      (lockForWrite). Sin migración nueva.
   T-2026-12-03-13013166:
     date: 2026-12-03
     agent: "backend-api-servicios + busqueda-y-descubrimiento + qa-validacion"
@@ -5664,3 +5701,13 @@ tasks:
       El guardado común del alta genera un solo paquete .elpx con el estilo
       elegido, también al publicar o enviar a revisión. Prueba de regresión,
       tipos, Biome y ocho E2E de edición en Chromium en verde.
+  T-2026-12-03-17025220:
+    date: 2026-12-03
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Atender la segunda revisión de la PR #661 (colecciones privadas)"
+    status: Done
+    related: ["#661", "#613"]
+    notes: >
+      Añadir, quitar y reordenar recursos comprueban el permiso sobre la
+      colección bloqueada en la misma transacción. Los feeds de colección
+      exigen revalidación (no-cache). Pruebas de regresión, tipos y Biome en verde.

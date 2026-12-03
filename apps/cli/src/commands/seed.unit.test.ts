@@ -137,6 +137,12 @@ describe("seedWithClient", () => {
 				calls.filter((c) => c.statement.includes('INSERT INTO "collections" '))
 					.length,
 			).toBe(DEMO_COLLECTIONS.length);
+			// #613: las colecciones de demo se ven en la parte pública.
+			expect(
+				calls
+					.filter((c) => c.statement.includes('INSERT INTO "collections" '))
+					.every((c) => c.statement.includes("'public'")),
+			).toBe(true);
 			expect(
 				calls.some((c) =>
 					c.statement.includes('INSERT INTO "collection_resources"'),

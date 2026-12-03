@@ -404,7 +404,7 @@ export async function seedWithClient(
 
 		for (const col of DEMO_COLLECTIONS) {
 			await client.query(
-				`INSERT INTO "collections" (id, slug, title, description, is_ordered, editorial_status, curator_id, created_at, updated_at) VALUES ($1, $2, $3, $4, true, 'published', $5, $6, $7)`,
+				`INSERT INTO "collections" (id, slug, title, description, is_ordered, editorial_status, visibility, curator_id, created_at, updated_at) VALUES ($1, $2, $3, $4, true, 'published', 'public', $5, $6, $7)`,
 				[col.id, col.slug, col.title, col.description, col.curatorId, now, now],
 			);
 

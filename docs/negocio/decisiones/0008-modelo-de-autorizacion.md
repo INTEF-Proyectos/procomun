@@ -199,3 +199,20 @@ La vista previa de una versión histórica sigue la regla de la adenda anterior.
 **Validación.** `apps/api/src/routes/admin.unit.test.ts`, bloque «colecciones de su autor no curator (#432)», y `apps/api/src/auth/roles.unit.test.ts`. El test «author no puede acceder a colecciones» pasa a «author sin colecciones propias no ve ninguna»: el author entra en `/collections`, pero el listado le sale vacío.
 
 **Riesgos.** Las colecciones que se quedan sin cuenta, a nombre del usuario de sistema y en borrador, solo las ve el admin, por la regla de #538. La pantalla «Mis colecciones» para el autor va en otra issue: hoy la interfaz sigue mostrando la gestión de colecciones solo a curator y admin.
+
+## Adenda 2026-12-01 — cualquier usuario crea colecciones privadas (#613)
+
+**Contexto.** En #433 se reservó la creación de colecciones a `curator` y `admin`. En #613 el negocio lo amplía (Alejandro García, 2026-12-01): cualquier usuario crea colecciones, pero solo el equipo editorial puede hacerlas públicas. El usuario precisó cuatro puntos el mismo día.
+
+**Decisión.**
+
+- **Crear.** Cualquier usuario autenticado, `reader` incluido. El alta de quien no es curator nace privada y en borrador. Si la petición trae otro estado u otra visibilidad, se ignoran.
+- **Visibilidad.** Columna nueva, `collections.visibility` (`private` | `public`), separada del estado editorial. Solo `curator` y `admin` la cambian; el resto recibe 403. Lo que ya existía pasa a `public`, también los itinerarios importados de autores (#432).
+- **Qué es público.** Una colección sale al público si es `public` y `published`. Vale para el listado y el detalle públicos, la portada, los feeds, las valoraciones, las visitas, las denuncias y las recomendaciones.
+- **Quién ve una privada.** Su dueño (`curatorId`) y `admin`. Un curator no ve ni edita una privada ajena: recibe 403 y no sale en su listado. Es la misma idea que el borrador ajeno de #538, pero la privada no deja de serlo al cambiar de estado.
+- **Borrar.** Curator y admin, lo que gestionan. El resto, solo sus colecciones privadas: una pública solo la borra el equipo editorial.
+- **Enviar a revisión.** Se mantiene para las colecciones públicas de autores (#575). Una privada no se manda a revisión: el flujo para proponerla queda para una fase posterior.
+
+**Sustituye** a lo que decían la adenda de #432 («Crear colecciones (`POST /`, `roles.create: "curator"`). Borrar (`DELETE /:id`, `roles.remove: "curator"`)») y la nota de que el `reader` no entra en `/collections`.
+
+**Implementación y validación.** Ver `docs/epics/epic-003/features/feature-colecciones-privadas/`.

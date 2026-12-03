@@ -408,6 +408,9 @@ export async function importLegacyCollection(
 				description: itinerary.description,
 				isOrdered: itinerary.isOrdered,
 				editorialStatus: ownerId ? itinerary.editorialStatus : "draft",
+				// #613: los itinerarios del Procomún antiguo eran públicos; siguen
+				// a la vista cuando están publicados, como los ya importados.
+				visibility: "public",
 				curatorId: ownerId ?? LEGACY_IMPORT_SYSTEM_USER_ID,
 				importSource: itinerary.importSource,
 				externalId: itinerary.externalId,

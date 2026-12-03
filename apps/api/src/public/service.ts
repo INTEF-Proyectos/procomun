@@ -79,7 +79,8 @@ export async function listPublishedCollections(opts: {
 	const db = getDb().db;
 	const result = await repo.listCollections(db, {
 		...opts,
-		status: "published",
+		// #613: pública y publicada.
+		publicOnly: true,
 		resourceStatus: "published",
 	});
 

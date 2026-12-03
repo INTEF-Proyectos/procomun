@@ -12,9 +12,11 @@ export const statement = {
 
 export const ac = createAccessControl(statement);
 
+// #613: cualquier usuario crea colecciones (nacen privadas). Borrar solo las
+// privadas propias depende de la colección: lo decide collectionDeleteError.
 export const reader = ac.newRole({
 	resource: ["read"],
-	collection: ["read"],
+	collection: ["create", "read", "update"],
 });
 
 export const author = ac.newRole({

@@ -3,7 +3,10 @@ import { canViewResource, validateCollection } from "@procomun/db/validation";
 import { logActivity } from "../../activity/log.ts";
 import {
 	canManageCollection,
+	canSetCollectionVisibility,
+	collectionDeleteError,
 	collectionStatusChangeError,
+	collectionVisibilityChangeError,
 	getCurrentUser,
 	hasMinRole,
 } from "../../auth/roles.ts";
@@ -11,26 +14,37 @@ import { ensureCurrentUser } from "../../auth/user-sync.ts";
 import { getDb } from "../../db.ts";
 import { thumbnailUrlForViewer } from "../../thumbnails/access.ts";
 import { buildCrudRoutes } from "../crud-builder.ts";
-import { parseJsonBodyOrNull, requireManageableCollection } from "./guards.ts";
+import {
+	parseJsonBodyOrNull,
+	requireManageableCollection,
+	withLockedManageableCollection,
+} from "./guards.ts";
 
-// #432: author y editor entran solo para las colecciones de las que son
-// propietarios (itinerarios importados). Crear y borrar siguen siendo del
-// curator; canManageCollection decide el resto.
+// #613: cualquier usuario autenticado crea colecciones, que nacen privadas y
+// en borrador si no es curator. canManageCollection limita el resto a las
+// suyas (el curator, además, las públicas ajenas que no son borrador);
+// collectionDeleteError, el borrado, y collectionVisibilityChangeError, la
+// visibilidad, que solo cambian curator y admin.
 const collectionRoutes = buildCrudRoutes({
-	baseRole: "author",
-	roles: { create: "curator", remove: "curator" },
+	baseRole: "reader",
 	list: (db, opts) =>
 		repo.listCollections(
 			db,
 			opts as Parameters<typeof repo.listCollections>[1],
 		),
-	getById: repo.getCollectionById,
+	getById: (db, id) => repo.getCollectionById(db, id),
+	// Review de #661: la edición y el borrado deciden sobre la fila bloqueada,
+	// en la misma transacción que escriben (visibilidad y estado vigentes).
+	lockForWrite: async (tx, id) => {
+		if (!(await repo.lockCollectionForUpdate(tx, id))) return null;
+		return repo.getCollectionById(tx, id);
+	},
 	create: (db, data) =>
 		repo.createCollection(
 			db,
 			data as Parameters<typeof repo.createCollection>[1],
 		),
-	update: (db, id, data) => {
+	update: (db, id, data, user) => {
 		const payload = data as Record<string, unknown>;
 		return repo.updateCollection(db, id, {
 			title: typeof payload.title === "string" ? payload.title : undefined,
@@ -48,6 +62,15 @@ const collectionRoutes = buildCrudRoutes({
 				typeof payload.editorialStatus === "string"
 					? payload.editorialStatus
 					: undefined,
+			// validateCollection ya ha comprobado el valor y forbiddenUpdate, quién.
+			// Review de #661: quien no es curator nunca la escribe, ni siquiera
+			// el valor que leyó, para no revertir el cambio que haga otra persona
+			// mientras tanto.
+			visibility:
+				canSetCollectionVisibility(user) &&
+				(payload.visibility === "private" || payload.visibility === "public")
+					? payload.visibility
+					: undefined,
 			language: payload.language,
 			educationalAreas: payload.educationalAreas,
 			keywordIds: payload.keywordIds,
@@ -59,6 +82,12 @@ const collectionRoutes = buildCrudRoutes({
 	remove: repo.deleteCollection,
 	validateCreate: validateCollection,
 	validateUpdate: validateCollection,
+	forbiddenUpdate: (entity, body, user) =>
+		collectionVisibilityChangeError(
+			user,
+			entity.visibility,
+			typeof body.visibility === "string" ? body.visibility : undefined,
+		),
 	validateUpdateWith: (entity, body, user) => {
 		const error = collectionStatusChangeError(
 			user,
@@ -66,6 +95,7 @@ const collectionRoutes = buildCrudRoutes({
 			typeof body.editorialStatus === "string"
 				? body.editorialStatus
 				: undefined,
+			entity.visibility,
 		);
 		return error
 			? { valid: false, errors: [{ field: "editorialStatus", message: error }] }
@@ -73,21 +103,26 @@ const collectionRoutes = buildCrudRoutes({
 	},
 	mergeOnUpdate: true,
 	canManage: canManageCollection,
-	listFilters: (user) =>
-		// #432: author y editor solo ven las suyas.
-		!hasMinRole(user.role, "curator")
-			? { curatorId: user.id }
-			: {
-					curatorId: undefined,
-					// #538: el curator no ve en el listado los borradores de otro
-					// curator; el admin, todos. Misma regla que canManageCollection,
-					// y que #460 en los recursos.
-					hideOthersDraftsFor: hasMinRole(user.role, "admin")
-						? undefined
-						: user.id,
-				},
+	forbiddenRemove: collectionDeleteError,
+	listFilters: (user) => {
+		// #432 y #613: quien no es curator solo ve las suyas.
+		if (!hasMinRole(user.role, "curator")) return { curatorId: user.id };
+		// #538 y #613: el curator no ve en el listado los borradores ni las
+		// privadas de otra persona; el admin, todas. Misma regla que
+		// canManageCollection, y que #460 en los recursos.
+		const hideFor = hasMinRole(user.role, "admin") ? undefined : user.id;
+		return {
+			curatorId: undefined,
+			hideOthersDraftsFor: hideFor,
+			hidePrivateOf: hideFor,
+		};
+	},
 	prepareCreate: async (body, user) => {
 		await ensureCurrentUser(user);
+		// #613: quien no es curator crea siempre una privada en borrador, diga
+		// lo que diga la petición. Cierra el hueco de mandar el estado en el
+		// alta.
+		const curates = canSetCollectionVisibility(user);
 		return {
 			title: body.title,
 			description: body.description,
@@ -95,9 +130,11 @@ const collectionRoutes = buildCrudRoutes({
 				typeof body.coverImageUrl === "string" ? body.coverImageUrl : null,
 			curatorId: user.id,
 			editorialStatus:
-				typeof body.editorialStatus === "string"
+				curates && typeof body.editorialStatus === "string"
 					? body.editorialStatus
-					: undefined,
+					: "draft",
+			visibility:
+				curates && body.visibility === "public" ? "public" : "private",
 			isOrdered: !!body.isOrdered,
 			language: body.language,
 			educationalAreas: body.educationalAreas,
@@ -169,14 +206,21 @@ collectionRoutes.post("/:id/resources", async (c) => {
 		return c.json({ error: "Recurso no encontrado" }, 404);
 	}
 
-	const linkedResources = await repo.listCollectionResources(getDb().db, id, {
-		limit: 100,
+	const resourceId = body.resourceId;
+	const added = await withLockedManageableCollection(c, id, async (tx) => {
+		const linkedResources = await repo.listCollectionResources(tx, id, {
+			limit: 100,
+		});
+		if (linkedResources.some((item) => item.resourceId === resourceId)) {
+			return false;
+		}
+		await repo.addResourceToCollection(tx, id, resourceId);
+		return true;
 	});
-	if (linkedResources.some((item) => item.resourceId === body.resourceId)) {
+	if ("response" in added) return added.response;
+	if (!added.data) {
 		return c.json({ error: "El recurso ya está asociado a la colección" }, 409);
 	}
-
-	await repo.addResourceToCollection(getDb().db, id, body.resourceId);
 	return c.json({ ok: true }, 201);
 });
 
@@ -185,7 +229,10 @@ collectionRoutes.delete("/:id/resources/:resourceId", async (c) => {
 	const check = await requireManageableCollection(c, id);
 	if ("response" in check) return check.response;
 
-	await repo.removeResourceFromCollection(getDb().db, id, resourceId);
+	const removed = await withLockedManageableCollection(c, id, (tx) =>
+		repo.removeResourceFromCollection(tx, id, resourceId),
+	);
+	if ("response" in removed) return removed.response;
 	return c.json({ ok: true });
 });
 
@@ -209,14 +256,18 @@ collectionRoutes.patch("/:id/resources/reorder", async (c) => {
 		);
 	}
 
-	const reordered = await repo.reorderCollectionResource(
-		getDb().db,
-		id,
-		body.resourceId,
-		body.direction,
-		getCurrentUser(c),
+	const { resourceId, direction } = body;
+	const reordered = await withLockedManageableCollection(c, id, (tx) =>
+		repo.reorderCollectionResource(
+			tx,
+			id,
+			resourceId,
+			direction,
+			getCurrentUser(c),
+		),
 	);
-	if (!reordered) {
+	if ("response" in reordered) return reordered.response;
+	if (!reordered.data) {
 		return c.json({ error: "No se pudo reordenar el recurso" }, 400);
 	}
 

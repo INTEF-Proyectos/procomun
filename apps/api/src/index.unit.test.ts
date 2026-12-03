@@ -171,6 +171,8 @@ beforeAll(async () => {
 		coverImageUrl: "https://example.com/cover-test.jpg",
 		curatorId: "system",
 		editorialStatus: "published",
+		// #613: pública y publicada.
+		visibility: "public",
 	});
 	publishedCollectionSlug = collection.slug;
 	await repo.addResourceToCollection(getDb().db, collection.id, pub.id, 0);
@@ -454,6 +456,7 @@ describe("Rutas públicas /api/v1", () => {
 			description: "Colección de prueba",
 			curatorId: "system",
 			editorialStatus: "published",
+			visibility: "public",
 		});
 		await repo.updateCollection(db, native.id, metadata);
 		const draft = await repo.createCollection(db, {

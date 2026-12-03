@@ -205,8 +205,9 @@ publicRoutes.get("/collections", async (c) => {
 
 publicRoutes.get("/collections/:slug", async (c) => {
 	const { slug } = c.req.param();
+	// #613: una privada no se abre por URL directa aunque esté publicada.
 	const collection = await repo.getCollectionBySlug(getDb().db, slug, {
-		status: "published",
+		publicOnly: true,
 		resourceStatus: "published",
 	});
 	if (!collection) {
