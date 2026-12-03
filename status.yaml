@@ -5867,3 +5867,15 @@ tasks:
       La ficha añade el apartado «Colecciones» y su contador con la tarjeta del
       listado, que pasa a ui/CollectionCard.tsx. Sin colecciones no se muestra.
       Comunidades fuera de alcance hasta #493 (decidido: solo las que administra).
+  T-2026-12-03-13071790:
+    date: 2026-12-03
+    agent: "busqueda-y-descubrimiento + backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Colecciones relacionadas en la ficha de colección (#610)"
+    status: Done
+    related: ["#610", "#611", "ADR-0052", "ADR-0036"]
+    notes: >
+      GET /api/v1/collections/:slug/related y bloques «También te puede
+      interesar» y «Más del mismo autor» en la ficha. Orden por escalones:
+      áreas o etapa, palabras clave, mismo autor; relleno con las más
+      visitadas. Solo publicadas y nunca la actual; el usuario del importador
+      no cuenta como autor. Sin migración.
