@@ -29,6 +29,10 @@ import {
 } from "../lib/educational-classification.ts";
 import { getApiClient } from "../lib/get-api-client.ts";
 import { familiesToSave } from "../lib/knowledge-area-field.ts";
+import {
+	createOperationLock,
+	type OperationLock,
+} from "../lib/operation-lock.ts";
 import { url } from "../lib/paths.ts";
 import { keepsAccessAfterStatusChange } from "../lib/resource-access.ts";
 import { changedResourceFields } from "../lib/resource-form-changes.ts";
@@ -103,7 +107,12 @@ export default function EditarPage() {
 	const [errorMsg, setErrorMsg] = useState("");
 	const [successMsg, setSuccessMsg] = useState("");
 	const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-	const [saveBtnDisabled, setSaveBtnDisabled] = useState(false);
+	// #657: guardar y cambiar de estado no se solapan. El bloqueo es síncrono
+	// (un doble clic llega antes del repintado) y `busy` deshabilita los botones.
+	const [busy, setBusy] = useState(false);
+	const operationLockRef = useRef<OperationLock | null>(null);
+	operationLockRef.current ??= createOperationLock(setBusy);
+	const operationLock = operationLockRef.current;
 	const [saveBtnText, setSaveBtnText] = useState(
 		isNew ? "Crear recurso" : "Guardar cambios",
 	);
@@ -448,12 +457,13 @@ export default function EditarPage() {
 	}, [state, resourceId, isNew]);
 
 	// #657: referencia para guardar solo lo editado. Se lee del formulario ya
-	// pintado, con la misma normalización que al guardar.
+	// pintado, con la misma normalización que al guardar. También cuando un
+	// alta pasa a edición sin recargar.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: solo al cargar, no en cada edición.
 	useEffect(() => {
 		if (state !== "ready" || isNew || !resource) return;
 		loadedPayloadRef.current = readFormPayload(resource);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [state]);
+	}, [state, isNew]);
 
 	/**
 	 * Valida y guarda lo que hay en el formulario; devuelve si se guardó. Con
@@ -499,7 +509,6 @@ export default function EditarPage() {
 				: changedResourceFields(loadedPayloadRef.current, payload);
 		if (Object.keys(changes).length === 0) return true;
 
-		setSaveBtnDisabled(true);
 		setSaveBtnText("Guardando...");
 
 		try {
@@ -532,7 +541,6 @@ export default function EditarPage() {
 			setErrorMsg("Error de conexión");
 			return false;
 		} finally {
-			setSaveBtnDisabled(false);
 			setSaveBtnText(isNew ? "Crear recurso" : "Guardar cambios");
 		}
 	}
@@ -571,17 +579,37 @@ export default function EditarPage() {
 
 	async function handleFormSubmit(e: React.FormEvent) {
 		e.preventDefault();
-		if (!resource || !(await saveForm())) return;
-		if (isNew) {
-			navigate(editPath(resource.id));
-			return;
+		if (!resource || !operationLock.tryAcquire()) return;
+		try {
+			if (!(await saveForm())) return;
+			if (isNew) {
+				navigate(editPath(resource.id));
+				return;
+			}
+			setSuccessMsg("Cambios guardados correctamente");
+			setTimeout(() => setSuccessMsg(""), 3000);
+		} finally {
+			operationLock.release();
 		}
-		setSuccessMsg("Cambios guardados correctamente");
-		setTimeout(() => setSuccessMsg(""), 3000);
 	}
 
 	async function handleWorkflowBtn(newStatus: string) {
-		if (!resource) return;
+		if (!resource || !operationLock.tryAcquire()) return;
+		// Tras el éxito la página se recarga o cambia: sigue bloqueada hasta
+		// entonces para no repetir la transición. Tras un error se puede reintentar.
+		let leavingPage = false;
+		try {
+			leavingPage = await changeStatus(resource, newStatus);
+		} finally {
+			if (!leavingPage) operationLock.release();
+		}
+	}
+
+	/** Guarda si hace falta y cambia el estado; devuelve si se sale de la página. */
+	async function changeStatus(
+		target: Resource,
+		newStatus: string,
+	): Promise<boolean> {
 		// #644: revisar o publicar actúa sobre lo que se ve en el formulario, así
 		// que antes se guarda. El servidor valida lo guardado, y pedía campos que
 		// ya estaban rellenos pero sin guardar.
@@ -589,14 +617,14 @@ export default function EditarPage() {
 			STATUSES_REQUIRING_COMPLETE_RESOURCE.includes(newStatus) &&
 			!(await saveForm(newStatus))
 		) {
-			return;
+			return false;
 		}
 		setErrorMsg("");
 		setSuccessMsg("");
 		setFieldErrors({});
 		try {
 			const api = await getApiClient();
-			await api.updateResourceStatus(resource.id, newStatus);
+			await api.updateResourceStatus(target.id, newStatus);
 			setSuccessMsg(
 				`Estado actualizado a "${labelFor(STATUS_LABELS, newStatus)?.label ?? newStatus}"`,
 			);
@@ -604,7 +632,7 @@ export default function EditarPage() {
 			// poder verlo; vuelve al listado de Administrar en vez de recargar.
 			if (
 				sessionUser &&
-				!keepsAccessAfterStatusChange(sessionUser, resource, newStatus)
+				!keepsAccessAfterStatusChange(sessionUser, target, newStatus)
 			) {
 				setTimeout(
 					() =>
@@ -616,14 +644,15 @@ export default function EditarPage() {
 						),
 					800,
 				);
-				return;
+				return true;
 			}
 			// Recargar la URL del alta volvería a abrir el formulario de creación.
-			const path = editPath(resource.id);
+			const path = editPath(target.id);
 			setTimeout(
 				() => (isNew ? window.location.assign(path) : window.location.reload()),
 				800,
 			);
+			return true;
 		} catch (error) {
 			const feedback = statusChangeFeedback(error);
 			setFieldErrors(feedback.fieldErrors);
@@ -633,7 +662,8 @@ export default function EditarPage() {
 					: feedback.message,
 			);
 			// El alta ya está guardada: sigue como edición para no repetirla.
-			if (isNew) navigate(editPath(resource.id));
+			if (isNew) navigate(editPath(target.id));
+			return false;
 		}
 	}
 
@@ -1152,11 +1182,7 @@ export default function EditarPage() {
 					<aside className="edit-sidebar">
 						<div className="edit-sidebar-card">
 							<h3 className="edit-sidebar-title">Acciones</h3>
-							<button
-								type="submit"
-								className="edit-save-btn"
-								disabled={saveBtnDisabled}
-							>
+							<button type="submit" className="edit-save-btn" disabled={busy}>
 								<span className="material-symbols-outlined">save</span>
 								{saveBtnText}
 							</button>
@@ -1164,6 +1190,7 @@ export default function EditarPage() {
 								status={res.editorialStatus}
 								role={userRole}
 								onTransition={handleWorkflowBtn}
+								disabled={busy}
 							/>
 							{elpx?.metadata &&
 								(elpx.metadata.title || elpx.metadata.description) && (

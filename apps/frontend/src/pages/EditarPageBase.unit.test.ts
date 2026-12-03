@@ -53,3 +53,21 @@ describe("EditarPageBase — guardar sin pisar otra sesión (#657)", () => {
 		expect(src).toMatch(/loadedPayloadRef\.current = payload;/);
 	});
 });
+
+describe("EditarPageBase — una operación a la vez (#657)", () => {
+	test("guardar y cambiar de estado entran por el mismo bloqueo síncrono", () => {
+		expect(src).toMatch(
+			/async function handleFormSubmit\(e: React\.FormEvent\) \{\s*e\.preventDefault\(\);\s*if \(!resource \|\| !operationLock\.tryAcquire\(\)\) return;/,
+		);
+		expect(src).toMatch(
+			/async function handleWorkflowBtn\(newStatus: string\) \{\s*if \(!resource \|\| !operationLock\.tryAcquire\(\)\) return;/,
+		);
+	});
+
+	test("los botones se deshabilitan mientras dura", () => {
+		expect(src).toMatch(/className="edit-save-btn"\s*disabled=\{busy\}/);
+		expect(src).toMatch(
+			/onTransition=\{handleWorkflowBtn\}\s*disabled=\{busy\}/,
+		);
+	});
+});
