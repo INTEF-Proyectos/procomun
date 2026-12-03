@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import type { PublicAuthor, Resource } from "../../lib/api-client.ts";
+import type {
+	CollectionRecord,
+	PublicAuthor,
+	Resource,
+} from "../../lib/api-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
 import { Breadcrumb } from "../../ui/Breadcrumb.tsx";
+import {
+	CollectionCard,
+	CollectionCardGrid,
+} from "../../ui/CollectionCard.tsx";
 import { Pagination } from "../../ui/Pagination.tsx";
 import { ResourceCard } from "../../ui/ResourceCard.tsx";
 import { ResourceGrid } from "../../ui/ResourceGrid.tsx";
@@ -14,6 +22,17 @@ import { getLocale } from "../../paraglide/runtime.js";
 import "./AuthorProfileIsland.css";
 
 const PAGE_SIZE = 12;
+const COLLECTIONS_PAGE_SIZE = 6;
+
+/** Colecciones publicadas de las que la cuenta es propietaria (#605). */
+export interface AuthorCollectionsState {
+	data: CollectionRecord[];
+	total: number;
+	page: number;
+	pageSize: number;
+	onPageChange: (page: number) => void;
+	error?: string;
+}
 
 function displayName(author: PublicAuthor): string {
 	return author.name?.trim() || m.common_anonymous();
@@ -44,6 +63,7 @@ export function AuthorProfileContent({
 	pageSize,
 	onPageChange,
 	error = "",
+	collections,
 }: {
 	author: PublicAuthor;
 	resources: Resource[];
@@ -52,6 +72,7 @@ export function AuthorProfileContent({
 	pageSize: number;
 	onPageChange: (page: number) => void;
 	error?: string;
+	collections?: AuthorCollectionsState;
 }) {
 	const name = displayName(author);
 	const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -82,6 +103,12 @@ export function AuthorProfileContent({
 							<dt>{m.author_published_count_label()}</dt>
 							<dd>{total.toLocaleString(getLocale())}</dd>
 						</div>
+						{collections && collections.total > 0 ? (
+							<div>
+								<dt>{m.author_collections_count_label()}</dt>
+								<dd>{collections.total.toLocaleString(getLocale())}</dd>
+							</div>
+						) : null}
 					</dl>
 				</div>
 			</header>
@@ -137,7 +164,59 @@ export function AuthorProfileContent({
 					onPageChange={onPageChange}
 				/>
 			</section>
+
+			{collections && (collections.total > 0 || collections.error) ? (
+				<AuthorCollectionsSection collections={collections} />
+			) : null}
 		</div>
+	);
+}
+
+/**
+ * Apartado de colecciones (#605): solo las publicadas de las que la cuenta es
+ * propietaria, incluidas las importadas de itinerarios, con las mismas
+ * tarjetas que el listado de colecciones. Sin colecciones no se muestra.
+ */
+function AuthorCollectionsSection({
+	collections,
+}: {
+	collections: AuthorCollectionsState;
+}) {
+	const totalPages = Math.max(
+		1,
+		Math.ceil(collections.total / collections.pageSize),
+	);
+	return (
+		<section
+			className="author-collections"
+			aria-labelledby="author-collections-title"
+		>
+			<h2 id="author-collections-title" className="author-section-title">
+				{m.author_collections_title()}
+			</h2>
+			{collections.error ? (
+				<p className="author-muted" role="alert">
+					{collections.error}
+				</p>
+			) : (
+				<CollectionCardGrid>
+					{collections.data.map((collection) => (
+						<CollectionCard
+							key={collection.id}
+							collection={collection}
+							href={url(`colecciones?slug=${collection.slug}`)}
+						/>
+					))}
+				</CollectionCardGrid>
+			)}
+			<Pagination
+				className="author-pagination"
+				label={m.author_collections_pagination_label()}
+				currentPage={collections.page}
+				totalPages={totalPages}
+				onPageChange={collections.onPageChange}
+			/>
+		</section>
 	);
 }
 
@@ -150,6 +229,31 @@ export function AuthorProfileIsland() {
 	const [loading, setLoading] = useState(true);
 	const [notFound, setNotFound] = useState(false);
 	const [error, setError] = useState("");
+	const [collections, setCollections] = useState<CollectionRecord[]>([]);
+	const [collectionsTotal, setCollectionsTotal] = useState(0);
+	const [collectionsPage, setCollectionsPage] = useState(1);
+	const [collectionsError, setCollectionsError] = useState("");
+
+	// #605: las colecciones se cargan aparte; si fallan, los recursos siguen.
+	const loadCollections = useCallback(
+		async (nextPage: number) => {
+			if (!id) return;
+			setCollectionsError("");
+			try {
+				const api = await getApiClient();
+				const result = await api.listPublicAuthorCollections(id, {
+					limit: COLLECTIONS_PAGE_SIZE,
+					offset: (nextPage - 1) * COLLECTIONS_PAGE_SIZE,
+				});
+				setCollections(result.data);
+				setCollectionsTotal(result.total);
+				setCollectionsPage(nextPage);
+			} catch {
+				setCollectionsError(m.author_collections_load_error());
+			}
+		},
+		[id],
+	);
 
 	const load = useCallback(
 		async (nextPage: number) => {
@@ -185,6 +289,10 @@ export function AuthorProfileIsland() {
 		void load(1);
 	}, [load]);
 
+	useEffect(() => {
+		void loadCollections(1);
+	}, [loadCollections]);
+
 	if (notFound) return <AuthorNotFound />;
 
 	if (loading && !author) {
@@ -214,6 +322,19 @@ export function AuthorProfileIsland() {
 			page={page}
 			pageSize={PAGE_SIZE}
 			error={error}
+			collections={{
+				data: collections,
+				total: collectionsTotal,
+				page: collectionsPage,
+				pageSize: COLLECTIONS_PAGE_SIZE,
+				error: collectionsError,
+				onPageChange: (next) => {
+					void loadCollections(next);
+					document
+						.getElementById("author-collections-title")
+						?.scrollIntoView({ block: "start" });
+				},
+			}}
 			onPageChange={(next) => {
 				void load(next);
 				window.scrollTo({ top: 0 });

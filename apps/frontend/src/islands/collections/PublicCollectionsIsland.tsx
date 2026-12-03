@@ -34,6 +34,11 @@ import { formatDateLong } from "../../lib/shared-utils.ts";
 import { trackViewOnce } from "../../lib/view-tracking.ts";
 import { ResourceByline } from "../../ui/AuthorLinks.tsx";
 import { CardTypeMarker } from "../../ui/CardTypeMarker.tsx";
+import {
+	CollectionCard,
+	CollectionCardGrid,
+	collectionCoverStyle,
+} from "../../ui/CollectionCard.tsx";
 import { ValidatedBadge } from "../../ui/ValidatedBadge.tsx";
 import { EducationalSearchFilters } from "../catalog/EducationalSearchFilters.tsx";
 import { KnowledgeAreaSearchFilters } from "../catalog/KnowledgeAreaSearchFilters.tsx";
@@ -54,15 +59,6 @@ interface CollectionLocationState extends ListingState {
 function truncate(text: string, maxLength: number) {
 	if (text.length <= maxLength) return text;
 	return `${text.slice(0, maxLength)}...`;
-}
-
-function coverStyle(coverImageUrl?: string | null) {
-	if (!coverImageUrl) {
-		return { backgroundImage: "linear-gradient(135deg, #0f4ccf, #60a5fa)" };
-	}
-	return {
-		backgroundImage: `linear-gradient(rgba(15, 76, 207, 0.12), rgba(15, 76, 207, 0.42)), url("${coverImageUrl}")`,
-	};
 }
 
 /** Texto del contador de resultados, concordado en número (#606). */
@@ -175,7 +171,7 @@ export function CollectionDetailContent({
 
 			<header
 				className="collection-detail-hero"
-				style={coverStyle(detail.coverImageUrl)}
+				style={collectionCoverStyle(detail.coverImageUrl)}
 			>
 				<div className="collection-detail-overlay">
 					<p className="collections-eyebrow">Colección pública</p>
@@ -627,40 +623,18 @@ export function PublicCollectionsIsland() {
 
 				{/* La rejilla y la paginación siguen montadas mientras carga para que
 				    el foco no se pierda al cambiar de página. */}
-				<div className="collection-card-grid">
+				<CollectionCardGrid>
 					{collections.map((collection) => (
-						<a
+						<CollectionCard
 							key={collection.id}
+							collection={collection}
 							href={buildCollectionUrl({ ...listing, slug: collection.slug })}
-							className="collection-public-card"
-							onClick={(event) => {
-								if (
-									event.metaKey ||
-									event.ctrlKey ||
-									event.shiftKey ||
-									event.altKey
-								)
-									return;
-								event.preventDefault();
-								navigate({ ...listing, slug: collection.slug }, "push");
-							}}
-						>
-							<div
-								className="collection-public-card-cover"
-								style={coverStyle(collection.coverImageUrl)}
-							/>
-							<div className="collection-public-card-body">
-								<p className="collection-public-card-eyebrow">Colección</p>
-								<h3>{collection.title}</h3>
-								<p>{truncate(collection.description ?? "", 180)}</p>
-								<div className="collection-public-card-meta">
-									<span>{collection.resourceCount ?? 0} recursos</span>
-									<span>{collection.curatorName ?? "Equipo editorial"}</span>
-								</div>
-							</div>
-						</a>
+							onNavigate={() =>
+								navigate({ ...listing, slug: collection.slug }, "push")
+							}
+						/>
 					))}
-				</div>
+				</CollectionCardGrid>
 
 				{!loading && !collections.length && !error ? (
 					<p className="collections-feedback">
