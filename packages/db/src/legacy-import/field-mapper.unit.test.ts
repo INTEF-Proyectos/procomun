@@ -482,7 +482,14 @@ describe("mapLegacyRecord", () => {
 
 			it("no acepta rutas relativas al protocolo ni sin barra inicial", async () => {
 				const json = await loadFixture("es_2024052212_9181312");
-				for (const preview of ["//evil.example/a.png", "files/a.png"]) {
+				// El parser de URL quita tabuladores y saltos de línea: "/\t/host"
+				// acabaría siendo "//host" y saldría del portal.
+				for (const preview of [
+					"//evil.example/a.png",
+					"files/a.png",
+					"/\t/evil.example/a.png",
+					"/\n/evil.example/a.png",
+				]) {
 					const result = mapLegacyRecord({ ...json, preview }, "fallback.elpx");
 					expect(result.resource.previewImageUrl).toBeNull();
 					expect(result.warnings.map((w) => w.field)).toContain("preview");

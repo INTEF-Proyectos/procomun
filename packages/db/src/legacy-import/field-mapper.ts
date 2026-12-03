@@ -287,6 +287,14 @@ function mapPreviewImageUrl(
 			warning: "preview debe usar http o https y no se importa",
 		};
 	}
+	// El parser de URL quita tabuladores y saltos de línea, así que "/\t/host"
+	// se resuelve como "//host": una ruta relativa solo vale si sigue en el portal.
+	if (relative && parsed.origin !== new URL(legacyBaseUrl).origin) {
+		return {
+			url: null,
+			warning: "preview relativa fuera del portal y no se importa",
+		};
+	}
 	return { url: relative ? parsed.href : value, warning: null };
 }
 
