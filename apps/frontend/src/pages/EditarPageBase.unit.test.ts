@@ -28,3 +28,9 @@ describe("EditarPageBase — revisar y publicar (#644)", () => {
 		);
 	});
 });
+
+test("actualiza el sello al guardar una edición antes de devolver éxito (#420)", () => {
+	expect(src).toMatch(
+		/setProfessionalFamilyIds\(payload\.professionalFamilyIds\);\s*dropSealIfLost\(\);\s*\}\s*return true;/,
+	);
+});

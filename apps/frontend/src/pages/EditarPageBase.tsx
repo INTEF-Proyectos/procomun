@@ -527,15 +527,9 @@ export default function EditarPage() {
 			} else {
 				// Las familias que se han borrado al quitar FP ya no se avisan.
 				setProfessionalFamilyIds(payload.professionalFamilyIds);
+				dropSealIfLost();
 			}
 			return true;
-
-			// Las familias que se han borrado al quitar FP ya no se avisan.
-			setProfessionalFamilyIds(payload.professionalFamilyIds);
-			// #420: si quien guarda pierde el sello, el aviso ya no tiene sentido.
-			dropSealIfLost();
-			setSuccessMsg("Cambios guardados correctamente");
-			setTimeout(() => setSuccessMsg(""), 3000);
 		} catch {
 			setErrorMsg("Error de conexión");
 			return false;

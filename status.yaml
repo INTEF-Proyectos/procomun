@@ -5569,3 +5569,13 @@ tasks:
       desaparece al guardar y las tarjetas de las colecciones muestran el
       distintivo. tus se rehace si cambia UPLOAD_STORAGE_DIR. La entrada
       T-2026-11-19-07271242 queda cerrada: la migración es ya la 0037.
+  T-2026-12-03-07161789:
+    date: 2026-12-03
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Corregir la integración de la PR #657 con main"
+    status: Done
+    related: ["#657", "#644", "#420"]
+    notes: >
+      El guardado vuelve a actualizar el sello Validado antes de devolver
+      éxito. Se elimina el bloque inalcanzable de la integración y se añade
+      una prueba de regresión. Pasan la prueba del editor, Biome y los tipos.
