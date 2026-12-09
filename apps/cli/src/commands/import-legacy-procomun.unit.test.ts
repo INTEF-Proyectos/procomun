@@ -2833,19 +2833,44 @@ describe("informes sin correos e informe restringido (#543)", () => {
 		).rejects.toThrow("fuera del directorio de los informes");
 	});
 
+	/**
+	 * Si una guarda de opciones dejara pasar el comando, este acabaría en
+	 * process.exit y cerraría bun test sin resultado (#681): que falle el test.
+	 */
+	async function withExitAsError(run: () => Promise<void>) {
+		const exit = spyOn(process, "exit").mockImplementation(((code?: number) => {
+			throw new Error(`process.exit(${code})`);
+		}) as typeof process.exit);
+		try {
+			await run();
+		} finally {
+			exit.mockRestore();
+		}
+	}
+
 	test("--restricted-report solo vale para la importación y --link-authors", async () => {
-		await expect(
-			importLegacyProcomun(
-				[
-					"--source-dir",
-					dir,
-					"--fix-published",
-					"--restricted-report",
-					path.join(base, "privado.json"),
-				],
-				async () => deps(),
-			),
-		).rejects.toThrow("--restricted-report");
+		await withExitAsError(async () => {
+			for (const mode of [
+				"--backfill-categories",
+				"--fix-published",
+				"--fix-language",
+				"--copy-previews",
+				"--mark-certified",
+			]) {
+				await expect(
+					importLegacyProcomun(
+						[
+							"--source-dir",
+							dir,
+							mode,
+							"--restricted-report",
+							path.join(base, "privado.json"),
+						],
+						async () => deps(),
+					),
+				).rejects.toThrow("--restricted-report");
+			}
+		});
 	});
 
 	test("--mark-certified acepta el comando sin volcado de usuarios", async () => {
@@ -2863,18 +2888,20 @@ describe("informes sin correos e informe restringido (#543)", () => {
 	// Revisión de #587: --mark-certified recorre todo; no ignora en silencio
 	// las opciones que acotarían lo que marca o pedirían otro informe.
 	test("--mark-certified rechaza --only, --limit y --restricted-report", async () => {
-		for (const extra of [
-			["--only", "es_con_cuenta"],
-			["--limit", "1"],
-			["--restricted-report", path.join(base, "privado.json")],
-		]) {
-			await expect(
-				importLegacyProcomun(
-					["--source-dir", dir, "--mark-certified", ...extra],
-					async () => deps(),
-				),
-			).rejects.toThrow(extra[0]);
-		}
+		await withExitAsError(async () => {
+			for (const extra of [
+				["--only", "es_con_cuenta"],
+				["--limit", "1"],
+				["--restricted-report", path.join(base, "privado.json")],
+			]) {
+				await expect(
+					importLegacyProcomun(
+						["--source-dir", dir, "--mark-certified", ...extra],
+						async () => deps(),
+					),
+				).rejects.toThrow(extra[0]);
+			}
+		});
 	});
 
 	// #543, punto 1: los pasos de autoría pasan por summarizeDbStepError.

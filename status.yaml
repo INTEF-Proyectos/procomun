@@ -5742,3 +5742,14 @@ tasks:
       scripts/mutation-workspace-preload.ts lleva @procomun/* a la copia del
       sandbox. db pasa del 50,06 % al 75,96 % (48 min 47 s). Pendiente: la fuga
       asíncrona de elpx-fixtures.unit.test.ts que el runner señala.
+  T-2026-12-09-08223254:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "Pruebas de mutación: elpx-safe-extract.ts reforzado con ZIP forjados y sin errores de ejecución en import-legacy-procomun (#681)"
+    status: Done
+    related: ["#681", "#674", "ADR-0053"]
+    notes: >
+      Los 281 «estáticos» eran cobertura por test perdida por el runner tras
+      un beforeAll de elpx-fixtures; MUTATION_TEST_FILES lo esquiva.
+      elpx-safe-extract.ts pasa del 63,91 % al 92,31 %; los 15 RuntimeError
+      de la CLI pasan a 0.

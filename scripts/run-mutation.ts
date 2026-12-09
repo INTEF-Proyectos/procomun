@@ -321,17 +321,20 @@ async function runComponent(
 }
 
 /**
- * MUTATION_MUTATE nombra ficheros de un workspace: con varios componentes, los
- * demás los mutarían sin tests que los alcancen y darían un 0 % falso.
+ * MUTATION_MUTATE y MUTATION_TEST_FILES nombran ficheros de un componente: con
+ * varios, los demás los mutarían o probarían sin los tests que les tocan y
+ * darían un resultado falso.
  */
 export function checkMutateScope(
 	components: string[],
-	mutate: string | undefined,
+	env: Record<string, string | undefined>,
 ): void {
-	if (mutate && components.length > 1) {
-		throw new Error(
-			"MUTATION_MUTATE solo vale con un componente: lanza uno (p. ej. make test-mutation-db).",
-		);
+	for (const name of ["MUTATION_MUTATE", "MUTATION_TEST_FILES"]) {
+		if (env[name] && components.length > 1) {
+			throw new Error(
+				`${name} solo vale con un componente: lanza uno (p. ej. make test-mutation-db).`,
+			);
+		}
 	}
 }
 
@@ -339,7 +342,7 @@ async function main() {
 	const rootDir = process.cwd();
 	const available = await loadComponentNames(rootDir);
 	const components = resolveComponents(process.argv.slice(2), available);
-	checkMutateScope(components, process.env.MUTATION_MUTATE);
+	checkMutateScope(components, process.env);
 	checkPrerequisites(rootDir);
 	const metricsLibrary = await loadMetricsLibrary(rootDir);
 
