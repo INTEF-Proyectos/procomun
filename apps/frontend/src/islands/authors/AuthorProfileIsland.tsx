@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import type {
 	CollectionRecord,
 	PublicAuthor,
 	Resource,
 } from "../../lib/api-client.ts";
+import {
+	type AuthorCollectionsSnapshot,
+	createAuthorCollectionsLoader,
+	emptyAuthorCollections,
+} from "../../lib/author-collections.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
 import { Breadcrumb } from "../../ui/Breadcrumb.tsx";
@@ -229,34 +234,30 @@ export function AuthorProfileIsland() {
 	const [loading, setLoading] = useState(true);
 	const [notFound, setNotFound] = useState(false);
 	const [error, setError] = useState("");
-	const [collections, setCollections] = useState<CollectionRecord[]>([]);
-	const [collectionsTotal, setCollectionsTotal] = useState(0);
-	const [collectionsPage, setCollectionsPage] = useState(1);
-	const [collectionsError, setCollectionsError] = useState("");
+	const [collections, setCollections] =
+		useState<AuthorCollectionsSnapshot | null>(null);
+	// #669: solo se aplica la respuesta de la última petición de recursos.
+	const resourcesRequest = useRef(0);
 
 	// #605: las colecciones se cargan aparte; si fallan, los recursos siguen.
-	const loadCollections = useCallback(
-		async (nextPage: number) => {
-			if (!id) return;
-			setCollectionsError("");
-			try {
+	// #669: van asociadas al ID del autor y descartan respuestas atrasadas.
+	const [collectionsLoader] = useState(() =>
+		createAuthorCollectionsLoader(
+			async (authorId, nextPage) => {
 				const api = await getApiClient();
-				const result = await api.listPublicAuthorCollections(id, {
+				return api.listPublicAuthorCollections(authorId, {
 					limit: COLLECTIONS_PAGE_SIZE,
 					offset: (nextPage - 1) * COLLECTIONS_PAGE_SIZE,
 				});
-				setCollections(result.data);
-				setCollectionsTotal(result.total);
-				setCollectionsPage(nextPage);
-			} catch {
-				setCollectionsError(m.author_collections_load_error());
-			}
-		},
-		[id],
+			},
+			setCollections,
+			m.author_collections_load_error(),
+		),
 	);
 
 	const load = useCallback(
 		async (nextPage: number) => {
+			const request = ++resourcesRequest.current;
 			setLoading(true);
 			setError("");
 			try {
@@ -267,6 +268,7 @@ export function AuthorProfileIsland() {
 							offset: (nextPage - 1) * PAGE_SIZE,
 						})
 					: null;
+				if (request !== resourcesRequest.current) return;
 				if (!result) {
 					setNotFound(true);
 					return;
@@ -277,9 +279,10 @@ export function AuthorProfileIsland() {
 				setTotal(result.total);
 				setPage(nextPage);
 			} catch {
+				if (request !== resourcesRequest.current) return;
 				setError(m.author_load_error());
 			} finally {
-				setLoading(false);
+				if (request === resourcesRequest.current) setLoading(false);
 			}
 		},
 		[id],
@@ -290,8 +293,10 @@ export function AuthorProfileIsland() {
 	}, [load]);
 
 	useEffect(() => {
-		void loadCollections(1);
-	}, [loadCollections]);
+		if (!id) return;
+		void collectionsLoader.load(id, 1);
+		return () => collectionsLoader.cancel();
+	}, [id, collectionsLoader]);
 
 	if (notFound) return <AuthorNotFound />;
 
@@ -314,6 +319,10 @@ export function AuthorProfileIsland() {
 		);
 	}
 
+	// #669: nunca se pintan las colecciones de otro autor.
+	const shownCollections =
+		collections?.authorId === id ? collections : emptyAuthorCollections(id);
+
 	return (
 		<AuthorProfileContent
 			author={author}
@@ -323,13 +332,13 @@ export function AuthorProfileIsland() {
 			pageSize={PAGE_SIZE}
 			error={error}
 			collections={{
-				data: collections,
-				total: collectionsTotal,
-				page: collectionsPage,
+				data: shownCollections.data,
+				total: shownCollections.total,
+				page: shownCollections.page,
 				pageSize: COLLECTIONS_PAGE_SIZE,
-				error: collectionsError,
+				error: shownCollections.error,
 				onPageChange: (next) => {
-					void loadCollections(next);
+					void collectionsLoader.load(id, next);
 					document
 						.getElementById("author-collections-title")
 						?.scrollIntoView({ block: "start" });
