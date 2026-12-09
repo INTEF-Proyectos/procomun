@@ -5664,3 +5664,13 @@ tasks:
       El guardado común del alta genera un solo paquete .elpx con el estilo
       elegido, también al publicar o enviar a revisión. Prueba de regresión,
       tipos, Biome y ocho E2E de edición en Chromium en verde.
+  T-2026-12-09-12285814:
+    date: 2026-12-09
+    agent: "interoperabilidad-educativa + documentacion-y-roadmap"
+    task: "Cerrar el caso de integración del Banco Multimedia"
+    status: Done
+    related: ["#571", "#579"]
+    notes: >
+      Se queda el enlace externo configurable. Sin API ni pestaña, y cada
+      aplicación con su propio inicio de sesión. Documentado en
+      docs/casos/integracion-banco-multimedia/.
