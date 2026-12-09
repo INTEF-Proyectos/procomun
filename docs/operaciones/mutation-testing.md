@@ -22,7 +22,7 @@ La cobertura de líneas solo dice qué líneas se ejecutaron. Un test que llama 
 | Orquestador | `scripts/run-mutation.ts` | Ejecuta los componentes, calcula las métricas y escribe el resumen |
 | CI | `.github/workflows/mutation-testing.yml` | Ejecución manual y semanal |
 
-Fallow y mizchi/mutator se evaluaron como alternativas el 2026-12-09 y se descartaron. Los tiempos, los motivos y cuándo conviene reevaluarlos están en el ADR-0053 (#695).
+Fallow y mizchi/mutator se evaluaron como alternativas el 2026-12-09 y se descartaron. Los tiempos, los motivos y cuándo conviene reevaluarlos están en el ADR-0053 (#695). Tampoco se usa `inPlace`, que evitaría el preload pero muta los ficheros reales (ADR-0055).
 
 ### Compatibilidad con Bun y TypeScript
 

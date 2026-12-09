@@ -454,3 +454,14 @@ ADR-0054:
     loadDataDir. Stryker: elpx-safe-extract de 4 min 18 s a 55 s,
     import-legacy de 12 min 12 s a 6 min 16 s, mismas puntuaciones. Se descarta
     PostgreSQL real (0,35-0,5 s) porque obliga a Docker para cualquier test.
+ADR-0055:
+  title: "Pruebas de mutación en el sandbox de Stryker, sin inPlace"
+  status: Aceptado
+  date: 2026-12-09
+  file: 0055-mutacion-en-sandbox-sin-inplace.md
+  notes: >
+    Issue #695. inPlace: true evitaría el preload de workspaces de #678 y da
+    el mismo resultado (validation.ts con un test de la API: 63,56 % y 525
+    muertes en ambos; sin preload ni inPlace, 0 %). Se descarta porque muta
+    los ficheros reales durante toda la campaña: un kill -9 o una edición
+    simultánea dejan código mutado en el repositorio.
