@@ -33,7 +33,8 @@ export async function getResourceViewCount(resourceId: string) {
 	const db = getDb().db;
 	const rows = await db
 		.select({
-			total: sql<number>`${resourceViewCounts.viewCount} + coalesce(${resourceViewCounts.legacyViewCount}, 0)`,
+			// #667: en bigint, porque dos `integer` cerca del máximo desbordan.
+			total: sql<string>`${resourceViewCounts.viewCount}::bigint + coalesce(${resourceViewCounts.legacyViewCount}, 0)`,
 		})
 		.from(resourceViewCounts)
 		.where(eq(resourceViewCounts.resourceId, resourceId))

@@ -921,6 +921,19 @@ test("las fichas de colecciones publicadas cuentan una visita por pestaña (#608
 		.from(schema.collections)
 		.where(eq(schema.collections.id, collection.id));
 	expect(stored).toEqual({ viewCount: 4, legacyViewCount: 2186 });
+
+	// Revisión de #667: el máximo que admite el importador (2^31 - 1) más las
+	// visitas contadas no desborda la suma de la ficha (antes, HTTP 500).
+	await db
+		.update(schema.collections)
+		.set({ legacyViewCount: 2_147_483_647 })
+		.where(eq(schema.collections.id, collection.id));
+	expect(await (await visit(crypto.randomUUID())).json()).toEqual({
+		viewCount: 2_147_483_652,
+	});
+	const detail = await app.request(detailPath);
+	expect(detail.status).toBe(200);
+	expect(await detail.json()).toMatchObject({ viewCount: 2_147_483_652 });
 });
 
 test("las cuentas pueden valorar y modificar su voto en colecciones públicas (#609)", async () => {

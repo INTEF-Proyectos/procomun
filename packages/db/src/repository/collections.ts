@@ -193,7 +193,12 @@ export async function getCollectionBySlug(
 		.select({
 			...collectionSelection(opts.resourceStatus),
 			// #574: las del Procomún antiguo más las contadas aquí.
-			viewCount: sql<number>`(${collections.viewCount} + coalesce(${collections.legacyViewCount}, 0))::int`,
+			// #667: la suma va en bigint (dos `integer` cerca del máximo desbordan)
+			// y vuelve como número en el JSON.
+			viewCount:
+				sql<number>`${collections.viewCount}::bigint + coalesce(${collections.legacyViewCount}, 0)`.mapWith(
+					Number,
+				),
 			language: collections.language,
 			educationalAreas: collections.educationalAreas,
 		})
