@@ -710,6 +710,33 @@ export async function listUserCommunities(db: DrizzleDB, userId: string) {
 	return { memberships, requests, joinRequests };
 }
 
+/**
+ * «Está en las comunidades…» de la ficha del recurso (F2, Q-1): solo las
+ * públicas y publicadas que lo enlazan. Las privadas no se revelan.
+ */
+export async function listPublicCommunitiesForResource(
+	db: DrizzleDB,
+	resourceId: string,
+	limit = 20,
+) {
+	return db
+		.select(summarySelection)
+		.from(communities)
+		.innerJoin(
+			communityResources,
+			eq(communityResources.communityId, communities.id),
+		)
+		.where(
+			and(
+				eq(communityResources.resourceId, resourceId),
+				eq(communities.status, "published"),
+				eq(communities.visibility, "public"),
+			),
+		)
+		.orderBy(asc(communities.title), asc(communities.id))
+		.limit(Math.min(Math.max(limit, 1), 50));
+}
+
 /** Enlace existente, para decidir quién puede quitarlo. */
 export async function getCommunityResourceLink(
 	db: DrizzleDB,

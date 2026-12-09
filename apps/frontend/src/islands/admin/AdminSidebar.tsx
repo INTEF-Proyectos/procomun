@@ -55,6 +55,12 @@ const NAV_ITEMS: NavItem[] = [
 	},
 	{ id: "users", label: "Usuarios", icon: "group", minRole: ROLE_LEVELS.admin },
 	{
+		id: "communities",
+		label: "Comunidades",
+		icon: "groups",
+		minRole: ROLE_LEVELS.admin,
+	},
+	{
 		id: "api-tokens",
 		label: "Claves de API",
 		icon: "vpn_key",

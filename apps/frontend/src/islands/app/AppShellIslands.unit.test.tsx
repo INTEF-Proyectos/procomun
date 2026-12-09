@@ -38,6 +38,24 @@ describe("App shell islands", () => {
 		}
 	});
 
+	test("«Comunidades» va tras «Colecciones» en la cabecera y en el pie, activa por ruta (#493)", () => {
+		const html = renderPublicNav("/comunidades/docentes-fp");
+		const nav = html.slice(0, html.indexOf("</nav>"));
+		expect(nav.indexOf(">Colecciones<")).toBeGreaterThan(-1);
+		expect(nav.indexOf(">Comunidades<")).toBeGreaterThan(
+			nav.indexOf(">Colecciones<"),
+		);
+		expect(nav).toContain(
+			'class="public-nav-link public-nav-link-active" aria-current="page" href="/comunidades"',
+		);
+		const footer = html.slice(html.indexOf("<footer"));
+		expect(footer).toMatch(/href="\/comunidades"[^>]*>Comunidades<\/a>/);
+		// En otra ruta no está activa.
+		expect(renderPublicNav("/colecciones")).toContain(
+			'class="public-nav-link" href="/comunidades"',
+		);
+	});
+
 	test("detecta la búsqueda activa del catálogo desde la URL", () => {
 		expect(getCatalogSearchQuery("/explorar", "?q=docente&page=2")).toBe(
 			"docente",

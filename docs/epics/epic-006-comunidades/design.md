@@ -575,3 +575,27 @@ Todas en `/api/v1/communities` y con sesión obligatoria (401 sin ella). Están 
 - No hay límite de invitaciones por persona ni por día. Un miembro podría mandar muchas; queda en `activity_events` quién las envía. Si hace falta, se limita como las solicitudes de creación.
 - La pantalla del enlace, «Mis comunidades» y la bandeja de solicitudes son de F2.
 - La página del enlace puede ofrecer reenviar la verificación del correo (R-6); también es de F2.
+
+## Implementación de F2 — 2026-12-09
+
+Rutas del frontend, cargadas a demanda en `App.tsx`:
+
+| Ruta | Página | Qué hace |
+|---|---|---|
+| `/comunidades` | `ComunidadesPage` | Listado público con el estado en la URL (`q`, `visibility`, `tag`, `admin`, `from`, `to`, `page`) |
+| `/comunidades/nueva` | `NuevaComunidadPage` | Solicitud; con `?editar=<alias>`, corrección y reenvío |
+| `/comunidades/invitacion` | `InvitacionComunidadPage` | Enlace del correo; lee `#token=` |
+| `/comunidades/:slug` | `ComunidadPage` | Ficha |
+| `/comunidades/:slug/gestionar` | `GestionarComunidadPage` | Gestión para quien administra o `admin` |
+
+Decisiones:
+
+- La interfaz no calcula permisos: pinta lo que dice el bloque `viewer` de `GET /api/v1/communities/:slug` (`canManage`, `canViewContent`, `canViewMembers`, `canEditRequest`, `pendingJoinRequest`, `canInvite`, `canDecideJoinRequests`). `communityActions()` en `lib/communities.ts` traduce ese bloque a botones y tiene sus pruebas.
+- Cliente propio en `lib/community-api.ts`, con `CommunityApiError` para que cada pantalla muestre el mensaje del 409.
+- Se reutilizan las clases de las colecciones (portada, buscador, rejilla, paginación) y los campos `KeywordCatalogField`, `KnowledgeAreaField` y `EducationalClassificationEditor`. Los estilos nuevos están en `islands/communities/Communities.css` y solo usan *tokens*.
+- La modalidad se muestra con icono (`public` o `lock`) y texto; el color es un refuerzo.
+- El token de la invitación se guarda en `sessionStorage` y se borra de la URL con `history.replaceState`, para que no quede en el historial ni en el `Referer`. Viaja a la API en el cuerpo, como en F3.
+- `safeReturnPath` solo acepta rutas internas: rechaza `//`, barras invertidas y caracteres de control. Lo usan el inicio de sesión y el enlace de invitación.
+- Endpoint nuevo `GET /api/v1/resources/:slug/communities`: 404 si el recurso no está publicado; devuelve como mucho 20 comunidades públicas y publicadas, sin correos. Nada de las privadas sale en la ficha del recurso (Q-1).
+- Los alias `nueva` e `invitacion` quedan reservados en `community-access.ts`.
+- El panel de administración gana la sección `communities` (`SECTION_MIN_ROLE.communities = admin`). Asignar administrador busca con `GET /api/admin/users?q=` y solo ofrece cuentas activas.

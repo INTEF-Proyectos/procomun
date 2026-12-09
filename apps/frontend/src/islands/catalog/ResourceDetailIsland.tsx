@@ -38,6 +38,7 @@ import { LicenseBadge } from "../../ui/LicenseBadge.tsx";
 import { MetaTagLinks } from "../../ui/MetaTagLinks.tsx";
 import { ResourceCard } from "../../ui/ResourceCard.tsx";
 import { ValidatedBadge } from "../../ui/ValidatedBadge.tsx";
+import { ResourceCommunities } from "../communities/ResourceCommunities.tsx";
 import { FavoriteIsland } from "../social/FavoriteIsland.tsx";
 import { RatingIsland } from "../social/RatingIsland.tsx";
 import { ReportButton } from "../social/ReportButton.tsx";
@@ -828,6 +829,11 @@ export function ResourceDetailContent({
 						) : null}
 
 						<EducationalClassificationList areas={resource.educationalAreas} />
+
+						{/* #493 F2 (Q-1): comunidades públicas que lo enlazan. */}
+						{resource.editorialStatus === "published" ? (
+							<ResourceCommunities resourceSlug={resource.slug} />
+						) : null}
 
 						{/* Actions: Favorite + Share + Report */}
 						<div className="meta-section">

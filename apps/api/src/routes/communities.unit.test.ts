@@ -6,6 +6,7 @@ import type { AuthEnv } from "../auth/middleware.ts";
 import { getDb } from "../db.ts";
 import { adminRoutes } from "./admin/index.ts";
 import { communityRoutes } from "./communities.ts";
+import { publicRoutes } from "./public.ts";
 
 /**
  * Comunidades (#493, F1). Cada petición elige su usuario con la cabecera
@@ -35,6 +36,7 @@ function createApp() {
 		await next();
 	});
 	app.route("/api/v1/communities", communityRoutes);
+	app.route("/api/v1", publicRoutes);
 	app.route("/api/admin", adminRoutes);
 	return app;
 }
@@ -527,5 +529,81 @@ describe("lecturas coherentes al cambiar la visibilidad (#493)", () => {
 		expect(memberBody.data.map((row) => row.id).sort()).toEqual(
 			[before, after].sort(),
 		);
+	});
+});
+
+describe("«Está en las comunidades…» de la ficha del recurso (F2, Q-1)", () => {
+	async function link(slug: string, resourceId: string) {
+		expect(
+			(await call("ana", "PUT", `${base}/${slug}/resources/${resourceId}`))
+				.status,
+		).toBe(201);
+	}
+
+	test("solo lista las públicas publicadas, sin correos", async () => {
+		const resourceId = await addPublishedResource(USERS.ana.id);
+		const visible = await approvedCommunity({ title: "Pública visible" });
+		const hidden = await approvedCommunity({ visibility: "private" });
+		const unpublished = await approvedCommunity();
+		await link(visible.slug, resourceId);
+		await link(hidden.slug, resourceId);
+		await link(unpublished.slug, resourceId);
+		expect(
+			(
+				await call("ana", "PATCH", `${base}/${unpublished.slug}/status`, {
+					status: "draft",
+				})
+			).status,
+		).toBe(200);
+
+		const res = await call(
+			null,
+			"GET",
+			`/api/v1/resources/${resourceId}/communities`,
+		);
+		expect(res.status).toBe(200);
+		const text = await res.text();
+		expect(text).not.toContain("@ejemplo.test");
+		const body = JSON.parse(text) as {
+			data: { slug: string; visibility: string; title: string }[];
+		};
+		expect(body.data.map((row) => row.slug)).toEqual([visible.slug]);
+		expect(body.data[0]).toMatchObject({
+			visibility: "public",
+			title: "Pública visible",
+		});
+	});
+
+	test("un recurso sin comunidades da una lista vacía", async () => {
+		const resourceId = await addPublishedResource(USERS.bea.id);
+		const res = await call(
+			null,
+			"GET",
+			`/api/v1/resources/${resourceId}/communities`,
+		);
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ data: [] });
+	});
+
+	test("un recurso que no existe o no está publicado da 404", async () => {
+		expect(
+			(await call(null, "GET", "/api/v1/resources/no-existe/communities"))
+				.status,
+		).toBe(404);
+		const id = `${PREFIX}-r-draft-${crypto.randomUUID().slice(0, 6)}`;
+		await getDb().db.insert(schema.resources).values({
+			id,
+			slug: id,
+			title: "Borrador",
+			description: "d",
+			language: "es",
+			license: "cc-by",
+			resourceType: "documento",
+			editorialStatus: "draft",
+			createdBy: USERS.bea.id,
+		});
+		expect(
+			(await call(null, "GET", `/api/v1/resources/${id}/communities`)).status,
+		).toBe(404);
 	});
 });

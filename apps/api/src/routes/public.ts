@@ -78,6 +78,20 @@ publicRoutes.get("/resources/:slug/related", async (c) => {
 	return c.json(related);
 });
 
+// «Está en las comunidades…» (#493 F2, Q-1): solo las públicas publicadas.
+publicRoutes.get("/resources/:slug/communities", async (c) => {
+	const resource = await repo.getResourceBySlug(
+		getDb().db,
+		c.req.param("slug") ?? "",
+	);
+	if (resource?.editorialStatus !== "published" || resource.deletedAt) {
+		return c.json({ error: "Recurso no encontrado" }, 404);
+	}
+	return c.json({
+		data: await repo.listPublicCommunitiesForResource(getDb().db, resource.id),
+	});
+});
+
 publicRoutes.get("/resources/:slug", async (c) => {
 	const slug = c.req.param("slug");
 	if (!slug) return c.json({ error: "Falta slug" }, 400);
