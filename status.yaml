@@ -6127,3 +6127,18 @@ tasks:
       Cinco componentes medidos en 4e5d2f6e. Repetidos los 19 tiempos de espera de miniaturas
       con un solo proceso. Pruebas nuevas para desempates de colecciones y user:list.
       Pendiente de revisión. No se activan umbrales.
+  T-2026-12-09-16083690:
+    date: 2026-12-09
+    agent: "ingestas-y-migraciones + backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
+    task: "Comunidades F4: importador de comunidades del Procomún antiguo (#495)"
+    status: In Progress
+    related: ["#495", "#493", "#578", "#543", "ADR-0050"]
+    notes: >
+      Comando import:legacy-communities con --dry-run, --limit, --only y
+      --report-dir, y subcomandos resolve y revoke para los identity_conflict
+      (R-7). Migración 0041_community_legacy_relations con
+      community_legacy_relations y community_legacy_resolutions. Identidad por
+      UID sin guardar correos (R-5), relaciones pending/applied que no deshacen
+      lo decidido en la plataforma (R-1) y borrador sin administrador. Pruebas
+      con datos sintéticos de los cinco casos de #495. Va sobre la rama de F1
+      (#689).

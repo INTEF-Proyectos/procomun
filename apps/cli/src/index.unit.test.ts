@@ -13,6 +13,7 @@ describe("CLI dispatcher", () => {
 		expect(CLI_COMMANDS).toContain("catalog:area-keywords");
 		expect(CLI_COMMANDS).toContain("import:legacy-keywords");
 		expect(CLI_COMMANDS).toContain("communities:check");
+		expect(CLI_COMMANDS).toContain("import:legacy-communities");
 	});
 
 	test("devuelve null para comandos desconocidos", async () => {
@@ -32,6 +33,11 @@ describe("CLI dispatcher", () => {
 		expect(lines.join("\n")).toContain("import:legacy-itineraries");
 		expect(lines.join("\n")).toContain("catalog:area-keywords");
 		expect(lines.join("\n")).toContain("import:legacy-keywords");
+		expect(lines.join("\n")).toContain("import:legacy-communities");
+		expect(lines.join("\n")).toContain(
+			"import:legacy-communities resolve --community",
+		);
+		expect(lines.join("\n")).toContain("import:legacy-communities revoke");
 	});
 
 	test("un comando que termina bien no propaga el 99 residual de PGlite", () => {

@@ -218,6 +218,24 @@ make cli ARGS="import:legacy-itineraries --source-file <itinerarios.json> --user
 ```
 
 Los dos ficheros son obligatorios. El importador cruza `publicatorEmailStr` con el volcado de usuarios, exige un UID único y busca la cuenta `legacy-procomun:user:<uid>`. Sin coincidencia histórica válida, la colección se crea en borrador a nombre del usuario de sistema y el informe indica el motivo. Una reimportación conserva las colecciones ya atribuidas a una cuenta. Se admiten `--dry-run`, `--limit <n>`, `--only <id del itinerario>` y `--report-dir <ruta>`. Los recursos que aún no estén importados se omiten. Es idempotente. El informe `informe_itinerarios-<runId>.json` no lleva correos. Detalle en el `design.md` de la épica (sección del 2026-11-16).
+
+Las comunidades del Procomún antiguo se importan al final (#495), después de usuarios, recursos, artículos e itinerarios:
+
+```bash
+make cli ARGS="import:legacy-communities --source-file <comunidades.json> --dry-run"
+make cli ARGS="import:legacy-communities --source-file <comunidades.json>"
+```
+
+`type` da la modalidad (`community` pública, `community_private` privada) y el `published` del nivel superior, el estado; `metadata.published` se ignora y de `metadata` solo se usan las etiquetas (`labelsStr`). Miembros y administradores se resuelven por el UID de Drupal, con la cuenta `legacy-procomun:user:<uid>`. El correo del JSON solo sirve para comprobarlo: si apunta a otra cuenta, la relación queda en `identity_conflict` y no se asigna a nadie. Los ODE y artículos se cruzan por el `idElasticSearch` de `[idDrupal: idElasticSearch]`. Una comunidad sin administrador activo queda en borrador aunque estuviera publicada. Lo que no se resuelve queda pendiente y se reintenta al reimportar; lo ya aplicado no se vuelve a aplicar, así que reimportar no devuelve a nadie expulsado ni restaura un rol cambiado ni el estado. Admite `--dry-run`, `--limit <n>`, `--only <id de Drupal>` y `--report-dir <ruta>`. El informe `informe_comunidades-<runId>.json` lleva solo IDs legacy e internos.
+
+Un `identity_conflict` lo resuelve un `admin` de la plataforma confirmando la cuenta del UID, que tiene que estar activa; se aplica en la siguiente importación y la comunidad sigue en borrador hasta que alguien la publique. Revocar una resolución no deshace lo ya aplicado:
+
+```bash
+make cli ARGS="import:legacy-communities resolve --community <id> --kind admin --uid <uid> --user legacy-procomun:user:<uid> --by <id o correo del admin> [--note <texto sin correos>]"
+make cli ARGS="import:legacy-communities revoke --resolution <id> --by <id o correo del admin>"
+```
+
+Detalle en el `design.md` de la épica 006 («Implementación de F4»).
 **Datos personales en los informes (#543).** Los informes generales (`informe_*.json` en `--report-dir`) y la consola no llevan datos personales: ni correos ni el texto de los errores de la base de datos, que llevan la consulta y sus parámetros. De un recurso sin cuenta de autor solo dan el identificador, el resultado y el motivo. Para localizar las cuentas que faltan, la importación y `--link-authors` admiten `--restricted-report <ruta>`: escribe aparte el identificador, el correo de origen y el motivo. Sí lleva datos personales, y es solo para quien resuelve las incidencias de la migración. La ruta la elige el operador, tiene que estar fuera de `--report-dir`, el fichero se crea nuevo (no pisa otro) con permisos `0600` y hay que borrarlo al terminar. Sin la opción, el correo no se guarda en ningún sitio.
 
 **Con PGlite (por defecto, sin `DATABASE_URL`)**: detén el servidor de desarrollo (`make up` / `make up-api`) antes de lanzar el import — PGlite es una base de datos embebida de un solo proceso y no soporta que dos procesos abran el mismo directorio de datos a la vez. Con PostgreSQL real (`make up-postgres` o `DATABASE_URL` configurada) no hace falta parar nada, ya que Postgres sí admite conexiones concurrentes de varios procesos.

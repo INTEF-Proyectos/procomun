@@ -528,3 +528,71 @@ Los errores usan el formato de la API: `{ error }`, con `details` en los 400 de 
 **Otros cambios.** `thumbnails:prune` conserva las portadas de las comunidades, igual que las de las colecciones.
 
 **Queda para F3.** Unirse por solicitud (Q-13), las solicitudes de ingreso, las invitaciones y el límite de solicitudes de creación pendientes por usuario. Las tablas ya existen.
+
+## Implementación de F4 — 2026-12-09
+
+Importador de comunidades (#495). Prevalece sobre «Importador (#495)» donde lo contradiga; R-1, R-5 y R-7 se aplican tal cual salvo lo que se indica.
+
+### Uso
+
+```bash
+make cli ARGS="import:legacy-communities --source-file <comunidades.json> [--dry-run] [--limit <n>] [--only <id>] [--report-dir <ruta>]"
+make cli ARGS="import:legacy-communities resolve --community <id> --kind <admin|member> --uid <uid> --user <cuenta> --by <admin> [--note <texto>]"
+make cli ARGS="import:legacy-communities revoke --resolution <id> --by <admin>"
+```
+
+- `--only` y `--community` usan el ID de Drupal de la comunidad.
+- `--by` admite el ID o el correo de la cuenta `admin` que resuelve o revoca. Es la cuenta de quien opera, no un dato del JSON.
+- `--user` es la cuenta que se confirma. Tiene que ser la del UID (`legacy-procomun:user:<uid>`) y estar activa: se pide de forma explícita para que quien resuelve confirme la cuenta (R-7, punto 3).
+- El informe `informe_comunidades-[dryrun-]<runId>.json` va a `--report-dir` (por defecto `local-data/legacy-import-reports/`). Por comunidad: resultado, ID interno, estado, modalidad, `published` de origen, recuentos por tipo de relación (aplicadas ahora, ya aplicadas y pendientes), pendientes con su `relationId` y motivo, aplicadas por resolución, avisos (`no_admin`, `admin_resolved_draft`), etiquetas sin correspondencia y avisos del mapeo. Sale con código 1 si hay registros bloqueados o con error.
+
+### Ficheros
+
+| Pieza | Fichero |
+|---|---|
+| Mapeo puro | `packages/db/src/legacy-import/community.ts` |
+| Repositorio (importación, resoluciones) | `packages/db/src/repository/legacy-communities.ts` |
+| CLI | `apps/cli/src/commands/import-legacy-communities.ts`, registrado en `apps/cli/src/index.ts` |
+| Fixture sintético con los cinco casos de #495 | `apps/cli/src/test-fixtures/legacy-communities/comunidades.json` |
+| Migración | `packages/db/migrations/0041_community_legacy_relations.sql` y `COMMUNITY_LEGACY_SCHEMA` en `setup.ts` |
+
+### Tablas (migración 0041)
+
+`community_legacy_relations`: `id`, `community_id` (cascada), `kind` (`member` \| `admin` \| `ode` \| `post`), `legacy_id`, `legacy_search_id`, `status` (`pending` \| `applied`), `reason`, `target_id`, `resolution_id`, `created_at`, `updated_at` y `applied_at`. Única por (`community_id`, `kind`, `legacy_id`). Un `CHECK` obliga a que una pendiente tenga motivo y una aplicada no. Para miembros y administradores, `legacy_id` es `legacy-procomun:user:<uid>`; para ODE y artículos, el ID de Drupal, con el `idElasticSearch` en `legacy_search_id`.
+
+Motivos de una pendiente: `unresolved_user` (ni cuenta del UID ni otra con el correo), `inactive_user` (la cuenta del UID está de baja o bloqueada), `identity_conflict` (R-5), `missing_search_id` (el JSON no trae el `idElasticSearch`), `not_imported` y `deleted_resource`.
+
+`community_legacy_resolutions`: la tabla de R-7, más `revoked_by`. Índice único parcial sobre (`community_id`, `kind`, `legacy_id`) con `revoked_at` nulo. Un `CHECK` rechaza una nota de más de 500 caracteres o con algo que parezca un correo; el repositorio lo comprueba antes con un 400.
+
+### Reglas aplicadas
+
+- **Modalidad y estado:** `type` → `visibility`; un `type` desconocido bloquea el registro, para no publicar como pública una privada. El estado solo se decide al crear: `published` = 1 del nivel superior y algún administrador resuelto → `published`, con `published_at` en ese momento; si no, `draft`. `metadata.published` se ignora.
+- **`-`:** sin relaciones, igual que la cadena vacía, `null` o un objeto vacío. También se acepta la lista antigua de UIDs separados por comas, sin correo.
+- **Q-11:** se aceptan `[idDrupal: idES], …`, `[idDrupal: idES, …]`, una lista o un objeto `{ idDrupal: idES }`. El recurso se busca por `external_id` = `idES` e `import_source` = `legacy-procomun`, como en los itinerarios. Un ID de Drupal sin `idES` queda pendiente con `missing_search_id`. Se enlazan los recursos no dados de baja aunque estén en borrador: el contenido de la comunidad solo lista los publicados (RF-022).
+- **Metadatos:** de `metadata` solo `labelsStr`, sin las comillas que deja Elasticsearch (`"\"tic\""` → `tic`) y separadas por comas. Se cruzan con el catálogo de palabras clave como en los itinerarios (ADR-0042), hasta 5; las que no coinciden se cuentan en `tagIssues`.
+- **Descripción:** la misma limpieza que los itinerarios (`cleanLegacyItineraryDescription`): sin etiquetas, con las entidades decodificadas y párrafos separados por una línea en blanco. Vacía, se usa el título.
+- **Administradores que también son miembros:** solo cuenta la relación `admin`. En la 520 y la 829 del ejemplo hay una sola relación por persona.
+- **Identidad (R-5):** la cuenta del UID, si está activa (sin `deleted_at` y con `is_active`, la misma condición que la invariante de F1). El correo solo se compara: si resuelve a otra cuenta, `identity_conflict`; si el UID no tiene cuenta activa y el correo lleva a una cuenta que no es la del UID, también. El correo no se guarda ni sale en el informe ni en la consola. El usuario de sistema del importador nunca cuenta.
+- **Resoluciones (R-7):** al evaluar una relación en conflicto, una resolución vigente cuya cuenta es la que resuelve ahora el UID la aplica a esa cuenta, una vez. Si la cuenta del UID está de baja o bloqueada, la resolución no vale. Si la cuenta se purga, la resolución se borra en cascada: otra cuenta que reciba después el mismo ID no hereda la resolución.
+- **Reimportación (R-1):** solo se evalúan las relaciones nuevas y las pendientes; una pendiente solo se reescribe si cambia su motivo o su `legacy_search_id`. Reimportar sin cambios no escribe nada.
+- **Lo que se fija al crear y no se toca después:** título, descripción, modalidad, alias, etiquetas y estado. Al reimportar solo se actualizan `legacy_search_id` y `legacy_urls`. Así no se deshacen las ediciones de los administradores de la comunidad.
+- **Creador:** `created_by` es el primer administrador resuelto al crear; sin administrador, nulo.
+- **Membresías y enlaces importados:** `added_by` es el usuario de sistema del importador. La importación no escribe eventos en `activity_events`; sí lo hacen `resolve` (`community_legacy_resolution_created`) y `revoke` (`community_legacy_resolution_revoked`), con IDs y sin correos.
+- **Transacciones:** cada comunidad va en su propia transacción y, si ya existe, con su fila bloqueada. Un registro bloqueado o con error no detiene el lote; el error pasa por `summarizeDbStepError`.
+
+### Diferencias con el diseño
+
+| Diseño | Implementado | Motivo |
+|---|---|---|
+| `community_legacy_relations.last_attempt_at` | `created_at`, `updated_at` y `applied_at` | R-1 pide que reimportar sin cambios no escriba nada; una fecha del último intento se escribiría en cada pasada |
+| `metadata.communityDate` → `created_at` y `metadata.publicationDate` → `published_at` | `created_at` es la fecha de importación y `published_at`, la de la primera publicación en la plataforma | Respuesta de #493 del 2026-12-09: de `metadata` solo `labelsStr` |
+| Reimportar actualiza título, descripción y fechas | Solo `legacy_search_id` y `legacy_urls` | R-1: lo decidido en la plataforma no se deshace, y el título y la descripción se pueden editar desde F1 |
+| Endpoint `POST /api/admin/communities/:id/legacy-relations/:relationId/resolve` | Subcomandos `resolve` y `revoke` de la CLI | `tasks.md` admite endpoint o subcomando; la migración es manual (D6). El repositorio devuelve el 403, 404, 409 o 400 que usaría la API |
+| Imagen por ruta relativa | Se lee `image` (ruta que empieza por `/`) y se avisa en el informe; no se descarga | El exportador aún no la incluye y la descarga de rutas del portal llega con #521 (#668, abierto) |
+| Informe restringido como en #543 | No hay | Nadie necesita el correo del JSON: R-7 prohíbe enseñárselo a quien resuelve |
+
+### Queda pendiente
+
+- Descargar la imagen cuando el exportador la incluya y #521 esté integrado.
+- Endpoint de administración y pantalla para revisar las relaciones pendientes (F3 o una feature aparte).
+- Q-15 y Q-16 siguen abiertas; se aplica lo propuesto.

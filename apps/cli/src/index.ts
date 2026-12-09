@@ -11,6 +11,7 @@ export const CLI_COMMANDS = [
 	"import:legacy-procomun",
 	"import:legacy-users",
 	"import:legacy-itineraries",
+	"import:legacy-communities",
 	"elpx:screenshots",
 	"elpx:thumbnails",
 	"thumbnails:prune",
@@ -38,6 +39,9 @@ const commandLoaders: Record<
 	"import:legacy-itineraries": async () =>
 		(await import("./commands/import-legacy-itineraries.ts"))
 			.importLegacyItineraries,
+	"import:legacy-communities": async () =>
+		(await import("./commands/import-legacy-communities.ts"))
+			.importLegacyCommunities,
 	"elpx:screenshots": async () =>
 		(await import("./commands/elpx-screenshots.ts")).elpxScreenshots,
 	"elpx:thumbnails": async () =>
@@ -104,6 +108,22 @@ export function printHelp(log: Pick<typeof console, "log"> = console) {
 	);
 	log.log(
 		"                    Importa los itinerarios legacy como colecciones de su autor; antes, los recursos (#432)",
+	);
+	log.log(
+		"  import:legacy-communities --source-file <comunidades.json> [--dry-run] [--limit <n>] [--only <id>] [--report-dir <ruta>]",
+	);
+	log.log(
+		"                    Importa las comunidades legacy; antes, usuarios, recursos y artículos. Sin administrador quedan en borrador (#495)",
+	);
+	log.log(
+		"  import:legacy-communities resolve --community <id> --kind <admin|member> --uid <uid> --user <cuenta> --by <admin> [--note <texto>]",
+	);
+	log.log(
+		"                    Un admin confirma la cuenta del UID en un identity_conflict; se aplica al reimportar (#495, R-7)",
+	);
+	log.log("  import:legacy-communities revoke --resolution <id> --by <admin>");
+	log.log(
+		"                    Revoca una resolución; no deshace lo ya aplicado (#495, R-7)",
 	);
 	log.log(
 		"  elpx:screenshots [--dry-run]  Detecta screenshot.png en los paquetes ya subidos (#409)",
