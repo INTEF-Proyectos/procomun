@@ -304,6 +304,41 @@ describe("sello de los importados con certified (#420)", () => {
 			expect((await row(id))?.validatedAt).toBeNull();
 		});
 
+		// Revisión de #666: la marca de cambio se guarda en la misma transacción
+		// que los metadatos. Antes quedaba un hueco en el que un curator ajeno
+		// (que conserva el sello al editar) dejaba sellado lo que acababa de
+		// cambiar.
+		test("no sella uno cuyos metadatos guardó un curator ajeno antes de anotar el cambio", async () => {
+			const id = await imported("r4");
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"r4",
+				{
+					dryRun: false,
+					// Solo el guardado de metadatos: la marca de la ruta aún no ha llegado.
+					beforeWrite: async () => {
+						await updateResource(db, id, { title: "Editado por un curator" });
+					},
+				},
+			);
+			// La ruta termina: anota el cambio y, como es un curator ajeno, no quita el sello.
+			await markResourceContentChanged(db, id);
+			await revokeResourceValidation(db, id, { createdBy: "curator-ajeno" });
+
+			expect(result).toEqual({ outcome: "edited", resourceId: id });
+			expect((await row(id))?.validatedAt).toBeNull();
+		});
+
+		test("guardar los metadatos anota el cambio en la misma escritura", async () => {
+			const id = await imported("r5");
+
+			await updateResource(db, id, { title: "Nuevo título" });
+
+			expect((await row(id))?.contentChangedAt).toBeInstanceOf(Date);
+		});
+
 		test("no cuenta como marcado uno que otro proceso selló antes", async () => {
 			const id = await imported("r2");
 			let firstSeal: Date | null | undefined;
