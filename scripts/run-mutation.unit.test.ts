@@ -276,6 +276,18 @@ describe("configuración de Stryker (tools/mutation/components.mjs)", () => {
 		);
 	});
 
+	// Stryker corta la prueba en seco a los 5 min por defecto. La de db, con
+	// los tests de la API, tarda unos 4,5 min y fallaba en cuanto la máquina
+	// iba cargada: el límite que vale es el del runner (bun.timeout).
+	test("Stryker no corta la prueba en seco antes que el runner", () => {
+		for (const name of names) {
+			const options = buildStrykerOptions(name, {});
+			expect(options.dryRunTimeoutMinutes * 60_000).toBeGreaterThanOrEqual(
+				options.bun.timeout,
+			);
+		}
+	});
+
 	test("concurrencia y memoria ajustables por entorno, con valores por defecto", () => {
 		const defaults = buildStrykerOptions("cli", {});
 		expect(defaults.concurrency).toBe(2);

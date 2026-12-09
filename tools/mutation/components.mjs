@@ -169,6 +169,10 @@ export function buildStrykerOptions(name, env = process.env) {
 		// cuando cambian los imports de un test, la configuración o las
 		// dependencias (ADR-0053). Cada ejecución mide el componente entero.
 		incremental: false,
+		// Stryker corta la prueba en seco a los 5 min por defecto. La de db, con
+		// los tests de la API (#678), tarda unos 4,5 min y fallaba con la
+		// máquina cargada. Manda el límite del runner (bun.timeout, 30 min).
+		dryRunTimeoutMinutes: 30,
 		// Un mutante estático (código de nivel de módulo) ejecuta toda la suite
 		// del componente en un proceso nuevo. En api son el 30 % de los mutantes
 		// y el 93 % del tiempo; en db, 3 min 17 s por mutante. Quedan como

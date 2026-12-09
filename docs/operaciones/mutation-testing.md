@@ -142,7 +142,7 @@ Se podrá activar cuando haya un modo de invalidación fiable. Por ejemplo, guar
 
 ## Incorporar un componente
 
-1. Añadir la entrada en `COMPONENTS` de `tools/mutation/components.mjs` con `description`, `mutate` y `testFiles`. Pueden ser de otro workspace (como los de la API en `db`): el preload de workspaces los lleva a la copia mutada. Cada workspace más alarga la prueba en seco.
+1. Añadir la entrada en `COMPONENTS` de `tools/mutation/components.mjs` con `description`, `mutate` y `testFiles`. Pueden ser de otro workspace (como los de la API en `db`): el preload de workspaces los lleva a la copia mutada. Cada workspace más alarga la prueba en seco: Stryker la corta a los 30 min (`dryRunTimeoutMinutes`, el mismo límite que `bun.timeout`). Su valor por defecto, 5 min, tumbaba la de db con la máquina cargada.
 2. Añadirlo a la lista esperada y a la comprobación de patrones de `scripts/run-mutation.unit.test.ts`.
 3. Añadir `test:mutation:<nombre>` a `package.json`, `test-mutation-<nombre>` al `Makefile` y la opción al workflow (`options` y el `case` del job `plan`).
 4. Ejecutarlo en local, revisar los `RuntimeError` y `Timeout` y anotar la línea base en `docs/casos/mutation-testing/validation.md`.
