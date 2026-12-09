@@ -22,6 +22,9 @@ const sessionProtectedSocialPatterns = [
 	"/api/v1/collections/*/report",
 	"/api/v1/users/*",
 	"/api/v1/comments/*",
+	// #493: la sesión es opcional para leer y obligatoria para gestionar.
+	"/api/v1/communities",
+	"/api/v1/communities/*",
 ];
 
 export function registerGlobalMiddleware(app: Hono<AuthEnv>) {

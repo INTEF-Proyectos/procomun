@@ -1,6 +1,6 @@
 # ADR-0050 Modelo de comunidades
 
-* Estado: Propuesto
+* Estado: Aceptado (2026-12-09, respuestas de #493; ver la adenda de esa fecha)
 * Fecha: 2026-11-16
 * Agentes Implicados: [@.agents/skills/empresa-y-producto, @.agents/skills/arquitectura-solucion, @.agents/skills/evaluacion-tecnologica, @.agents/skills/seguridad-privacidad-legal, @.agents/skills/ingestas-y-migraciones, @.agents/skills/documentacion-y-roadmap]
 
@@ -93,3 +93,25 @@ Detalle en `docs/epics/epic-006-comunidades/design.md`. Revisión del 2026-11-18
 ## Adenda 2026-11-18 (tercera revisión de #578)
 
 7. **Resolución manual de `identity_conflict`**: un usuario `admin` registra en `community_legacy_resolutions` (comunidad, tipo, UID, cuenta confirmada, quién y cuándo, sin correo) la confirmación de que la cuenta vinculada al UID es la correcta. Queda auditada en `activity_events`. En la siguiente ejecución el importador no abre el conflicto para esa relación, la aplica una sola vez a la cuenta del UID e ignora el correo del JSON. La comunidad no se publica sola: sigue en `draft` hasta una publicación explícita (`design.md` R-7, RF-040).
+
+## Adenda 2026-12-09 (respuestas de #493 y F1)
+
+Respuestas de jacoboAlcantara y de los exportadores en #493. Prevalecen sobre lo anterior donde lo contradigan:
+
+1. **Comunidades públicas (Q-13, cambia el punto 4).** No se entra al momento: se solicita el ingreso y lo aprueba un administrador de la comunidad, igual que en las privadas. RF-014 deja de ser provisional y sigue el flujo de RF-015.
+2. **Invitaciones (Q-4, cambia el punto 4).** Pueden invitar los miembros, no solo los administradores. Siempre por correo, con caducidad de 14 días y como miembro; nunca como administrador.
+3. **Administrador bloqueado (Q-8, punto 6).** Opción B de R-2: una cuenta bloqueada deja de contar como administradora. Si quedan otros administradores activos, siguen ellos; si no, la comunidad pasa a `draft` en la misma transacción del bloqueo. Desbloquear no la vuelve a publicar.
+4. **Solicitud rechazada (Q-6).** Quien la pidió la corrige y la reenvía.
+5. **Se confirman las propuestas** de Q-1 (en una privada, quien no es miembro ve descripción, etiquetas, recuentos y administradores, no los recursos ni los miembros; la ficha de un recurso solo dice en qué comunidades públicas está), Q-2 (un miembro enlaza sus recursos publicados y quita los que enlazó), Q-3 (la lista de miembros solo la ven los miembros), Q-5 (sin denuncias de comunidades y sin revisar ediciones posteriores) y Q-7 (un borrador no se publica solo; lo publica un administrador).
+6. **Importador (Q-9 a Q-12).** Recursos, artículos e itinerarios llegan como `[idDrupal: idElasticSearch]`, así que no hace falta guardar el ID de Drupal (Q-11). De `metadata` solo se usa `labelsStr`; `certified` y `communityAdminSupsStr` se ignoran porque no hay sello de comunidades. La imagen llegará como ruta relativa. Las importadas no tienen áreas de conocimiento ni contexto educativo, y el Procomún antiguo no contaba sus visitas.
+
+Siguen abiertas: la validación de la regla común de R-3 por la responsable legal (Q-14), Q-15 y Q-16. Mientras tanto se aplican las propuestas del diseño.
+
+Decisiones de implementación de F1, con el detalle en el apartado «Implementación de F1» de `design.md`:
+
+- Las acciones de cualquier cuenta (solicitar, editar la solicitud, gestionar la comunidad, enlazar recursos) van en `/api/v1/communities`, no en `/api/admin`, que exige el rol `author`: un `reader` también puede pedir una comunidad. Lo exclusivo del `admin` (aprobar, rechazar, asignar administrador, borrar) va en `/api/admin/communities`.
+- El contexto educativo se guarda como en las colecciones (#611), en una columna JSONB, y las visitas en `communities.view_count` con `community_view_sessions`, como las colecciones (#608). Sin `legacy_view_count`, porque no hay visitas antiguas.
+- La búsqueda del listado compara título y descripción sin tildes, como las colecciones. Son unas decenas de comunidades; el FTS se añade si el volumen lo pide.
+- Borrar una comunidad es físico y solo lo hace un `admin`: se van en cascada miembros, solicitudes, invitaciones, enlaces y visitas.
+- `community_legacy_relations` y `community_legacy_resolutions` pasan a F4, que es quien las usa y cuya forma fijan R-1, R-5 y R-7.
+

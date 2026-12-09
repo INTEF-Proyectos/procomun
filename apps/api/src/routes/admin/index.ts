@@ -6,6 +6,7 @@ import {
 } from "../../auth/middleware.ts";
 import { adminApiTokensRoutes } from "./api-tokens.ts";
 import { collectionRoutes } from "./collections.ts";
+import { communityAdminRoutes } from "./communities.ts";
 import { elpxAdminRoutes } from "./elpx.ts";
 import { ftsRoutes } from "./fts.ts";
 import { keywordAdminRoutes } from "./keywords.ts";
@@ -42,6 +43,9 @@ adminRoutes.use("*", (c, next) =>
 // collectionDeleteError y la visibilidad solo para curator y admin.
 adminRoutes.use("/collections", requireRole("reader"));
 adminRoutes.use("/collections/*", requireRole("reader"));
+// #493: revisar solicitudes de comunidad, asignar administradores y borrar.
+adminRoutes.use("/communities", requireRole("admin"));
+adminRoutes.use("/communities/*", requireRole("admin"));
 adminRoutes.use("/taxonomies", requireRole("curator"));
 adminRoutes.use("/taxonomies/*", requireRole("curator"));
 // Alta en el catálogo de palabras clave (ADR-0042)
@@ -68,6 +72,7 @@ adminRoutes.use("/api-tokens/*", requireRole("admin"));
 adminRoutes.route("/resources", resourceRoutes);
 adminRoutes.route("/users", userRoutes);
 adminRoutes.route("/collections", collectionRoutes);
+adminRoutes.route("/communities", communityAdminRoutes);
 adminRoutes.route("/taxonomies", taxonomyRoutes);
 adminRoutes.route("/tags", tagAdminRoutes);
 adminRoutes.route("/keywords", keywordAdminRoutes);
