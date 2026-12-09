@@ -281,6 +281,16 @@
 	color: white;
 }
 
+/* #646: el enlace de autoría sobre el fondo oscuro sigue en blanco; el azul
+   de `.author-link:hover` no contrasta con la portada. */
+.collection-detail-meta .author-link:hover {
+	color: inherit;
+}
+
+.collection-detail-meta .author-link:focus-visible {
+	outline-color: white;
+}
+
 @media (max-width: 720px) {
 	.collections-shell {
 		padding-inline: var(--space-4);
