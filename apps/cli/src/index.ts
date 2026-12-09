@@ -17,6 +17,7 @@ export const CLI_COMMANDS = [
 	"catalog:area-keywords",
 	"import:legacy-keywords",
 	"communities:check",
+	"communities:expire-invitations",
 ] as const;
 
 const commandLoaders: Record<
@@ -50,6 +51,9 @@ const commandLoaders: Record<
 		(await import("./commands/import-legacy-keywords.ts")).importLegacyKeywords,
 	"communities:check": async () =>
 		(await import("./commands/communities-check.ts")).communitiesCheck,
+	"communities:expire-invitations": async () =>
+		(await import("./commands/communities-expire-invitations.ts"))
+			.communitiesExpireInvitations,
 };
 
 export function printHelp(log: Pick<typeof console, "log"> = console) {
@@ -127,6 +131,9 @@ export function printHelp(log: Pick<typeof console, "log"> = console) {
 	);
 	log.log(
 		"  communities:check  Lista las comunidades publicadas sin administrador activo y falla si hay alguna (#493)",
+	);
+	log.log(
+		"  communities:expire-invitations  Caduca las invitaciones vencidas y borra su correo y su token (#493)",
 	);
 }
 

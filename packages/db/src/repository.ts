@@ -8,6 +8,8 @@ export * from "./repository/api-tokens.ts";
 export * from "./repository/collection-resources.ts";
 export * from "./repository/collections.ts";
 export * from "./repository/communities.ts";
+export * from "./repository/community-invitations.ts";
+export * from "./repository/community-join-requests.ts";
 export * from "./repository/community-members.ts";
 export * from "./repository/elpx-projects.ts";
 export * from "./repository/elpx-thumbnails.ts";

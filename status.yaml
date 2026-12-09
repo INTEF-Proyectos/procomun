@@ -5946,3 +5946,17 @@ tasks:
       lógica y el bloqueo pasan a borrador en su transacción las comunidades
       sin administrador activo (Q-8 B). ADR-0050 aceptada con las respuestas
       de #493 y adenda de ADR-0008. Unirse, solicitudes e invitaciones en F3.
+  T-2026-12-09-14564674:
+    date: 2026-12-09
+    agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
+    task: "Comunidades F3: solicitudes de ingreso e invitaciones (#493)"
+    status: In Progress
+    related: ["#493", "#578", "ADR-0050", "ADR-0008"]
+    notes: >
+      Unirse a cualquier publicada es por solicitud (Q-13); la deciden sus
+      administradores o un admin y se borra con su mensaje al cerrarse (R-3).
+      Invitaciones por correo de miembros y administradores, como miembro y a
+      14 días, con el SHA-256 del token y sin correo ni hash al cerrarse. Una
+      sola función de servidor aplica R-6 en el enlace y en «Mis comunidades».
+      Límite de 3 solicitudes de creación pendientes por cuenta y comando
+      communities:expire-invitations. Sin migración nueva.

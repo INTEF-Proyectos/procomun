@@ -29,10 +29,17 @@ const COVER_URL_MAX_LENGTH = 2000;
 const SLUG_MAX_LENGTH = 200;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /**
- * Alias que tapan una ruta fija de `/api/v1/communities/…`: una comunidad con
- * ese slug sería inaccesible porque Hono resuelve antes `/mine`.
+ * Segmentos fijos de `/api/v1/communities/…` (`/mine`, `/mine/invitations`,
+ * `/invitations/…`): una comunidad con ese alias quedaría tapada por ellos.
  */
-const RESERVED_SLUGS = new Set(["mine"]);
+const RESERVED_SLUGS = new Set(["mine", "invitations"]);
+
+/** Mensaje opcional de una solicitud de ingreso (F3). */
+export const COMMUNITY_JOIN_MESSAGE_MAX_LENGTH = 1000;
+/** Caducidad de las invitaciones (Q-4, R-3). */
+export const COMMUNITY_INVITATION_TTL_DAYS = 14;
+const EMAIL_MAX_LENGTH = 254;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type Viewer = { id: string; role?: string | null } | null;
 
@@ -145,6 +152,88 @@ export function canUnlinkCommunityResource(
 	if (!viewer) return false;
 	if (canManageCommunity(viewer, community, membership)) return true;
 	return membership === "member" && link.addedBy === viewer.id;
+}
+
+/**
+ * Aceptar o rechazar solicitudes de ingreso (RF-015, Q-13): los
+ * administradores de la comunidad y el `admin`. Un miembro o un `curator` sin
+ * pertenencia, no.
+ */
+export function canDecideJoinRequest(
+	viewer: Viewer,
+	community: CommunityAccessTarget,
+	membership: MembershipRole,
+) {
+	return (
+		canManageCommunity(viewer, community, membership) &&
+		(community.status === "draft" || community.status === "published")
+	);
+}
+
+/**
+ * Invitar por correo (Q-4): los miembros en una comunidad publicada; quien la
+ * gestiona, también mientras está en borrador.
+ */
+export function canInviteToCommunity(
+	viewer: Viewer,
+	community: CommunityAccessTarget,
+	membership: MembershipRole,
+) {
+	if (!viewer) return false;
+	if (canDecideJoinRequest(viewer, community, membership)) return true;
+	return membership === "member" && community.status === "published";
+}
+
+/** Ver las invitaciones pendientes de la comunidad, con su correo. */
+export function canViewCommunityInvitations(
+	viewer: Viewer,
+	community: CommunityAccessTarget,
+	membership: MembershipRole,
+) {
+	return canDecideJoinRequest(viewer, community, membership);
+}
+
+/** Revocar una invitación pendiente: quien la envió o quien gestiona. */
+export function canRevokeCommunityInvitation(
+	viewer: Viewer,
+	community: CommunityAccessTarget,
+	membership: MembershipRole,
+	invitation: { invitedBy?: string | null },
+) {
+	if (!viewer) return false;
+	if (canDecideJoinRequest(viewer, community, membership)) return true;
+	return !!invitation.invitedBy && invitation.invitedBy === viewer.id;
+}
+
+/**
+ * Correo de una invitación recortado y en minúsculas, o null si no lo
+ * parece. Se compara igual con el de la cuenta al aceptarla (R-6).
+ */
+export function normalizeInvitationEmail(value: unknown): string | null {
+	if (typeof value !== "string") return null;
+	const email = value.trim().toLowerCase();
+	if (email.length > EMAIL_MAX_LENGTH || !EMAIL_PATTERN.test(email)) {
+		return null;
+	}
+	return email;
+}
+
+/** Mensaje opcional de la solicitud de ingreso: vacío se guarda como null. */
+export function validateJoinRequestMessage(
+	value: unknown,
+): { ok: true; message: string | null } | { ok: false; error: string } {
+	if (value === undefined || value === null) return { ok: true, message: null };
+	if (typeof value !== "string") {
+		return { ok: false, error: "El mensaje debe ser texto" };
+	}
+	const message = value.trim();
+	if (message.length > COMMUNITY_JOIN_MESSAGE_MAX_LENGTH) {
+		return {
+			ok: false,
+			error: `El mensaje supera ${COMMUNITY_JOIN_MESSAGE_MAX_LENGTH} caracteres`,
+		};
+	}
+	return { ok: true, message: message || null };
 }
 
 /**

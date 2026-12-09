@@ -12,6 +12,7 @@ import {
 import { user } from "../schema/auth.ts";
 import {
 	communities,
+	communityJoinRequests,
 	communityKnowledgeAreas,
 	communityMembers,
 	communityResources,
@@ -237,6 +238,35 @@ async function writeCommunityMetadata(
 }
 
 /**
+ * Solicitudes de creación pendientes que puede tener a la vez una cuenta
+ * (F3). Frena el abuso sin limitar a quien espera una respuesta.
+ */
+export const COMMUNITY_PENDING_REQUESTS_LIMIT = 3;
+
+async function lockUser(db: DrizzleDB, userId: string) {
+	await db
+		.select({ id: user.id })
+		.from(user)
+		.where(eq(user.id, userId))
+		.for("update");
+}
+
+async function assertPendingRequestsBelowLimit(db: DrizzleDB, userId: string) {
+	const [row] = await db
+		.select({ count: sql<number>`count(*)` })
+		.from(communities)
+		.where(
+			and(eq(communities.createdBy, userId), eq(communities.status, "pending")),
+		);
+	if (Number(row?.count ?? 0) >= COMMUNITY_PENDING_REQUESTS_LIMIT) {
+		throw new CommunityError(
+			`Ya tienes ${COMMUNITY_PENDING_REQUESTS_LIMIT} solicitudes de comunidad pendientes: espera a que se revisen`,
+			409,
+		);
+	}
+}
+
+/**
  * Solicitud de creación (RF-010, RF-011): queda en `pending`, sin miembros,
  * hasta que un `admin` la apruebe.
  */
@@ -255,6 +285,10 @@ export async function createCommunityRequest(
 	const slug = data.slug || `${buildSlug(data.title)}-${id.slice(0, 8)}`;
 	const now = new Date();
 	await db.transaction(async (tx: DrizzleDB) => {
+		// Bloquear la cuenta serializa dos solicitudes simultáneas de la misma
+		// persona: las dos no pueden ver hueco a la vez.
+		await lockUser(tx, data.createdBy);
+		await assertPendingRequestsBelowLimit(tx, data.createdBy);
 		if (await slugTaken(tx, slug)) throw slugConflict();
 		await tx.insert(communities).values({
 			id,
@@ -427,6 +461,9 @@ export async function resubmitCommunity(
 	userId: string,
 ) {
 	await db.transaction(async (tx: DrizzleDB) => {
+		// Primero la cuenta y luego la comunidad, el mismo orden que la baja y
+		// el bloqueo de la cuenta (`draftCommunitiesWithoutActiveAdmin`).
+		await lockUser(tx, userId);
 		const community = await lockCommunity(tx, id);
 		if (community.status !== "rejected" || community.createdBy !== userId) {
 			throw new CommunityError(
@@ -434,6 +471,7 @@ export async function resubmitCommunity(
 				409,
 			);
 		}
+		await assertPendingRequestsBelowLimit(tx, userId);
 		await tx
 			.update(communities)
 			.set({
@@ -654,7 +692,22 @@ export async function listUserCommunities(db: DrizzleDB, userId: string) {
 			),
 		)
 		.orderBy(desc(communities.createdAt), asc(communities.id));
-	return { memberships, requests };
+	// Solicitudes de ingreso pendientes (F3), para poder retirarlas.
+	const joinRequests = await db
+		.select({
+			communityId: communities.id,
+			slug: communities.slug,
+			title: communities.title,
+			createdAt: communityJoinRequests.createdAt,
+		})
+		.from(communityJoinRequests)
+		.innerJoin(
+			communities,
+			eq(communities.id, communityJoinRequests.communityId),
+		)
+		.where(eq(communityJoinRequests.userId, userId))
+		.orderBy(desc(communityJoinRequests.createdAt), asc(communities.id));
+	return { memberships, requests, joinRequests };
 }
 
 /** Enlace existente, para decidir quién puede quitarlo. */
