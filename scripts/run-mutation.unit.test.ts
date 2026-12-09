@@ -248,6 +248,14 @@ describe("configuración de Stryker (tools/mutation/components.mjs)", () => {
 		expect(options.testFiles).toEqual(COMPONENTS.db.testFiles);
 	});
 
+	test("los tests de la API cuentan para db, con el preload de workspaces (#678)", async () => {
+		expect(COMPONENTS.db.testFiles).toContain("apps/api/src/**/*.unit.test.ts");
+		const { bunArgs } = buildStrykerOptions("db", {}).bun;
+		const preload = bunArgs[bunArgs.indexOf("--preload") + 1] ?? "";
+		expect(preload).toEndWith("/scripts/mutation-workspace-preload.ts");
+		expect(await Bun.file(preload).exists()).toBe(true);
+	});
+
 	test("puntúa con el runner de Bun, cobertura por test y sin incremental", () => {
 		const options = buildStrykerOptions("api", {});
 		expect(options.testRunner).toBe("bun");

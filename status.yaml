@@ -5732,3 +5732,13 @@ tasks:
       Test nuevo con unzip -t sobre un .elpx de demo. generate-elpx.ts,
       medido aparte: 21,77 % (372 mutantes), casi todos los supervivientes en
       textos de progreso y contenido de demo.
+  T-2026-12-09-07390214:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "Pruebas de mutación: los tests de la API cuentan para packages/db con un preload de workspaces (#678)"
+    status: Done
+    related: ["#678", "#674", "ADR-0053"]
+    notes: >
+      scripts/mutation-workspace-preload.ts lleva @procomun/* a la copia del
+      sandbox. db pasa del 50,06 % al 75,96 % (48 min 47 s). Pendiente: la fuga
+      asíncrona de elpx-fixtures.unit.test.ts que el runner señala.

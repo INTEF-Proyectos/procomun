@@ -3,10 +3,12 @@
  * componentes y opciones. La leen stryker.config.mjs (Stryker, con Node) y
  * scripts/run-mutation.ts (el orquestador, con Bun).
  *
- * Cada componente se mide solo con los tests de su propio workspace: en el
- * sandbox de Stryker, `@procomun/db` resuelve a packages/db original y no a la
- * copia mutada, así que un test de la API nunca ve un mutante de packages/db.
+ * En el sandbox de Stryker, `@procomun/db` resolvería al packages/db original y
+ * no a la copia mutada; scripts/mutation-workspace-preload.ts lo corrige (#678),
+ * así que los tests de otro workspace también cuentan.
  */
+
+import { fileURLToPath } from "node:url";
 
 const TEST_FILE_EXCLUSIONS = [
 	"!**/*.test.ts",
@@ -50,6 +52,10 @@ export const COMPONENTS = {
 		testFiles: [
 			"packages/db/src/**/*.unit.test.ts",
 			"packages/db/src/**/*.integration.test.ts",
+			// La API usa packages/db (validation.ts sobre todo): sus tests también
+			// matan mutantes de db gracias a scripts/mutation-workspace-preload.ts.
+			"apps/api/src/**/*.unit.test.ts",
+			"apps/api/src/**/*.integration.test.ts",
 		],
 	},
 	frontend: {
@@ -86,6 +92,10 @@ export const COMPONENTS = {
 
 /** Directorio de trabajo de las mutaciones: informes, sandbox y temporales. */
 export const MUTATION_DIR = ".mutation";
+
+const WORKSPACE_PRELOAD = fileURLToPath(
+	new URL("../../scripts/mutation-workspace-preload.ts", import.meta.url),
+);
 
 /**
  * Límite blando de memoria por proceso `bun test`. Sin mutantes, la suite de
@@ -190,8 +200,10 @@ export function buildStrykerOptions(name, env = process.env) {
 		tempDirName: `${MUTATION_DIR}/tmp/${name}`,
 		cleanTempDir: true,
 		bun: {
-			// Mismo límite por test que scripts/run-bun-suite.ts.
-			bunArgs: ["--timeout", "30000"],
+			// Mismo límite por test que scripts/run-bun-suite.ts. El preload hace que
+			// `@procomun/*` resuelva a la copia mutada del sandbox, no al original
+			// (#678).
+			bunArgs: ["--timeout", "30000", "--preload", WORKSPACE_PRELOAD],
 			// La prueba en seco ejecuta los tests de uno en uno.
 			timeout: 30 * 60_000,
 			maxChildRss: positiveInt(
