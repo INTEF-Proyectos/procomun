@@ -18,6 +18,7 @@ La cobertura de líneas solo dice qué líneas se ejecutaron. Un test que llama 
 | Configuración | `tools/mutation/components.mjs` | Opciones comunes y componentes (qué se muta y con qué tests) |
 | Punto de entrada | `tools/mutation/stryker.config.mjs` | Lo que lee Stryker. Elige el componente por `MUTATION_COMPONENT` |
 | Preload de workspaces | `scripts/mutation-workspace-preload.ts` | En el sandbox, hace que `@procomun/*` resuelva a la copia mutada y no al original (#678) |
+| Instantánea de PGlite | `apps/api/src/test-pglite-snapshot.ts` | El preload de los tests carga el esquema ya creado en vez de arrancar PGlite desde cero: cada mutante lanza un `bun test` y ahorra de 1 a 7 s (#694, ADR-0054) |
 | Orquestador | `scripts/run-mutation.ts` | Ejecuta los componentes, calcula las métricas y escribe el resumen |
 | CI | `.github/workflows/mutation-testing.yml` | Ejecución manual y semanal |
 
