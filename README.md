@@ -233,6 +233,17 @@ bun run test:integration
 bun run test:e2e
 ```
 
+### Pruebas de mutación
+
+Miden si los tests detectan cambios en el código, no solo si lo ejecutan. Usan StrykerJS desde un entorno aislado en `tools/mutation` y necesitan Node.js 22 o posterior. No forman parte de `make test`: tardan de minutos a horas.
+
+```bash
+make test-mutation              # todos los componentes habilitados
+make test-mutation-db           # o api, frontend, cli, thumbnailer
+```
+
+Guía, interpretación de informes y limitaciones: [`docs/operaciones/mutation-testing.md`](docs/operaciones/mutation-testing.md) y [ADR-0053](docs/negocio/decisiones/0053-pruebas-de-mutacion-strykerjs.md).
+
 ## Documentación clave
 
 - [`docs/producto/roadmap.md`](docs/producto/roadmap.md): estado funcional y evolución del producto

@@ -39,6 +39,22 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
 
+  # Entorno aislado de StrykerJS (ADR-0053): su propio package.json y bun.lock,
+  # fuera de los workspaces. Una PR semanal agrupada para todo el entorno:
+  # core, runner y métricas deben subir juntos.
+  - package-ecosystem: "bun"
+    directory: "/tools/mutation"
+    schedule:
+      interval: "weekly"
+    groups:
+      mutation-tools:
+        patterns: ["*"]
+    # El runner de Bun exige typescript < 7 (peer). El proyecto sigue en 7;
+    # este TypeScript 6 solo lo usa Stryker para leer tsconfig.json.
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: "npm"
     directory: "/"
     schedule:

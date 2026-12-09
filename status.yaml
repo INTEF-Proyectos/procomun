@@ -5711,3 +5711,14 @@ tasks:
       Añadir, quitar y reordenar recursos comprueban el permiso sobre la
       colección bloqueada en la misma transacción. Los feeds de colección
       exigen revalidación (no-cache). Pruebas de regresión, tipos y Biome en verde.
+  T-2026-12-08-21130713:
+    date: 2026-12-08
+    agent: "qa-validacion + devops-sre"
+    task: "Pruebas de mutación con StrykerJS y el runner de Bun: configuración por componente, workflow manual y semanal, línea base y refuerzo de tests (#674)"
+    status: Done
+    related: ["#674", "ADR-0053"]
+    notes: >
+      Entorno aislado en tools/mutation (Stryker 10.1.1 y TypeScript 6 solo
+      para Stryker). Línea base en docs/casos/mutation-testing/validation.md,
+      sin umbral obligatorio. Pendiente: no regresión por componente, islas
+      del frontend y mutantes entre workspaces.

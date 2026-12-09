@@ -1,0 +1,13 @@
+{
+	"name": "procomun-mutation-tools",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"description": "Entorno aislado de StrykerJS para las pruebas de mutación (ADR-0053). No es un workspace: no entra en bun.lock raíz ni en las imágenes Docker.",
+	"devDependencies": {
+		"@hughescr/stryker-bun-runner": "1.8.3",
+		"@stryker-mutator/core": "10.1.1",
+		"mutation-testing-metrics": "3.8.4",
+		"typescript": "6.0.3"
+	}
+}

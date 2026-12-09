@@ -29,7 +29,14 @@
 		"test:e2e:webkit": "bunx --bun playwright test --project=webkit",
 		"test:e2e:all": "bunx --bun playwright test",
 		"test:e2e:preflight": "bun run scripts/check-e2e-env.ts",
-		"check-coverage": "bun run scripts/check-coverage.ts"
+		"check-coverage": "bun run scripts/check-coverage.ts",
+		"mutation:deps": "bun install --frozen-lockfile --cwd tools/mutation",
+		"test:mutation": "bun run paraglide:compile && bun run scripts/run-mutation.ts all",
+		"test:mutation:api": "bun run scripts/run-mutation.ts api",
+		"test:mutation:db": "bun run scripts/run-mutation.ts db",
+		"test:mutation:frontend": "bun run paraglide:compile && bun run scripts/run-mutation.ts frontend",
+		"test:mutation:cli": "bun run scripts/run-mutation.ts cli",
+		"test:mutation:thumbnailer": "bun run scripts/run-mutation.ts thumbnailer"
 	},
 	"workspaces": [
 		"apps/*",
