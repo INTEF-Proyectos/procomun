@@ -227,6 +227,7 @@ function buildMockDeps(
 		}),
 		repo: {
 			backfillLegacyEducationalAreas: async () => [],
+			setLegacyResourceViewCount: async () => "unchanged" as const,
 			findLegacyResourceByExternalId: async () => null,
 			importLegacyResourceWithElpx: async () => ({
 				resourceId: "mock-resource-id",
@@ -491,6 +492,7 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 			}) as Deps["processElpxUpload"],
 			repo: {
 				backfillLegacyEducationalAreas: async () => [],
+				setLegacyResourceViewCount: async () => "unchanged" as const,
 				findLegacyResourceByExternalId: async () => null,
 				getElpxProjectByHash: async () => null,
 				fixLegacyResourceLanguage: async () => ({
@@ -529,6 +531,7 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 		const deps = buildMockDeps(storageDir, {
 			repo: {
 				backfillLegacyEducationalAreas: async () => [],
+				setLegacyResourceViewCount: async () => "unchanged" as const,
 				findLegacyResourceByExternalId: async () => ({
 					id: "existing-id",
 					slug: "existing",
@@ -564,6 +567,76 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 		expect(importCalled).toBe(false);
 	});
 
+	describe("visitas históricas al reimportar (#645)", () => {
+		function depsWithVisits(
+			legacyViewCount: number | null,
+			calls: Array<[string, number, boolean | undefined]>,
+		) {
+			const base = buildMockDeps(storageDir);
+			const map = base.mapLegacyRecord;
+			return buildMockDeps(storageDir, {
+				mapLegacyRecord: ((json: LegacyOdeJson, fallback: string) => {
+					const mapped = map(json, fallback);
+					return {
+						...mapped,
+						resource: { ...mapped.resource, legacyViewCount },
+					};
+				}) as Deps["mapLegacyRecord"],
+				repo: {
+					...base.repo,
+					findLegacyResourceByExternalId: async () => ({
+						id: "existing-id",
+						slug: "existing",
+						createdBy: null,
+					}),
+					setLegacyResourceViewCount: async (_db, id, count, options) => {
+						calls.push([id, count, options?.dryRun]);
+						return options?.dryRun ? "would_update" : "updated";
+					},
+				},
+			});
+		}
+
+		test("actualiza las visitas de origen del recurso ya importado y lo cuenta", async () => {
+			const calls: Array<[string, number, boolean | undefined]> = [];
+			const report = await runImportLegacyProcomun(
+				{ sourceDir: dir, dryRun: false },
+				depsWithVisits(546, calls),
+			);
+
+			expect(calls).toEqual([["existing-id", 546, false]]);
+			expect(report.totals.skippedExisting).toBe(1);
+			expect(report.totals.legacyViewsUpdated).toBe(1);
+			expect(report.records[0]).toMatchObject({
+				outcome: "skipped_existing",
+				legacyViews: "updated",
+			});
+		});
+
+		test("en seco no escribe y lo cuenta como pendiente", async () => {
+			const calls: Array<[string, number, boolean | undefined]> = [];
+			const report = await runImportLegacyProcomun(
+				{ sourceDir: dir, dryRun: true },
+				depsWithVisits(546, calls),
+			);
+
+			expect(calls).toEqual([["existing-id", 546, true]]);
+			expect(report.totals.legacyViewsUpdated).toBe(1);
+			expect(report.records[0]).toMatchObject({ legacyViews: "would_update" });
+		});
+
+		test("sin visits en el JSON conserva las ya importadas", async () => {
+			const calls: Array<[string, number, boolean | undefined]> = [];
+			const report = await runImportLegacyProcomun(
+				{ sourceDir: dir, dryRun: false },
+				depsWithVisits(null, calls),
+			);
+
+			expect(calls).toEqual([]);
+			expect(report.totals.legacyViewsUpdated).toBe(0);
+		});
+	});
+
 	test("--dry-run no llama a processElpxUpload ni a importLegacyResourceWithElpx", async () => {
 		let processCalled = false;
 		let importCalled = false;
@@ -574,6 +647,7 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 			}) as Deps["processElpxUpload"],
 			repo: {
 				backfillLegacyEducationalAreas: async () => [],
+				setLegacyResourceViewCount: async () => "unchanged" as const,
 				findLegacyResourceByExternalId: async () => null,
 				getElpxProjectByHash: async () => null,
 				fixLegacyResourceLanguage: async () => ({
@@ -835,6 +909,7 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 			})) as Deps["mapLegacyRecord"],
 			repo: {
 				backfillLegacyEducationalAreas: async () => [],
+				setLegacyResourceViewCount: async () => "unchanged" as const,
 				findLegacyResourceByExternalId: async () => null,
 				importLegacyResourceWithElpx: async () => {
 					calls++;
@@ -933,6 +1008,7 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 			}) as Deps["removeElpxExtraction"],
 			repo: {
 				backfillLegacyEducationalAreas: async () => [],
+				setLegacyResourceViewCount: async () => "unchanged" as const,
 				findLegacyResourceByExternalId: async () => null,
 				// Ambas ejecuciones ven "no existe" — la carrera pasa el pre-check.
 				getElpxProjectByHash: async () => null,

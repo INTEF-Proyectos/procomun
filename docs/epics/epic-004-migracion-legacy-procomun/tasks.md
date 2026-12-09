@@ -261,3 +261,9 @@ Los JSON/`.elpx` de `ode-export/` contienen datos personales reales (nombres y e
 
 - [x] La pestaña «Mis colecciones» sale siempre a autores y editores, aunque no tengan colecciones, para que sepan que existe.
 - [x] Sin colecciones y sin búsqueda, la tabla explica que ahí aparecerán sus itinerarios del Procomún antiguo cuando se importen.
+
+## Visitas históricas de recursos y artículos — 2026-12-09 (#645)
+
+- [x] El mapper lee `visits` de los ODE y de los artículos; un valor no válido se ignora con aviso.
+- [x] Al reimportar, las visitas de origen se actualizan sin tocar las contadas en la plataforma nueva ni la fecha de edición.
+- [x] El informe cuenta los recursos cuyas visitas de origen cambian (`legacyViewsUpdated`).

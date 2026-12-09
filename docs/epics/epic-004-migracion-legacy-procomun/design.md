@@ -399,3 +399,12 @@ La regla de propietario del apartado de itinerarios se actualiza con la atribuci
 Sustituye la fila «`knowledgeArea`, `labelsStr`, `learningContext`, `educationalDescription` — Se descartan» del apartado de itinerarios. Las colecciones ya tienen áreas de conocimiento, palabras clave del catálogo y clasificación educativa, y el importador las rellena como se describe en `epic-001-mvp-recursos-metadatos-minimos/features/collection-metadata/import.md`. `educationalDescription` se añade a la descripción de la colección.
 
 En el informe, `discardedFields` pasa a listar los campos con algún valor que no se ha podido importar, y el nuevo `metadataIssues` da el detalle por campo (`unmatched`, `ambiguous`, `overLimit`, `eleOutsideSpanish`), sin valores de origen. `totals.discardedMetadata` cuenta los registros con incidencias en `knowledgeArea`, `labelsStr` o `learningContext`.
+
+## Visitas de los recursos y artículos — 2026-12-09 (#645)
+
+El JSON de recursos (ODE) y artículos (POST) trae el campo `visits`, un entero con las visitas del Procomún antiguo. Se guarda aparte de las contadas en la plataforma nueva, como en ADR-0044 (#421) y en los itinerarios (#574).
+
+- Mapeo: `visits` pasa a `legacyViewCount`. Un valor que no sea un entero entre 0 y el máximo de INTEGER se ignora con el aviso «visits no válido: se ignora», sin bloquear el registro. Sin el campo queda nulo y no hay aviso.
+- Alta: `importLegacyResourceWithElpx` guarda `resource_view_counts.legacy_view_count`, como ya hacía desde #421.
+- Reimportación: en un recurso ya importado, `setLegacyResourceViewCount` solo cambia `legacy_view_count` si el origen trae otro valor. No toca `view_count` (las visitas contadas aquí) ni `resources.updated_at`. Si el JSON no trae el campo, conserva el valor importado. Así se rellenan también los recursos importados antes de que el exportador diera las visitas.
+- Informe: `totals.legacyViewsUpdated` cuenta los ya importados cuyas visitas cambian (en seco, los que cambiarían), y cada registro omitido lleva `legacyViews` (`updated`, `would_update` o `unchanged`).
