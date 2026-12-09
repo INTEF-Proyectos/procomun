@@ -17,6 +17,7 @@ const USERS = {
 	ana: { id: `${PREFIX}-ana`, role: "reader" },
 	bea: { id: `${PREFIX}-bea`, role: "author" },
 	carlos: { id: `${PREFIX}-carlos`, role: "curator" },
+	dora: { id: `${PREFIX}-dora`, role: "reader" },
 	admin: { id: `${PREFIX}-admin`, role: "admin" },
 } as const;
 type Actor = keyof typeof USERS | null;
@@ -149,12 +150,12 @@ describe("solicitar una comunidad (RF-010 a RF-013)", () => {
 	});
 
 	test("cualquier cuenta la solicita, también un reader, y queda pendiente", async () => {
-		const created = await requestCommunity("ana");
+		const created = await requestCommunity("dora");
 		expect(created.status).toBe("pending");
 	});
 
 	test("los datos inválidos dan 400", async () => {
-		const res = await call("ana", "POST", base, {
+		const res = await call("dora", "POST", base, {
 			title: "",
 			visibility: "secreta",
 		});
@@ -203,11 +204,11 @@ describe("solicitar una comunidad (RF-010 a RF-013)", () => {
 	});
 
 	test("una pendiente solo la ven quien la pidió y el admin, y no sale en el listado", async () => {
-		const { slug } = await requestCommunity("ana");
+		const { slug } = await requestCommunity("dora");
 		expect((await call(null, "GET", `${base}/${slug}`)).status).toBe(404);
 		expect((await call("bea", "GET", `${base}/${slug}`)).status).toBe(404);
 		expect((await call("carlos", "GET", `${base}/${slug}`)).status).toBe(404);
-		expect((await call("ana", "GET", `${base}/${slug}`)).status).toBe(200);
+		expect((await call("dora", "GET", `${base}/${slug}`)).status).toBe(200);
 		expect((await call("admin", "GET", `${base}/${slug}`)).status).toBe(200);
 		const list = (await (
 			await call(null, "GET", `${base}?limit=100`)
@@ -218,16 +219,16 @@ describe("solicitar una comunidad (RF-010 a RF-013)", () => {
 	});
 
 	test("quien la pidió no se la aprueba con llamadas directas a la API", async () => {
-		const { id, slug } = await requestCommunity("ana");
+		const { id, slug } = await requestCommunity("dora");
 		expect(
 			(
-				await call("ana", "PATCH", `${base}/${slug}/status`, {
+				await call("dora", "PATCH", `${base}/${slug}/status`, {
 					status: "published",
 				})
 			).status,
 		).toBe(403);
 		expect(
-			(await call("ana", "POST", `/api/admin/communities/${id}/approve`))
+			(await call("dora", "POST", `/api/admin/communities/${id}/approve`))
 				.status,
 		).toBe(403);
 		expect(
@@ -235,7 +236,7 @@ describe("solicitar una comunidad (RF-010 a RF-013)", () => {
 				.status,
 		).toBe(403);
 		const detail = (await (
-			await call("ana", "GET", `${base}/${slug}`)
+			await call("dora", "GET", `${base}/${slug}`)
 		).json()) as {
 			status: string;
 		};

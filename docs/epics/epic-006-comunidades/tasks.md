@@ -36,11 +36,11 @@ Depende de F1.
 ## F3 — Solicitudes, aprobación e invitaciones (#493)
 Depende de F1; la interfaz se apoya en F2.
 - [ ] Cola «Solicitudes de comunidad» en el panel de administración: aprobar (el creador pasa a administrador) y rechazar con motivo.
-- [ ] Límite de solicitudes de creación pendientes por usuario.
-- [ ] Solicitudes de ingreso a privadas: crear, cancelar, aceptar y rechazar.
-- [ ] Invitaciones con token, caducidad y respuesta igual exista o no la cuenta; borrado del correo al cerrarse.
+- [x] Límite de solicitudes de creación pendientes por usuario.
+- [x] Solicitudes de ingreso a privadas: crear, cancelar, aceptar y rechazar.
+- [x] Invitaciones con token, caducidad y respuesta igual exista o no la cuenta; borrado del correo al cerrarse.
 - [ ] Lista «Sin administrador» en el panel y asignación de administrador por un `admin`.
-- [ ] Tests de integración de cada flujo, incluidos los 403/404 por API directa.
+- [x] Tests de integración de cada flujo, incluidos los 403/404 por API directa.
 
 ## F4 — Importador de comunidades (#495)
 Depende de F1, de #488 (usuarios), #517 (artículos) y de Q-11 (correspondencia de IDs Drupal).
@@ -67,14 +67,14 @@ Depende de F1, de #488 (usuarios), #517 (artículos) y de Q-11 (correspondencia 
 - [x] Incorporación directa a las públicas marcada como provisional en requisitos, ADR-0050 y validación (`design.md` R-4).
 - [ ] Resolver Q-8, Q-13 y Q-14 con negocio (y Q-14 con la responsable legal).
 - [x] F1: envolver `softDeleteUser` en una transacción que también pase a `draft` las comunidades sin administrador, con sus pruebas.
-- [ ] F3: borrado del correo y del token en cada estado de cierre de las invitaciones, y de la solicitud al cerrarse, con sus pruebas.
+- [x] F3: borrado del correo y del token en cada estado de cierre de las invitaciones, y de la solicitud al cerrarse, con sus pruebas.
 - [ ] F4: `community_legacy_relations` con estado `pending`/`applied` y pruebas de reimportación de R-1.
 
 ## Segunda revisión de #578 — 2026-11-18
 - [x] Identidad por UID legado y conflicto UID/correo pendiente de revisión sin guardar el correo (`design.md` R-5, RF-038).
 - [x] Invitaciones solo con cuenta activa y correo verificado, en ambas vías y en el servidor (`design.md` R-6, RF-039).
 - [ ] F4: resolver por UID, `identity_conflict` en `community_legacy_relations` y las cinco pruebas de R-5.
-- [ ] F3: función de servidor única para listar y aceptar invitaciones con correo verificado y las cinco pruebas de R-6.
+- [x] F3: función de servidor única para listar y aceptar invitaciones con correo verificado y las cinco pruebas de R-6.
 - [ ] Q-15: confirmar con #577 la regla común de identidad por UID.
 
 ## Tercera revisión de #578 — 2026-11-18
@@ -101,11 +101,31 @@ Estado de la épica: **F1 en revisión**. F2, F3 y F4 pendientes.
 
 Pendiente, y cambia por las respuestas de #493:
 
-- [ ] F3: unirse a una pública también es por solicitud (Q-13). Lo resuelve el mismo `POST …/membership` de las privadas.
-- [ ] F3: los miembros también invitan (Q-4).
+- [x] F3: unirse a una pública también es por solicitud (Q-13). Lo resuelve el mismo `POST …/membership` de las privadas.
+- [x] F3: los miembros también invitan (Q-4).
 - [ ] F2: «Está en las comunidades…» en la ficha del recurso, solo con las públicas (Q-1).
 - [ ] F4: IDs `[idDrupal: idElasticSearch]` de recursos, artículos e itinerarios (Q-11); solo `labelsStr` de `metadata`; imagen por ruta relativa.
 - [ ] Q-14 con la responsable legal; Q-15 y Q-16.
 
 Deuda: si crece el número de comunidades, FTS con `search_vector` en el listado.
 
+
+## F3 — 2026-12-09
+
+Estado de la épica: **F1 y F3 en revisión** (F3 va sobre la rama de F1). F2 y F4 pendientes.
+
+- [x] `POST …/membership` crea siempre una solicitud, también en las públicas (Q-13). Retirar con `DELETE …/membership`; la bandeja y la decisión en `…/join-requests`.
+- [x] Al aceptar, rechazar o retirar se borra la fila con su mensaje en la misma transacción; aceptar crea la membresía ahí mismo (R-3).
+- [x] Invitaciones por correo de miembros, administradores y `admin`, como miembro y a 14 días (Q-4). Solo el SHA-256 del token; el token va en el enlace del correo, en el fragmento.
+- [x] Cerrar una invitación (aceptada, rechazada, revocada o caducada) borra el correo y el hash; un test por cada estado.
+- [x] Una sola función de servidor aplica R-6 en el enlace y en «Mis comunidades», y se repite dentro de la transacción al responder. Las cinco pruebas de R-6.
+- [x] La respuesta al invitar es la misma exista o no una cuenta con ese correo, o sea ya miembro.
+- [x] Límite de tres solicitudes de creación pendientes por cuenta, también al reenviar.
+- [x] `canDecideJoinRequest`, `canInviteToCommunity`, `canViewCommunityInvitations` y `canRevokeCommunityInvitation`, con pruebas por actor. Ampliación en ADR-0008.
+- [x] `communities:expire-invitations` en el CLI, la ayuda y el README.
+- [x] Alias `mine` e `invitations` reservados.
+- [ ] Cola «Solicitudes de comunidad» y lista «Sin administrador» en el panel: la API está desde F1; la interfaz va en F2.
+- [ ] Interfaz del enlace de invitación, «Mis comunidades» y bandeja de solicitudes (F2).
+- [ ] Programar `communities:expire-invitations` en el cron del despliegue.
+
+Riesgos y deuda: sin límite de invitaciones por persona; Q-14 sigue pendiente con la responsable legal.

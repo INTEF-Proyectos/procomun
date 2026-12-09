@@ -47,6 +47,18 @@ describe("registerRoutes", () => {
 		}
 	});
 
+	test("monta las solicitudes e invitaciones de comunidades, con sesión obligatoria (#493, F3)", async () => {
+		const app = new Hono<AuthEnv>();
+		registerRoutes(app);
+		const mine = await app.request("/api/v1/communities/mine/invitations");
+		expect(mine.status).toBe(401);
+		const byToken = await app.request(
+			"/api/v1/communities/invitations/by-token/accept",
+			{ method: "POST", body: JSON.stringify({ token: "t" }) },
+		);
+		expect(byToken.status).toBe(401);
+	});
+
 	test("expone el catálogo de áreas de conocimiento sin sesión (#448)", async () => {
 		const app = new Hono<AuthEnv>();
 		registerRoutes(app);
