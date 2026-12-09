@@ -285,3 +285,22 @@ La diferencia de puntuación de la implementación final es un solo mutante: el 
   El último test falló antes de conectar el preload (`PGLITE_SNAPSHOT` sin definir) y pasa después.
 * `make test`: 2553 tests en verde, cobertura de líneas del 93,35 %. Lint y tipos limpios.
 * `make test` apenas cambia: arranca un proceso por suite.
+
+## 12. Fallow y mutator como alternativas (2026-12-09, #695)
+
+Se midieron [Fallow](https://fallow.tools/docs/cli/mutation/) 3.55.0 y [mizchi/mutator](https://github.com/mizchi/mutator) 0.5.7 contra Stryker sobre cinco módulos, en frío y con caché, y con y sin la instantánea de PGlite del apartado 11. Las tablas completas, el método y los criterios para reevaluar están en el ADR-0053, «Revisión 2026-12-09».
+
+**Resumen:**
+
+* **Stryker es el más rápido en los cinco módulos.**
+  * `permissions.ts`, con estáticos: 1 min 33 s frente a 30 min 40 s de Fallow.
+  * `validation.ts`: 10 min 30 s frente a 53 min 40 s.
+  * `import-legacy-procomun.ts`: 12 min 12 s frente a 19 min 50 s, y con instantánea 6 min 16 s frente a 9 min 29 s.
+* **Fallow con caché** baja a 1 s o 17 s cuando todos sus mutantes acaban limpios. No guarda `timeout`, `flaky` ni `pending`, así que en `validation.ts` la segunda ejecución tardó más que la primera.
+* **Las puntuaciones coinciden donde los dos generan los mismos mutantes:** 74,6 % frente a 74,9 % en `import-legacy-procomun.ts`, y 92,31 % frente a 92,08 % en `elpx-safe-extract.ts` con instantánea.
+  * Fallow dio un 99 % en `elpx-safe-extract.ts` bajo carga, y bajó al repetirlo.
+* **mutator** hizo la prueba en seco de los 270 ficheros de test para mutar uno y falló en 37 tests de PGlite.
+
+**Hallazgo lateral.** La prueba en seco de `db` con los tests de la API rozaba los 5 min por defecto de Stryker y fallaba con la máquina cargada. Corregido en #683 con `dryRunTimeoutMinutes: 30`. Con la corrección, `validation.ts` termina en 10 min 30 s, con un 82,45 %.
+
+Ningún cambio de código en este apartado.
