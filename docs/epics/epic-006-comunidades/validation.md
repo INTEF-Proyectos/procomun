@@ -95,6 +95,22 @@ Cada caso usa sus propios datos. El UID identifica a A y el correo del mismo JSO
 | Correo de invitación | Enlace con el token en el fragmento; el registro del transporte lo tacha; sin transporte no se envía | `apps/api/src/email/community-invitation.unit.test.ts` |
 | Caducidad programada | `communities:expire-invitations` cierra solo las vencidas, sin correo ni hash, e imprime solo el recuento | `apps/cli/src/commands/communities-expire-invitations.unit.test.ts` |
 
+## Validación de F2 — 2026-12-09
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| Q-1: «Está en las comunidades…» solo con públicas y publicadas | API con PGlite: solo salen las públicas publicadas y sin correos; lista vacía sin comunidades; 404 con el recurso en borrador o inexistente (en rojo antes de crear el endpoint) | `apps/api/src/routes/communities.unit.test.ts` |
+| Alias reservados `nueva` e `invitacion` | Unitarias (en rojo antes del cambio) | `packages/db/src/community-access.unit.test.ts`, `apps/frontend/src/lib/communities.unit.test.ts` |
+| Estado del listado en la URL, filtros activos, botones según `viewer`, formulario, token del fragmento y `safeReturnPath` | 17 unitarias | `apps/frontend/src/lib/communities.unit.test.ts` |
+| Cliente de la API | 10 unitarias: rutas, cuerpos, 404 como `null` y errores con mensaje | `apps/frontend/src/lib/community-api.unit.test.ts` |
+| Ficha: metadatos, modalidad con texto e icono, botones por actor, privada para quien no es miembro, miembros solo si se pueden ver, motivo del rechazo, idioma | 13 pruebas de componente | `apps/frontend/src/islands/communities/CommunityDetailIsland.unit.test.tsx` |
+| Listado, filtro por tipo, formulario, gestión (sin expulsarse), «Mis comunidades», enlace de invitación, ficha del recurso | 20 pruebas de componente | `apps/frontend/src/islands/communities/CommunityIslands.unit.test.tsx` |
+| Panel: solo `admin`; cola de solicitudes; «Sin administrador»; rechazo con motivo obligatorio | 5 pruebas de componente y 1 de `admin-sections` | `apps/frontend/src/islands/admin/AdminCommunitiesSection.unit.test.tsx`, `admin-sections.unit.test.ts` |
+| Navegación | «Comunidades» tras «Colecciones», activa por ruta, también en el pie | `apps/frontend/src/islands/app/AppShellIslands.unit.test.tsx` |
+| Flujo principal | e2e: una editora solicita una privada, el admin la aprueba, sale en el listado con «Privada», quien no es miembro ve la explicación, una lectora pide el ingreso, quien la administra lo acepta y la lectora ve el contenido | `e2e/tests/public/communities.e2e.ts` |
+
+Revisión manual con la base PGlite de desarrollo y capturas de escritorio y móvil (390 px). En las capturas se vio que la paginación con `hidden` seguía visible por el `display: flex` de las colecciones; se corrigió con `.community-pagination[hidden]`.
+
 ## Revisión de F1 — 2026-12-12
 
 | Requisito | Prueba | Fichero |
