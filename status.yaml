@@ -5722,3 +5722,13 @@ tasks:
       para Stryker). Línea base en docs/casos/mutation-testing/validation.md,
       sin umbral obligatorio. Pendiente: no regresión por componente, islas
       del frontend y mutantes entre workspaces.
+  T-2026-12-09-06161824:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "generate-elpx.ts usa zlib.crc32 y vuelve a entrar en las pruebas de mutación de la CLI (#679)"
+    status: Done
+    related: ["#679", "#674", "ADR-0053"]
+    notes: >
+      Test nuevo con unzip -t sobre un .elpx de demo. generate-elpx.ts,
+      medido aparte: 21,77 % (372 mutantes), casi todos los supervivientes en
+      textos de progreso y contenido de demo.

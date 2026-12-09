@@ -159,3 +159,17 @@ En `legacy-password.ts` siguen vivos los mutantes de `drupalBase64Encode` (secci
 * **Código productivo:** ningún fichero cambiado. Solo hay tests, configuración, scripts, documentación y CI.
 * **e2e:** no se han ejecutado, porque no cambia el comportamiento de la aplicación.
 * **Ficheros generados:** `.mutation/` y `tools/mutation/node_modules/` están ignorados y no aparecen en `git status`.
+
+## 8. `generate-elpx.ts` con `zlib.crc32` (2026-12-09, #679)
+
+El `crc32` propio de `apps/cli/src/commands/generate-elpx.ts` se sustituye por `zlib.crc32` (Node ≥ 22.2 y Bun). Se quita la exclusión del componente `cli`.
+
+* **Test nuevo:** `generate-elpx.unit.test.ts` genera un `.elpx` de demo y lo pasa por `unzip -t`. Falla con un CRC roto (`unzip` sale con 2) y pasa con `zlib.crc32`.
+* **Antes:** con el fichero mutado, la prueba en seco no terminaba (el test de la semilla pasaba de 60 s).
+* **Después:** `MUTATION_MUTATE=apps/cli/src/commands/generate-elpx.ts CI=1 make test-mutation-cli`, 4 workers, 14 min 25 s. Prueba en seco correcta.
+
+| Fichero | Puntuación | Sobre cubierto | Total | Killed | Survived | NoCoverage |
+|---|---:|---:|---:|---:|---:|---:|
+| `generate-elpx.ts` | 21,77 % | 23,48 % | 372 | 81 | 264 | 27 |
+
+Casi todos los supervivientes están en el texto de los mensajes de progreso y en el contenido de las páginas de demo, que ningún test comprueba. Es el generador de datos de demo de la semilla. No se refuerzan sus tests en este cambio.
