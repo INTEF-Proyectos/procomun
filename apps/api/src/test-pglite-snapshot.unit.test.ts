@@ -1,9 +1,10 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { createTables } from "@procomun/db/setup";
+import { pgliteSnapshot } from "./db.ts";
 import {
 	ensureSchemaSnapshot,
 	recordSchemaSql,
@@ -65,5 +66,29 @@ describe("instantánea del esquema de PGlite para los tests (#694)", () => {
 
 		expect(await ensureSchemaSnapshot(dir)).toBe(file);
 		expect(statSync(file).mtimeMs).toBe(built);
+	}, 60_000);
+
+	test("solo una base en memoria carga la instantánea (#699)", () => {
+		const env = { PGLITE_SNAPSHOT: "/tmp/x.tar.gz" };
+		expect(pgliteSnapshot("memory://", env)).toBe("/tmp/x.tar.gz");
+		expect(pgliteSnapshot("/srv/local-data", env)).toBeUndefined();
+		expect(pgliteSnapshot("memory://", {})).toBeUndefined();
+	});
+
+	test("por defecto se guarda en un directorio privado del usuario (#699)", () => {
+		const snapshotDir = path.dirname(process.env.PGLITE_SNAPSHOT ?? "");
+		expect(statSync(snapshotDir).mode & 0o777).toBe(0o700);
+		expect(statSync(snapshotDir).uid).toBe(process.getuid?.() ?? -1);
+	});
+
+	test("una instantánea corrupta se vuelve a crear (#699)", async () => {
+		const file = await ensureSchemaSnapshot(dir);
+		const bytes = await Bun.file(file).bytes();
+		writeFileSync(file, bytes.subarray(0, bytes.length >> 1));
+
+		expect(await ensureSchemaSnapshot(dir)).toBe(file);
+		const pglite = new PGlite("memory://", { loadDataDir: Bun.file(file) });
+		expect((await describeDb(pglite)).tables.length).toBeGreaterThan(30);
+		await pglite.close();
 	}, 60_000);
 });

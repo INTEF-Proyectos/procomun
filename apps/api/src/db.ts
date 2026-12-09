@@ -63,9 +63,7 @@ function createDb(): AppDb {
 	};
 	const dataDir =
 		process.env.PGLITE_DIR ?? `${import.meta.dir}/../../../local-data`;
-	// Solo en los tests: test-setup.ts deja aquí una instantánea con el esquema
-	// ya creado (#694, ADR-0054).
-	const snapshot = process.env.PGLITE_SNAPSHOT;
+	const snapshot = pgliteSnapshot(dataDir, process.env);
 	const pglite = new PGlite(
 		dataDir,
 		snapshot ? { loadDataDir: Bun.file(snapshot) } : undefined,
@@ -89,6 +87,18 @@ function createDb(): AppDb {
 	})();
 
 	return { db: drizzle(pglite, { schema: pgSchema }), provider: "pg" };
+}
+
+/**
+ * Instantánea del esquema que test-setup.ts deja en PGLITE_SNAPSHOT (#694,
+ * ADR-0054). Solo para una base en memoria: con un directorio persistente se
+ * saltaría createTables sobre datos reales (#699).
+ */
+export function pgliteSnapshot(
+	dataDir: string,
+	env: Record<string, string | undefined>,
+): string | undefined {
+	return dataDir === "memory://" ? env.PGLITE_SNAPSHOT : undefined;
 }
 
 export function getDb(): AppDb {

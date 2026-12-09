@@ -37,7 +37,7 @@ Los tests cargan una instantánea del esquema:
 
 La clave de la instantánea es el SQL que ejecutaría `createTables`, recogido con un ejecutor falso sin base de datos, más la versión de PGlite. Cualquier cambio del esquema, de las semillas o de PGlite crea una instantánea nueva. `setup.ts` no está entre los ficheros que muta Stryker. Si se añadiera, un mutante activo al arrancar el proceso cambiaría el SQL recogido y, con él, la clave; no está comprobado. Cada proceso escribe su copia con otro nombre y la renombra, así que los procesos en paralelo nunca leen una a medias.
 
-Se descarta PostgreSQL real mientras la instantánea baste. Arranca solo 0,4–0,8 s antes y obliga a tener Docker o un servicio para ejecutar cualquier test.
+Se descarta PostgreSQL real mientras la instantánea baste. Arranca en 0,35–0,5 s, algo más que la instantánea (0,3 s), y obliga a tener Docker o un servicio para ejecutar cualquier test.
 
 ## Consecuencias
 
@@ -65,3 +65,12 @@ Se descarta PostgreSQL real mientras la instantánea baste. Arranca solo 0,4–0
 
 * **Instantánea sospechosa:** si tras cambiar el esquema un test se comporta como con el esquema anterior, comprobar que el cambio pasa por `createTables`. Mientras tanto, borrar las instantáneas del directorio temporal.
 * **Si vuelve a hacer falta un PostgreSQL real** (tests de rendimiento, extensiones que PGlite no tenga): la tabla de arriba da el coste de partida, y `db.ts` ya usa `DATABASE_URL` cuando existe.
+
+## Revisión 2026-12-09: la instantánea, más protegida (#699)
+
+Cambios tras la revisión del stack:
+
+* **Solo para una base en memoria.** `db.ts` solo carga `PGLITE_SNAPSHOT` con `PGLITE_DIR=memory://` (`pgliteSnapshot`). Con un directorio persistente se saltaría `createTables` sobre datos reales.
+* **En un directorio privado del usuario.** Se guarda en `<temporal>/procomun-pglite-<uid>/`, con permisos 0700, y falla si el directorio es de otro usuario. En un `/tmp` compartido, otro usuario podría dejar una instantánea manipulada.
+* **Se regenera si está dañada.** Antes de reutilizarla se descomprime entera: el CRC32 del gzip delata un fichero cortado o corrupto. Cuesta unos 28 ms por proceso (4,8 MB, con carga 56), frente a los 0,3 s de cargarla.
+* **Sin restos si falla su creación.** Si falla, se cierra PGlite y se borra el temporal. El temporal lleva un nombre único por proceso.
