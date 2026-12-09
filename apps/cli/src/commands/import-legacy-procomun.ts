@@ -505,7 +505,10 @@ export function resolveLegacyBaseUrl(
 	try {
 		url = new URL(raw);
 	} catch {
-		throw new Error(`--legacy-base-url inválida: ${raw}`);
+		// #668: sin el valor, que puede llevar credenciales o un token.
+		throw new Error(
+			"--legacy-base-url (o LEGACY_PROCOMUN_BASE_URL) no es una URL válida.",
+		);
 	}
 	if (
 		(url.protocol !== "https:" && url.protocol !== "http:") ||
@@ -516,7 +519,7 @@ export function resolveLegacyBaseUrl(
 		url.hash
 	) {
 		throw new Error(
-			`--legacy-base-url debe ser solo el dominio del portal (p. ej. ${DEFAULT_LEGACY_PROCOMUN_BASE_URL}): ${raw}`,
+			`--legacy-base-url (o LEGACY_PROCOMUN_BASE_URL) debe ser solo el dominio del portal, p. ej. ${DEFAULT_LEGACY_PROCOMUN_BASE_URL}.`,
 		);
 	}
 	return url.origin;

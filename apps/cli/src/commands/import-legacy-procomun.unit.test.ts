@@ -876,6 +876,25 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 				);
 			}
 		});
+
+		// Revisión de #668: el error va a stderr y a los logs; no repite el valor,
+		// que puede llevar credenciales o un token.
+		test("el error no muestra el valor recibido", () => {
+			for (const bad of [
+				"https://user:secreto@procomun.intef.es",
+				"https://procomun.intef.es/?token=secreto",
+				"secreto no es una URL",
+			]) {
+				let message = "";
+				try {
+					resolveLegacyBaseUrl(undefined, bad);
+				} catch (err) {
+					message = (err as Error).message;
+				}
+				expect(message).toContain("--legacy-base-url");
+				expect(message).not.toContain("secreto");
+			}
+		});
 	});
 
 	test("un fallo al persistir se cuenta como error y no aborta el resto del lote", async () => {
