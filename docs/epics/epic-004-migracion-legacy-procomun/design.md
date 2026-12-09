@@ -424,3 +424,13 @@ El JSON de recursos (ODE) y artículos (POST) trae el campo `visits`, un entero 
 - Alta: `importLegacyResourceWithElpx` guarda `resource_view_counts.legacy_view_count`, como ya hacía desde #421.
 - Reimportación: en un recurso ya importado, `setLegacyResourceViewCount` solo cambia `legacy_view_count` si el origen trae otro valor. No toca `view_count` (las visitas contadas aquí) ni `resources.updated_at`. Si el JSON no trae el campo, conserva el valor importado. Así se rellenan también los recursos importados antes de que el exportador diera las visitas.
 - Informe: `totals.legacyViewsUpdated` cuenta los ya importados cuyas visitas cambian (en seco, los que cambiarían), y cada registro omitido lleva `legacyViews` (`updated`, `would_update` o `unchanged`).
+## Orden de importación con las comunidades — 2026-12-09
+
+Las comunidades (#495, épica 006 F4) se importan las últimas, porque enlazan con todo lo anterior:
+
+1. Usuarios (`import:legacy-users`, #488).
+2. ODE y artículos (`import:legacy-procomun`, #517).
+3. Itinerarios (`import:legacy-itineraries`, #432).
+4. Comunidades (`import:legacy-communities`, #495).
+
+Si algo falta al importar una comunidad, la relación queda pendiente y se aplica al reimportar después de traer lo que faltaba. Detalle en `docs/epics/epic-006-comunidades/design.md`, «Implementación de F4».

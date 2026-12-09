@@ -44,15 +44,15 @@ Depende de F1; la interfaz se apoya en F2.
 
 ## F4 — Importador de comunidades (#495)
 Depende de F1, de #488 (usuarios), #517 (artículos) y de Q-11 (correspondencia de IDs Drupal).
-- [ ] Mapeo puro `packages/db/src/legacy-import/community.ts` con las reglas del diseño: modalidad, estado por `published` del nivel superior, `-` como vacío, HTML a texto, fechas y etiquetas.
+- [x] Mapeo puro `packages/db/src/legacy-import/community.ts` con las reglas del diseño: modalidad, estado por `published` del nivel superior, `-` como vacío, HTML a texto, fechas y etiquetas.
 - **Sustituida por la tarea de F4 de la segunda revisión (R-5).** Resolución de usuarios por correo (regla de #508) y, si no hay correo, por `legacy-procomun:user:<uid>`.
-- [ ] Resolución de ODE y artículos según la respuesta a Q-11.
-- [ ] `community_legacy_relations` para lo no resuelto y reintento al reimportar.
-- [ ] Sin administrador resuelto: `draft` y aviso `no_admin`.
-- [ ] CLI `import:legacy-communities --source-file … [--dry-run] [--limit] [--only] [--report-dir]`, registrado en `apps/cli/src/index.ts` y en la ayuda.
-- [ ] Informe por comunidad sin correos ni nombres.
-- [ ] Test de integración con un JSON sintético que reproduce los cinco casos de #495 y la tabla de resultados del diseño; reimportación sin cambios.
-- [ ] Adenda en la ADR-0029 o en `docs/epics/epic-004-migracion-legacy-procomun/` con el orden de importación: usuarios, ODE, artículos, itinerarios, comunidades.
+- [x] Resolución de ODE y artículos según la respuesta a Q-11.
+- [x] `community_legacy_relations` para lo no resuelto y reintento al reimportar.
+- [x] Sin administrador resuelto: `draft` y aviso `no_admin`.
+- [x] CLI `import:legacy-communities --source-file … [--dry-run] [--limit] [--only] [--report-dir]`, registrado en `apps/cli/src/index.ts` y en la ayuda.
+- [x] Informe por comunidad sin correos ni nombres.
+- [x] Test de integración con un JSON sintético que reproduce los cinco casos de #495 y la tabla de resultados del diseño; reimportación sin cambios.
+- [x] Adenda en la ADR-0029 o en `docs/epics/epic-004-migracion-legacy-procomun/` con el orden de importación: usuarios, ODE, artículos, itinerarios, comunidades.
 
 ## Deuda y riesgos abiertos
 - [ ] Trigger diferido para la invariante del administrador, si la comprobación en el servicio no basta.
@@ -68,24 +68,24 @@ Depende de F1, de #488 (usuarios), #517 (artículos) y de Q-11 (correspondencia 
 - [ ] Resolver Q-8, Q-13 y Q-14 con negocio (y Q-14 con la responsable legal).
 - [x] F1: envolver `softDeleteUser` en una transacción que también pase a `draft` las comunidades sin administrador, con sus pruebas.
 - [ ] F3: borrado del correo y del token en cada estado de cierre de las invitaciones, y de la solicitud al cerrarse, con sus pruebas.
-- [ ] F4: `community_legacy_relations` con estado `pending`/`applied` y pruebas de reimportación de R-1.
+- [x] F4: `community_legacy_relations` con estado `pending`/`applied` y pruebas de reimportación de R-1.
 
 ## Segunda revisión de #578 — 2026-11-18
 - [x] Identidad por UID legado y conflicto UID/correo pendiente de revisión sin guardar el correo (`design.md` R-5, RF-038).
 - [x] Invitaciones solo con cuenta activa y correo verificado, en ambas vías y en el servidor (`design.md` R-6, RF-039).
-- [ ] F4: resolver por UID, `identity_conflict` en `community_legacy_relations` y las cinco pruebas de R-5.
+- [x] F4: resolver por UID, `identity_conflict` en `community_legacy_relations` y las cinco pruebas de R-5.
 - [ ] F3: función de servidor única para listar y aceptar invitaciones con correo verificado y las cinco pruebas de R-6.
 - [ ] Q-15: confirmar con #577 la regla común de identidad por UID.
 
 ## Tercera revisión de #578 — 2026-11-18
 - [x] Resolución manual autorizada de `identity_conflict`: registro, auditoría sin correo y uso por el importador (`design.md` R-7, RF-040).
-- [ ] F4: tabla `community_legacy_resolutions`, endpoint o subcomando `resolve`, uso en el importador y las pruebas de «Resolución manual de `identity_conflict`» de `validation.md`.
+- [x] F4: tabla `community_legacy_resolutions`, endpoint o subcomando `resolve`, uso en el importador y las pruebas de «Resolución manual de `identity_conflict`» de `validation.md`.
 - [ ] Q-16: confirmar quién puede registrar resoluciones.
 
 ## Cuarta revisión de #578 — 2026-11-19
 
 - [x] La tarea vigente de F4 resuelve por UID (R-5, RF-038). Si el correo apunta a otra cuenta, la relación queda en `identity_conflict` sin conceder membresía ni administración automáticamente.
-- [ ] F4: ejecutar los escenarios independientes de revocación e invalidación de R-7 en `validation.md`.
+- [x] F4: ejecutar los escenarios independientes de revocación e invalidación de R-7 en `validation.md`.
 
 ## F1 entregada — 2026-12-09
 
@@ -104,8 +104,29 @@ Pendiente, y cambia por las respuestas de #493:
 - [ ] F3: unirse a una pública también es por solicitud (Q-13). Lo resuelve el mismo `POST …/membership` de las privadas.
 - [ ] F3: los miembros también invitan (Q-4).
 - [ ] F2: «Está en las comunidades…» en la ficha del recurso, solo con las públicas (Q-1).
-- [ ] F4: IDs `[idDrupal: idElasticSearch]` de recursos, artículos e itinerarios (Q-11); solo `labelsStr` de `metadata`; imagen por ruta relativa.
+- [x] F4: IDs `[idDrupal: idElasticSearch]` de recursos, artículos e itinerarios (Q-11); solo `labelsStr` de `metadata`; imagen por ruta relativa.
 - [ ] Q-14 con la responsable legal; Q-15 y Q-16.
 
 Deuda: si crece el número de comunidades, FTS con `search_vector` en el listado.
 
+## F4 — 2026-12-09
+
+Estado de la épica: **F1 y F4 en revisión** (F4 va sobre la rama de F1, #689). F2 y F3 pendientes.
+
+- [x] Mapeo puro en `packages/db/src/legacy-import/community.ts`: modalidad, estado por el `published` del nivel superior, `-` como vacío, HTML a texto como los itinerarios, `[idDrupal: idElasticSearch]` y solo `labelsStr`.
+- [x] Migración `0041_community_legacy_relations` con `community_legacy_relations` y `community_legacy_resolutions`, su copia en `setup.ts` y la prueba de que coinciden.
+- [x] `packages/db/src/repository/legacy-communities.ts`: importación por comunidad en su transacción, identidad por UID con `identity_conflict` (R-5), relaciones `pending`/`applied` (R-1), resoluciones y revocaciones con su evento (R-7).
+- [x] CLI `import:legacy-communities` con `--dry-run`, `--limit`, `--only` y `--report-dir`, y los subcomandos `resolve` y `revoke`, registrados en `apps/cli/src/index.ts` y en la ayuda.
+- [x] Informe por comunidad sin correos ni nombres.
+- [x] Pruebas: mapeo, repositorio con PGlite (R-1, las cinco de R-5, la tabla de R-7 y sus revocaciones), CLI y la integración con el fixture sintético de los cinco casos de #495.
+- [x] Orden de importación en la épica 004 (`design.md`, sección del 2026-12-09).
+- [x] README y `design.md` («Implementación de F4»), con las diferencias respecto al diseño.
+
+Pendiente:
+
+- [ ] Descargar la imagen de la comunidad cuando el exportador la incluya y esté #521.
+- [ ] Endpoint y pantalla de administración para revisar relaciones pendientes y registrar resoluciones (hoy, por la CLI).
+- [ ] Probar con el JSON real de #495 en local, sin copiarlo al repositorio.
+- [ ] Q-15 y Q-16 siguen sin respuesta; se aplica lo propuesto.
+
+Deuda: el formato exacto de `odes` y `posts` con `[idDrupal: idElasticSearch]` no está en ningún ejemplo de #495; el mapeo admite las variantes razonables y se ajusta cuando llegue un JSON real.
