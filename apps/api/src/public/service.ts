@@ -131,8 +131,38 @@ export async function listPublishedCollections(opts: {
 	};
 }
 
-export async function listPublishedCollectionResources(collectionId: string) {
+type DrizzleDB = ReturnType<typeof getDb>["db"];
+type PublicCollection = NonNullable<
+	Awaited<ReturnType<typeof repo.getCollectionBySlug>>
+>;
+
+/**
+ * #686: lee una colección pública y publicada, y lo que dependa de ella, desde
+ * una misma instantánea. Si pasa a privada a mitad, la respuesta es la de
+ * antes del cambio, nunca una mezcla; las peticiones siguientes dan null.
+ */
+export async function readPublicCollection<T>(
+	slug: string,
+	read: (tx: DrizzleDB, collection: PublicCollection) => Promise<T>,
+): Promise<T | null> {
 	const db = getDb().db;
+	return db.transaction(
+		async (tx: DrizzleDB) => {
+			// #613: una privada no se abre por URL directa aunque esté publicada.
+			const collection = await repo.getCollectionBySlug(tx, slug, {
+				publicOnly: true,
+				resourceStatus: "published",
+			});
+			return collection ? read(tx, collection) : null;
+		},
+		{ isolationLevel: "repeatable read", accessMode: "read only" },
+	);
+}
+
+export async function listPublishedCollectionResources(
+	collectionId: string,
+	db: DrizzleDB = getDb().db,
+) {
 	const resources = await repo.listCollectionResources(db, collectionId, {
 		limit: 100,
 		status: "published",

@@ -196,6 +196,8 @@ describe("import:legacy-itineraries (integración con PGlite)", () => {
 			importSource: "legacy-procomun",
 		});
 		expect(second?.publishedAt?.toISOString()).toBe("2026-07-31T15:58:26.000Z");
+		// #574: las visitas del Procomún antiguo, aparte de las contadas aquí.
+		expect(second).toMatchObject({ viewCount: 0, legacyViewCount: 5597 });
 		expect(await resourceOrder(second?.id ?? "")).toEqual([
 			"es_2026073112_9085355",
 			"es_2026073112_9085905",
@@ -208,6 +210,7 @@ describe("import:legacy-itineraries (integración con PGlite)", () => {
 		const first = await collection(IT1);
 		expect(first?.curatorId).toBe(LEGACY_IMPORT_SYSTEM_USER_ID);
 		expect(first?.editorialStatus).toBe("draft");
+		expect(first).toMatchObject({ viewCount: 0, legacyViewCount: 2186 });
 		expect(first?.description).toContain(
 			"Pixabay\n\nArtículo con las instrucciones\nRecurso con los archivos",
 		);
@@ -505,6 +508,31 @@ describe("import:legacy-itineraries (integración con PGlite)", () => {
 		expect(after.map((row) => [row.id, row.slug, row.updatedAt])).toEqual(
 			before.map((row) => [row.id, row.slug, row.updatedAt]),
 		);
+	});
+
+	test("reimportar no duplica ni pisa las visitas contadas después (#574)", async () => {
+		await runImportLegacyItineraries(
+			{ sourceFile: SOURCE_FILE, usersFile, dryRun: false },
+			deps(),
+		);
+		await db
+			.update(schema.collections)
+			.set({ viewCount: 3 })
+			.where(eq(schema.collections.externalId, IT1));
+
+		const again = await runImportLegacyItineraries(
+			{ sourceFile: SOURCE_FILE, usersFile, dryRun: false },
+			deps(),
+		);
+		expect(again.totals).toMatchObject({ created: 0, unchanged: 2 });
+		expect(await collection(IT1)).toMatchObject({
+			viewCount: 3,
+			legacyViewCount: 2186,
+		});
+		expect(await collection(IT2)).toMatchObject({
+			viewCount: 0,
+			legacyViewCount: 5597,
+		});
 	});
 
 	test("--dry-run no escribe; --only y --limit acotan los itinerarios", async () => {
