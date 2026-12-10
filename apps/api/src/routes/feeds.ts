@@ -68,7 +68,9 @@ feedRoutes.get("/atom/collections/:slug", async (c) => {
 
 	return c.body(feed.atom1(), 200, {
 		"Content-Type": "application/atom+xml; charset=utf-8",
-		"Cache-Control": "public, max-age=3600",
+		// Segunda review de #661: la colección puede pasar a privada; la
+		// caché revalida en cada uso en vez de servir la copia pública.
+		"Cache-Control": "public, no-cache",
 	});
 });
 
@@ -135,7 +137,9 @@ feedRoutes.get("/rss/collections/:slug", async (c) => {
 
 	return c.body(feed.rss2(), 200, {
 		"Content-Type": "application/rss+xml; charset=utf-8",
-		"Cache-Control": "public, max-age=3600",
+		// Segunda review de #661: la colección puede pasar a privada; la
+		// caché revalida en cada uso en vez de servir la copia pública.
+		"Cache-Control": "public, no-cache",
 	});
 });
 

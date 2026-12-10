@@ -120,13 +120,15 @@ export async function loadRecommendationSignalRows(
 	// Catalog keywords count as keywords (ADR-0042).
 	const candidateKeywords = sql`concat_ws(',', c.keywords, ${catalogLabelsSql(sql.raw("c.id"))})`;
 	// Issue #485: una colección en borrador, en revisión o archivada todavía no
-	// es pública y no debe influir en la ficha. Se comparte entre la señal y el
-	// filtro de candidatos para que no se desalineen.
+	// es pública y no debe influir en la ficha. #613: una privada, tampoco
+	// (la condición de publicCollectionWhere, en SQL crudo). Se comparte entre
+	// la señal y el filtro de candidatos para que no se desalineen.
 	const publishedCollectionPairs = sql`
 		FROM collection_resources cr_seed
 		INNER JOIN collections col
 			ON col.id = cr_seed.collection_id
 			AND col.editorial_status = 'published'
+			AND col.visibility = 'public'
 		INNER JOIN collection_resources cr_cand
 			ON cr_cand.collection_id = cr_seed.collection_id
 			AND cr_cand.resource_id = c.id

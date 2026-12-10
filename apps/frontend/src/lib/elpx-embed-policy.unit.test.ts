@@ -91,6 +91,36 @@ describe("classifyEmbed", () => {
 		expect(classifyEmbed("http://ejemplo.org/a.pdf", opts)).toBeNull();
 	});
 
+	// La excepción de http solo vale para el propio paquete: mismo origen y
+	// mismo directorio, no un prefijo del hash ni la misma ruta en otro host.
+	test("rechaza un .pdf en http de otro origen aunque repita la ruta del paquete", () => {
+		expect(
+			classifyEmbed("http://ejemplo.org/api/v1/elpx/abc123/a.pdf", {
+				pageOrigin: "http://localhost:5173",
+				contentBaseUrl: "/api/v1/elpx/abc123/",
+			}),
+		).toBeNull();
+	});
+
+	test("rechaza un .pdf en http de otro paquete cuyo hash empieza igual", () => {
+		expect(
+			classifyEmbed("http://localhost:5173/api/v1/elpx/abc1234/a.pdf", {
+				pageOrigin: "http://localhost:5173",
+				contentBaseUrl: "/api/v1/elpx/abc123/",
+			}),
+		).toBeNull();
+	});
+
+	test("NO promociona un .pdf https servido por la propia app ni por el contenido fuera del paquete", () => {
+		const opts = { pageOrigin: PAGE_ORIGIN, contentBaseUrl: CONTENT_BASE };
+		expect(
+			classifyEmbed("https://procomun.example/ficheros/a.pdf", opts),
+		).toBeNull();
+		expect(
+			classifyEmbed("https://api.procomun.example/otra/ruta/a.pdf", opts),
+		).toBeNull();
+	});
+
 	// --- Invariantes de seguridad ---
 	test("NO promociona vídeo same-origin a la app (evita escape del aislamiento)", () => {
 		expect(
@@ -141,6 +171,23 @@ describe("canonicalizeProvider", () => {
 		expect(canonicalizeProvider(new URL("https://youtu.be/aqz-KE-bpKQ"))).toBe(
 			"https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ",
 		);
+	});
+	test("youtube.com sin subdominio también pasa a youtube-nocookie", () => {
+		expect(
+			canonicalizeProvider(new URL("https://youtube.com/embed/aqz-KE-bpKQ")),
+		).toBe("https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ");
+	});
+	test("no reescribe hosts que solo se parecen a YouTube", () => {
+		for (const href of [
+			"https://youtube.com.evil.example/embed/aqz-KE-bpKQ",
+			"https://youtu.be.evil.example/aqz-KE-bpKQ",
+		]) {
+			expect(canonicalizeProvider(new URL(href))).toBe(href);
+		}
+	});
+	test("una URL de YouTube que no es de inserción pasa tal cual", () => {
+		const href = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+		expect(canonicalizeProvider(new URL(href))).toBe(href);
 	});
 	test("host desconocido pasa tal cual", () => {
 		const href = "https://example.com/embed/123";

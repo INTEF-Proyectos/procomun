@@ -136,6 +136,8 @@ describe("importación de itinerarios como colecciones (#432)", () => {
 			title: "Itinerario de prueba",
 			description: "Descripción",
 			editorialStatus: "published",
+			// #613: los itinerarios del Procomún antiguo eran públicos.
+			visibility: "public",
 			curatorId: "u-1",
 			isOrdered: true,
 			importSource: "legacy-procomun",
@@ -160,6 +162,7 @@ describe("importación de itinerarios como colecciones (#432)", () => {
 		const [row] = await collectionRows();
 		expect(row?.curatorId).toBe(LEGACY_IMPORT_SYSTEM_USER_ID);
 		expect(row?.editorialStatus).toBe("draft");
+		expect(row?.visibility).toBe("public");
 	});
 
 	test("un recurso dado de baja se omite como borrado", async () => {
@@ -278,5 +281,88 @@ describe("importación de itinerarios como colecciones (#432)", () => {
 		const [row] = await collectionRows();
 		expect(row?.curatorId).toBe("u-1");
 		expect(row?.editorialStatus).toBe("published");
+	});
+
+	describe("visitas del Procomún antiguo (#574)", () => {
+		async function views() {
+			const [row] = await collectionRows();
+			return {
+				viewCount: row?.viewCount,
+				legacyViewCount: row?.legacyViewCount,
+			};
+		}
+
+		test("la colección nueva guarda las visitas de origen aparte de las contadas", async () => {
+			await importLegacyCollection(
+				db,
+				{ itinerary: itinerary({ visits: 2186 }), ownerId: null },
+				{ dryRun: false },
+			);
+			expect(await views()).toEqual({ viewCount: 0, legacyViewCount: 2186 });
+		});
+
+		test("reimportar no duplica ni pisa las visitas contadas después", async () => {
+			const first = await importLegacyCollection(
+				db,
+				{ itinerary: itinerary({ visits: 2186 }), ownerId: null },
+				{ dryRun: false },
+			);
+			await pglite.exec("UPDATE collections SET view_count = 5");
+			const [before] = await collectionRows();
+
+			const again = await importLegacyCollection(
+				db,
+				{ itinerary: itinerary({ visits: 2186 }), ownerId: null },
+				{ dryRun: false },
+			);
+			expect(again.outcome).toBe("unchanged");
+			expect(await views()).toEqual({ viewCount: 5, legacyViewCount: 2186 });
+
+			// El origen se exporta de nuevo con más visitas: se actualiza el valor
+			// de origen y las contadas aquí siguen igual.
+			const updated = await importLegacyCollection(
+				db,
+				{ itinerary: itinerary({ visits: 2200 }), ownerId: null },
+				{ dryRun: false },
+			);
+			expect(updated).toMatchObject({
+				outcome: "updated",
+				collectionId: first.collectionId,
+			});
+			expect(await views()).toEqual({ viewCount: 5, legacyViewCount: 2200 });
+			const [after] = await collectionRows();
+			// Las visitas no son una edición del contenido.
+			expect(after?.updatedAt).toEqual(before?.updatedAt ?? new Date(0));
+		});
+
+		test("en seco un cambio de visitas sale como actualización sin escribirlo", async () => {
+			await importLegacyCollection(
+				db,
+				{ itinerary: itinerary({ visits: 10 }), ownerId: null },
+				{ dryRun: false },
+			);
+			const result = await importLegacyCollection(
+				db,
+				{ itinerary: itinerary({ visits: 20 }), ownerId: null },
+				{ dryRun: true },
+			);
+			expect(result.outcome).toBe("would_update");
+			expect(await views()).toEqual({ viewCount: 0, legacyViewCount: 10 });
+		});
+
+		test("un JSON sin visitas no borra las que ya se importaron", async () => {
+			await importLegacyCollection(
+				db,
+				{ itinerary: itinerary({ visits: 2186 }), ownerId: null },
+				{ dryRun: false },
+			);
+			const again = await importLegacyCollection(
+				db,
+				{ itinerary: itinerary(), ownerId: null },
+				{ dryRun: false },
+			);
+			expect(again.outcome).toBe("unchanged");
+			expect(await views()).toEqual({ viewCount: 0, legacyViewCount: 2186 });
+		});
 	});
 });

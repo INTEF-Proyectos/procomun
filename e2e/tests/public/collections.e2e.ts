@@ -42,6 +42,8 @@ test("combina texto y filtros técnicos de colecciones y permite limpiarlos", as
 			title,
 			description: "Ejemplo de filtrado",
 			editorialStatus: "published",
+			// #613: solo sale al público si es pública.
+			visibility: "public",
 		},
 	});
 	expect(response.ok()).toBe(true);

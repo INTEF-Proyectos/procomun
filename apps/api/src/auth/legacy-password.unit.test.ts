@@ -131,6 +131,22 @@ describe("verifyPasswordWithLegacy", () => {
 		).toBeFalse();
 	});
 
+	// Un hash importado con un contador de iteraciones absurdo dejaría colgado
+	// el inicio de sesión: "T" es 2^31 vueltas de SHA-512, por encima del
+	// máximo de Drupal (2^30). Debe rechazarse sin calcular nada. Si alguien
+	// quitara el límite, este test no fallaría limpio: se quedaría colgado,
+	// porque el bucle es síncrono y el timeout de bun test no lo interrumpe.
+	test("Drupal 7 $S$ rechaza un contador de iteraciones por encima del máximo", async () => {
+		const tooMany = `$S$T${DRUPAL7.slice(4)}`;
+		expect(isLegacyPasswordHash(tooMany)).toBeTrue();
+		expect(
+			await verifyPasswordWithLegacy({
+				hash: tooMany,
+				password: "Procomun-2026!",
+			}),
+		).toBeFalse();
+	});
+
 	test("los hashes de better-auth siguen verificándose como siempre", async () => {
 		const hash = await hashPassword("Procomun-2026!");
 		expect(

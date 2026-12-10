@@ -7,6 +7,7 @@
  */
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { crc32 } from "node:zlib";
 import type { SeedResource } from "@procomun/db/seed-data";
 import { ELPX_CONTENT } from "./seed-elpx-content.ts";
 
@@ -533,17 +534,6 @@ function buildZipBuffer(entries: ZipEntry[]): Uint8Array {
 	}
 	result.set(eocd, pos);
 	return result;
-}
-
-function crc32(data: Uint8Array): number {
-	let crc = 0xffffffff;
-	for (const byte of data) {
-		crc ^= byte;
-		for (let j = 0; j < 8; j++) {
-			crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-		}
-	}
-	return (crc ^ 0xffffffff) >>> 0;
 }
 
 // ---------------------------------------------------------------------------
