@@ -46,6 +46,22 @@ export async function recordCommunityEvent(
 	});
 }
 
+/**
+ * Serializa «dejar publicada una comunidad» (aprobar, publicar un borrador)
+ * con «bloquear o dar de baja una cuenta». Sin esto, el bloqueo puede
+ * confirmarse entre la comprobación del administrador y la publicación: no
+ * ve aún la comunidad como publicada y esta queda sin administrador activo.
+ * Va siempre el primero de la transacción, antes de cualquier otro bloqueo,
+ * para no formar ciclos con el de la fila de la comunidad.
+ * ponytail: un bloqueo global; ambas operaciones son raras. Si estorba,
+ * uno por cuenta (ordenando los ids).
+ */
+export async function lockCommunityAdminGuard(tx: DrizzleDB) {
+	await tx.execute(
+		sql`SELECT pg_advisory_xact_lock(hashtext('procomun:community-admin-guard'))`,
+	);
+}
+
 /** Bloquea la fila de la comunidad hasta el final de la transacción. */
 export async function lockCommunity(db: DrizzleDB, communityId: string) {
 	const [row] = await db

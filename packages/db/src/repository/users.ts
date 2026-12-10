@@ -2,7 +2,10 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { account, lowerEmail, session, user } from "../schema/auth.ts";
 import { userProfile } from "../schema/user-profile.ts";
 import type { ProfileUpdate } from "../user-profile.ts";
-import { draftCommunitiesWithoutActiveAdmin } from "./community-members.ts";
+import {
+	draftCommunitiesWithoutActiveAdmin,
+	lockCommunityAdminGuard,
+} from "./community-members.ts";
 import {
 	andWhere,
 	buildSearchTerm,
@@ -181,6 +184,7 @@ export async function setUserBlocked(
 	const now = new Date();
 	if (blocked) {
 		await db.transaction(async (tx: DrizzleDB) => {
+			await lockCommunityAdminGuard(tx);
 			await tx
 				.update(user)
 				.set({
@@ -266,6 +270,7 @@ export async function softDeleteUser(
 ) {
 	const now = new Date();
 	await db.transaction(async (tx: DrizzleDB) => {
+		await lockCommunityAdminGuard(tx);
 		await tx
 			.update(user)
 			.set({ deletedAt: now, isActive: false, banned: true, updatedAt: now })
