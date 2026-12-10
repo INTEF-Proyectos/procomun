@@ -138,7 +138,8 @@ describe("Modelo de permisos RBAC", () => {
 		reader: {
 			roleDef: reader,
 			resource: ["read"],
-			collection: ["read"],
+			// #613: cualquier usuario crea colecciones, que nacen privadas.
+			collection: ["create", "read", "update"],
 			user: [],
 		},
 		author: {
