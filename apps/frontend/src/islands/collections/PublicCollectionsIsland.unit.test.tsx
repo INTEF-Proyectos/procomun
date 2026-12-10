@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type {
 	CollectionDetailRecord,
 	CollectionResourceRecord,
+	RelatedCollection,
+	RelatedCollectionsResult,
 } from "../../lib/api-client.ts";
 import { overwriteGetLocale } from "../../paraglide/runtime.js";
 import {
@@ -18,6 +20,7 @@ function renderCollectionDetail(
 	resource: Partial<CollectionResourceRecord>,
 	viewCount = 0,
 	extra: Partial<CollectionDetailRecord> = {},
+	related: RelatedCollectionsResult | null = null,
 ): string {
 	const detail: CollectionDetailRecord = {
 		id: "col-1",
@@ -48,7 +51,11 @@ function renderCollectionDetail(
 		...extra,
 	};
 	return renderToStaticMarkup(
-		<CollectionDetailContent detail={detail} onBack={() => {}} />,
+		<CollectionDetailContent
+			detail={detail}
+			related={related}
+			onBack={() => {}}
+		/>,
 	);
 }
 
@@ -355,4 +362,51 @@ describe("metadatos de la ficha como enlaces al buscador (#646)", () => {
 			expect(html).not.toContain("/autor/curator-1");
 		}
 	});
+});
+
+function relatedCollection(
+	id: string,
+	extra: Partial<RelatedCollection> = {},
+): RelatedCollection {
+	return {
+		id,
+		slug: `slug-${id}`,
+		title: `Colección ${id}`,
+		description: "Otra colección",
+		editorialStatus: "published",
+		curatorId: "curator-2",
+		curatorName: "Otra curadora",
+		resourceCount: 3,
+		reason: "similar",
+		...extra,
+	};
+}
+
+test("la ficha recomienda otras colecciones y más del mismo autor (#610)", () => {
+	const html = renderCollectionDetail(
+		{},
+		0,
+		{},
+		{
+			data: [relatedCollection("a"), relatedCollection("b")],
+			sameAuthor: [relatedCollection("c", { curatorId: "curator-1" })],
+			limit: 6,
+		},
+	);
+	expect(html).toContain("También te puede interesar");
+	expect(html).toContain("Más del mismo autor");
+	expect(html).toContain("Colección a");
+	expect(html).toContain("Colección c");
+	expect(html).toContain("slug=slug-a");
+	expect(html).toContain('aria-labelledby="related-collections-heading"');
+	expect(html).toContain('aria-labelledby="same-author-collections-heading"');
+});
+
+test("sin relacionadas no aparece el bloque (#610)", () => {
+	expect(renderCollectionDetail({})).not.toContain(
+		"También te puede interesar",
+	);
+	expect(
+		renderCollectionDetail({}, 0, {}, { data: [], sameAuthor: [], limit: 6 }),
+	).not.toContain("También te puede interesar");
 });
