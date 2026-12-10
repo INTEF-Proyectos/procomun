@@ -6,9 +6,14 @@ import type { AuthEnv } from "./middleware.ts";
 export {
 	canManageCollection,
 	canManageResource,
+	canSetCollectionVisibility,
+	collectionDeleteError,
 	collectionStatusChangeError,
+	collectionVisibilityChangeError,
 	hasMinRole,
+	isOthersPrivateCollection,
 	isOthersPrivateCollectionDraft,
+	isPublicCollection,
 } from "@procomun/db/validation";
 
 export function getCurrentUser(c: Context<AuthEnv>) {

@@ -1,6 +1,11 @@
 import { parseCatalogIdList } from "@procomun/db/knowledge-areas";
 import * as repo from "@procomun/db/repository";
-import { favorites, ratings, resources } from "@procomun/db/schema";
+import {
+	collections,
+	favorites,
+	ratings,
+	resources,
+} from "@procomun/db/schema";
 import { validateProfileUpdate } from "@procomun/db/user-profile";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
@@ -547,9 +552,9 @@ socialRoutes.post("/collections/:slug/report", requireAuth, async (c) => {
 	if (!slug) return c.json({ error: "Falta slug" }, 400);
 	const currentUser = requireUser(c);
 
-	// Solo se denuncia lo que se ve: una colección publicada.
+	// Solo se denuncia lo que se ve: una colección pública y publicada (#613).
 	const collection = await repo.getCollectionBySlug(getDb().db, slug, {
-		status: "published",
+		publicOnly: true,
 	});
 	if (!collection) {
 		return c.json({ error: "Colección no encontrada" }, 404);
@@ -558,12 +563,28 @@ socialRoutes.post("/collections/:slug/report", requireAuth, async (c) => {
 	const body = await parseReportBody(c);
 	if ("error" in body) return c.json({ error: body.error }, 400);
 
-	const result = await repo.createReport(getDb().db, {
-		collectionId: collection.id,
-		reporterId: currentUser.id,
-		reason: body.reason,
-		description: body.description,
+	// #686: puede haber pasado a privada mientras se leía el cuerpo. Se vuelve
+	// a comprobar con la fila bloqueada, en la misma transacción que inserta.
+	const db = getDb().db;
+	const result = await db.transaction(async (tx: typeof db) => {
+		const [stillPublic] = await tx
+			.select({ id: collections.id })
+			.from(collections)
+			.where(
+				and(eq(collections.id, collection.id), repo.publicCollectionWhere()),
+			)
+			.for("update");
+		if (!stillPublic) return null;
+		return repo.createReport(tx, {
+			collectionId: collection.id,
+			reporterId: currentUser.id,
+			reason: body.reason,
+			description: body.description,
+		});
 	});
+	if (!result) {
+		return c.json({ error: "Colección no encontrada" }, 404);
+	}
 
 	await logActivity({
 		userId: currentUser.id,

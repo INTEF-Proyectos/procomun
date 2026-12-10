@@ -274,6 +274,8 @@ async function createCollection(
 			title: `Colección denunciable ${crypto.randomUUID()}`,
 			description: "Colección para probar las denuncias",
 			editorialStatus,
+			// #613: solo se denuncia una colección pública.
+			visibility: "public",
 		}),
 	});
 	expect(res.status).toBe(201);
@@ -557,5 +559,144 @@ describe("Reports — Colecciones", () => {
 			`/api/admin/collections/${collection.id}`,
 		);
 		expect(after.status).toBe(200);
+	});
+});
+
+// Review de #661: una denuncia sobre una colección que pasa a privada solo la
+// ven y la atienden quienes pueden gestionar la colección (su dueño y el
+// admin), como en el resto del backoffice.
+describe("Reports — colección que pasa a privada (#613)", () => {
+	const otherCurator = createApp({
+		id: "otro-curator-661",
+		role: "curator",
+		name: "Otro curator",
+	});
+
+	async function reportedThenPrivate() {
+		const collection = await createCollection(adminApp, "published");
+		const submitRes = await reportCollection(authorApp, collection.slug, {
+			reason: "spam",
+		});
+		const { id: reportId } = (await submitRes.json()) as { id: string };
+		const privatize = await adminApp.request(
+			`/api/admin/collections/${collection.id}`,
+			{
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					visibility: "private",
+					title: "Título nuevo y privado #661",
+				}),
+			},
+		);
+		expect(privatize.status).toBe(200);
+		return { collection, reportId };
+	}
+
+	test("otro curator no la ve en el listado, ni en el total, ni en el detalle", async () => {
+		const { collection, reportId } = await reportedThenPrivate();
+
+		const filtered = await otherCurator.request(
+			`/api/admin/reports?collectionId=${collection.id}`,
+		);
+		expect(filtered.status).toBe(200);
+		const filteredBody = (await filtered.json()) as {
+			data: unknown[];
+			total: number;
+		};
+		expect(filteredBody.data).toHaveLength(0);
+		expect(filteredBody.total).toBe(0);
+
+		const all = await otherCurator.request("/api/admin/reports?limit=100");
+		const allBody = (await all.json()) as {
+			data: Array<{ id: string; collectionTitle: string | null }>;
+		};
+		expect(allBody.data.some((r) => r.id === reportId)).toBe(false);
+		expect(allBody.data.some((r) => r.collectionTitle?.includes("#661"))).toBe(
+			false,
+		);
+
+		const detail = await otherCurator.request(`/api/admin/reports/${reportId}`);
+		expect(detail.status).toBe(403);
+		expect(await detail.text()).not.toContain("#661");
+	});
+
+	test("otro curator no la actualiza aunque no lleve acción; la denuncia sigue pendiente", async () => {
+		const { reportId } = await reportedThenPrivate();
+		for (const body of [
+			{ status: "in_review" },
+			{ status: "resolved", resolution: "Sin acción" },
+			{ status: "dismissed", actionTaken: "dismissed" },
+		]) {
+			const res = await otherCurator.request(`/api/admin/reports/${reportId}`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(body),
+			});
+			expect(res.status).toBe(403);
+		}
+		const report = await adminApp.request(`/api/admin/reports/${reportId}`);
+		expect(await report.json()).toMatchObject({
+			status: "pending",
+			moderatorId: null,
+		});
+	});
+
+	test("el admin conserva el acceso: la ve, la cuenta y la resuelve", async () => {
+		const { collection, reportId } = await reportedThenPrivate();
+		const list = await adminApp.request(
+			`/api/admin/reports?collectionId=${collection.id}`,
+		);
+		const listBody = (await list.json()) as {
+			data: Array<{ id: string; collectionTitle: string }>;
+			total: number;
+		};
+		expect(listBody.total).toBe(1);
+		expect(listBody.data[0]?.collectionTitle).toBe(
+			"Título nuevo y privado #661",
+		);
+		expect(
+			(await adminApp.request(`/api/admin/reports/${reportId}`)).status,
+		).toBe(200);
+		const res = await adminApp.request(`/api/admin/reports/${reportId}`, {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ status: "resolved", resolution: "Revisada" }),
+		});
+		expect(res.status).toBe(200);
+		expect(((await res.json()) as { status: string }).status).toBe("resolved");
+	});
+
+	test("si pasa a privada durante la actualización, 403 sin cambios", async () => {
+		const collection = await createCollection(adminApp, "published");
+		const submitRes = await reportCollection(authorApp, collection.slug, {
+			reason: "spam",
+		});
+		const { id: reportId } = (await submitRes.json()) as { id: string };
+
+		const real = repo.getReportById;
+		const spy = spyOn(repo, "getReportById").mockImplementationOnce(
+			async (db, id) => {
+				const r = await real(db, id);
+				await repo.updateCollection(db, collection.id, {
+					visibility: "private",
+				});
+				return r;
+			},
+		);
+		try {
+			const res = await otherCurator.request(`/api/admin/reports/${reportId}`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ status: "in_review" }),
+			});
+			expect(res.status).toBe(403);
+		} finally {
+			spy.mockRestore();
+		}
+		const report = await adminApp.request(`/api/admin/reports/${reportId}`);
+		expect(((await report.json()) as { status: string }).status).toBe(
+			"pending",
+		);
 	});
 });

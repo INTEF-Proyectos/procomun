@@ -15,6 +15,15 @@ describe("Modelo de permisos RBAC", () => {
 			expect(reader.authorize({ resource: ["create"] }).success).toBe(false);
 		});
 
+		// #613: cualquier usuario crea y edita sus colecciones (privadas). El
+		// borrado de las privadas propias es condicional y lo decide
+		// collectionDeleteError, no este modelo declarativo.
+		test("puede crear y editar colecciones", () => {
+			expect(
+				reader.authorize({ collection: ["create", "update"] }).success,
+			).toBe(true);
+		});
+
 		test("no puede gestionar usuarios", () => {
 			expect(reader.authorize({ collection: ["delete"] }).success).toBe(false);
 		});

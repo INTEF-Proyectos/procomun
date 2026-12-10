@@ -1,4 +1,14 @@
-import { asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	inArray,
+	ne,
+	or,
+	type SQL,
+	sql,
+} from "drizzle-orm";
 import {
 	EDUCATIONAL_AREA_FIELD,
 	EducationalAreaValidationError,
@@ -12,9 +22,10 @@ import {
 } from "../schema/collections.ts";
 import { knowledgeAreas } from "../schema/knowledge-areas.ts";
 import { tags } from "../schema/tags.ts";
-import { VALID_LANGUAGES } from "../validation.ts";
+import { type CollectionVisibility, VALID_LANGUAGES } from "../validation.ts";
 import { assertCatalogKeywordIds } from "./keyword-catalog.ts";
 import { assertResourceKnowledgeAreaIds } from "./knowledge-areas.ts";
+import { publicAuthorProfileWhere } from "./public-authors.ts";
 import {
 	andWhere,
 	buildSearchTerm,
@@ -39,7 +50,23 @@ type CollectionFilters = {
 	resourceStatus?: string;
 	/** #538: oculta los borradores de coleccion que no son de este usuario. */
 	hideOthersDraftsFor?: string;
+	/** #613: oculta las colecciones privadas que no son de este usuario. */
+	hidePrivateOf?: string;
+	/** #613: solo las públicas (`publicCollectionWhere`). */
+	publicOnly?: boolean;
 };
+
+/**
+ * #613: condición SQL de colección pública: pública y publicada. Es la de
+ * `isPublicCollection` y la usan todas las superficies públicas (listado,
+ * detalle, feeds, valoraciones, visitas, denuncias y recomendaciones).
+ */
+export function publicCollectionWhere(): SQL {
+	return and(
+		eq(collections.visibility, "public"),
+		eq(collections.editorialStatus, "published"),
+	) as SQL;
+}
 
 const collectionSelection = (resourceStatus?: string) => ({
 	id: collections.id,
@@ -48,8 +75,11 @@ const collectionSelection = (resourceStatus?: string) => ({
 	description: collections.description,
 	coverImageUrl: collections.coverImageUrl,
 	editorialStatus: collections.editorialStatus,
+	visibility: collections.visibility,
 	curatorId: collections.curatorId,
 	curatorName: user.name,
+	/** #646: la cuenta tiene ficha pública, así que la autoría se enlaza. */
+	curatorHasProfile: sql<boolean>`coalesce(${publicAuthorProfileWhere()}, false)`,
 	resourceCount: collectionResourceCountSql(resourceStatus),
 	isOrdered: collections.isOrdered,
 	createdAt: collections.createdAt,
@@ -119,6 +149,16 @@ export async function listCollections(
 		);
 		if (ownOrNotDraft) conditions.push(ownOrNotDraft);
 	}
+	// #613: la privada ajena no la ve el curator. Misma regla que
+	// canManageCollection.
+	if (opts.hidePrivateOf) {
+		const ownOrPublic = or(
+			eq(collections.visibility, "public"),
+			eq(collections.curatorId, opts.hidePrivateOf),
+		);
+		if (ownOrPublic) conditions.push(ownOrPublic);
+	}
+	if (opts.publicOnly) conditions.push(publicCollectionWhere());
 
 	const where = conditions.length ? andWhere(conditions) : undefined;
 	const query = db
@@ -183,11 +223,12 @@ export async function getCollectionById(db: DrizzleDB, id: string) {
 export async function getCollectionBySlug(
 	db: DrizzleDB,
 	slug: string,
-	opts: { status?: string; resourceStatus?: string } = {},
+	opts: { status?: string; resourceStatus?: string; publicOnly?: boolean } = {},
 ) {
 	const conditions = [eq(collections.slug, slug)];
 	if (opts.status)
 		conditions.push(eq(collections.editorialStatus, opts.status));
+	if (opts.publicOnly) conditions.push(publicCollectionWhere());
 
 	const rows = await db
 		.select({
@@ -226,6 +267,7 @@ export async function createCollection(
 		coverImageUrl?: string | null;
 		curatorId: string;
 		editorialStatus?: string;
+		visibility?: CollectionVisibility;
 		isOrdered?: boolean;
 	} & CollectionMetadataInput,
 ) {
@@ -242,6 +284,7 @@ export async function createCollection(
 		coverImageUrl: data.coverImageUrl ?? null,
 		curatorId: data.curatorId,
 		editorialStatus: data.editorialStatus ?? "draft",
+		visibility: data.visibility ?? "private",
 		isOrdered: data.isOrdered ?? false,
 		createdAt: now,
 		updatedAt: now,
@@ -275,6 +318,7 @@ export async function updateCollection(
 		description: string;
 		coverImageUrl: string | null;
 		editorialStatus: string;
+		visibility: CollectionVisibility;
 		isOrdered: boolean;
 	}> &
 		CollectionMetadataInput,

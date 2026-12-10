@@ -46,6 +46,14 @@ export const collections = pgTable(
 		editorialStatus: varchar("editorial_status", { length: 50 })
 			.notNull()
 			.default("draft"),
+		/**
+		 * #613 (migración 0038): `private` | `public`. Una colección es pública
+		 * si es `public` y está `published`. CHECK en la migración y en setup.ts.
+		 */
+		visibility: varchar("visibility", { length: 20 })
+			.$type<"private" | "public">()
+			.notNull()
+			.default("private"),
 		curatorId: text("curator_id")
 			.notNull()
 			.references(() => user.id),
