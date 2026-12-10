@@ -5982,3 +5982,18 @@ tasks:
       comprueba si la cuenta tiene recursos publicados. Regresión en
       public-authors.integration.test.ts: la ficha conserva el campo y el
       listado no lo calcula.
+
+  T-2026-12-10-19085288:
+    date: 2026-12-10
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Review de #666: content_changed_at en la misma transacción en etiquetas, adjuntos y restauración"
+    status: Done
+    related: ["#662", "#666"]
+    notes: >
+      setResourceTagsByLabels, deleteMediaItem y restoreResourceVersion anotan
+      content_changed_at en la misma transacción que el cambio, como ya hacía
+      updateResource. Así --mark-certified no sella un recurso cuyo cambio
+      guardó un curator ajeno antes de que la ruta llamara a
+      onPublicContentChanged. Regresiones en legacy-certified.unit.test.ts
+      (etiquetas y adjuntos): rojo (marked) a verde (edited). Los demás
+      llamadores (.elpx, subidas) ya anotan antes de cambiar.
