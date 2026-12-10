@@ -5981,3 +5981,21 @@ tasks:
       comprueba si la cuenta tiene recursos publicados. Regresión en
       public-authors.integration.test.ts: la ficha conserva el campo y el
       listado no lo calcula.
+  T-2026-12-10-19115555:
+    date: 2026-12-10
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Comunidades: publicar y bloquear al único administrador a la vez (#689, revisión)"
+    status: Done
+    related: ["#493", "#689"]
+    notes: >
+      Aprobar una solicitud y publicar un borrador comprobaban que el
+      administrador estaba activo, pero el bloqueo de la cuenta podía
+      confirmarse en medio: no veía aún la comunidad como publicada y esta
+      quedaba sin administrador activo. Ahora aprobar, publicar, bloquear y
+      dar de baja toman primero un bloqueo consultivo de transacción
+      (lockCommunityAdminGuard), antes del de fila de la comunidad, así que no
+      hay ciclos. Regresión con PostgreSQL real en
+      community-admin-race.integration.test.ts (se salta sin
+      TEST_DATABASE_URL; PGlite serializa las transacciones y no puede
+      reproducir la carrera). No corre en CI: ci.yml no tiene servicio de
+      PostgreSQL.
