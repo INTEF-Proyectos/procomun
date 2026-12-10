@@ -84,6 +84,15 @@
 	margin-top: 2rem;
 }
 
+/* #605: colecciones publicadas, debajo de los recursos. */
+.author-collections {
+	margin-top: 3rem;
+}
+
+.author-collections h2 {
+	scroll-margin-top: 5rem;
+}
+
 @media (max-width: 480px) {
 	.author-header {
 		align-items: flex-start;

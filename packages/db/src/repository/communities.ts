@@ -27,6 +27,7 @@ import {
 	CommunityError,
 	countActiveCommunityAdmins,
 	lockCommunity,
+	lockCommunityAdminGuard,
 	recordCommunityEvent,
 } from "./community-members.ts";
 import { assertCatalogKeywordIds } from "./keyword-catalog.ts";
@@ -365,6 +366,7 @@ export async function approveCommunity(
 	reviewerId: string,
 ) {
 	await db.transaction(async (tx: DrizzleDB) => {
+		await lockCommunityAdminGuard(tx);
 		const community = await lockCommunity(tx, id);
 		if (community.status !== "pending") {
 			throw new CommunityError("Solo se aprueba una solicitud pendiente", 409);
@@ -500,6 +502,7 @@ export async function setCommunityStatus(
 	actorId: string,
 ) {
 	await db.transaction(async (tx: DrizzleDB) => {
+		if (to === "published") await lockCommunityAdminGuard(tx);
 		const community = await lockCommunity(tx, id);
 		const error = communityStatusChangeError(
 			community.status,

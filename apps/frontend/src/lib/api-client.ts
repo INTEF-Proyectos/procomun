@@ -525,6 +525,11 @@ export interface ApiClient {
 		id: string,
 		opts?: { limit?: number; offset?: number },
 	): Promise<(PaginatedResult<Resource> & { author: PublicAuthor }) | null>;
+	/** Colecciones publicadas de las que la cuenta es propietaria (#605). */
+	listPublicAuthorCollections(
+		id: string,
+		opts?: { limit?: number; offset?: number },
+	): Promise<PaginatedResult<CollectionRecord>>;
 	getPublicTagBySlug(slug: string): Promise<TagRecord | null>;
 	listPublicTagResources(
 		slug: string,
