@@ -9,6 +9,9 @@ local.db
 .env.*
 *.log
 coverage
+.mutation
+.stryker-tmp
+tools
 playwright-report
 test-results
 apps/frontend/.preview-serve

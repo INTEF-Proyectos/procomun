@@ -1,0 +1,161 @@
+# Validación: pruebas de mutación (issue #674)
+
+Fecha: 2026-12-08. Equipo: macOS (Apple Silicon), Node 26.14.0, Bun 1.4.5, StrykerJS 10.1.1, `@hughescr/stryker-bun-runner` 1.8.3. Decisión: [ADR-0053](../../negocio/decisiones/0053-pruebas-de-mutacion-strykerjs.md).
+
+## 1. Prueba de concepto
+
+Módulos: `packages/db/src/{resource-types,validation-seal,elpx-metadata}.ts` y `apps/cli/src/exit-code.ts`.
+
+| Comprobación | Command runner (`bun test`) | Runner de Bun (elegido) |
+|---|---|---|
+| Tests originales en verde | Sí | Sí |
+| Mutantes reales | Sí | Sí, 150 en los 4 módulos |
+| Cobertura por test | No (cada mutante ejecuta toda la suite) | Sí (`perTest`) |
+| Proceso de tests matado (`kill -9`) | **6 `Killed`: un 100 % falso** | 6 `RuntimeError` |
+| Salida silenciosa con código 0 | 6 `Survived` | `RuntimeError` |
+| Selección de tests vacía | — | Stryker termina con código 1 («No tests were executed») |
+
+* **Reproducibilidad:** dos ejecuciones dan el mismo estado en los 150 mutantes.
+* **Fuentes intactas:** el `sha` de cada fichero es el mismo antes y después.
+* **Resultado:** `exit-code.ts` 100 %, `resource-types.ts` un solo mutante (`as const`), `validation-seal.ts` 91,07 %, `elpx-metadata.ts` 64,37 %. 64 s con 2 workers, 1,08 GB de RSS máximo.
+* **Workspaces:** un test de la API que importa `@procomun/db` no ve los mutantes de `packages/db`, porque en el sandbox resuelve al original (56 de 56 `NoCoverage`). Por eso cada componente se mide con sus propios tests.
+* **Entorno:** el core de Stryker 10 no funciona con TypeScript 7 (`parseConfigFileTextToJson` ya no existe), así que `tools/mutation` lleva TypeScript 6.0.3 aislado.
+
+## 2. Línea base
+
+Comando: `make test-mutation` con `CI=1`, `MUTATION_CONCURRENCY=4` y `ignoreStatic` activado (por defecto). Métricas de `mutation-testing-metrics` (las del informe HTML).
+
+| Componente | Duración | Puntuación | Sobre cubierto | Total | Killed | Survived | NoCoverage | Timeout | Error ejecución | Error compilación | Ignored |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| api | 18 min 5 s | 71,69 % | 78,49 % | 2407 | 1193 | 331 | 146 | 15 | 0 | 0 | 722 |
+| db | 39 min 16 s | 50,06 % | 79,87 % | 3782 | 1799 | 455 | 1346 | 6 | 0 | 0 | 176 |
+| frontend | 22 min 48 s | 51,42 % | 71,67 % | 4124 | 1999 | 793 | 1102 | 7 | 0 | 0 | 223 |
+| cli | 34 min 26 s | 65,61 % | 79,48 % | 2610 | 1574 | 408 | 420 | 6 | 15 | 0 | 187 |
+| thumbnailer | 5 min 10 s | 81,47 % | 82,26 % | 601 | 403 | 91 | 5 | 19 | 0 | 0 | 83 |
+
+* **Sin errores de compilación.** Solo hay errores de ejecución en `cli`: los 15 son guardas de opciones de `import-legacy-procomun.ts` (líneas 409-433). Sin ellas, el comando sigue adelante y el proceso `bun test` termina con código 0 antes de imprimir su resumen. El runner no puede decidir si el test falló y lo cuenta como `Error`, fuera de la puntuación. Es el comportamiento conservador que se buscaba.
+* **`cli` sin `generate-elpx.ts`.** Ver más abajo. Medido aparte, con `CI=1` y 4 workers y el resto del equipo en reposo. RSS máximo: 2,18 GB.
+* **RSS máximo de un proceso:** 2,64 GB (`/usr/bin/time -l` sobre la campaña completa). El de la suite de `db` sola, sin Stryker, es de 1,74 GB, y el de `cli` de 1,81 GB: con Stryker, la prueba en seco de `db` (toda la suite en un proceso) llegó a 3,19 GB. Con un límite de 1,5 GB se cortaban las pruebas en seco de `db` y `cli`. Con 3 GB, la de `db` pasó en la campaña completa y falló en una campaña acotada posterior (3,01 GB). En los dos casos el orquestador lo marcó como fallo de infraestructura (código 1), no como mutantes detectados. El límite por defecto queda en 4 GB.
+* **`db`, NoCoverage:** 817 de sus 1346 `NoCoverage` están en `validation.ts`, que sí se prueba, pero desde `apps/api` (otro workspace). Los ficheros a 0 % del frontend (`catalog-controller.ts`, `resource-filters.ts`, `shared-utils.ts`…) son los que `scripts/check-test-files.ts` deja sin test propio.
+
+### Primera medición, con mutantes estáticos
+
+Con la configuración de Stryker por defecto:
+
+* **thumbnailer:** 77,54 %, 601 mutantes, 4 min 59 s y 1,04 GB.
+* **frontend:** 50,44 % (68,83 % sobre cubierto), 27 min 50 s y 1,22 GB.
+* **api:** se paró en la estimación. Sus 722 mutantes estáticos eran el 30 % del total y el 93 % del tiempo previsto, unas 3 h.
+
+Por eso `ignoreStatic` queda activado por defecto y `MUTATION_IGNORE_STATIC=false` los mide a demanda.
+
+### CLI: generador de `.elpx` de demo
+
+En la primera campaña, la prueba en seco del CLI falló dos veces: `seed.unit.test.ts` («limpia la semilla y vuelve a insertarla…») superó su timeout de 60 s. Stryker no contó ningún mutante como detectado y el orquestador marcó el CLI como fallo de infraestructura.
+
+| Prueba en seco | Duración |
+|---|---|
+| Sin Stryker (suite de `cli` en un proceso) | 25,8 s |
+| Con todo `cli` instrumentado | 117 s; `seed` pasa de 60 s |
+| Solo `exit-code.ts` | 25 s |
+| Solo `seed.ts` | 26 s |
+| Solo `generate-elpx.ts` | 2 min 23 s (126 s de sobrecarga) |
+| Todo menos `generate-elpx.ts` | 49 s |
+
+La causa es el `crc32` de `generate-elpx.ts`, que recorre bit a bit cada byte del ZIP generado. Instrumentado, cada expresión de ese bucle pasa por las comprobaciones de Stryker. El fichero solo genera los `.elpx` de demo de la semilla y queda fuera de `cli`. Para volver a medirlo, se puede sustituir ese bucle por `zlib.crc32`, que existe en Node y en Bun.
+
+## 3. Timeouts
+
+Stryker los cuenta como detectados. Revisados en `api`, `db` y `frontend`:
+
+* **Bucles que dejan de terminar (legítimos):**
+  * `auth/legacy-password.ts` (`do … while (--count)`);
+  * `fts/search.ts` y `services/legacy-preview-image.ts` (`for (;;)` / `while (hasMore)` vaciados);
+  * `repository/{knowledge-areas,tags}.ts`: búsqueda del primer sufijo libre;
+  * `repository/elpx-thumbnails.ts`: `i += 500` → `i -= 500`;
+  * `lib/elpx-browser.ts` y `lib/resource-display.ts`.
+* **Promesas que no se resuelven:** en `uploads/config.ts`, con un nombre de evento de stream cambiado, la promesa del hash no se resuelve nunca. Es un fallo real, pero solo lo detecta el timeout.
+* **Para revisar:** también en `uploads/config.ts`, las constantes por defecto (`5 * 1024 * 1024`, `24 * 60 * 60 * 1000`) y el `parsed > 0` de la lectura de variables dan timeout en vez de fallar una aserción. Lo más probable es que haya tests que dependan de esos valores sin comprobarlos.
+* **cli:** sus 6 timeouts están en `seed.ts`. Tres son bucles invertidos (`i++` → `i--`, `i += batchSize` → `i -= batchSize`), legítimos. Los otros tres cambian la condición `withElpx` de la línea 260: tests que no piden `.elpx` pasan a generarlos y tardan más que el límite. Esos tres no prueban ninguna aserción.
+* **thumbnailer:** sus 19 timeouts están en el semáforo del pool de navegadores y en temporizadores. Ya se vieron en la primera medición.
+
+## 4. Supervivientes y tests reforzados
+
+Solo se han cambiado tests. Cada mutante citado se comprobó a mano: se aplicó con `sed` sobre el fuente, se vio el test en rojo y se restauró el fichero (`git diff` vacío en el código productivo).
+
+| Módulo | Causa | Test añadido o reforzado |
+|---|---|---|
+| `apps/frontend/src/lib/password-strength.ts` | Casos límite sin probar: longitudes 11/12 y 19/20, dos clases, repetición de dos caracteres | Límites exactos de cada regla |
+| `apps/frontend/src/lib/elpx-embed-policy.ts` | Aserciones insuficientes: no se probaba un PDF de otro origen ni hosts parecidos a YouTube | Origen ajeno, paquete hermano, `youtube.com.evil.example` y `youtu.be.evil.example` |
+| `apps/api/src/auth/token-auth.ts` | Ausencia de aserciones: no se comprobaba quién queda autenticado, las cabeceras de cuota ni el usuario inactivo | Usuario del token, `X-RateLimit-*` exactas, recuperación de cuota al cerrar la ventana, 403 con usuario inactivo |
+| `apps/api/src/uploads/config.ts` | Validación de entrada: un solo test para todos los nombres peligrosos, sin límite exacto de tamaño ni permisos de rol | Cada nombre peligroso con su motivo, MIME en blanco o no permitido, tamaño igual al límite y uno más, permisos de curator no asignado y de autor |
+| `apps/api/src/elpx/preview-token.ts` | Caso límite de seguridad: el secreto de desarrollo en producción | En producción sin secreto no se emiten enlaces ni se aceptan los firmados con el secreto de desarrollo |
+| `apps/api/src/auth/legacy-password.ts` | Límite numérico: contador de iteraciones de Drupal por encima del máximo | Un `$S$` con 2^31 iteraciones se rechaza sin calcularlo |
+| `apps/api/src/auth/permissions.ts` | Aserciones insuficientes: solo se probaban algunas combinaciones de rol y acción | Matriz completa de ADR-0008 (ver sección 6) |
+| `packages/db/src/validation-seal.ts` | Transiciones de estado y valores vacíos | `published → review` quita el sello; `validatedAt: ""` no es un sello; el autor no se presupone |
+| `packages/db/src/elpx-metadata.ts` | Formato real sin probar: `content.xml` indentado, claves desconocidas, espacios | Fichero indentado con todas las claves, recorte de espacios y clave desconocida ignorada |
+
+Antes y después: ver [sección 5](#5-modulos-reforzados-antes-y-despues).
+
+Supervivientes que no se han atacado, por tipo:
+
+* **Equivalentes:**
+  * `classes >= 4` frente a `> 3` en `password-strength.ts`;
+  * `?.` frente a `.` en `match[1]?.trim()`, porque el grupo siempre existe si hay coincidencia (`elpx-metadata.ts`);
+  * `expected.length === received.length &&` → `true` en `preview-token.ts` y `legacy-password.ts`. Con longitudes distintas, `timingSafeEqual` lanza una excepción y la comparación falla igual. La guarda evita la excepción, no cambia el resultado.
+* **Limitación de la herramienta:** `drupalBase64Encode` en `legacy-password.ts`. Los vectores reales de Drupal tienen siempre 64 bytes de entrada, y las ramas de 1 o 2 bytes finales no se recorren nunca. Probarlas exigiría exportar una función interna solo para el test.
+* **Cobertura entre workspaces:** `packages/db/src/validation.ts` (sección 2).
+* **Mutantes estáticos:** `services/elpx-safe-extract.ts` (281 de 341) sigue sin medir. `auth/permissions.ts` se midió aparte (sección 6).
+
+## 5. Módulos reforzados: antes y después
+
+* **Antes:** la línea base. En frontend, la primera medición (con estáticos, que en estos dos módulos no cambian la cuenta).
+* **Después:** campañas acotadas con `MUTATION_MUTATE`, con la misma configuración. Sin estáticos.
+
+| Módulo | Antes | Después | Survived (antes → después) |
+|---|---:|---:|---:|
+| `apps/frontend/src/lib/password-strength.ts` | 77,27 % | 100,00 % | 10 → 0 |
+| `apps/frontend/src/lib/elpx-embed-policy.ts` | 74,49 % | 87,63 % | 22 → 9 |
+| `apps/api/src/auth/token-auth.ts` | 66,18 % | 79,41 % | 23 → 14 |
+| `apps/api/src/uploads/config.ts` | 73,21 % | 88,04 % | 41 → 20 |
+| `apps/api/src/elpx/preview-token.ts` | 85,45 % | 98,18 % | 5 → 1 |
+| `apps/api/src/auth/legacy-password.ts` | 80,49 % | 83,74 % | 23 → 19 |
+| `packages/db/src/validation-seal.ts` | 91,07 % | 100,00 % | 4 → 0 |
+| `packages/db/src/elpx-metadata.ts` | 65,28 % | 84,72 % | 21 → 7 |
+
+Duraciones de las campañas acotadas, con 4 workers:
+
+* **api** (4 ficheros, 517 mutantes): 5 min 11 s.
+* **db** (2 ficheros, 143 mutantes): 3 min 18 s.
+
+En `legacy-password.ts` siguen vivos los mutantes de `drupalBase64Encode` (sección 4). El test nuevo del contador de iteraciones convierte en fallo un mutante que antes no lo era. Aun así, Stryker no puede puntuarlo: el bucle de 2^31 vueltas es síncrono y el timeout de `bun test` no lo interrumpe, así que sale como `Timeout`.
+
+## 6. Mutantes estáticos de módulos críticos
+
+`auth/permissions.ts` (el RBAC de ADR-0008) solo tiene código de nivel de módulo, así que la línea base no lo mide (53 `Ignored`). Se midió aparte con `MUTATION_IGNORE_STATIC=false`:
+
+| Medición | Puntuación | Killed | Survived | Timeout | Duración |
+|---|---:|---:|---:|---:|---:|
+| `timeoutMS` 10 s | 100,00 % | 34 | 0 | 19 | 3 min 41 s |
+| `timeoutMS` 120 s | 67,92 % | 36 | 17 | 0 | 4 min 24 s |
+| 120 s y matriz completa de permisos en el test | 100,00 % | 53 | 0 | 0 | 1 min 10 s |
+
+* **Los timeouts eran supervivientes.** Un estático que sobrevive vuelve a pasar toda la suite de la API (unos 40 s sin Stryker) y con 10 s de margen se pasaba del tiempo: Stryker lo contaba como detectado. Comprobado a mano: con las colecciones de `admin` vacías, los 1182 tests de la API pasan.
+* **Cambios:** al medir estáticos, `timeoutMS` sube a 120 s (`tools/mutation/components.mjs`, con test). `permissions.unit.test.ts` comprueba ahora la matriz entera: cada rol, entidad y acción. Antes no comprobaba, por ejemplo, que `admin` gestiona colecciones ni que `author` lee recursos.
+* **Pendiente:** `services/elpx-safe-extract.ts` (281 estáticos). A unos 40 s por mutante superviviente, no cabe en una campaña ordinaria.
+
+## 7. Comprobaciones del repositorio
+
+| Comando | Resultado |
+|---|---|
+| `make lint` | Sin errores. Los 4 avisos y el aviso de versión de `biome.json` ya estaban, en ficheros que este cambio no toca |
+| `make check-types` | 0 errores |
+| `make check-test-files` | Todos los `.ts` con su test (`scripts/run-mutation.ts` → `scripts/run-mutation.unit.test.ts`) |
+| `make check-tracking` | Válido (355 tareas) |
+| `make design-lint` | Alineado |
+| `make test` | 0 fallos; cobertura de líneas 93,26 % (umbral 90 %) |
+| `make test-mutation` | Los cinco componentes con informe (sección 2) |
+| `actionlint` sobre `mutation-testing.yml` | Sin avisos |
+
+* **Código productivo:** ningún fichero cambiado. Solo hay tests, configuración, scripts, documentación y CI.
+* **e2e:** no se han ejecutado, porque no cambia el comportamiento de la aplicación.
+* **Ficheros generados:** `.mutation/` y `tools/mutation/node_modules/` están ignorados y no aparecen en `git status`.

@@ -5745,6 +5745,17 @@ tasks:
       Añadir, quitar y reordenar recursos comprueban el permiso sobre la
       colección bloqueada en la misma transacción. Los feeds de colección
       exigen revalidación (no-cache). Pruebas de regresión, tipos y Biome en verde.
+  T-2026-12-08-21130713:
+    date: 2026-12-08
+    agent: "qa-validacion + devops-sre"
+    task: "Pruebas de mutación con StrykerJS y el runner de Bun: configuración por componente, workflow manual y semanal, línea base y refuerzo de tests (#674)"
+    status: Done
+    related: ["#674", "ADR-0053"]
+    notes: >
+      Entorno aislado en tools/mutation (Stryker 10.1.1 y TypeScript 6 solo
+      para Stryker). Línea base en docs/casos/mutation-testing/validation.md,
+      sin umbral obligatorio. Pendiente: no regresión por componente, islas
+      del frontend y mutantes entre workspaces.
   T-2026-12-09-18195856:
     date: 2026-12-09
     agent: "frontend-ux-accesibilidad + qa-validacion"
@@ -5791,3 +5802,13 @@ tasks:
       itinerarios, miniaturas de artículos y visitas de recursos y artículos.
       Pasan 220 pruebas dirigidas de mapeo, importación, miniaturas y
       contadores. Tipos y Biome sin errores.
+  T-2026-12-10-13041962:
+    date: 2026-12-10
+    agent: "qa-validacion"
+    task: "Validar la integración de la PR #675 con main"
+    status: Done
+    related: ["#675", "#674", "ADR-0053"]
+    notes: >
+      La integración conserva el historial y la configuración aislada de
+      Stryker. Pasan 169 pruebas dirigidas, tipos y Biome. Una campaña
+      acotada al validador de contraseñas detecta los 44 mutantes.

@@ -1,0 +1,125 @@
+name: Mutation Testing
+
+# Pruebas de mutación con StrykerJS (ADR-0053, issue #674). Informativas: no
+# corren en pull requests, no bloquean ningún merge y no forman parte de la
+# cadena que publica las imágenes Docker (ci.yml).
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        description: "Componente que mutar"
+        type: choice
+        default: all
+        options:
+          - all
+          - api
+          - db
+          - frontend
+          - cli
+          - thumbnailer
+      include_static:
+        description: "Medir también los mutantes estáticos (en api y db pasa de 6 h)"
+        type: boolean
+        default: false
+  # Semanal, de madrugada (UTC), para no competir con el CI de diario en el
+  # runner propio.
+  schedule:
+    - cron: "17 2 * * 0"
+
+# El runner propio no aguanta dos campañas a la vez: se ponen en cola. Una
+# manual nueva no cancela la que corre (puede medir otros componentes); la
+# programada sí sustituye a la programada anterior.
+concurrency:
+  group: mutation-testing-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'schedule' }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      components: ${{ steps.select.outputs.components }}
+    steps:
+      - name: Elegir componentes
+        id: select
+        env:
+          # La entrada es una lista cerrada (choice), pero va por env y no
+          # interpolada en el script. En `schedule` llega vacía: todos.
+          COMPONENT: ${{ inputs.component }}
+        run: |
+          case "${COMPONENT:-all}" in
+            all) list='["api","db","frontend","cli","thumbnailer"]' ;;
+            api|db|frontend|cli|thumbnailer) list="[\"${COMPONENT}\"]" ;;
+            *) echo "::error::Componente no válido: ${COMPONENT}"; exit 1 ;;
+          esac
+          echo "components=${list}" >> "$GITHUB_OUTPUT"
+
+  mutation:
+    needs: plan
+    # Misma estrategia de runners que ci.yml (variable USE_SELFHOSTED_RUNNER).
+    runs-on: ${{ vars.USE_SELFHOSTED_RUNNER == 'true' && 'self-hosted' || 'ubuntu-latest' }}
+    # Sin estáticos, la campaña más larga (db) tardó 39 min en local con 4
+    # workers (línea base de #674). El runner propio es unas 3 veces más lento
+    # y aquí van 2 workers: db puede rondar las 4 h. Se deja el máximo de un
+    # job alojado en GitHub (6 h). Con estáticos, api y db no caben: medirlos
+    # de uno en uno en local (docs/operaciones/mutation-testing.md).
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      # De uno en uno: cada componente ya lanza 2 procesos `bun test` con PGlite
+      # y el runner propio tiene 2 vCPU.
+      max-parallel: 1
+      matrix:
+        component: ${{ fromJSON(needs.plan.outputs.components) }}
+    env:
+      # Límite blando de 4 GB por proceso `bun test` (tools/mutation/components.mjs):
+      # 2 procesos caben en los 16 GB de ubuntu-latest. La prueba en seco de db
+      # llega a 3,2 GB: el runner propio necesita unos 8 GB libres.
+      MUTATION_CONCURRENCY: "2"
+      # Por defecto se omiten (ignoreStatic). En `schedule` la entrada no existe
+      # y la expresión da "true".
+      MUTATION_IGNORE_STATIC: ${{ inputs.include_static && 'false' || 'true' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          # La misma que ci.yml (ver scripts/check-ci-bun-version.unit.test.ts).
+          bun-version: 1.4.5
+
+      # StrykerJS 10 se ejecuta con Node >= 22; Bun sigue ejecutando los tests.
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.23.0
+
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile
+          bun run mutation:deps
+
+      - name: Compile Paraglide messages
+        run: bun run paraglide:compile
+
+      - name: Run mutation tests
+        env:
+          COMPONENT: ${{ matrix.component }}
+        run: bun run scripts/run-mutation.ts "$COMPONENT"
+
+      # También si la puntuación es mala o la ejecución falla: el informe es lo
+      # que permite distinguir un fallo de infraestructura de un test flojo.
+      - name: Upload mutation report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-report-${{ matrix.component }}
+          path: .mutation/reports/${{ matrix.component }}/
+          if-no-files-found: warn
+          retention-days: 30

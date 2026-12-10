@@ -1,4 +1,4 @@
-.PHONY: deps up down clean format lint test test-unit test-integration test-ui test-e2e test-e2e-firefox test-e2e-postgres check-coverage cli seed up-docker up-docker-images down-docker seed-docker up-postgres download-exelearning-editor
+.PHONY: deps up down clean format lint test test-unit test-integration test-ui test-e2e test-e2e-firefox test-e2e-postgres check-coverage mutation-deps test-mutation test-mutation-api test-mutation-db test-mutation-frontend test-mutation-cli test-mutation-thumbnailer cli seed up-docker up-docker-images down-docker seed-docker up-postgres download-exelearning-editor
 
 # Variables
 BUN = bun
@@ -40,6 +40,7 @@ clean:
 	rm -rf build
 	rm -rf playwright-report
 	rm -rf test-results
+	rm -rf .mutation
 	rm -rf local-data
 	find . -name "*.log" -type f -delete
 
@@ -107,6 +108,30 @@ test-e2e-postgres:
 check-coverage:
 	@echo "Checking coverage threshold..."
 	$(BUN) run check-coverage
+
+# Pruebas de mutación (ADR-0053, docs/operaciones/mutation-testing.md).
+# StrykerJS vive en tools/mutation, aislado del proyecto; necesita Node >= 22.
+# No forman parte de `make test`: tardan de minutos a horas.
+mutation-deps:
+	$(BUN) run mutation:deps
+
+test-mutation: mutation-deps
+	$(BUN) run test:mutation
+
+test-mutation-api: mutation-deps
+	$(BUN) run test:mutation:api
+
+test-mutation-db: mutation-deps
+	$(BUN) run test:mutation:db
+
+test-mutation-frontend: mutation-deps
+	$(BUN) run test:mutation:frontend
+
+test-mutation-cli: mutation-deps
+	$(BUN) run test:mutation:cli
+
+test-mutation-thumbnailer: mutation-deps
+	$(BUN) run test:mutation:thumbnailer
 
 cli:
 	$(BUN) run --filter '@procomun/cli' cli -- $(ARGS)

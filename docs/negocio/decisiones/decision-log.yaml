@@ -422,3 +422,16 @@ ADR-0051:
     exención del contador de visitas o se adapta. Regla común de comunidades
     con ADR-0050: recuento y administradores públicos, invitaciones a 14 días,
     correo y solicitud borrados en cualquier cierre.
+ADR-0053:
+  title: "Pruebas de mutación con StrykerJS y el runner de Bun"
+  status: Aceptado
+  date: 2026-12-08
+  file: 0053-pruebas-de-mutacion-strykerjs.md
+  notes: >
+    Issue #674. StrykerJS 10.1.1 con @hughescr/stryker-bun-runner 1.8.3
+    (cobertura por test), ejecutado con Node desde tools/mutation: entorno
+    aislado con su bun.lock y TypeScript 6, fuera de los workspaces y de
+    Docker. El command runner oficial se descarta porque puntúa como Killed
+    un bun caído. Sin modo incremental (no invalida por imports de los
+    tests) y sin umbral obligatorio hasta fijar la línea base. Workflow
+    mutation-testing.yml manual y semanal, sin bloquear PR ni imágenes.

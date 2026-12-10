@@ -1,0 +1,158 @@
+# Pruebas de mutación
+
+Decisión: [ADR-0053](../negocio/decisiones/0053-pruebas-de-mutacion-strykerjs.md). Línea base y validación: [`docs/casos/mutation-testing/validation.md`](../casos/mutation-testing/validation.md). Issue #674.
+
+## Qué son y en qué se diferencian de la cobertura
+
+Una herramienta de mutación cambia el código productivo de forma automática y vuelve a pasar los tests con cada cambio: invierte una condición, cambia `>` por `>=`, vacía un bloque, sustituye un valor de retorno. Cada versión cambiada es un **mutante**. Si algún test falla, el mutante muere (`Killed`). Si todos pasan, sobrevive (`Survived`): el comportamiento cambió y ningún test lo notó.
+
+La cobertura de líneas solo dice qué líneas se ejecutaron. Un test que llama a una función y no comprueba nada da un 100 % de cobertura y deja vivos todos los mutantes. Las dos medidas se complementan. El umbral del 90 % de cobertura sigue igual.
+
+## Herramienta
+
+[StrykerJS](https://stryker-mutator.io/docs/stryker-js/introduction/) 10 con el runner comunitario [`@hughescr/stryker-bun-runner`](https://github.com/hughescr/stryker-bun-runner). Stryker se ejecuta con Node y lanza `bun test`. Los tests no cambian, el preload de `bunfig.toml` (PGlite en memoria) se mantiene y el runner registra qué test alcanza cada mutante (cobertura por test). El ADR explica por qué no se usa el command runner oficial: da por muerto un mutante si `bun` se cae.
+
+| Pieza | Dónde | Para qué |
+|---|---|---|
+| Entorno aislado | `tools/mutation/package.json` y `bun.lock` | Stryker, runner, `mutation-testing-metrics` y TypeScript 6, con versiones exactas. No es un workspace ni entra en Docker |
+| Configuración | `tools/mutation/components.mjs` | Opciones comunes y componentes (qué se muta y con qué tests) |
+| Punto de entrada | `tools/mutation/stryker.config.mjs` | Lo que lee Stryker. Elige el componente por `MUTATION_COMPONENT` |
+| Orquestador | `scripts/run-mutation.ts` | Ejecuta los componentes, calcula las métricas y escribe el resumen |
+| CI | `.github/workflows/mutation-testing.yml` | Ejecución manual y semanal |
+
+### Compatibilidad con Bun y TypeScript
+
+* Bun 1.4 o posterior (CI fija la 1.4.5) para los tests. Node 22 o posterior para Stryker (CI fija la 24.23.0).
+* El proyecto sigue en TypeScript 7.0.2. Stryker solo usa `typescript` para leer `tsconfig.json`, y la API que necesita ya no existe en la 7. Por eso `tools/mutation` trae TypeScript 6.0.3, que Stryker resuelve desde su propia carpeta. `make check-types` usa el 7, como antes.
+* No hay checker de tipos de Stryker (`@stryker-mutator/typescript-checker`): un mutante que no compilaría se ejecuta igual, porque Bun no comprueba tipos, y lo matan los tests. Activarlo requeriría la API de TypeScript 6 o el modo experimental de la 7.
+
+## Ejecución local
+
+Requisitos: `bun install` hecho en la raíz y `node --version` ≥ 22.
+
+```bash
+make test-mutation              # todos los componentes habilitados, uno tras otro
+make test-mutation-api
+make test-mutation-db
+make test-mutation-frontend     # compila Paraglide antes
+make test-mutation-cli
+make test-mutation-thumbnailer
+```
+
+Cada objetivo instala antes el entorno aislado (`make mutation-deps`, que es `bun install --frozen-lockfile --cwd tools/mutation`). También vale `bun run test:mutation:<componente>` o `bun run scripts/run-mutation.ts db cli`.
+
+Variables opcionales:
+
+| Variable | Por defecto | Efecto |
+|---|---|---|
+| `MUTATION_CONCURRENCY` | 2 | Procesos `bun test` en paralelo |
+| `MUTATION_MUTATE` | (todo el componente) | Ficheros que mutar, separados por comas (los globs con `{ts,tsx}` valen). Se mantienen las exclusiones del componente y solo se admite con un componente. Para comprobar un módulo tras reforzar sus tests: `MUTATION_MUTATE=packages/db/src/validation-seal.ts make test-mutation-db` |
+| `MUTATION_IGNORE_STATIC` | (activado) | `false` mide también los mutantes estáticos. Cuesta horas en `api` y `db` |
+| `MUTATION_MAX_CHILD_RSS` | 4000000000 | Límite blando de memoria por proceso `bun test`, en bytes. Si se supera en la prueba en seco, la campaña falla; con un mutante, cuenta como `Timeout` (detectado), así que no conviene bajarlo |
+
+Todo lo generado queda en `.mutation/`, ignorado por git y por Docker:
+
+```
+.mutation/
+  reports/<componente>/mutation.html   informe interactivo
+  reports/<componente>/mutation.json   informe en el esquema de mutation-testing-elements
+  reports/<componente>/summary.md      resumen del componente
+  reports/summary.md                   resumen de la última ejecución
+  tmp/<componente>/                    sandbox de Stryker (se borra al terminar)
+```
+
+Stryker trabaja sobre una copia del repositorio en `.mutation/tmp`. Las fuentes originales no se tocan (verificado en la prueba de concepto). Aun así, **no edites el repositorio mientras corre una campaña**: los imports entre workspaces (`@procomun/db`) resuelven al código original, no a la copia, así que un cambio a medias puede alterar el resultado.
+
+## Ejecución en CI
+
+`.github/workflows/mutation-testing.yml`:
+
+* **Manual** (`workflow_dispatch`): se elige `all` o un componente.
+* **Programada**: los domingos a las 02:17 UTC, todos los componentes.
+* No corre en pull requests y no forma parte de `ci.yml`, así que no bloquea merges ni retrasa la publicación de imágenes.
+* Un componente por job, de uno en uno (`max-parallel: 1`), con 2 procesos `bun test` y el límite de memoria de arriba: el runner propio tiene 2 vCPU y la suite de `packages/db` llega a 1,74 GB sin mutantes (PGlite en memoria).
+* Permisos `contents: read` y checkout sin credenciales persistidas. Las ejecuciones se ponen en cola: una manual no cancela la que está corriendo, y una programada sustituye a la programada anterior.
+* Publica `mutation-report-<componente>` (HTML, JSON y resumen) aunque el job falle, y escribe el resumen en la página del run.
+
+El job falla **solo por infraestructura**: Stryker no termina, no genera informe o ningún mutante es válido. Una puntuación baja no lo hace fallar.
+
+## Interpretar los informes
+
+Estados de un mutante:
+
+| Estado | Significado | ¿Cuenta? |
+|---|---|---|
+| `Killed` | Algún test falló | Detectado |
+| `Timeout` | Se pasó del tiempo o de la memoria | Detectado. **Revísalo** (ver abajo) |
+| `Survived` | Lo alcanzó algún test y todos pasaron | No detectado |
+| `NoCoverage` | Ningún test lo alcanza | No detectado |
+| `RuntimeError` | La ejecución no demostró nada: proceso caído, salida antes de terminar | No cuenta |
+| `CompileError` | No compila (no ocurre: no hay checker) | No cuenta |
+| `Ignored` | Excluido por configuración: aquí, los mutantes estáticos | No cuenta |
+
+Métricas, con las definiciones de StrykerJS (`mutation-testing-metrics`):
+
+* **Puntuación** = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage).
+* **Puntuación sobre código cubierto** = (Killed + Timeout) / (Killed + Timeout + Survived). Si es mucho más alta que la anterior, el problema es código que ningún test ejecuta.
+
+Para separar fallos de infraestructura de carencias de los tests:
+
+* Si una ejecución entera falla, o tiene cero mutantes válidos, es infraestructura. Sale en «Fallos de infraestructura» del resumen y el job falla.
+* Un `RuntimeError` suelto suele ser un mutante que tumba el proceso: recursión infinita o un `process.exit`. Muchos en un mismo componente apuntan al entorno: memoria o un preload que falla.
+* Un `Timeout` cuenta como detectado aunque ninguna aserción falle. Si aparece en código sin bucles, sospecha del entorno (runner lento, memoria) antes que de un acierto de los tests. Caso real: con `MUTATION_IGNORE_STATIC=false` y 10 s de margen, `auth/permissions.ts` daba un 100 % con 19 timeouts, y 17 eran supervivientes (67,92 % real). Por eso, al medir estáticos, `timeoutMS` sube a 120 s. Para comprobar un timeout sospechoso, aplica el cambio a mano y pasa la suite: si queda en verde, es un superviviente.
+
+Los informes HTML se abren en el navegador: cada fichero muestra el código con sus mutantes, el cambio exacto y, para los muertos, el test que lo mató.
+
+## Gestionar los supervivientes
+
+Para cada superviviente, primero la causa:
+
+| Causa | Qué hacer |
+|---|---|
+| Ausencia de aserciones | Añadir la aserción sobre el resultado |
+| Aserción insuficiente (`toBeTruthy`, solo longitud…) | Comprobar el valor concreto |
+| Caso límite no contemplado (`>` / `>=`, vacío, `null`) | Test del límite |
+| Cobertura incompleta (`NoCoverage`) | Test del camino que falta |
+| Exceso de mocks | Probar con el colaborador real o un doble más fiel |
+| Mutante equivalente (mismo comportamiento observable) | Dejarlo y anotarlo; no forzar un test |
+| Limitación de la herramienta | Documentarlo aquí |
+
+Reglas:
+
+* Un test nuevo comprueba un comportamiento que importa, no la forma del código. Si la única manera de matar un mutante es mirar un detalle interno, probablemente es equivalente.
+* No se excluye código ni se desactivan mutadores para subir la puntuación. Una exclusión necesita un motivo funcional, escrito en `components.mjs` o con un comentario `// Stryker disable next-line <mutador>: <motivo>` junto al código.
+
+## Limitaciones conocidas
+
+* **Mutantes entre workspaces.** Un test de un workspace nunca ve los mutantes de otro: en el sandbox, `@procomun/db` resuelve al `packages/db` original. Cada componente se mide con sus propios tests, y la puntuación de `db` no cuenta los tests de la API.
+* **Expresiones `as const`.** Stryker no muta su contenido (`resource-types.ts` solo tiene un mutante). Son datos declarativos.
+* **`mock.module()`.** No tiene efecto en la prueba en seco sobre un fichero mutado. Hoy lo usan tres ficheros de test, ninguno sobre módulos mutados.
+* **Mutantes estáticos** (código de nivel de módulo). Cada uno ejecuta toda la suite del componente en un proceso nuevo: en `api` eran el 30 % de los mutantes y el 93 % del tiempo. Por defecto se omiten (`ignoreStatic`) y aparecen como `Ignored`. Para medirlos, `MUTATION_IGNORE_STATIC=false`.
+* **Frontend.** Solo `lib` y `hooks`. Las islas (`apps/frontend/src/islands`, unas 17 600 líneas) quedan para otra fase por su coste.
+* **Bucles calientes.** Stryker instrumenta cada expresión, y un bucle que recorre megabytes se vuelve muy lento. Pasa con `apps/cli/src/commands/generate-elpx.ts`, el generador de los `.elpx` de demo: su `crc32` recorre bit a bit cada byte del ZIP, y con él instrumentado el test de la semilla pasa de 20 s a más de 60 s y el dry run falla. Por eso queda fuera de `cli`. Para recuperarlo, `zlib.crc32` (Node ≥ 22.2) sustituiría ese bucle.
+* **Thumbnailer.** Sin el navegador real. `capture.integration.test.ts` necesita Chromium.
+* **Issues abiertos del runner**: hughescr/stryker-bun-runner#5 y #9 (ver ADR).
+
+## Estrategia incremental
+
+El modo `incremental` de Stryker queda desactivado. Reutiliza el resultado de un mutante mientras no cambien su código ni los tests que lo cubren, pero no detecta cambios en los imports de un test, en su código de nivel superior, en `components.mjs` ni en las dependencias. Un resultado guardado podría ser falso sin que nada lo indique.
+
+Se podrá activar cuando haya un modo de invalidación fiable. Por ejemplo, guardar el fichero incremental con una clave que incluya el hash de `bun.lock`, `tools/mutation/bun.lock`, `components.mjs` y todos los tests del componente. Hasta entonces, cada campaña mide el componente entero.
+
+## Incorporar un componente
+
+1. Añadir la entrada en `COMPONENTS` de `tools/mutation/components.mjs` con `description`, `mutate` y `testFiles`. Los tests deben ser del mismo workspace que el código mutado.
+2. Añadirlo a la lista esperada y a la comprobación de patrones de `scripts/run-mutation.unit.test.ts`.
+3. Añadir `test:mutation:<nombre>` a `package.json`, `test-mutation-<nombre>` al `Makefile` y la opción al workflow (`options` y el `case` del job `plan`).
+4. Ejecutarlo en local, revisar los `RuntimeError` y `Timeout` y anotar la línea base en `docs/casos/mutation-testing/validation.md`.
+
+## Evolución de los umbrales
+
+Los porcentajes del issue son referencias (60 % inicial, 80 % objetivo, 95 % en módulos críticos), no requisitos. Hoy solo colorean el informe (`thresholds.high = 80`, `low = 60`, `break = null`). La puntuación no se debe confundir con la cobertura ni forzarse con tests vacíos.
+
+Para introducir controles de no regresión por componente:
+
+1. Mantener varias campañas semanales y comprobar que la puntuación de cada componente es estable (variación por timeouts menor de 1 punto).
+2. Fijar `break` por componente un poco por debajo de la línea base. Habrá que añadir a `run-mutation.ts` una salida distinta para ese caso, separada del fallo por infraestructura.
+3. Subirlo a medida que se refuerzan los tests, nunca bajarlo sin un ADR.
+4. Para PR, evaluar una campaña acotada a los ficheros cambiados (`--mutate` con el diff) e informativa al principio.
