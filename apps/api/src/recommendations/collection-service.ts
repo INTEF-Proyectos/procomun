@@ -6,7 +6,7 @@
  */
 
 import { LEGACY_IMPORT_SYSTEM_USER_ID } from "@procomun/db/legacy-import";
-import type { DrizzleDB } from "@procomun/db/repository";
+import { type DrizzleDB, publicCollectionWhere } from "@procomun/db/repository";
 import { collections } from "@procomun/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { rowsFromExecute } from "../fts/search.ts";
@@ -140,7 +140,9 @@ async function loadCandidateRows(
 			FROM collections c
 			CROSS JOIN seed s
 			LEFT JOIN "user" u ON u.id = c.curator_id
+			-- #613: solo públicas y publicadas (publicCollectionWhere en SQL crudo).
 			WHERE c.editorial_status = 'published'
+				AND c.visibility = 'public'
 				AND c.id <> s.id
 		)
 		SELECT
@@ -219,7 +221,7 @@ export async function getRelatedCollectionsById(
 }
 
 /**
- * Relacionadas por slug. Null si la colección no existe o no está publicada
+ * Relacionadas por slug. Null si la colección no existe o no es pública
  * (la ruta responde 404, como la ficha).
  */
 export async function getRelatedCollectionsBySlug(
@@ -229,12 +231,7 @@ export async function getRelatedCollectionsBySlug(
 	const [seed] = await db
 		.select({ id: collections.id })
 		.from(collections)
-		.where(
-			and(
-				eq(collections.slug, slug),
-				eq(collections.editorialStatus, "published"),
-			),
-		)
+		.where(and(eq(collections.slug, slug), publicCollectionWhere()))
 		.limit(1);
 	if (!seed) return null;
 	return getRelatedCollectionsById(db, seed.id);

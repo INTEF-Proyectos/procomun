@@ -57,6 +57,7 @@ async function collection(
 		description: "Colección de prueba para relacionadas",
 		curatorId: "system",
 		editorialStatus: "published",
+		visibility: "public",
 		...rest,
 	});
 	if (viewCount !== undefined) {
@@ -196,5 +197,33 @@ describe("GET /api/v1/collections/:slug/related (#610)", () => {
 			(await app.request("/api/v1/collections/no-existe-610/related")).status,
 		).toBe(404);
 		expect(await getRelatedCollectionsBySlug(db(), "no-existe-610")).toBeNull();
+	});
+
+	test("404 si la colección es privada aunque esté publicada (#670)", async () => {
+		const privada = await collection({ visibility: "private" });
+		expect(
+			(await app.request(`/api/v1/collections/${privada.slug}/related`)).status,
+		).toBe(404);
+	});
+
+	test("una colección privada no sale en las relacionadas de una pública (#670)", async () => {
+		const autora = await curator();
+		const seed = await collection({
+			knowledgeAreaIds: ["biologia"],
+			curatorId: autora,
+		});
+		const privada = await collection({
+			knowledgeAreaIds: ["biologia"],
+			curatorId: autora,
+			visibility: "private",
+			viewCount: 1_000_000,
+		});
+		const body = await (
+			await app.request(`/api/v1/collections/${seed.slug}/related`)
+		).json();
+		const ids = [...body.data, ...body.sameAuthor].map(
+			(c: { id: string }) => c.id,
+		);
+		expect(ids).not.toContain(privada.id);
 	});
 });

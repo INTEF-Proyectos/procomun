@@ -5980,3 +5980,14 @@ tasks:
       comprueba si la cuenta tiene recursos publicados. Regresión en
       public-authors.integration.test.ts: la ficha conserva el campo y el
       listado no lo calcula.
+  T-2026-12-10-18584625:
+    date: 2026-12-10
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Colecciones relacionadas: excluir las privadas (#670, revisión)"
+    status: Done
+    related: ["#610", "#613", "#670"]
+    notes: >
+      El endpoint de relacionadas exigía solo editorial_status published. Ahora
+      el origen usa publicCollectionWhere (privada → 404) y las candidatas
+      filtran visibility = 'public'. Regresiones en
+      collection-service.unit.test.ts.
