@@ -5956,3 +5956,15 @@ tasks:
       admin.unit.test.ts: 7 Killed, 1 Survived equivalente, 0 NoCoverage. Sin el
       preload, 8 NoCoverage. Anotado en validation.md §14 y la sintaxis de rango
       de líneas en la guía de operaciones.
+  T-2026-12-10-16513608:
+    date: 2026-12-10
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Calcular curatorHasProfile solo en la ficha de colección (#701)"
+    status: Done
+    related: ["#701", "#646", "#698"]
+    notes: >
+      curatorHasProfile sale de collectionSelection y queda solo en
+      getCollectionById y getCollectionBySlug. El listado de colecciones ya no
+      comprueba si la cuenta tiene recursos publicados. Regresión en
+      public-authors.integration.test.ts: la ficha conserva el campo y el
+      listado no lo calcula.
