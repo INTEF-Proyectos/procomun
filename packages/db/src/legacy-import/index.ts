@@ -3,6 +3,7 @@ export {
 	isLegacyArticle,
 	LEGACY_ARTICLE_RESOURCE_TYPE,
 } from "./article.ts";
+export { isLegacyCertified } from "./certified.ts";
 export type {
 	CategorizacionEducativaInforme,
 	EducationalImportResourceNote,
@@ -17,7 +18,9 @@ export {
 	summarizeLegacyEducationalImport,
 } from "./educational-category-map.ts";
 export {
+	DEFAULT_LEGACY_PROCOMUN_BASE_URL,
 	IMPORT_SOURCE,
+	type MapLegacyRecordOptions,
 	mapLegacyRecord,
 	resolveLegacyExternalId,
 } from "./field-mapper.ts";

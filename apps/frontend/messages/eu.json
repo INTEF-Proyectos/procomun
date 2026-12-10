@@ -203,7 +203,7 @@
 	"collection_updated": "Eguneratua",
 	"collection_search_hint": "Izenburua edo deskribapena",
 	"collection_empty": "Ez dago iragazki hauekin bat datorren bildumarik.",
-	"collection_mine_empty": "Oraindik ez duzu bildumarik. Procomún zaharreko zure ibilbideak hemen agertuko dira inportatzen direnean.",
+	"collection_mine_empty": "Oraindik ez duzu bildumarik. Sortu bat baliabideak biltzeko; Procomún zaharreko zure ibilbideak ere hemen agertuko dira inportatzen direnean.",
 	"collection_load_error": "Ezin izan dira bildumak kargatu.",
 	"collection_edit": "Editatu bilduma",
 	"collection_ordered": "Ordena finkoa",
@@ -226,6 +226,10 @@
 	"collection_page": "{page}. orrialdea ({total})",
 	"collection_apply": "Aplikatu",
 	"collection_no_curator": "Arduradunik gabe",
+	"collection_visibility": "Ikusgarritasuna",
+	"collection_visibility_private": "Pribatua",
+	"collection_visibility_public": "Publikoa",
+	"collection_visibility_note": "Talde editorialak bakarrik egin dezake publiko bilduma bat.",
 	"profile_my_resources": "Nire baliabideak",
 	"profile_favorites": "Gogokoak",
 	"profile_ratings": "Nire balorazioak",
@@ -500,5 +504,9 @@
 	"knowledge_areas_retry": "Saiatu berriro",
 	"collections_filters_active_one": "Iragazki aktibo 1",
 	"collections_filters_active_other": "{count} iragazki aktibo",
-	"collections_knowledge_areas_help": "Aukeratu gehienez {max}."
+	"collections_knowledge_areas_help": "Aukeratu gehienez {max}.",
+	"validated_badge": "Balioztatua",
+	"validated_badge_explanation": "Procomúneko kurazio-taldeak berrikusia",
+	"validated_badge_on": "{date}(e)an balioztatua",
+	"validated_edit_warning": "Baliabide honek «Balioztatua» zigilua du. Aldaketak gordetzen badituzu, galdu egingo du berriro berrikuspenetik pasatzen den arte."
 }

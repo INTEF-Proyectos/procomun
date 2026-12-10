@@ -151,6 +151,87 @@ describe("upload config helpers", () => {
 		).toBe(true);
 	});
 
+	// Las reglas van encadenadas: comprobar solo `ok` deja pasar que una regla
+	// desaparezca si otra posterior rechaza el mismo nombre por otro motivo.
+	test("cada nombre peligroso se rechaza por su motivo", () => {
+		const config = getUploadConfig({});
+		const reason = (filename: string) =>
+			validateUploadCandidate(config, {
+				filename,
+				mimeType: "application/pdf",
+				fileSize: 12,
+			}).error;
+		expect(reason(".")).toContain("referencia de directorio");
+		expect(reason("..")).toContain("referencia de directorio");
+		// Ruta relativa a una unidad de Windows: no lleva ningún separador.
+		expect(reason("C:evil.pdf")).toContain("prefijo de unidad");
+		expect(reason("   ")).toBe("El nombre del archivo es obligatorio");
+		expect(reason("sin-extension")).toBe(
+			"El archivo debe incluir una extensión permitida",
+		);
+	});
+
+	test("rechaza un tipo MIME no permitido aunque la extensión lo sea", () => {
+		const config = getUploadConfig({});
+		expect(
+			validateUploadCandidate(config, {
+				filename: "informe.pdf",
+				mimeType: "application/x-msdownload",
+				fileSize: 12,
+			}),
+		).toEqual({
+			ok: false,
+			error: "Tipo MIME no permitido: application/x-msdownload",
+		});
+		expect(
+			validateUploadCandidate(config, {
+				filename: "informe.pdf",
+				mimeType: "  ",
+				fileSize: 12,
+			}).error,
+		).toBe("El tipo MIME es obligatorio");
+	});
+
+	test("el tamaño máximo configurado está permitido; un byte más, no", () => {
+		const config = getUploadConfig({ UPLOAD_MAX_FILE_SIZE_BYTES: "1000" });
+		const candidate = (fileSize: number) =>
+			validateUploadCandidate(config, {
+				filename: "informe.pdf",
+				mimeType: "application/pdf",
+				fileSize,
+			});
+		expect(candidate(config.maxFileSizeBytes)).toEqual({
+			ok: true,
+			error: null,
+		});
+		expect(candidate(config.maxFileSizeBytes + 1).error).toBe(
+			"El archivo supera el límite configurado",
+		);
+	});
+
+	test("nadie sube a un recurso ajeno sin rol y asignación que lo permitan", () => {
+		const published = {
+			createdBy: "author-1",
+			assignedCuratorId: "curator-1",
+			editorialStatus: "published",
+		};
+		// Un curator que ni lo creó ni lo tiene asignado.
+		expect(
+			canManageResourceUpload({ id: "curator-2", role: "curator" }, published),
+		).toBe(false);
+		// La asignación solo da permiso a un curator.
+		expect(
+			canManageResourceUpload(
+				{ id: "author-2", role: "author" },
+				{ ...published, assignedCuratorId: "author-2" },
+			),
+		).toBe(false);
+		// Un lector no sube ni a lo que creó (p. ej. tras bajarle el rol).
+		expect(
+			canManageResourceUpload({ id: "author-1", role: "reader" }, published),
+		).toBe(false);
+	});
+
 	test("aplica permisos de upload por rol", () => {
 		const resource = { createdBy: "author-1", assignedCuratorId: "curator-1" };
 		expect(

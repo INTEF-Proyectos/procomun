@@ -203,7 +203,7 @@
 	"collection_updated": "Actualitzat",
 	"collection_search_hint": "Títol o descripció",
 	"collection_empty": "No hi ha col·leccions per als filtres actuals.",
-	"collection_mine_empty": "Encara no tens col·leccions. Aquí apareixeran els teus itineraris del Procomún antic quan s'importin.",
+	"collection_mine_empty": "Encara no tens col·leccions. Crea'n una per reunir recursos; aquí també apareixeran els teus itineraris del Procomún antic quan s'importin.",
 	"collection_load_error": "No s'han pogut carregar les col·leccions.",
 	"collection_edit": "Edita la col·lecció",
 	"collection_ordered": "Ordre fix",
@@ -226,6 +226,10 @@
 	"collection_page": "Pàgina {page} de {total}",
 	"collection_apply": "Aplica",
 	"collection_no_curator": "Sense responsable",
+	"collection_visibility": "Visibilitat",
+	"collection_visibility_private": "Privada",
+	"collection_visibility_public": "Pública",
+	"collection_visibility_note": "Només l'equip editorial pot fer pública una col·lecció.",
 	"profile_my_resources": "Els meus recursos",
 	"profile_favorites": "Favorits",
 	"profile_ratings": "Les meves valoracions",
@@ -500,5 +504,9 @@
 	"knowledge_areas_retry": "Torna-ho a provar",
 	"collections_filters_active_one": "1 filtre actiu",
 	"collections_filters_active_other": "{count} filtres actius",
-	"collections_knowledge_areas_help": "Tria'n fins a {max}."
+	"collections_knowledge_areas_help": "Tria'n fins a {max}.",
+	"validated_badge": "Validat",
+	"validated_badge_explanation": "Revisat per l'equip de curació de Procomún",
+	"validated_badge_on": "Validat el {date}",
+	"validated_edit_warning": "Aquest recurs té el segell «Validat». Si deses canvis, el perdrà fins que torni a passar per revisió."
 }

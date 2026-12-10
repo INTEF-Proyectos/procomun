@@ -15,6 +15,9 @@ type CrudErrorBody = {
 	details?: Array<{ field: string; message: string }>;
 };
 
+/** Respuesta con la que se rechaza una escritura. */
+type Refusal = { body: CrudErrorBody; status: 400 | 403 | 404 };
+
 /**
  * Error lanzado por el repositorio con `status` (y, si lo trae, `field`): se
  * devuelve como respuesta. Con `field`, también en `details`, como los de la
@@ -73,10 +76,12 @@ export interface CrudRouteConfig<TEntity> {
 	list: (db: DbFn, opts: Record<string, unknown>) => Promise<unknown>;
 	getById: (db: DbFn, id: string) => Promise<TEntity | null>;
 	create?: (db: DbFn, data: Record<string, unknown>) => Promise<unknown>;
+	/** `user` es quien edita (p. ej. para el sello «Validado» de #420). */
 	update?: (
 		db: DbFn,
 		id: string,
 		data: Record<string, unknown>,
+		user: User,
 	) => Promise<void>;
 	remove?: (db: DbFn, id: string) => Promise<void>;
 
@@ -91,9 +96,32 @@ export interface CrudRouteConfig<TEntity> {
 		body: Record<string, unknown>,
 		user: User,
 	) => ValidationResult;
+	/**
+	 * Cambios que el usuario no puede hacer aunque gestione la entidad
+	 * (#613: la visibilidad de una colección). Devuelve el motivo y la
+	 * respuesta es 403, o null si se permite.
+	 */
+	forbiddenUpdate?: (
+		entity: TEntity,
+		body: Record<string, unknown>,
+		user: User,
+	) => string | null;
 	mergeOnUpdate?: boolean;
 
 	canManage?: (user: User, entity: TEntity) => boolean;
+	/**
+	 * Borrado que el usuario no puede hacer aunque gestione la entidad (#613:
+	 * quien no es curator solo borra sus colecciones privadas). Motivo → 403.
+	 */
+	forbiddenRemove?: (user: User, entity: TEntity) => string | null;
+	/**
+	 * Review de #661: lee la entidad bloqueándola (FOR UPDATE) dentro de la
+	 * transacción de la escritura. Con ella, la edición y el borrado vuelven a
+	 * comprobar `canManage`, `validateUpdateWith` y `forbiddenRemove` sobre el
+	 * estado vigente y escriben en esa misma transacción: un cambio de otra
+	 * persona entre la lectura y la escritura no se salta las reglas.
+	 */
+	lockForWrite?: (tx: DbFn, id: string) => Promise<TEntity | null>;
 
 	listFilters?: (
 		user: User,
@@ -129,6 +157,54 @@ export function buildCrudRoutes<TEntity>(
 	const notFound = config.notFoundMessage ?? "No encontrado";
 
 	routes.use("*", requireRole(config.baseRole));
+
+	/** Reglas de la edición que dependen del estado guardado de la entidad. */
+	function stateRefusal(
+		entity: TEntity,
+		body: Record<string, unknown>,
+		user: User,
+	): Refusal | null {
+		if (config.canManage && !config.canManage(user, entity)) {
+			return { body: { error: "Permisos insuficientes" }, status: 403 };
+		}
+		if (config.validateUpdateWith) {
+			const v = config.validateUpdateWith(entity, body, user);
+			if (!v.valid)
+				return {
+					body: { error: "Validación fallida", details: v.errors },
+					status: 400,
+				};
+		}
+		return null;
+	}
+
+	/** Reglas del borrado que dependen del estado guardado de la entidad. */
+	function removeRefusal(entity: TEntity, user: User): Refusal | null {
+		if (config.canManage && !config.canManage(user, entity)) {
+			return { body: { error: "Permisos insuficientes" }, status: 403 };
+		}
+		const forbidden = config.forbiddenRemove?.(user, entity);
+		return forbidden ? { body: { error: forbidden }, status: 403 } : null;
+	}
+
+	/**
+	 * Escribe. Con `lockForWrite`, en una transacción y con la entidad
+	 * bloqueada, para que `write` vuelva a decidir sobre su estado vigente
+	 * (review de #661). Sin ella, directamente, como antes.
+	 */
+	async function writeLocked(
+		id: string,
+		read: TEntity,
+		write: (tx: DbFn, current: TEntity) => Promise<Refusal | null>,
+	): Promise<Refusal | null> {
+		const lock = config.lockForWrite;
+		if (!lock) return write(db(), read);
+		return db().transaction(async (tx: DbFn) => {
+			const current = await lock(tx, id);
+			if (!current) return { body: { error: notFound }, status: 404 };
+			return write(tx, current);
+		});
+	}
 
 	// GET / — list
 	routes.get("/", async (c) => {
@@ -214,6 +290,8 @@ export function buildCrudRoutes<TEntity>(
 				return c.json({ error: "Permisos insuficientes" }, 403);
 			}
 			const body = await c.req.json();
+			const forbidden = config.forbiddenUpdate?.(entity, body, user);
+			if (forbidden) return c.json({ error: forbidden }, 403);
 			if (config.validateUpdate) {
 				const toValidate = config.mergeOnUpdate
 					? { ...(entity as Record<string, unknown>), ...body }
@@ -225,16 +303,21 @@ export function buildCrudRoutes<TEntity>(
 						400,
 					);
 			}
-			if (config.validateUpdateWith) {
-				const v = config.validateUpdateWith(entity, body, user);
-				if (!v.valid)
-					return c.json(
-						{ error: "Validación fallida", details: v.errors },
-						400,
-					);
-			}
+			const refused = stateRefusal(entity, body, user);
+			if (refused) return c.json(refused.body, refused.status);
 			try {
-				await update(db(), id, body);
+				const lockedRefusal = await writeLocked(
+					id,
+					entity,
+					async (tx, current) => {
+						const refusal = stateRefusal(current, body, user);
+						if (refusal) return refusal;
+						await update(tx, id, body, user);
+						return null;
+					},
+				);
+				if (lockedRefusal)
+					return c.json(lockedRefusal.body, lockedRefusal.status);
 				if (config.afterUpdate) {
 					try {
 						await config.afterUpdate(user, id, entity, body);
@@ -267,10 +350,20 @@ export function buildCrudRoutes<TEntity>(
 			if (!id) return c.json({ error: "Falta id" }, 400);
 			const entity = await config.getById(db(), id);
 			if (!entity) return c.json({ error: notFound }, 404);
-			if (config.canManage && !config.canManage(user, entity)) {
-				return c.json({ error: "Permisos insuficientes" }, 403);
-			}
-			await remove(db(), id);
+			const refused = removeRefusal(entity, user);
+			if (refused) return c.json(refused.body, refused.status);
+			const lockedRefusal = await writeLocked(
+				id,
+				entity,
+				async (tx, current) => {
+					const refusal = removeRefusal(current, user);
+					if (refusal) return refusal;
+					await remove(tx, id);
+					return null;
+				},
+			);
+			if (lockedRefusal)
+				return c.json(lockedRefusal.body, lockedRefusal.status);
 			if (config.afterDelete) {
 				try {
 					await config.afterDelete(user, id, entity);

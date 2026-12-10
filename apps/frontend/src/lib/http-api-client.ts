@@ -7,6 +7,7 @@ import type {
 	CollectionDetailRecord,
 	CollectionRecord,
 	CollectionResourceRecord,
+	CollectionVisibility,
 	CreateResourceInput,
 	KeywordSuggestion,
 	KnowledgeAreaCatalog,
@@ -609,10 +610,22 @@ export class HttpApiClient implements ApiClient {
 		return res.json();
 	}
 
-	async generateElpx(resourceId: string) {
+	async getElpxThemes() {
+		const res = await fetch("/api/admin/elpx/themes", {
+			credentials: "include",
+		});
+		if (!res.ok) return [];
+		return res.json();
+	}
+
+	async generateElpx(resourceId: string, theme?: string) {
 		const res = await fetch(`/api/admin/elpx/generate/${resourceId}`, {
 			method: "POST",
 			credentials: "include",
+			...(theme && {
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ theme }),
+			}),
 		});
 		if (!res.ok) {
 			const err = await res.json().catch(() => ({}));
@@ -745,6 +758,7 @@ export class HttpApiClient implements ApiClient {
 		description: string;
 		coverImageUrl?: string | null;
 		editorialStatus?: string;
+		visibility?: CollectionVisibility;
 		isOrdered?: boolean;
 		language?: string | null;
 		educationalAreas?: { categoryId: string; optionId: string | null }[];
@@ -771,6 +785,7 @@ export class HttpApiClient implements ApiClient {
 			description: string;
 			coverImageUrl: string | null;
 			editorialStatus: string;
+			visibility: CollectionVisibility;
 			isOrdered: boolean;
 			language: string | null;
 			keywordIds: string[];

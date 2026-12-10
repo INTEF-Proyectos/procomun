@@ -5,16 +5,22 @@
  * "POST"`) llegan en el mismo formato y entran por el mismo comando (#446).
  *
  * Uso:
- *   bun run apps/cli/src/index.ts import:legacy-procomun --source-dir <ruta> [--dry-run] [--limit <n>] [--only <externalId>] [--report-dir <ruta>] [--restricted-report <ruta>] --users-file <usuarios.json>
+ *   bun run apps/cli/src/index.ts import:legacy-procomun --source-dir <ruta> [--dry-run] [--limit <n>] [--only <externalId>] [--report-dir <ruta>] [--restricted-report <ruta>] [--legacy-base-url <url>] --users-file <usuarios.json>
  *   bun run apps/cli/src/index.ts import:legacy-procomun --backfill-categories [--dry-run] [--report-dir <ruta>]
  *   bun run apps/cli/src/index.ts import:legacy-procomun --fix-published --source-dir <ruta> [--dry-run] [--report-dir <ruta>]
  *   bun run apps/cli/src/index.ts import:legacy-procomun --copy-previews [--dry-run] [--report-dir <ruta>]
  *   bun run apps/cli/src/index.ts import:legacy-procomun --fix-language --source-dir <ruta> [--dry-run] [--report-dir <ruta>]
+ *   bun run apps/cli/src/index.ts import:legacy-procomun --mark-certified --source-dir <ruta> [--dry-run] [--report-dir <ruta>]
  *   bun run apps/cli/src/index.ts import:legacy-procomun --link-authors --source-dir <ruta> [--dry-run] [--report-dir <ruta>] [--restricted-report <ruta>] --users-file <usuarios.json>
  *
  * El informe general no lleva datos personales. `--restricted-report <ruta>`
  * escribe aparte, con permisos 0600 y fuera de --report-dir, el correo de los
  * recursos sin cuenta de autor (#543). Hay que borrarlo al terminar.
+ *
+ * La `preview` de los artículos es una ruta relativa del portal antiguo
+ * (#521): se resuelve contra https://procomun.intef.es, o contra
+ * `--legacy-base-url` / `LEGACY_PROCOMUN_BASE_URL` si el portal cambia de
+ * dominio, y se copia al almacén de miniaturas como la de los ODE.
  */
 import { existsSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, unlink } from "node:fs/promises";
@@ -22,6 +28,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import {
 	assertLegacyCategoryDestinations,
+	DEFAULT_LEGACY_PROCOMUN_BASE_URL,
 	type EducationalImportResourceNote,
 	IMPORT_SOURCE,
 	LEGACY_IMPORT_SYSTEM_USER_ID,
@@ -30,6 +37,7 @@ import {
 	normalizeLegacyPublicatorEmail,
 	summarizeLegacyEducationalImport,
 } from "@procomun/db/legacy-import";
+import type { LegacyViewCountOutcome } from "@procomun/db/repository";
 import {
 	formatImportError,
 	type ImportErrorSummary,
@@ -92,6 +100,7 @@ export async function loadImportLegacyProcomunDependencies() {
 		mapLegacyRecord: legacyImport.mapLegacyRecord,
 		normalizeLanguage: legacyImport.normalizeLanguage,
 		resolveLegacyPublicationStatus: legacyImport.resolveLegacyPublicationStatus,
+		isLegacyCertified: legacyImport.isLegacyCertified,
 		resolveLegacyExternalId: legacyImport.resolveLegacyExternalId,
 		ensureLegacyImportSystemUser: legacyImport.ensureLegacyImportSystemUser,
 		// Solo las operaciones de repositorio que usa este comando. Exponer el
@@ -103,6 +112,8 @@ export async function loadImportLegacyProcomunDependencies() {
 			fixLegacyResourceLanguage: repo.fixLegacyResourceLanguage,
 			getElpxProjectByHash: repo.getElpxProjectByHash,
 			importLegacyResourceWithElpx: repo.importLegacyResourceWithElpx,
+			markLegacyResourceCertified: repo.markLegacyResourceCertified,
+			setLegacyResourceViewCount: repo.setLegacyResourceViewCount,
 			unpublishUnreviewedLegacyResource: repo.unpublishUnreviewedLegacyResource,
 		},
 	};
@@ -214,6 +225,8 @@ export async function* iterateResolvedPairs<P extends LegacyJsonSource>(
 interface PublicationTrace {
 	editorialStatus: "published" | "draft";
 	sourcePublished: string | number | null;
+	/** `certified: 1` en origen (#420). */
+	certified: boolean;
 }
 
 /**
@@ -284,6 +297,8 @@ type RecordOutcome =
 			outcome: "skipped_existing";
 			externalId: string;
 			authorLink: AuthorLinkOutcome;
+			/** Visitas de origen al reimportar (#645), si el JSON las trae. */
+			legacyViews?: LegacyViewCountOutcome;
 	  } & ArticleTag)
 	| {
 			/**
@@ -320,6 +335,10 @@ export interface ImportLegacyProcomunReport {
 		imported: number;
 		/** De los importados, los que entran como borrador por su `published`. */
 		importedAsDraft: number;
+		/** De los importados, los que entran con el sello «Validado» (#420). */
+		importedValidated: number;
+		/** Certificados en origen que entran como borrador, sin sello (#420). */
+		certifiedAsDraft: number;
 		skippedExisting: number;
 		blocked: number;
 		errored: number;
@@ -338,6 +357,11 @@ export interface ImportLegacyProcomunReport {
 		articles: number;
 		/** Artículos que no se importan por no tener cuenta de autor (#446). */
 		skippedWithoutAuthor: number;
+		/**
+		 * Ya importados cuyas visitas de origen cambian al reimportar (#645).
+		 * En seco, los que cambiarían.
+		 */
+		legacyViewsUpdated: number;
 	};
 	incompletePairs: string[];
 	records: RecordOutcome[];
@@ -355,6 +379,7 @@ function parseCliArgs(args: string[]) {
 			"backfill-categories": { type: "boolean", default: false },
 			"fix-published": { type: "boolean", default: false },
 			"fix-language": { type: "boolean", default: false },
+			"mark-certified": { type: "boolean", default: false },
 			"copy-previews": { type: "boolean", default: false },
 			"link-authors": { type: "boolean", default: false },
 			"dry-run": { type: "boolean", default: false },
@@ -363,14 +388,20 @@ function parseCliArgs(args: string[]) {
 			"report-dir": { type: "string" },
 			"restricted-report": { type: "string" },
 			"users-file": { type: "string" },
+			"legacy-base-url": { type: "string" },
 		},
 		strict: true,
 	});
+	const legacyBaseUrl = resolveLegacyBaseUrl(
+		values["legacy-base-url"],
+		process.env.LEGACY_PROCOMUN_BASE_URL,
+	);
 
 	const backfillCategories = Boolean(values["backfill-categories"]);
 	const fixPublished = Boolean(values["fix-published"]);
 	const fixLanguage = Boolean(values["fix-language"]);
 	const copyPreviews = Boolean(values["copy-previews"]);
+	const markCertified = Boolean(values["mark-certified"]);
 	const linkAuthors = Boolean(values["link-authors"]);
 	if (
 		[
@@ -378,11 +409,12 @@ function parseCliArgs(args: string[]) {
 			fixPublished,
 			fixLanguage,
 			copyPreviews,
+			markCertified,
 			linkAuthors,
 		].filter(Boolean).length > 1
 	) {
 		throw new Error(
-			"--backfill-categories, --fix-published, --fix-language, --copy-previews y --link-authors no se pueden combinar",
+			"--backfill-categories, --fix-published, --fix-language, --copy-previews, --mark-certified y --link-authors no se pueden combinar",
 		);
 	}
 	const sourceDir = values["source-dir"];
@@ -390,6 +422,12 @@ function parseCliArgs(args: string[]) {
 		throw new Error(
 			"Falta --source-dir. Uso: import:legacy-procomun --source-dir <ruta> --users-file <usuarios.json> [--dry-run] [--limit <n>] [--only <externalId>] [--report-dir <ruta>]",
 		);
+	}
+
+	// --mark-certified recorre siempre todo --source-dir: con --only o --limit
+	// marcaría más de lo pedido sin avisar.
+	if (markCertified && (values.only !== undefined || values.limit != null)) {
+		throw new Error("--mark-certified no admite --only ni --limit");
 	}
 
 	const limit = values.limit != null ? Number(values.limit) : undefined;
@@ -407,7 +445,11 @@ function parseCliArgs(args: string[]) {
 	const rawRestricted = values["restricted-report"];
 	if (
 		rawRestricted !== undefined &&
-		(backfillCategories || fixPublished || fixLanguage || copyPreviews)
+		(backfillCategories ||
+			fixPublished ||
+			fixLanguage ||
+			copyPreviews ||
+			markCertified)
 	) {
 		throw new Error(
 			"--restricted-report solo vale para la importación y para --link-authors",
@@ -430,6 +472,7 @@ function parseCliArgs(args: string[]) {
 		!fixPublished &&
 		!fixLanguage &&
 		!copyPreviews &&
+		!markCertified &&
 		!values["users-file"]?.trim()
 	) {
 		throw new Error(
@@ -443,6 +486,7 @@ function parseCliArgs(args: string[]) {
 		fixPublished,
 		fixLanguage,
 		copyPreviews,
+		markCertified,
 		linkAuthors,
 		dryRun: Boolean(values["dry-run"]),
 		limit,
@@ -450,7 +494,44 @@ function parseCliArgs(args: string[]) {
 		reportDir,
 		restrictedReport,
 		usersFile: values["users-file"],
+		legacyBaseUrl,
 	};
+}
+
+/**
+ * Base del portal antiguo para las `preview` relativas (#521): la opción
+ * `--legacy-base-url`, si no la variable `LEGACY_PROCOMUN_BASE_URL` y, si no,
+ * https://procomun.intef.es. Solo un origen http(s), sin ruta ni credenciales:
+ * su host pasa a ser uno de los que el importador puede descargar.
+ */
+export function resolveLegacyBaseUrl(
+	flag: string | undefined,
+	env: string | undefined,
+): string {
+	const raw = flag?.trim() || env?.trim();
+	if (!raw) return DEFAULT_LEGACY_PROCOMUN_BASE_URL;
+	let url: URL;
+	try {
+		url = new URL(raw);
+	} catch {
+		// #668: sin el valor, que puede llevar credenciales o un token.
+		throw new Error(
+			"--legacy-base-url (o LEGACY_PROCOMUN_BASE_URL) no es una URL válida.",
+		);
+	}
+	if (
+		(url.protocol !== "https:" && url.protocol !== "http:") ||
+		url.username ||
+		url.password ||
+		url.pathname !== "/" ||
+		url.search ||
+		url.hash
+	) {
+		throw new Error(
+			`--legacy-base-url (o LEGACY_PROCOMUN_BASE_URL) debe ser solo el dominio del portal, p. ej. ${DEFAULT_LEGACY_PROCOMUN_BASE_URL}.`,
+		);
+	}
+	return url.origin;
 }
 
 export async function importLegacyProcomun(
@@ -522,6 +603,21 @@ async function runImportLegacyProcomunCommand(
 				`revisados=${t.processed} publicados_en_origen=${t.publishedAtSource} ` +
 				`a_borrador=${t.unpublished} ya_revisados=${t.reviewed} ` +
 				`no_publicados=${t.notPublished} no_importados=${t.notFound} errores=${t.errored}`,
+		);
+		await closeDbAndExit(deps, t.errored > 0 ? 1 : 0);
+		return;
+	}
+
+	if (options.markCertified) {
+		const markReport = await runMarkLegacyCertified(options, deps);
+		await writeReport(options, "sello-certificados", markReport);
+		const t = markReport.totals;
+		console.log(
+			`[import:legacy-procomun] Completado. ${options.dryRun ? "(dry-run) " : ""}` +
+				`revisados=${t.processed} certificados_en_origen=${t.certifiedAtSource} ` +
+				`marcados=${t.marked} ya_validados=${t.alreadyValidated} ` +
+				`no_publicados=${t.notPublished} editados=${t.edited} ` +
+				`no_importados=${t.notFound} errores=${t.errored}`,
 		);
 		await closeDbAndExit(deps, t.errored > 0 ? 1 : 0);
 		return;
@@ -783,6 +879,154 @@ export async function runFixLegacyPublished(
 			console.error(
 				`[error] ${resolved.externalId}: ${formatImportError(summary)}`,
 			);
+		}
+	}
+
+	return {
+		runId: crypto.randomUUID(),
+		sourceDir: options.sourceDir,
+		dryRun: options.dryRun,
+		startedAt,
+		finishedAt: new Date().toISOString(),
+		totals,
+		records,
+	};
+}
+
+type MarkCertifiedRecord = { externalId: string } & (
+	| {
+			outcome:
+				| "marked"
+				| "would_mark"
+				| "already_validated"
+				| "not_published"
+				| "edited";
+			resourceId: string;
+	  }
+	| { outcome: "not_found" }
+	| ({ outcome: "error" } & ImportErrorSummary)
+);
+
+export interface MarkLegacyCertifiedReport {
+	runId: string;
+	sourceDir: string;
+	dryRun: boolean;
+	startedAt: string;
+	finishedAt: string;
+	totals: {
+		processed: number;
+		certifiedAtSource: number;
+		marked: number;
+		alreadyValidated: number;
+		notPublished: number;
+		edited: number;
+		notFound: number;
+		errored: number;
+	};
+	/** Solo los certificados en origen: el resto solo se cuenta. */
+	records: MarkCertifiedRecord[];
+}
+
+/**
+ * `--mark-certified` (issue #420): la reimportación omite lo ya importado, así
+ * que lo importado antes de leer `certified` se quedaría sin sello. Esta pasada
+ * relee los JSON y da el sello de origen a los certificados que siguen
+ * publicados, sin sello y sin cambios (ver markLegacyResourceCertified).
+ */
+export async function runMarkLegacyCertified(
+	options: { sourceDir: string; dryRun: boolean },
+	deps: Deps,
+): Promise<MarkLegacyCertifiedReport> {
+	const startedAt = new Date().toISOString();
+	await deps.waitForDb();
+	const db = deps.getDb().db;
+	const { pairs } = await findLegacySourcePairs(options.sourceDir);
+
+	const totals = {
+		processed: 0,
+		certifiedAtSource: 0,
+		marked: 0,
+		alreadyValidated: 0,
+		notPublished: 0,
+		edited: 0,
+		notFound: 0,
+		errored: 0,
+	};
+	const records: MarkCertifiedRecord[] = [];
+
+	for await (const resolved of iterateResolvedPairs(
+		pairs,
+		deps.resolveLegacyExternalId,
+	)) {
+		totals.processed++;
+		const { externalId } = resolved;
+		if (!resolved.json) {
+			totals.errored++;
+			records.push({
+				externalId,
+				outcome: "error",
+				code: "invalid_record",
+				message: `No se pudo leer/parsear el JSON: ${resolved.parseError}`,
+			});
+			continue;
+		}
+		if (!deps.isLegacyCertified(resolved.json.certified)) continue;
+		totals.certifiedAtSource++;
+		// Igual que al importar: sin `published: 1` en origen no hay sello,
+		// aunque en la base siga publicado (lo corrige --fix-published).
+		const publishedAtSource =
+			deps.resolveLegacyPublicationStatus(resolved.json.published)
+				.editorialStatus === "published";
+		try {
+			let result: Awaited<
+				ReturnType<Deps["repo"]["markLegacyResourceCertified"]>
+			>;
+			if (publishedAtSource) {
+				result = await deps.repo.markLegacyResourceCertified(
+					db,
+					IMPORT_SOURCE,
+					externalId,
+					{ dryRun: options.dryRun },
+				);
+			} else {
+				const found = await deps.repo.findLegacyResourceByExternalId(
+					db,
+					IMPORT_SOURCE,
+					externalId,
+				);
+				result = found
+					? { outcome: "not_published", resourceId: found.id }
+					: { outcome: "not_found", resourceId: null };
+			}
+			if (result.outcome === "not_found") {
+				totals.notFound++;
+				records.push({ externalId, outcome: "not_found" });
+				continue;
+			}
+			if (result.outcome === "marked") totals.marked++;
+			else if (result.outcome === "already_validated")
+				totals.alreadyValidated++;
+			else if (result.outcome === "not_published") totals.notPublished++;
+			else totals.edited++;
+			records.push({
+				externalId,
+				outcome:
+					result.outcome === "marked" && options.dryRun
+						? "would_mark"
+						: result.outcome,
+				resourceId: result.resourceId,
+			});
+			if (result.outcome === "marked") {
+				console.log(
+					`[sello${options.dryRun ? " (dry-run)" : ""}] ${externalId}: validado en origen`,
+				);
+			}
+		} catch (err) {
+			totals.errored++;
+			// Solo usa la base de datos: nunca se copia el mensaje (#488).
+			const summary = summarizeDbStepError(err);
+			records.push({ externalId, outcome: "error", ...summary });
+			console.error(`[error] ${externalId}: ${formatImportError(summary)}`);
 		}
 	}
 
@@ -1344,11 +1588,17 @@ export async function runImportLegacyProcomun(
 		restrictedEntries?: RestrictedReportEntry[];
 		/** Índice del volcado de usuarios (--users-file, #552). */
 		legacyUidsByEmail?: LegacyUidsByEmail;
+		/** Base de las `preview` relativas (#521); por defecto, el portal. */
+		legacyBaseUrl?: string;
 	},
 	deps: Deps,
 ): Promise<ImportLegacyProcomunReport> {
 	const startedAt = new Date().toISOString();
 	const runId = crypto.randomUUID();
+	const legacyBaseUrl =
+		options.legacyBaseUrl ?? DEFAULT_LEGACY_PROCOMUN_BASE_URL;
+	// #521: el host del portal se puede descargar aunque cambie de dominio.
+	const previewExtraHosts = [new URL(legacyBaseUrl).hostname];
 
 	await deps.waitForDb();
 	const db = deps.getDb().db;
@@ -1384,12 +1634,15 @@ export async function runImportLegacyProcomun(
 	let processed = 0;
 	let imported = 0;
 	let importedAsDraft = 0;
+	let importedValidated = 0;
+	let certifiedAsDraft = 0;
 	let skippedExisting = 0;
 	let blocked = 0;
 	let errored = 0;
 	let authorLinked = 0;
 	let articles = 0;
 	let skippedWithoutAuthor = 0;
+	let legacyViewsUpdated = 0;
 	const authorsWithoutAccount: AuthorWithoutAccount[] = [];
 	const sourceEmailWithoutAccount: SourceEmailWithoutAccount[] = [];
 	const resolveAuthor = createLegacyAuthorResolver(
@@ -1397,6 +1650,16 @@ export async function runImportLegacyProcomun(
 		db,
 		options.legacyUidsByEmail,
 	);
+
+	// #420: el sello solo lo llevan los certificados que entran publicados.
+	const countCertified = (resource: {
+		certified: boolean;
+		editorialStatus: "published" | "draft";
+	}) => {
+		if (!resource.certified) return;
+		if (resource.editorialStatus === "published") importedValidated++;
+		else certifiedAsDraft++;
+	};
 
 	// Streaming: se itera par a par (ver iterateResolvedPairs) y se corta en
 	// cuanto --only encuentra su objetivo o --limit alcanza su cupo, sin haber
@@ -1432,7 +1695,9 @@ export async function runImportLegacyProcomun(
 
 		let mapping: ReturnType<typeof deps.mapLegacyRecord> | undefined;
 		try {
-			mapping = deps.mapLegacyRecord(json, elpxFilename);
+			mapping = deps.mapLegacyRecord(json, elpxFilename, {
+				legacyBaseUrl,
+			});
 		} catch (err) {
 			errored++;
 			const summary = summarizeImportError(err, "invalid_record");
@@ -1539,6 +1804,7 @@ export async function runImportLegacyProcomun(
 					// Reimportar enlaza lo que ya tiene cuenta (idempotente). Un
 					// fallo aqui tampoco debe abortar el lote (revisión #508).
 					let link: ExistingAuthorLink;
+					let legacyViews: LegacyViewCountOutcome | undefined;
 					try {
 						link = await linkExistingResourceAuthor(
 							deps,
@@ -1547,6 +1813,18 @@ export async function runImportLegacyProcomun(
 							author,
 							options.dryRun,
 						);
+						// #645: las visitas de origen se actualizan sin tocar las
+						// contadas aquí. Sin el campo, se conservan las importadas.
+						const legacyViewCount = mapping.resource.legacyViewCount;
+						if (typeof legacyViewCount === "number") {
+							legacyViews = await deps.repo.setLegacyResourceViewCount(
+								db,
+								existing.id,
+								legacyViewCount,
+								{ dryRun: options.dryRun },
+							);
+							if (legacyViews !== "unchanged") legacyViewsUpdated++;
+						}
 					} catch (err) {
 						errored++;
 						const summary = summarizeDbStepError(err);
@@ -1567,6 +1845,7 @@ export async function runImportLegacyProcomun(
 						outcome: "skipped_existing",
 						externalId: mapping.externalId,
 						authorLink: link.outcome,
+						...(legacyViews ? { legacyViews } : {}),
 						...articleTag,
 					});
 					console.log(
@@ -1598,6 +1877,7 @@ export async function runImportLegacyProcomun(
 				} else if (options.dryRun) {
 					imported++;
 					if (mapping.resource.editorialStatus === "draft") importedAsDraft++;
+					countCertified(mapping.resource);
 					countAuthor(author.userId !== null);
 					educationalNotes.push({
 						externalId: mapping.externalId,
@@ -1610,6 +1890,7 @@ export async function runImportLegacyProcomun(
 						warnings: warningMessages,
 						editorialStatus: mapping.resource.editorialStatus,
 						sourcePublished: mapping.resource.sourcePublished,
+						certified: mapping.resource.certified,
 						createdBy: author.userId,
 						...articleTag,
 					});
@@ -1625,11 +1906,13 @@ export async function runImportLegacyProcomun(
 						systemUser,
 						createdBy: author.userId,
 						articleTag,
+						previewExtraHosts,
 						records,
 						onImported: () => {
 							imported++;
 							if (mapping.resource.editorialStatus === "draft")
 								importedAsDraft++;
+							countCertified(mapping.resource);
 							countAuthor(author.userId !== null);
 							educationalNotes.push({
 								externalId: mapping.externalId,
@@ -1659,6 +1942,8 @@ export async function runImportLegacyProcomun(
 			processed,
 			imported,
 			importedAsDraft,
+			importedValidated,
+			certifiedAsDraft,
 			skippedExisting,
 			blocked,
 			errored,
@@ -1666,6 +1951,7 @@ export async function runImportLegacyProcomun(
 			authorWithoutAccount: authorsWithoutAccount.length,
 			articles,
 			skippedWithoutAuthor,
+			legacyViewsUpdated,
 		},
 		incompletePairs: incomplete,
 		records,
@@ -1716,6 +2002,8 @@ async function persistImportedResource(params: {
 	/** Cuenta del autor (#456); null si no hay cuenta con su correo. */
 	createdBy: string | null;
 	articleTag: ArticleTag;
+	/** Hosts de preview admitidos además de los fijos (#521). */
+	previewExtraHosts: string[];
 	records: RecordOutcome[];
 	onImported: () => void;
 	onErrored: () => void;
@@ -1731,6 +2019,7 @@ async function persistImportedResource(params: {
 		systemUser,
 		createdBy,
 		articleTag,
+		previewExtraHosts,
 		records,
 		onImported,
 		onErrored,
@@ -1792,7 +2081,7 @@ async function persistImportedResource(params: {
 		if (mapping.resource.previewImageUrl) {
 			const copied = await deps.copyLegacyPreviewImage(
 				mapping.resource.previewImageUrl,
-				{ storageDir: config.storageDir },
+				{ storageDir: config.storageDir, extraHosts: previewExtraHosts },
 			);
 			if (copied.ok) previewImageUrl = copied.url;
 			else
@@ -1879,6 +2168,7 @@ async function persistImportedResource(params: {
 			warnings: warningMessages,
 			editorialStatus: mapping.resource.editorialStatus,
 			sourcePublished: mapping.resource.sourcePublished,
+			certified: mapping.resource.certified,
 			createdBy,
 			...articleTag,
 		});

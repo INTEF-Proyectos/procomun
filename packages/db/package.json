@@ -10,6 +10,7 @@
 		"./db-errors": "./src/db-errors.ts",
 		"./repository": "./src/repository.ts",
 		"./validation": "./src/validation.ts",
+		"./validation-seal": "./src/validation-seal.ts",
 		"./user-profile": "./src/user-profile.ts",
 		"./seed-data": "./src/seed-data.ts",
 		"./seed-random": "./src/seed-random.ts",
@@ -29,12 +30,12 @@
 		"test": "bun test"
 	},
 	"dependencies": {
-		"@electric-sql/pglite": "0.6.1",
+		"@electric-sql/pglite": "0.6.2",
 		"@faker-js/faker": "10.6.0",
 		"drizzle-orm": "0.45.4"
 	},
 	"devDependencies": {
 		"drizzle-kit": "0.31.11",
-		"postgres": "4.1.1"
+		"postgres": "4.2.0"
 	}
 }

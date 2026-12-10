@@ -277,8 +277,11 @@ export async function seedWithClient(
 		}
 
 		for (const r of DEMO_RESOURCES) {
+			// #568: los publicados de la demo llevan el sello «Validado»; sin él no
+			// saldrían en Explorar ni en Novedades.
+			const sealed = r.editorialStatus === "published";
 			await client.query(
-				`INSERT INTO "resources" (id, slug, title, description, language, license, resource_type, keywords, author, publisher, created_by, editorial_status, featured_at, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+				`INSERT INTO "resources" (id, slug, title, description, language, license, resource_type, keywords, author, publisher, created_by, editorial_status, featured_at, created_at, updated_at, validated_at, validation_source) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
 				[
 					r.id,
 					r.slug,
@@ -295,6 +298,8 @@ export async function seedWithClient(
 					r.featuredAt,
 					r.createdAt,
 					now,
+					sealed ? now : null,
+					sealed ? "review" : null,
 				],
 			);
 
@@ -399,7 +404,7 @@ export async function seedWithClient(
 
 		for (const col of DEMO_COLLECTIONS) {
 			await client.query(
-				`INSERT INTO "collections" (id, slug, title, description, is_ordered, editorial_status, curator_id, created_at, updated_at) VALUES ($1, $2, $3, $4, true, 'published', $5, $6, $7)`,
+				`INSERT INTO "collections" (id, slug, title, description, is_ordered, editorial_status, visibility, curator_id, created_at, updated_at) VALUES ($1, $2, $3, $4, true, 'published', 'public', $5, $6, $7)`,
 				[col.id, col.slug, col.title, col.description, col.curatorId, now, now],
 			);
 

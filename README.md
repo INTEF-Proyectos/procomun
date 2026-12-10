@@ -188,9 +188,13 @@ Para corregir lo importado antes de leer `published`: `make cli ARGS="import:leg
 
 Para corregir el idioma «es» puesto por defecto (#473): `make cli ARGS="import:legacy-procomun --fix-language --source-dir <ruta> --dry-run"` (y sin `--dry-run` para aplicarlo). Relee `generalLanguageStr` y cambia los recursos que siguen en «es» y cuyo origen no lo declara: quedan sin idioma o con el suyo (el valenciano `va` pasa a `ca`). Un idioma distinto de «es» no se toca.
 
+Los recursos con `certified: 1` que entran publicados llevan el sello «Validado» (#420). Para dárselo a lo importado antes: `make cli ARGS="import:legacy-procomun --mark-certified --source-dir <ruta> --dry-run"` (y sin `--dry-run` para aplicarlo). Solo marca los publicados sin sello que no se han editado desde la importación; nunca quita un sello.
+
 El volcado `--users-file <usuarios.json>` es obligatorio. El importador usa `publicatorEmailStr` para localizar un UID único en el volcado y busca la cuenta activa `legacy-procomun:user:<uid>`. Cuando la correspondencia falta, es ambigua o no tiene cuenta válida, los ODE quedan sin atribuir y los artículos quedan pendientes de importar (`skipped_without_author`). El informe general lista el ID del recurso y el motivo en `authorsWithoutAccount`. Una vez corregida la correspondencia, vuelve a importar los artículos pendientes o enlaza los ODE existentes con `make cli ARGS="import:legacy-procomun --link-authors --source-dir <ruta> --users-file <usuarios.json> --dry-run"` (quita `--dry-run` para aplicar). El reenlace conserva el creador de un recurso ya atribuido.
 
 Los artículos del Procomún antiguo (`"type": "POST"` en el JSON, issue #446) entran por el mismo comando y en el mismo formato. Reciben el tipo «Artículo», la licencia por defecto de la plataforma (`cc-by`) y la descripción «Artículo relacionado con <título>». Su contenido se ve desde el `.elpx`, que no se modifica, y su texto sirve para la búsqueda. Solo se importan si su `publicatorEmailStr` lleva a una cuenta: los demás no entran y el informe los lista como `skipped_without_author`, con el motivo. El correo solo sale en el informe restringido, si se pide con `--restricted-report` (ver abajo). Al reimportar, entran los que ya tengan cuenta.
+
+La miniatura (`preview`) de los artículos es una ruta relativa del portal antiguo (`/sites/default/files/articulos/...`, issue #521). El importador la resuelve contra `https://procomun.intef.es`, la descarga y la guarda en el almacén de miniaturas, igual que la de los ODE. Si el portal cambia de dominio, las rutas siguen valiendo: indica la nueva base con `--legacy-base-url https://<dominio>` o con la variable `LEGACY_PROCOMUN_BASE_URL`. Solo se admite un dominio, sin ruta. Ese dominio pasa a ser uno de los que se pueden descargar, con los mismos límites de tamaño y de tipo.
 
 Al terminar escribe un `informe_ingesta-<runId>.json` con el desglose (importados, omitidos por ya existir, bloqueados por licencia no reconocida u otros motivos, y warnings tolerables).
 
@@ -230,6 +234,17 @@ bun run test:unit
 bun run test:integration
 bun run test:e2e
 ```
+
+### Pruebas de mutación
+
+Miden si los tests detectan cambios en el código, no solo si lo ejecutan. Usan StrykerJS desde un entorno aislado en `tools/mutation` y necesitan Node.js 22 o posterior. No forman parte de `make test`: tardan de minutos a horas.
+
+```bash
+make test-mutation              # todos los componentes habilitados
+make test-mutation-db           # o api, frontend, cli, thumbnailer
+```
+
+Guía, interpretación de informes y limitaciones: [`docs/operaciones/mutation-testing.md`](docs/operaciones/mutation-testing.md) y [ADR-0053](docs/negocio/decisiones/0053-pruebas-de-mutacion-strykerjs.md).
 
 ## Documentación clave
 

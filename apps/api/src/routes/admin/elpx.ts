@@ -1,6 +1,10 @@
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import {
+	isGeneratedElpx,
+	withGeneratedOrigin,
+} from "@procomun/db/elpx-metadata";
 import * as repo from "@procomun/db/repository";
 import { DEFAULT_LICENSE } from "@procomun/db/validation";
 import { Hono } from "hono";
@@ -8,7 +12,12 @@ import { type AuthEnv, requireRole } from "../../auth/middleware.ts";
 import { canManageResource, getCurrentUser } from "../../auth/roles.ts";
 import { getDb } from "../../db.ts";
 import { elpxPreviewUrlForStatus } from "../../elpx/preview-token.ts";
-import { generateElpxFromFiles } from "../../services/elpx-generator.ts";
+import { onPublicContentChanged } from "../../resources/validation-seal.ts";
+import {
+	DEFAULT_ELPX_THEME,
+	generateElpxFromFiles,
+	listElpxThemes,
+} from "../../services/elpx-generator.ts";
 import {
 	parseElpxMetadata,
 	processElpxUpload,
@@ -30,6 +39,11 @@ function isElpxFile(name: string): boolean {
 }
 
 export const elpxAdminRoutes = new Hono<AuthEnv>();
+
+// Estilos de eXeLearning que se pueden aplicar al paquete generado (#653).
+elpxAdminRoutes.get("/themes", requireRole("author"), async (c) =>
+	c.json(await listElpxThemes()),
+);
 
 elpxAdminRoutes.post("/analyze", requireRole("author"), async (c) => {
 	const body = await c.req.parseBody();
@@ -83,6 +97,10 @@ elpxAdminRoutes.post(
 		if (!isElpxFile(file.name)) {
 			return c.json({ error: "El archivo debe ser .elpx" }, 400);
 		}
+
+		// #420: un .elpx nuevo del autor quita el sello «Validado». Antes del
+		// primer cambio: si el proceso falla a medias, no queda con sello.
+		await onPublicContentChanged(getDb().db, resourceId, user);
 
 		const config = getUploadConfig();
 		const existingMediaRows = await repo.listMediaItemsForResource(
@@ -167,7 +185,6 @@ elpxAdminRoutes.post(
 			elpxProjectId,
 			createdBy: user.id,
 		});
-
 		return c.json({
 			ok: true,
 			uploadId,
@@ -198,6 +215,10 @@ elpxAdminRoutes.post("/save/:resourceId", requireRole("author"), async (c) => {
 	if (!file || !(file instanceof File)) {
 		return c.json({ error: "Se requiere un archivo .elpx" }, 400);
 	}
+
+	// #420: guardar desde el editor como autor quita el sello «Validado».
+	// Antes del primer cambio: si el proceso falla a medias, no queda con sello.
+	await onPublicContentChanged(getDb().db, resourceId, user);
 
 	const config = getUploadConfig();
 	const filename = file.name || "project.elpx";
@@ -265,7 +286,6 @@ elpxAdminRoutes.post("/save/:resourceId", requireRole("author"), async (c) => {
 		elpxProjectId,
 		createdBy: user.id,
 	});
-
 	return c.json({
 		ok: true,
 		hash: result.hash,
@@ -291,6 +311,48 @@ elpxAdminRoutes.post(
 		if (!canManageResource(user, resource)) {
 			return c.json({ error: "Permisos insuficientes" }, 403);
 		}
+
+		// Estilo: el pedido, o el del paquete actual, o «base» (#653). Solo se
+		// aceptan nombres del listado del editor; sin editor, solo «base».
+		const body = (await c.req.json().catch(() => ({}))) as {
+			theme?: unknown;
+		};
+		const existingElpx = await repo.getElpxProjectByResourceId(
+			getDb().db,
+			resourceId,
+		);
+		const available = new Set([
+			DEFAULT_ELPX_THEME,
+			...(await listElpxThemes()).map((t) => t.name),
+		]);
+		const previousTheme = (existingElpx?.elpxMetadata as { theme?: string })
+			?.theme;
+		let theme = DEFAULT_ELPX_THEME;
+		if (body.theme !== undefined) {
+			if (typeof body.theme !== "string" || !available.has(body.theme)) {
+				return c.json({ error: "Estilo no disponible" }, 400);
+			}
+			theme = body.theme;
+		} else if (previousTheme && available.has(previousTheme)) {
+			theme = previousTheme;
+		}
+
+		// Cambiar solo el estilo de un paquete generado no es una entrega nueva:
+		// sustituye el paquete de la versión vigente en vez de crear otra versión
+		// (adenda de ADR-0039). Una entrega subida o guardada desde el editor
+		// nunca se sustituye: el origen lo marca el servidor al generar, no el
+		// nombre del archivo, y uno desconocido crea versión (#654).
+		const generatedFilename = "recurso-generado.elpx";
+		const currentElpx = await repo.getCurrentElpxProjectByResourceId(
+			getDb().db,
+			resourceId,
+		);
+		const replaceElpxProjectId =
+			body.theme !== undefined &&
+			currentElpx &&
+			isGeneratedElpx(currentElpx.elpxMetadata)
+				? currentElpx.id
+				: undefined;
 
 		const config = getUploadConfig();
 		const mediaRows = await repo.listMediaItemsForResource(
@@ -321,6 +383,7 @@ elpxAdminRoutes.post(
 				license: resource.license ?? DEFAULT_LICENSE,
 				files: filesToBundle,
 				outputPath: tempOutput,
+				theme,
 			});
 		} catch (err: unknown) {
 			const message =
@@ -330,32 +393,14 @@ elpxAdminRoutes.post(
 			return c.json({ error: message }, 500);
 		}
 
-		const existingElpx = await repo.getElpxProjectByResourceId(
-			getDb().db,
-			resourceId,
-		);
-		if (existingElpx) {
-			await retireWorkingCopyProject(getDb().db, existingElpx);
-		}
-
-		const prevGenerated = mediaRows.filter(
-			(m) => m.filename === "recurso-generado.elpx",
-		);
-		await Promise.all(
-			prevGenerated.map(async (m) => {
-				if (m.uploadId) {
-					await retireUploadArtifacts(getDb().db, m.uploadId, config);
-				}
-				await repo.deleteMediaItem(getDb().db, m.id).catch(() => {});
-			}),
-		);
-
 		const uploadId = crypto.randomUUID();
 		const storagePath = path.join(config.storageDir, uploadId);
 		await mkdir(path.dirname(storagePath), { recursive: true });
 		const buffer = Buffer.from(await Bun.file(tempOutput).arrayBuffer());
 		await unlink(tempOutput).catch(() => {});
-		const generatedFilename = "recurso-generado.elpx";
+		// ponytail: la reserva exige sitio para el paquete nuevo y el anterior a
+		// la vez, aunque al sustituir el anterior se libere después. Si alguien
+		// llega al límite por esto, descontar aquí el paquete que se va a retirar.
 		const reserved = await repo.createUploadSessionWithinQuota(
 			getDb().db,
 			{
@@ -373,6 +418,8 @@ elpxAdminRoutes.post(
 		if (!reserved) {
 			return c.json({ error: "Cuota de almacenamiento superada" }, 413);
 		}
+		// #420: retira el sello antes de modificar el contenido público.
+		await onPublicContentChanged(getDb().db, resourceId, user);
 		await writeFile(storagePath, buffer);
 		const checksum = await computeFileSha256(storagePath);
 		const media = await repo.createMediaItem(getDb().db, {
@@ -403,13 +450,60 @@ elpxAdminRoutes.post(
 			version: 3,
 			hasPreview: result.hasPreview,
 			hasScreenshot: result.hasScreenshot,
-			elpxMetadata: result.metadata,
+			elpxMetadata: withGeneratedOrigin(result.metadata),
 		});
-		const version = await repo.publishResourceVersion(getDb().db, {
-			resourceId,
-			elpxProjectId,
-			createdBy: user.id,
-		});
+		let version: { versionNumber: number };
+		try {
+			version = await repo.publishResourceVersion(getDb().db, {
+				resourceId,
+				elpxProjectId,
+				createdBy: user.id,
+				replaceElpxProjectId,
+			});
+		} catch (err) {
+			if (!(err instanceof repo.ResourceVersionConflictError)) throw err;
+			// Otra entrega ha pasado a ser la versión vigente mientras se generaba
+			// (#654). Se retira el paquete provisional y su reserva de cuota, y la
+			// entrega conserva su versión y su archivo.
+			await retireWorkingCopyProject(getDb().db, {
+				id: elpxProjectId,
+				extractPath: result.extractPath,
+			});
+			await retireUploadArtifacts(getDb().db, uploadId, config);
+			await repo.deleteMediaItem(getDb().db, media.id).catch(() => {});
+			return c.json(
+				{
+					error:
+						"El paquete del recurso ha cambiado mientras se aplicaba el estilo. Vuelve a intentarlo.",
+				},
+				409,
+			);
+		}
+
+		// El paquete anterior se retira cuando el nuevo ya está listo: si la cuota
+		// no alcanza (413) o falla un paso, el recurso conserva su adjunto.
+		if (existingElpx) {
+			await retireWorkingCopyProject(getDb().db, existingElpx);
+		}
+		// El paquete sustituido ya no está en el historial. Puede no ser el
+		// último proyecto creado si había una copia de trabajo sin versionar.
+		if (
+			replaceElpxProjectId &&
+			currentElpx &&
+			currentElpx.id !== existingElpx?.id
+		) {
+			await retireWorkingCopyProject(getDb().db, currentElpx);
+		}
+		await Promise.all(
+			mediaRows
+				.filter((m) => m.filename === generatedFilename)
+				.map(async (m) => {
+					if (m.uploadId) {
+						await retireUploadArtifacts(getDb().db, m.uploadId, config);
+					}
+					await repo.deleteMediaItem(getDb().db, m.id).catch(() => {});
+				}),
+		);
 
 		return c.json({
 			ok: true,

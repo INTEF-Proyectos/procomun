@@ -35,6 +35,7 @@ import {
 	listUsers,
 	removeResourceFromCollection,
 	reorderCollectionResource,
+	setLegacyResourceViewCount,
 	setResourceThumbnailUrl,
 	setUserBlocked,
 	softDeleteUser,
@@ -161,9 +162,73 @@ describe("repository admin helpers", () => {
 			status: "published",
 		});
 		expect(bySlug?.id).toBe(first.id);
+		expect(bySlug?.viewCount).toBe(0);
+
+		// #574: las visitas del Procomún antiguo se suman a las contadas aquí.
+		await db
+			.update(schema.collections)
+			.set({ viewCount: 5, legacyViewCount: 2186 })
+			.where(eq(schema.collections.id, first.id));
+		expect(
+			(await getCollectionBySlug(db, updated.slug, { status: "published" }))
+				?.viewCount,
+		).toBe(2191);
 
 		await deleteCollection(db, first.id);
 		expect(await getCollectionById(db, first.id)).toBeNull();
+	});
+
+	// #613: visibilidad de las colecciones.
+	test("la visibilidad nace privada y los filtros públicos y de curator la respetan", async () => {
+		for (const id of ["dueno-613", "curator-613"]) {
+			await ensureUser(db, { id, email: `${id}@example.com`, role: "reader" });
+		}
+		const privada = await createCollection(db, {
+			title: "Privada publicada 613",
+			description: "d",
+			curatorId: "dueno-613",
+			editorialStatus: "published",
+		});
+		const publica = await createCollection(db, {
+			title: "Pública publicada 613",
+			description: "d",
+			curatorId: "dueno-613",
+			editorialStatus: "published",
+			visibility: "public",
+		});
+		expect((await getCollectionById(db, privada.id))?.visibility).toBe(
+			"private",
+		);
+		expect((await getCollectionById(db, publica.id))?.visibility).toBe(
+			"public",
+		);
+
+		const publicIds = (
+			await listCollections(db, { publicOnly: true, limit: 100 })
+		).data.map((c) => c.id);
+		expect(publicIds).toContain(publica.id);
+		expect(publicIds).not.toContain(privada.id);
+		expect(
+			await getCollectionBySlug(db, privada.slug, { publicOnly: true }),
+		).toBeNull();
+		expect(
+			(await getCollectionBySlug(db, publica.slug, { publicOnly: true }))?.id,
+		).toBe(publica.id);
+
+		const forCurator = (
+			await listCollections(db, { hidePrivateOf: "curator-613", limit: 100 })
+		).data.map((c) => c.id);
+		expect(forCurator).toContain(publica.id);
+		expect(forCurator).not.toContain(privada.id);
+		const forOwner = (
+			await listCollections(db, { hidePrivateOf: "dueno-613", limit: 100 })
+		).data.map((c) => c.id);
+		expect(forOwner).toContain(privada.id);
+
+		await updateCollection(db, privada.id, { visibility: "public" });
+		expect((await getCollectionById(db, privada.id))?.visibility).toBe(
+			"public",
+		);
 	});
 
 	test("gestiona taxonomías con slug normalizado, filtro por tipo y borrado", async () => {
@@ -889,6 +954,62 @@ describe("legacy import repository (epic-004-migracion-legacy-procomun)", () => 
 			viewCount: 0,
 			legacyViewCount: 1532,
 		});
+	});
+
+	test("al reimportar actualiza solo las visitas de origen, sin tocar las contadas aquí (issue #645)", async () => {
+		const { resourceId } = await importLegacyResourceWithElpx(db, {
+			resource: {
+				...baseResourceInput,
+				externalId: "es_test_reimport_visitas",
+			},
+			elpx: { ...elpxInput, hash: "hash-legacy-test-reimport-visitas" },
+			media: buildMediaInput(crypto.randomUUID()),
+		});
+		const counts = async () =>
+			(
+				await db
+					.select({
+						viewCount: schema.resourceViewCounts.viewCount,
+						legacyViewCount: schema.resourceViewCounts.legacyViewCount,
+					})
+					.from(schema.resourceViewCounts)
+					.where(eq(schema.resourceViewCounts.resourceId, resourceId))
+			)[0];
+		const [before] = await db
+			.select({ updatedAt: schema.resources.updatedAt })
+			.from(schema.resources)
+			.where(eq(schema.resources.id, resourceId));
+
+		// Importado antes de que el exportador diera las visitas: sin fila.
+		expect(
+			await setLegacyResourceViewCount(db, resourceId, 546, { dryRun: true }),
+		).toBe("would_update");
+		expect(await counts()).toBeUndefined();
+
+		expect(await setLegacyResourceViewCount(db, resourceId, 546)).toBe(
+			"updated",
+		);
+		expect(await counts()).toEqual({ viewCount: 0, legacyViewCount: 546 });
+
+		// Visitas contadas en la plataforma nueva: no se pisan ni se duplican.
+		await db
+			.update(schema.resourceViewCounts)
+			.set({ viewCount: 12 })
+			.where(eq(schema.resourceViewCounts.resourceId, resourceId));
+		expect(await setLegacyResourceViewCount(db, resourceId, 546)).toBe(
+			"unchanged",
+		);
+		expect(await setLegacyResourceViewCount(db, resourceId, 600)).toBe(
+			"updated",
+		);
+		expect(await counts()).toEqual({ viewCount: 12, legacyViewCount: 600 });
+
+		// Las visitas no son una edición del recurso.
+		const [after] = await db
+			.select({ updatedAt: schema.resources.updatedAt })
+			.from(schema.resources)
+			.where(eq(schema.resources.id, resourceId));
+		expect(after?.updatedAt).toEqual(before?.updatedAt);
 	});
 
 	test("guarda los otros autores del JSON en resources.other_authors (issue #417)", async () => {

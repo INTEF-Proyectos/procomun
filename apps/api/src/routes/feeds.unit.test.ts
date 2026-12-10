@@ -1,5 +1,13 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { Hono } from "hono";
+
+// `mock.module` vale para todo el proceso y `mock.restore()` no lo deshace:
+// se guarda el servicio real para reponerlo al acabar. Sin esto, cualquier
+// test que use los feeds de verdad y corra después recibe el doble (#568).
+const realFeedService = { ...(await import("../feeds/service.ts")) };
+afterAll(() => {
+	mock.module("../feeds/service.ts", () => realFeedService);
+});
 
 // Mock the feed service to avoid DB dependency
 const mockBuildGeneralFeed = mock((_opts?: Record<string, unknown>) => {
@@ -90,6 +98,16 @@ describe("feed routes", () => {
 		const res = await app.request("/feeds/atom/collections/nonexistent");
 
 		expect(res.status).toBe(404);
+	});
+
+	// Segunda review de #661: una colección puede pasar a privada; la caché
+	// tiene que volver a preguntar en vez de servir la copia pública.
+	test("los feeds de colección exigen revalidación", async () => {
+		for (const format of ["atom", "rss"]) {
+			const res = await app.request(`/feeds/${format}/collections/una`);
+			expect(res.status).toBe(200);
+			expect(res.headers.get("cache-control")).toBe("public, no-cache");
+		}
 	});
 
 	test("GET /feeds/atom/resources passes query params", async () => {

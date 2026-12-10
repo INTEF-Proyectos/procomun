@@ -3,7 +3,10 @@
  * Implementación actual: HttpApiClient (contra la API del servidor).
  */
 
+import type { CollectionVisibility } from "@procomun/db/validation";
 import type { RatingSummary } from "./types/social.ts";
+
+export type { CollectionVisibility };
 
 /**
  * Previsualización del .elpx que la API adjunta a cada recurso. El visor y la
@@ -43,6 +46,9 @@ export interface Resource {
 	/** La cuenta creadora existe y no está dada de baja (#541). */
 	createdByActive?: boolean;
 	assignedCuratorId?: string | null;
+	/** Sello «Validado» (#420): fecha y origen («review» o «legacy»). */
+	validatedAt?: string | null;
+	validationSource?: string | null;
 	createdAt: string | number | Date | null;
 	updatedAt: string | number | Date | null;
 	deletedAt: unknown;
@@ -107,6 +113,9 @@ export interface RelatedResource {
 	license: string;
 	author: string | null;
 	editorialStatus?: string;
+	/** Sello «Validado» (#420). */
+	validatedAt?: string | null;
+	validationSource?: string | null;
 	score: number;
 	elpxPreview?: ElpxCardPreview | null;
 	signals?: {
@@ -170,8 +179,12 @@ export interface CollectionRecord {
 	description: string;
 	coverImageUrl?: string | null;
 	editorialStatus: string;
+	/** #613: solo `public` y `published` sale al público. */
+	visibility?: CollectionVisibility;
 	curatorId: string;
 	curatorName?: string | null;
+	/** #646: la cuenta tiene ficha pública (`/autor/…`); si no, sin enlace. */
+	curatorHasProfile?: boolean;
 	resourceCount?: number;
 	isOrdered?: number;
 	createdAt?: string | number | Date | null;
@@ -193,6 +206,9 @@ export interface CollectionResourceRecord {
 	/** La cuenta creadora existe y no está dada de baja (#541). */
 	createdByActive?: boolean;
 	editorialStatus: string;
+	/** Sello «Validado» (#420). */
+	validatedAt?: string | null;
+	validationSource?: string | null;
 	thumbnailUrl?: string | null;
 	elpxPreview?: ElpxCardPreview | null;
 }
@@ -366,6 +382,8 @@ export interface ElpxProjectInfo {
 		license: string;
 		language: string;
 		learningResourceType: string;
+		/** Estilo de eXeLearning del paquete (#653); vacío en paquetes antiguos. */
+		theme?: string;
 	} | null;
 	originalFilename: string;
 	version: number;
@@ -586,7 +604,12 @@ export interface ApiClient {
 		mediaItemId: string,
 	): Promise<{ id: string; deleted: boolean }>;
 	getElpxProject(resourceId: string): Promise<ElpxProjectInfo | null>;
-	generateElpx(resourceId: string): Promise<{
+	/** Estilos de eXeLearning aplicables al paquete generado (#653). */
+	getElpxThemes(): Promise<{ name: string; title: string }[]>;
+	generateElpx(
+		resourceId: string,
+		theme?: string,
+	): Promise<{
 		ok: boolean;
 		elpxHash: string;
 		hasPreview: boolean;
@@ -632,6 +655,7 @@ export interface ApiClient {
 		description: string;
 		coverImageUrl?: string | null;
 		editorialStatus?: string;
+		visibility?: CollectionVisibility;
 		isOrdered?: boolean;
 		language?: string | null;
 		educationalAreas?: { categoryId: string; optionId: string | null }[];
@@ -645,6 +669,7 @@ export interface ApiClient {
 			description: string;
 			coverImageUrl: string | null;
 			editorialStatus: string;
+			visibility: CollectionVisibility;
 			isOrdered: boolean;
 			language: string | null;
 			keywordIds: string[];

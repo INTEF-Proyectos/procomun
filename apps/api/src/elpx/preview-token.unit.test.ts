@@ -10,11 +10,17 @@ import {
 const HASH = "0123456789abcdef0123456789abcdef01234567";
 const OTHER = "fedcba9876543210fedcba9876543210fedcba98";
 const NOW = Date.UTC(2026, 9, 27, 10, 0, 0);
-const originalSecret = process.env.BETTER_AUTH_SECRET;
+const ENV_KEYS = ["BETTER_AUTH_SECRET", "AUTH_SECRET", "NODE_ENV"] as const;
+const originalEnv = Object.fromEntries(
+	ENV_KEYS.map((key) => [key, process.env[key]]),
+);
 
 afterEach(() => {
-	if (originalSecret === undefined) delete process.env.BETTER_AUTH_SECRET;
-	else process.env.BETTER_AUTH_SECRET = originalSecret;
+	for (const key of ENV_KEYS) {
+		const value = originalEnv[key];
+		if (value === undefined) delete process.env[key];
+		else process.env[key] = value;
+	}
 });
 
 describe("token de vista previa del .elpx (#466)", () => {
@@ -73,5 +79,21 @@ describe("token de vista previa del .elpx (#466)", () => {
 				),
 			).toBe(true);
 		}
+	});
+
+	// El secreto de desarrollo está en el código: en producción, sin secreto
+	// configurado, no puede firmar ni validar nada.
+	test("en producción sin secreto no emite enlaces ni acepta los firmados con el de desarrollo", () => {
+		delete process.env.BETTER_AUTH_SECRET;
+		delete process.env.AUTH_SECRET;
+		process.env.NODE_ENV = "development";
+		const devToken = createElpxPreviewToken(HASH, NOW);
+		expect(verifyElpxPreviewToken(HASH, devToken, NOW)).toBe(true);
+
+		process.env.NODE_ENV = "production";
+		expect(verifyElpxPreviewToken(HASH, devToken, NOW)).toBe(false);
+		expect(() => createElpxPreviewToken(HASH, NOW)).toThrow(
+			"Falta BETTER_AUTH_SECRET",
+		);
 	});
 });

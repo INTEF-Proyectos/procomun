@@ -20,6 +20,11 @@ export async function listPublishedResources(opts: {
 	knowledgeAreas?: string[];
 	/** Familias profesionales (#448): cualquiera de ellas. */
 	professionalFamilies?: string[];
+	/**
+	 * #568: los listados generales solo enseñan lo validado; la ficha pública
+	 * del autor pide también sus publicados sin sello.
+	 */
+	includeUnvalidated?: boolean;
 }) {
 	const db = getDb().db;
 	const result = await repo.listResources(db, {
@@ -36,6 +41,7 @@ export async function listPublishedResources(opts: {
 		knowledgeAreaIds: opts.knowledgeAreas,
 		professionalFamilyIds: opts.professionalFamilies,
 		status: "published",
+		validatedOnly: !opts.includeUnvalidated,
 	});
 
 	const resourceIds = result.data.map(
@@ -73,7 +79,8 @@ export async function listPublishedCollections(opts: {
 	const db = getDb().db;
 	const result = await repo.listCollections(db, {
 		...opts,
-		status: "published",
+		// #613: pública y publicada.
+		publicOnly: true,
 		resourceStatus: "published",
 	});
 
@@ -124,8 +131,38 @@ export async function listPublishedCollections(opts: {
 	};
 }
 
-export async function listPublishedCollectionResources(collectionId: string) {
+type DrizzleDB = ReturnType<typeof getDb>["db"];
+type PublicCollection = NonNullable<
+	Awaited<ReturnType<typeof repo.getCollectionBySlug>>
+>;
+
+/**
+ * #686: lee una colección pública y publicada, y lo que dependa de ella, desde
+ * una misma instantánea. Si pasa a privada a mitad, la respuesta es la de
+ * antes del cambio, nunca una mezcla; las peticiones siguientes dan null.
+ */
+export async function readPublicCollection<T>(
+	slug: string,
+	read: (tx: DrizzleDB, collection: PublicCollection) => Promise<T>,
+): Promise<T | null> {
 	const db = getDb().db;
+	return db.transaction(
+		async (tx: DrizzleDB) => {
+			// #613: una privada no se abre por URL directa aunque esté publicada.
+			const collection = await repo.getCollectionBySlug(tx, slug, {
+				publicOnly: true,
+				resourceStatus: "published",
+			});
+			return collection ? read(tx, collection) : null;
+		},
+		{ isolationLevel: "repeatable read", accessMode: "read only" },
+	);
+}
+
+export async function listPublishedCollectionResources(
+	collectionId: string,
+	db: DrizzleDB = getDb().db,
+) {
 	const resources = await repo.listCollectionResources(db, collectionId, {
 		limit: 100,
 		status: "published",

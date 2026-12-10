@@ -1,10 +1,23 @@
 import { describe, expect, test } from "bun:test";
 import { getDb } from "../../../../apps/api/src/db.ts";
+import { user } from "../schema/auth.ts";
 import { createResource } from "./resources.ts";
 import {
 	cancelUploadSession,
 	createUploadSessionWithinQuota,
 } from "./uploads.ts";
+
+/**
+ * Usuario propio de cada test: la base es compartida y otros tests dejan
+ * subidas a nombre de "1" o "system", que gastarían su cuota según el orden.
+ */
+async function newOwner(): Promise<string> {
+	const id = `cuota-${crypto.randomUUID()}`;
+	await getDb()
+		.db.insert(user)
+		.values({ id, email: `${id}@ejemplo.test` });
+	return id;
+}
 
 async function uploadInput(ownerId: string, size: number) {
 	const resource = await createResource(getDb().db, {
@@ -29,7 +42,7 @@ async function uploadInput(ownerId: string, size: number) {
 
 describe("upload quota", () => {
 	test("reserva de forma atómica y libera sesiones canceladas", async () => {
-		const ownerId = "1";
+		const ownerId = await newOwner();
 		const first = await uploadInput(ownerId, 60);
 		const second = await uploadInput(ownerId, 60);
 		expect(await createUploadSessionWithinQuota(getDb().db, first, 100)).toBe(
@@ -45,7 +58,7 @@ describe("upload quota", () => {
 	});
 
 	test("dos reservas concurrentes no pueden superar la cuota", async () => {
-		const ownerId = "system";
+		const ownerId = await newOwner();
 		const [first, second] = await Promise.all([
 			uploadInput(ownerId, 60),
 			uploadInput(ownerId, 60),

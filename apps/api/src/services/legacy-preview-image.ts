@@ -1,8 +1,10 @@
 /**
  * Copia la imagen `preview` del Procomún antiguo a nuestro almacenamiento
- * (#409), para no enlazarla en caliente desde ode.educacion.es.
+ * (#409), para no enlazarla en caliente desde ode.educacion.es o, en los
+ * artículos, desde el portal procomun.intef.es (#521).
  *
- * Solo descarga de ese host (también al seguir redirecciones), corta en
+ * Solo descarga de esos hosts y de los que se indiquen en `extraHosts` (el
+ * dominio del portal si cambia), también al seguir redirecciones; corta en
  * `maxBytes` y decide el tipo por los primeros bytes, no por la cabecera ni
  * la extensión: un HTML o un SVG nunca se guarda como miniatura.
  */
@@ -10,7 +12,10 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-export const PREVIEW_IMAGE_HOSTS = ["ode.educacion.es"] as const;
+export const PREVIEW_IMAGE_HOSTS = [
+	"ode.educacion.es",
+	"procomun.intef.es",
+] as const;
 export const MAX_PREVIEW_IMAGE_BYTES = 2 * 1024 * 1024;
 const TIMEOUT_MS = 15_000;
 const MAX_REDIRECTS = 3;
@@ -43,14 +48,17 @@ export function thumbnailPath(storageDir: string, file: string): string {
 	return path.join(storageDir, "thumbnails", file);
 }
 
-export function isAllowedPreviewImageUrl(value: string): boolean {
+export function isAllowedPreviewImageUrl(
+	value: string,
+	extraHosts: readonly string[] = [],
+): boolean {
 	try {
 		const url = new URL(value);
+		const host = url.hostname.toLowerCase();
 		return (
 			(url.protocol === "https:" || url.protocol === "http:") &&
-			(PREVIEW_IMAGE_HOSTS as readonly string[]).includes(
-				url.hostname.toLowerCase(),
-			)
+			((PREVIEW_IMAGE_HOSTS as readonly string[]).includes(host) ||
+				extraHosts.some((extra) => extra.toLowerCase() === host))
 		);
 	} catch {
 		return false;
@@ -116,9 +124,12 @@ export async function copyLegacyPreviewImage(
 		fetch?: typeof fetch;
 		maxBytes?: number;
 		timeoutMs?: number;
+		/** Hosts admitidos además de PREVIEW_IMAGE_HOSTS (#521). */
+		extraHosts?: readonly string[];
 	},
 ): Promise<CopyPreviewResult> {
-	if (!isAllowedPreviewImageUrl(sourceUrl)) {
+	const extraHosts = options.extraHosts ?? [];
+	if (!isAllowedPreviewImageUrl(sourceUrl, extraHosts)) {
 		return fail("host no permitido");
 	}
 	const fetchFn = options.fetch ?? fetch;
@@ -136,7 +147,7 @@ export async function copyLegacyPreviewImage(
 			const location = response.headers.get("Location");
 			if (!location) return fail(`HTTP ${response.status}`);
 			url = new URL(location, url).href;
-			if (!isAllowedPreviewImageUrl(url)) {
+			if (!isAllowedPreviewImageUrl(url, extraHosts)) {
 				return fail("redirección a un host no permitido");
 			}
 			response = null;

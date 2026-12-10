@@ -4748,6 +4748,37 @@ tasks:
       La revision del 08-nov ya estaba resuelta en 733e4fe0; se ha
       verificado el journal y el migrador real de Drizzle sobre una base en
       main.
+  T-2026-11-17-06132851:
+    date: 2026-11-17
+    agent: "busqueda-y-descubrimiento + backend-api-servicios + qa-validacion"
+    task: "Solo recursos validados en buscadores y Novedades (#568)"
+    status: Done
+    related: ["#568", "#420", "#496", "ADR-0049"]
+    notes: >
+      Filtro validatedOnly en listResources y en la búsqueda FTS. Lo aplican
+      el listado público (Explorar, Novedades, etiquetas), /search, los feeds
+      generales y los relacionados. Quedan fuera, por decisión de #568, la
+      ficha del autor y su feed, y las colecciones, que siguen enseñando todos
+      sus publicados. El enlace directo no cambia. La semilla de demo da el
+      sello a sus publicados. Adenda 2026-11-17 en ADR-0049. No hay sitemap
+      todavía.
+  T-2026-11-16-15193773:
+    date: 2026-11-16
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + ingestas-y-migraciones"
+    task: "Sello «Validado» de los recursos (#420)"
+    status: Done
+    related: ["#420", "#496", "#518", "#568", "ADR-0049", "ADR-0029"]
+    notes: >
+      Migración 0026 con validated_at, validated_by y validation_source. El
+      sello lo pone «Aprobar y publicar» (review -> published) de un curator
+      o un admin; la publicación directa del editor no. Se conserva con las
+      ediciones de curator y admin y al archivar, y se quita si edita el
+      autor (metadatos, API v1, etiquetas, .elpx y adjuntos) o si el recurso
+      vuelve a borrador. Distintivo en la ficha y en las tarjetas, y aviso en
+      el editor. El importador pone el sello legacy a los certified que
+      entran publicados y --mark-certified lo aplica a lo ya importado sin
+      editar. Adenda 2026-11-16 en ADR-0049. Pendiente: el evento de
+      retirada (fase 1a), los feeds y el filtro de #568.
   T-2026-11-18-13305617:
     date: 2026-11-18
     agent: "backend-api-servicios + qa-validacion"
@@ -5129,6 +5160,13 @@ tasks:
       cubria el Referer. Tests rojo -> verde en transport.unit.test.ts,
       password-reset.integration.test.ts y nginx-log-redaction.unit.test.ts;
       comprobado con nginx:alpine. Adenda de ADR-0007 y operaciones.md.
+  T-2026-11-19-07271242:
+    date: 2026-11-19
+    agent: "ingestas-y-migraciones"
+    task: "Renumera la migración de #587 tras integrar la 0027"
+    status: Done
+    related: ["#587", "#596"]
+    notes: "La migración 0026_resource_validation_seal pasa a 0031_resource_validation_seal. Se conserva su marca temporal y se actualiza el journal."
   T-2026-11-19-07351269:
     date: 2026-11-19
     agent: "documentacion-y-roadmap"
@@ -5434,6 +5472,17 @@ tasks:
       Se incorporó la reordenación de recursos visibles de #619 y se conservó
       la migración 0032. Pasaron 214 pruebas específicas, 223 pruebas de
       interfaz y la comprobación de tipos.
+  T-2026-11-23-09145449:
+    date: 2026-11-23
+    agent: "ingestas-y-migraciones"
+    task: "Renumera la migración de #587 tras integrar main y apilar las colecciones"
+    status: Done
+    related: ["#587", "#518", "#622", "#623", "#608"]
+    notes: >
+      La migración 0031_resource_validation_seal pasa a 0035_resource_validation_seal
+      con when 1794400000000. Main ya tiene la 0032 (when 1794100000000) y el
+      stack de colecciones reserva la 0033 y la 0034, así que con la marca anterior
+      el migrador se saltaría el sello en las bases que ya tengan la 0032.
   T-2026-11-23-07211424:
     date: 2026-11-23
     agent: "backend-api-servicios + qa-validacion"
@@ -5533,6 +5582,57 @@ tasks:
       Se conservan las pruebas de autoría y de traducción de la ficha.
       La fusión y el borrado con reasignación revierten los cambios si falla
       una escritura. Pasan 25 pruebas específicas y la comprobación de tipos.
+  T-2026-11-27-09350390:
+    date: 2026-11-27
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Estilo de eXeLearning en el .elpx generado para recursos creados a mano, con selector"
+    status: Done
+    related: ["#653"]
+    notes: >
+      El paquete copia el estilo elegido y los ficheros comunes del export
+      desde el editor de la imagen. El estilo queda en elpx_metadata, sin
+      migración. Sin editor descargado se genera sin estilo, como antes.
+  T-2026-11-30-22394377:
+    date: 2026-11-30
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Revisión de #654: vista previa tras la primera regeneración, selector bloqueado y paquete anterior conservado si falla la cuota"
+    status: Done
+    related: ["#653", "#654"]
+    notes: >
+      La vista previa se pinta desde el estado de React. El selector usa
+      aria-disabled mientras se regenera para no perder el foco. El paquete
+      anterior se retira cuando el nuevo ya está publicado.
+  T-2026-11-30-23062051:
+    date: 2026-11-30
+    agent: "arquitectura-solucion + backend-api-servicios + qa-validacion"
+    task: "Cambiar el estilo de un paquete generado sustituye el paquete de la versión vigente en vez de crear otra versión"
+    status: Done
+    related: ["#653", "#654", "ADR-0039"]
+    notes: >
+      Decisión del usuario, recogida en la adenda 2026-11-30 de ADR-0039. Cada
+      estilo probado dejaba una copia completa del paquete en el historial y
+      en la cuota. Regenerar sin estilo y las entregas subidas siguen creando
+      versión.
+  T-2026-11-25-13021943:
+    date: 2026-11-25
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Resolver los conflictos de la PR #587 con main"
+    status: Done
+    related: ["#587", "#420", "#628"]
+    notes: >
+      Se conservan las traducciones de colecciones y del sello Validado.
+      La migración del sello pasa a 0037, después de la 0036 ya integrada.
+      Pasan tipos y las pruebas del migrador, incluida una base con la 0036 ya aplicada.
+  T-2026-11-25-13050984:
+    date: 2026-11-25
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Actualizar la PR #588 sobre el sello Validado"
+    status: Done
+    related: ["#588", "#587", "#568"]
+    notes: >
+      Se integra la rama corregida del sello de validación y su migración 0037.
+      Pasan los tipos y las pruebas del catálogo público, la búsqueda, los feeds,
+      las recomendaciones y las excepciones de autor y colecciones.
   T-2026-11-25-12514307:
     date: 2026-11-25
     agent: "frontend-ux-accesibilidad + qa-validacion"
@@ -5544,6 +5644,44 @@ tasks:
       catalogación tras integrar main. El guardado envía solo los campos
       modificados y el envío a revisión conserva su transición propia.
       Pasan bun test, tipos y siete escenarios en Chromium.
+  T-2026-11-30-23385954:
+    date: 2026-11-30
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Enviar a revisión y publicar guardan antes el formulario de edición"
+    status: Done
+    related: ["#644", "#408", "#448"]
+    notes: >
+      El cambio de estado validaba lo último guardado y pedía un área de
+      conocimiento ya elegida en pantalla. Ahora se comprueba lo que exige el
+      estado sobre el formulario, se guarda y después se cambia el estado.
+  T-2026-11-30-23513464:
+    date: 2026-11-30
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "El sello «Validado» lo da siempre una persona distinta del autor"
+    status: Done
+    related: ["#420", "#587", "ADR-0049"]
+    notes: >
+      Decisión de negocio de 2026-11-25. Un curator o un admin que aprueba o
+      edita su propio recurso no lo valida. Adenda 2026-11-30 de ADR-0049.
+  T-2026-11-30-23545618:
+    date: 2026-11-30
+    agent: "busqueda-y-descubrimiento + backend-api-servicios + qa-validacion"
+    task: "«Más del mismo autor» muestra los publicados del autor aunque no tengan sello"
+    status: Done
+    related: ["#568", "#588", "ADR-0049"]
+    notes: >
+      Decisión de negocio de 2026-11-25. Los relacionados siguen proponiendo
+      solo validados. Adenda 2026-11-30 de ADR-0049.
+  T-2026-11-30-23462189:
+    date: 2026-11-30
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Listado público de colecciones: una tarjeta sola conserva su ancho y el contador concuerda en número"
+    status: Done
+    related: ["#606"]
+    notes: >
+      El contador de #606 era correcto: la demo trae 8 colecciones y las 2
+      importadas dan 10. Lo que fallaba era la rejilla, que con auto-fit
+      estiraba la única tarjeta de la última página, y el texto «1 colecciones».
   T-2026-11-30-22552522:
     date: 2026-11-30
     agent: "devops-sre + backend-api-servicios + qa-validacion"
@@ -5555,3 +5693,350 @@ tasks:
       ignora, y check-types fallaba en local pero no en CI. El esquema Drizzle
       seguía declarando único resource_id, que la migración 0007 ya había
       quitado. Sin migración nueva.
+  T-2026-12-01-09581333:
+    date: 2026-12-01
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Colecciones privadas para cualquier usuario: columna visibility, reglas por rol, filtro público y campo «Visibilidad»"
+    status: Done
+    related: ["#613", "ADR-0008", "#432", "#538", "#575"]
+    notes: >
+      Migración 0038_collection_visibility: lo que ya existía pasa a pública una
+      sola vez y lo nuevo nace privado. Cualquier usuario autenticado crea
+      colecciones privadas en borrador; solo curator y admin cambian la
+      visibilidad (403 al resto). Una privada solo la ven su dueño y el admin,
+      y ninguna superficie pública la muestra (publicCollectionWhere). Quien no
+      es curator borra sus privadas. Detalle y tests cambiados en
+      docs/epics/epic-003/features/feature-colecciones-privadas/tasks.md.
+  T-2026-12-01-08305754:
+    date: 2026-12-01
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Corrige lo encontrado en la revisión de #587 (sello «Validado»)"
+    status: Done
+    related: ["#420", "#587", "ADR-0049"]
+    notes: >
+      Restaurar una versión pasa por onPublicContentChanged. La columna
+      content_changed_at (en la 0037) impide que --mark-certified vuelva a
+      sellar lo cambiado o lo que volvió a borrador. El sello se quita antes de
+      tocar ficheros en las rutas del .elpx y de adjuntos. El aviso del editor
+      desaparece al guardar y las tarjetas de las colecciones muestran el
+      distintivo. tus se rehace si cambia UPLOAD_STORAGE_DIR. La entrada
+      T-2026-11-19-07271242 queda cerrada: la migración es ya la 0037.
+  T-2026-12-03-13043990:
+    date: 2026-12-03
+    agent: "ingestas-y-migraciones + backend-api-servicios + qa-validacion"
+    task: "Descargar las miniaturas relativas de los artículos importados del portal Procomún"
+    status: Done
+    related: ["#521", "#446", "#409"]
+    notes: >
+      La preview relativa de los artículos se resuelve contra
+      https://procomun.intef.es (configurable con --legacy-base-url o
+      LEGACY_PROCOMUN_BASE_URL) y se copia al almacén de miniaturas con los
+      mismos límites que las de los ODE. Sin migración ni ADR.
+  T-2026-12-03-13080713:
+    date: 2026-12-03
+    agent: "ingestas-y-migraciones + backend-api-servicios + qa-validacion"
+    task: "Importar las visitas de los itinerarios del Procomún antiguo como valor inicial de las colecciones"
+    status: Done
+    related: ["#574", "#432", "#620", "ADR-0044"]
+    notes: >
+      El campo `visits` del JSON de itinerarios se guarda en la columna nueva
+      collections.legacy_view_count (migración 0039), como legacy_view_count en
+      los recursos. Reimportar actualiza solo ese valor y no toca view_count,
+      así que no duplica ni pisa las visitas contadas después. La ficha y la
+      ruta de visitas devuelven la suma.
+  T-2026-12-03-07284296:
+    date: 2026-12-03
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Corregir la integración de las migraciones 0037 y 0038 en la PR #661"
+    status: Done
+    related: ["#661", "#613", "#587", "#568"]
+    notes: >
+      Las dos migraciones tienen entradas separadas. Se conservan las
+      pruebas del sello y de visibilidad, con actualización desde la 0036
+      y la 0037. Se declara pública la colección de prueba de descubrimiento.
+      Pasan 68 pruebas de base de datos, 193 de API, Biome y tipos.
+  T-2026-12-03-13153592:
+    date: 2026-12-03
+    agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
+    task: "Atender la revisión de #661: denuncias de colecciones privadas y carrera al editar la visibilidad"
+    status: Done
+    related: ["#661", "#613", "#539", "#585"]
+    notes: >
+      La cola de denuncias aplica canManageCollection al listado, su total, el
+      detalle y toda actualización, con la colección bloqueada en la
+      transacción. Quien no es curator nunca escribe la visibilidad, y la
+      edición y el borrado de colecciones deciden sobre la fila bloqueada
+      (lockForWrite). Sin migración nueva.
+  T-2026-12-03-13013166:
+    date: 2026-12-03
+    agent: "backend-api-servicios + busqueda-y-descubrimiento + qa-validacion"
+    task: "Distinguir cuentas con el mismo nombre en «Más del mismo autor»"
+    status: Done
+    related: ["#663", "#568", "#588"]
+    notes: >
+      El nombre normalizado del autor solo agrupa si alguno de los dos recursos
+      no tiene cuenta. Si los dos la tienen y son distintas, no cuentan como del
+      mismo autor ni entran sin sello por la excepción del autor. La condición
+      se comparte entre la señal, la excepción y el filtro de candidatos. Sin
+      migración ni ADR.
+  T-2026-12-03-07161789:
+    date: 2026-12-03
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Corregir la integración de la PR #657 con main"
+    status: Done
+    related: ["#657", "#644", "#420"]
+    notes: >
+      El guardado vuelve a actualizar el sello Validado antes de devolver
+      éxito. Se elimina el bloque inalcanzable de la integración y se añade
+      una prueba de regresión. Pasan la prueba del editor, Biome y los tipos.
+  T-2026-12-03-13314602:
+    date: 2026-12-03
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Atender la revisión de la PR #657: no pisar otra sesión ni solapar operaciones"
+    status: Done
+    related: ["#657", "#644"]
+    notes: >
+      El guardado previo a publicar o enviar a revisión envía solo los campos
+      cambiados desde la carga y omite el PATCH si no hay cambios. Guardar y
+      las acciones editoriales comparten un bloqueo síncrono que deshabilita
+      los botones hasta el éxito o el error. Dos E2E nuevos, en rojo antes del
+      cambio y en verde después; bun test y tipos en verde.
+  T-2026-12-02-18411382:
+    date: 2026-12-02
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Corregir la integración de la PR #654 con main"
+    status: Done
+    related: ["#654", "#653", "#420", "ADR-0039"]
+    notes: >
+      Una sola regeneración reserva cuota, retira el sello del autor, publica
+      el paquete y retira los adjuntos anteriores. Los riesgos de procedencia
+      del paquete y sustitución concurrente quedan en las tareas de la épica 002.
+  T-2026-12-03-13062995:
+    date: 2026-12-03
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Segunda revisión de #654: procedencia del paquete generado, sustitución con conflicto y una sola regeneración por subida"
+    status: Done
+    related: ["#654", "#653", "#420", "ADR-0039"]
+    notes: >
+      El origen del paquete generado queda en elpx_metadata, sin migración.
+      La sustitución comprueba bajo bloqueo el proyecto vigente y responde 409
+      si cambió. El aviso de subida ya no lanza una segunda generación.
+  T-2026-12-03-15202126:
+    date: 2026-12-03
+    agent: "devops-sre + qa-validacion"
+    task: "Resolver el conflicto de la PR #657 con el selector de estilo ELPX"
+    status: Done
+    related: ["#657", "#644", "#654"]
+    notes: >
+      El guardado común del alta genera un solo paquete .elpx con el estilo
+      elegido, también al publicar o enviar a revisión. Prueba de regresión,
+      tipos, Biome y ocho E2E de edición en Chromium en verde.
+  T-2026-12-09-12120136:
+    date: 2026-12-09
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Importar las visitas históricas de recursos y artículos (campo visits)"
+    status: Done
+    related: ["#645", "#421", "#574", "ADR-0044"]
+    notes: >
+      El mapper lee visits y el alta ya lo guardaba en legacy_view_count. Al
+      reimportar solo cambia ese valor si el origen trae otro, sin tocar las
+      visitas contadas aquí. Pruebas del mapper, del repositorio, de la CLI y
+      de integración en verde.
+  T-2026-12-03-17025220:
+    date: 2026-12-03
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Atender la segunda revisión de la PR #661 (colecciones privadas)"
+    status: Done
+    related: ["#661", "#613"]
+    notes: >
+      Añadir, quitar y reordenar recursos comprueban el permiso sobre la
+      colección bloqueada en la misma transacción. Los feeds de colección
+      exigen revalidación (no-cache). Pruebas de regresión, tipos y Biome en verde.
+  T-2026-12-08-21130713:
+    date: 2026-12-08
+    agent: "qa-validacion + devops-sre"
+    task: "Pruebas de mutación con StrykerJS y el runner de Bun: configuración por componente, workflow manual y semanal, línea base y refuerzo de tests (#674)"
+    status: Done
+    related: ["#674", "ADR-0053"]
+    notes: >
+      Entorno aislado en tools/mutation (Stryker 10.1.1 y TypeScript 6 solo
+      para Stryker). Línea base en docs/casos/mutation-testing/validation.md,
+      sin umbral obligatorio. Pendiente: no regresión por componente, islas
+      del frontend y mutantes entre workspaces.
+  T-2026-12-09-06161824:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "generate-elpx.ts usa zlib.crc32 y vuelve a entrar en las pruebas de mutación de la CLI (#679)"
+    status: Done
+    related: ["#679", "#674", "ADR-0053"]
+    notes: >
+      Test nuevo con unzip -t sobre un .elpx de demo. generate-elpx.ts,
+      medido aparte: 21,77 % (372 mutantes), casi todos los supervivientes en
+      textos de progreso y contenido de demo.
+  T-2026-12-09-07390214:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "Pruebas de mutación: los tests de la API cuentan para packages/db con un preload de workspaces (#678)"
+    status: Done
+    related: ["#678", "#674", "ADR-0053"]
+    notes: >
+      scripts/mutation-workspace-preload.ts lleva @procomun/* a la copia del
+      sandbox. db pasa del 50,06 % al 75,96 % (48 min 47 s). Pendiente: la fuga
+      asíncrona de elpx-fixtures.unit.test.ts que el runner señala.
+  T-2026-12-09-08223254:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "Pruebas de mutación: elpx-safe-extract.ts reforzado con ZIP forjados y sin errores de ejecución en import-legacy-procomun (#681)"
+    status: Done
+    related: ["#681", "#674", "ADR-0053"]
+    notes: >
+      Los 281 «estáticos» eran cobertura por test perdida por el runner tras
+      un beforeAll de elpx-fixtures; MUTATION_TEST_FILES lo esquiva.
+      elpx-safe-extract.ts pasa del 63,91 % al 92,31 %; los 15 RuntimeError
+      de la CLI pasan a 0.
+  T-2026-12-09-18195856:
+    date: 2026-12-09
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Metadatos de la ficha pública de colección como enlaces al buscador (#646)"
+    status: Done
+    related: ["#646", "#661", "#612", "#458"]
+    notes: >
+      Idioma, palabras clave, áreas de conocimiento y contexto educativo salen
+      como píldoras en pares dt/dd que abren el listado de colecciones filtrado
+      (language, tag, knowledgeAreas, educationalCategory y educationalOption).
+      La autoría enlaza a /autor/… solo si la cuenta tiene ficha pública
+      (curatorHasProfile, misma regla que getPublicAuthor). El formulario de
+      edición queda pendiente de la decisión del autor de la issue.
+  T-2026-12-10-09162019:
+    date: 2026-12-10
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Resolver la integración de la PR #667 con main"
+    status: Done
+    related: ["#667", "#574", "#661", "ADR-0044"]
+    notes: >
+      Drizzle aplica la 0038 de visibilidad antes de la 0039 de visitas
+      históricas. La prueba de actualización desde la 0036 verifica la
+      visibilidad, el contador previo y el valor inicial de las visitas
+      históricas. 216 pruebas dirigidas, tipos y Biome en verde.
+  T-2026-12-10-11122939:
+    date: 2026-12-10
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Resolver la integración de la PR #668 con main"
+    status: Done
+    related: ["#668", "#521", "#667"]
+    notes: >
+      El diseño y las tareas conservan los apartados de visitas de
+      itinerarios y miniaturas de artículos. Pasan 170 pruebas dirigidas
+      de mapeo, descarga, importación y mensajes de error. Tipos y Biome
+      sin errores.
+  T-2026-12-10-12311852:
+    date: 2026-12-10
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Resolver la integración de la PR #687 con main"
+    status: Done
+    related: ["#687", "#645", "#668", "#667"]
+    notes: >
+      El diseño y las tareas conservan los apartados de visitas de
+      itinerarios, miniaturas de artículos y visitas de recursos y artículos.
+      Pasan 220 pruebas dirigidas de mapeo, importación, miniaturas y
+      contadores. Tipos y Biome sin errores.
+  T-2026-12-10-13041962:
+    date: 2026-12-10
+    agent: "qa-validacion"
+    task: "Validar la integración de la PR #675 con main"
+    status: Done
+    related: ["#675", "#674", "ADR-0053"]
+    notes: >
+      La integración conserva el historial y la configuración aislada de
+      Stryker. Pasan 169 pruebas dirigidas, tipos y Biome. Una campaña
+      acotada al validador de contraseñas detecta los 44 mutantes.
+  T-2026-12-10-13233953:
+    date: 2026-12-10
+    agent: "qa-validacion"
+    task: "Validar la integración de la PR #682 con main"
+    status: Done
+    related: ["#682", "#679", "#675", "ADR-0053"]
+    notes: >
+      La integración conserva el historial y el uso de zlib.crc32 en
+      el generador de .elpx. Pasan 465 pruebas de la CLI y los scripts,
+      incluida la comprobación de CRC con unzip. Tipos y Biome en verde.
+  T-2026-12-10-13403902:
+    date: 2026-12-10
+    agent: "qa-validacion"
+    task: "Validar la integración de la PR #683 con main"
+    status: Done
+    related: ["#683", "#678", "#682", "ADR-0053"]
+    notes: >
+      La integración conserva el historial y la configuración del runner.
+      Pasan 180 pruebas dirigidas, tipos y Biome. Queda por revisar la
+      atribución de cobertura entre workspaces: una campaña acotada con
+      Bun 1.4.5 y dos archivos de pruebas de la API dejó ocho mutantes de
+      validation.ts en NoCoverage.
+  T-2026-12-10-13535765:
+    date: 2026-12-10
+    agent: "qa-validacion"
+    task: "Validar la integración de la PR #684 con main"
+    status: Done
+    related: ["#684", "#681", "#683", "ADR-0053"]
+    notes: >
+      La integración conserva el historial y las pruebas de extracción de
+      .elpx, importación y ejecución de Stryker. Pasan 206 pruebas
+      dirigidas con Bun 1.4.5, tipos y Biome.
+  T-2026-12-09-18090861:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "Los tests cargan una instantánea del esquema de PGlite en vez de arrancarlo desde cero (#694)"
+    status: Done
+    related: ["#694", "#674", "ADR-0054", "ADR-0053"]
+    notes: >
+      apps/api/src/test-pglite-snapshot.ts crea la instantánea una vez por
+      máquina (clave: SQL de createTables y versión de PGlite) y db.ts la carga
+      con loadDataDir. Un fichero de test arranca en 0,3 s en vez de 0,9 s;
+      Stryker en elpx-safe-extract pasa de 4 min 18 s a 55 s y en
+      import-legacy de 12 min 12 s a 6 min 16 s, mismas puntuaciones.
+  T-2026-12-09-18142633:
+    date: 2026-12-09
+    agent: "evaluacion-tecnologica"
+    task: "Evaluación de Fallow y mizchi/mutator frente a StrykerJS para las pruebas de mutación (#695)"
+    status: Done
+    related: ["#695", "#694", "#674", "ADR-0053", "ADR-0054"]
+    notes: >
+      Medidos cinco módulos en frío, con caché y con la instantánea de PGlite.
+      Stryker fue más rápido en todos y estable; Fallow lanza un proceso por
+      fichero de test y mutante, y su caché no guarda timeout, flaky ni
+      pending. mutator hace la prueba en seco de todo el repositorio. Ambos
+      descartados; criterios de reevaluación en el ADR-0053.
+  T-2026-12-09-19542075:
+    date: 2026-12-09
+    agent: "evaluacion-tecnologica"
+    task: "Decidir entre el preload de workspaces y inPlace de Stryker (#695)"
+    status: Done
+    related: ["#695", "#678", "ADR-0053", "ADR-0055"]
+    notes: >
+      inPlace da el mismo resultado que el preload (63,56 %, 525 muertes en
+      validation.ts con un test de la API; 0 % sin ninguno de los dos), pero
+      muta los ficheros reales durante la campaña. Se mantiene el sandbox con
+      el preload.
+  T-2026-12-09-22070673:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "Pruebas de mutación a mano y por diff, sin workflow de CI (#699)"
+    status: Done
+    related: ["#699", "#694", "#677", "ADR-0053", "ADR-0054"]
+    notes: >
+      Quitado mutation-testing.yml. Nuevo MUTATION_CHANGED (make
+      test-mutation-changed) y skill .agents/skills/mutation-testing. El
+      resumen añade «Solo Killed» y avisa si más del 10 % son Timeout o
+      errores. La instantánea de PGlite solo se carga con memory://, vive en un
+      directorio 0700 y se regenera si está dañada.
+  T-2026-12-10-15240602:
+    date: 2026-12-10
+    agent: "qa-validacion"
+    task: "Comprobación de mutantes de db solo con tests de la API (#678)"
+    status: Done
+    related: ["#678", "#683", "ADR-0053"]
+    notes: >
+      hasMinRole (validation.ts:474-474) con roles.unit.test.ts y
+      admin.unit.test.ts: 7 Killed, 1 Survived equivalente, 0 NoCoverage. Sin el
+      preload, 8 NoCoverage. Anotado en validation.md §14 y la sintaxis de rango
+      de líneas en la guía de operaciones.

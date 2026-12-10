@@ -6,6 +6,7 @@
  * par recurso + sesión ya existe dentro de la ventana, no suma.
  */
 import { createHash } from "node:crypto";
+import { publicCollectionWhere } from "@procomun/db/repository";
 import {
 	collections,
 	collectionViewSessions,
@@ -33,7 +34,8 @@ export async function getResourceViewCount(resourceId: string) {
 	const db = getDb().db;
 	const rows = await db
 		.select({
-			total: sql<number>`${resourceViewCounts.viewCount} + coalesce(${resourceViewCounts.legacyViewCount}, 0)`,
+			// #667: en bigint, porque dos `integer` cerca del máximo desbordan.
+			total: sql<string>`${resourceViewCounts.viewCount}::bigint + coalesce(${resourceViewCounts.legacyViewCount}, 0)`,
 		})
 		.from(resourceViewCounts)
 		.where(eq(resourceViewCounts.resourceId, resourceId))
@@ -85,21 +87,24 @@ export async function recordResourceView(
 	return getResourceViewCount(resourceId);
 }
 
-/** Bloquea la colección mientras registra la visita y actualiza el total. */
+/**
+ * Bloquea la colección mientras registra la visita y actualiza el contador.
+ * Devuelve el total: las visitas del Procomún antiguo (#574) más las contadas.
+ */
 export async function recordCollectionView(slug: string, sessionId: string) {
 	const db = getDb().db;
 	const now = new Date();
 	const sessionHash = hashViewSession(`collection:${sessionId}`);
 	return db.transaction(async (tx: typeof db) => {
 		const [collection] = await tx
-			.select({ id: collections.id, viewCount: collections.viewCount })
+			.select({
+				id: collections.id,
+				viewCount: collections.viewCount,
+				legacyViewCount: collections.legacyViewCount,
+			})
 			.from(collections)
-			.where(
-				and(
-					eq(collections.slug, slug),
-					eq(collections.editorialStatus, "published"),
-				),
-			)
+			// #613: solo cuentan las visitas a una colección pública.
+			.where(and(eq(collections.slug, slug), publicCollectionWhere()))
 			.for("update");
 		if (!collection) return null;
 		await tx
@@ -118,12 +123,13 @@ export async function recordCollectionView(slug: string, sessionId: string) {
 			.values({ collectionId: collection.id, sessionHash, createdAt: now })
 			.onConflictDoNothing()
 			.returning({ collectionId: collectionViewSessions.collectionId });
-		if (!inserted) return collection.viewCount;
+		const legacy = collection.legacyViewCount ?? 0;
+		if (!inserted) return collection.viewCount + legacy;
 		const viewCount = collection.viewCount + 1;
 		await tx
 			.update(collections)
 			.set({ viewCount })
 			.where(eq(collections.id, collection.id));
-		return viewCount;
+		return viewCount + legacy;
 	});
 }

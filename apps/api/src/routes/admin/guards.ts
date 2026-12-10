@@ -53,6 +53,29 @@ export async function requireManageableCollection(
 	return { data: collection };
 }
 
+/**
+ * Segunda review de #661: ejecuta `write` con la colección bloqueada y tras
+ * volver a comprobar `canManageCollection` sobre la fila vigente, en la misma
+ * transacción. Si la visibilidad cambió desde la primera lectura, decide esta.
+ */
+export async function withLockedManageableCollection<T>(
+	c: Context<AuthEnv>,
+	collectionId: string,
+	write: (tx: repo.DrizzleDB) => Promise<T>,
+): Promise<GuardFailure | GuardSuccess<T>> {
+	const user = getCurrentUser(c);
+	return getDb().db.transaction(async (tx: repo.DrizzleDB) => {
+		const current = await repo.lockCollectionForUpdate(tx, collectionId);
+		if (!current) {
+			return { response: c.json({ error: "Colección no encontrada" }, 404) };
+		}
+		if (!canManageCollection(user, current)) {
+			return { response: c.json({ error: "Permisos insuficientes" }, 403) };
+		}
+		return { data: await write(tx) };
+	});
+}
+
 export async function requireUploadSessionForManagedResource(
 	c: Context<AuthEnv>,
 	uploadId: string,

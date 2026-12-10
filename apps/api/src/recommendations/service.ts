@@ -35,6 +35,9 @@ export type RelatedResourceCard = {
 	license: string;
 	author: string | null;
 	editorialStatus: string;
+	/** Sello «Validado» (#420). */
+	validatedAt: Date | string | null;
+	validationSource: string | null;
 	updatedAt: Date | string | null;
 	score: number;
 	signals: RecommendationSignals;
@@ -60,6 +63,8 @@ type SignalRow = {
 	license: string;
 	author: string | null;
 	editorial_status: string;
+	validated_at: Date | string | null;
+	validation_source: string | null;
 	updated_at: Date | string | null;
 	shared_subjects: string | number;
 	shared_levels: string | number;
@@ -115,18 +120,40 @@ export async function loadRecommendationSignalRows(
 	// Catalog keywords count as keywords (ADR-0042).
 	const candidateKeywords = sql`concat_ws(',', c.keywords, ${catalogLabelsSql(sql.raw("c.id"))})`;
 	// Issue #485: una colección en borrador, en revisión o archivada todavía no
-	// es pública y no debe influir en la ficha. Se comparte entre la señal y el
-	// filtro de candidatos para que no se desalineen.
+	// es pública y no debe influir en la ficha. #613: una privada, tampoco
+	// (la condición de publicCollectionWhere, en SQL crudo). Se comparte entre
+	// la señal y el filtro de candidatos para que no se desalineen.
 	const publishedCollectionPairs = sql`
 		FROM collection_resources cr_seed
 		INNER JOIN collections col
 			ON col.id = cr_seed.collection_id
 			AND col.editorial_status = 'published'
+			AND col.visibility = 'public'
 		INNER JOIN collection_resources cr_cand
 			ON cr_cand.collection_id = cr_seed.collection_id
 			AND cr_cand.resource_id = c.id
 		WHERE cr_seed.resource_id = s.id
 	`;
+	// Mismo autor: la misma cuenta, o el mismo nombre normalizado cuando al
+	// menos uno de los dos no tiene cuenta (históricos). Si los dos tienen
+	// cuenta y son distintas, el nombre no basta: dos personas pueden
+	// llamarse igual (#663). Se comparte entre la señal, la excepción del
+	// sello (#568) y el filtro de candidatos.
+	const sameAuthor = sql`(
+		(
+			s.created_by IS NOT NULL
+			AND c.created_by IS NOT NULL
+			AND s.created_by = c.created_by
+		)
+		OR (
+			(s.created_by IS NULL OR c.created_by IS NULL)
+			AND s.author IS NOT NULL
+			AND trim(s.author) <> ''
+			AND c.author IS NOT NULL
+			AND lower(regexp_replace(trim(c.author), '\\s+', ' ', 'g'))
+				= lower(regexp_replace(trim(s.author), '\\s+', ' ', 'g'))
+		)
+	)`;
 	const raw: unknown = await db.execute(sql`
 		WITH seed AS (
 			SELECT
@@ -179,6 +206,8 @@ export async function loadRecommendationSignalRows(
 			c.license,
 			c.author,
 			c.editorial_status,
+			c.validated_at,
+			c.validation_source,
 			c.updated_at,
 			(
 				SELECT count(*)::int
@@ -203,18 +232,7 @@ export async function loadRecommendationSignalRows(
 				) ck
 				INNER JOIN seed_keywords sk ON sk.keyword = ck.keyword
 			) AS shared_keywords,
-			CASE
-				WHEN s.created_by IS NOT NULL
-					AND c.created_by IS NOT NULL
-					AND s.created_by = c.created_by THEN 1
-				WHEN s.author IS NOT NULL
-					AND trim(s.author) <> ''
-					AND c.author IS NOT NULL
-					AND lower(regexp_replace(trim(c.author), '\\s+', ' ', 'g'))
-						= lower(regexp_replace(trim(s.author), '\\s+', ' ', 'g'))
-					THEN 1
-				ELSE 0
-			END AS same_author,
+			CASE WHEN ${sameAuthor} THEN 1 ELSE 0 END AS same_author,
 			(
 				SELECT count(DISTINCT cr_seed.collection_id)::int
 				${publishedCollectionPairs}
@@ -228,6 +246,13 @@ export async function loadRecommendationSignalRows(
 		CROSS JOIN seed_query sq
 		WHERE c.deleted_at IS NULL
 			AND c.editorial_status = 'published'
+			-- #568: los relacionados son descubrimiento: solo validados. Los del
+			-- mismo autor entran sin sello para su tira, que sigue la excepción
+			-- del autor; getRelatedResourcesById los deja fuera de la lista general.
+			AND (
+				c.validated_at IS NOT NULL
+				OR ${sameAuthor}
+			)
 			AND c.id <> s.id
 			AND (
 				EXISTS (
@@ -252,18 +277,7 @@ export async function loadRecommendationSignalRows(
 					) ck
 					INNER JOIN seed_keywords sk ON sk.keyword = ck.keyword
 				)
-				OR (
-					s.created_by IS NOT NULL
-					AND c.created_by IS NOT NULL
-					AND s.created_by = c.created_by
-				)
-				OR (
-					s.author IS NOT NULL
-					AND trim(s.author) <> ''
-					AND c.author IS NOT NULL
-					AND lower(regexp_replace(trim(c.author), '\\s+', ' ', 'g'))
-						= lower(regexp_replace(trim(s.author), '\\s+', ' ', 'g'))
-				)
+				OR ${sameAuthor}
 				OR EXISTS (
 					SELECT 1
 					${publishedCollectionPairs}
@@ -297,6 +311,8 @@ function toCard(
 		license: row.license,
 		author: row.author,
 		editorialStatus: row.editorial_status,
+		validatedAt: row.validated_at ?? null,
+		validationSource: row.validation_source ?? null,
 		updatedAt: row.updated_at,
 		score: scored.score,
 		signals: scored.signals,
@@ -331,7 +347,11 @@ export async function getRelatedResourcesById(
 		Math.max(limit + SAME_AUTHOR_LIMIT, RELATED_POOL_CAP),
 	);
 
-	const relatedScored = allScored.slice(0, limit);
+	// #568: la lista general solo propone validados. «Más del mismo autor»
+	// muestra todos sus publicados, como su ficha de autor.
+	const relatedScored = allScored
+		.filter((scored) => byId.get(scored.id)?.validated_at != null)
+		.slice(0, limit);
 	const sameAuthorScored = pickSameAuthorExtras(
 		relatedScored,
 		allScored,

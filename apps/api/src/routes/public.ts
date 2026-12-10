@@ -12,6 +12,7 @@ import {
 	listPublishedCollectionResources,
 	listPublishedCollections,
 	listPublishedResources,
+	readPublicCollection,
 } from "../public/service.ts";
 import { getRelatedResourcesBySlug } from "../recommendations/service.ts";
 import { thumbnailUrlForStatus } from "../thumbnails/access.ts";
@@ -132,6 +133,7 @@ publicRoutes.get("/authors/:id", async (c) => {
 		limit,
 		offset,
 		createdBy: author.id,
+		includeUnvalidated: true,
 	});
 	return c.json({ ...resources, author });
 });
@@ -204,18 +206,15 @@ publicRoutes.get("/collections", async (c) => {
 
 publicRoutes.get("/collections/:slug", async (c) => {
 	const { slug } = c.req.param();
-	const collection = await repo.getCollectionBySlug(getDb().db, slug, {
-		status: "published",
-		resourceStatus: "published",
-	});
-	if (!collection) {
+	// #686: la colección y sus recursos, de la misma instantánea.
+	const detail = await readPublicCollection(slug, async (tx, collection) => ({
+		...collection,
+		resources: await listPublishedCollectionResources(collection.id, tx),
+	}));
+	if (!detail) {
 		return c.json({ error: "Colección no encontrada" }, 404);
 	}
-
-	return c.json({
-		...collection,
-		resources: await listPublishedCollectionResources(collection.id),
-	});
+	return c.json(detail);
 });
 
 publicRoutes.get("/config/badges", async (c) => {
@@ -244,6 +243,7 @@ publicRoutes.get("/search", async (c) => {
 		offset,
 		language,
 		status: "published",
+		validatedOnly: true,
 	});
 
 	return c.json(result);

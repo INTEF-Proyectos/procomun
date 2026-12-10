@@ -31,6 +31,10 @@ async function publish(
 		...data,
 		editorialStatus: "published",
 	});
+	// #568: los relacionados solo proponen recursos validados.
+	await repo.updateEditorialStatus(db(), created.id, "published", "1", {
+		validationSeal: "grant",
+	});
 	return created;
 }
 
@@ -109,6 +113,7 @@ describe("getRelatedResourcesById — multi-signal ranking", () => {
 			description: "Colección de prueba",
 			curatorId: "1",
 			editorialStatus: "published",
+			visibility: "public",
 		});
 		await repo.addResourceToCollection(db(), collection.id, seed.id);
 		await repo.addResourceToCollection(db(), collection.id, coMember.id);
@@ -144,12 +149,16 @@ describe("getRelatedResourcesById — multi-signal ranking", () => {
 			keywords: `kw-${unique()}`,
 		});
 
-		async function collectionWith(editorialStatus: string) {
+		async function collectionWith(
+			editorialStatus: string,
+			visibility: "private" | "public" = "public",
+		) {
 			const collection = await repo.createCollection(db(), {
 				title: `Colección ${editorialStatus} ${unique()}`,
 				description: "Agrupación de prueba",
 				curatorId: "1",
 				editorialStatus,
+				visibility,
 			});
 			await repo.addResourceToCollection(db(), collection.id, a.id);
 			await repo.addResourceToCollection(db(), collection.id, b.id);
@@ -158,6 +167,8 @@ describe("getRelatedResourcesById — multi-signal ranking", () => {
 		await collectionWith("draft");
 		await collectionWith("review");
 		await collectionWith("archived");
+		// #613: una privada tampoco cuenta, aunque esté publicada.
+		await collectionWith("published", "private");
 
 		const hidden = await getRelatedResourcesById(db(), a.id, 6);
 		expect(hidden.data.map((r) => r.id)).not.toContain(b.id);
@@ -166,7 +177,7 @@ describe("getRelatedResourcesById — multi-signal ranking", () => {
 		const shown = await getRelatedResourcesById(db(), a.id, 6);
 		const related = shown.data.find((r) => r.id === b.id);
 		if (!related) throw new Error("expected B via the published collection");
-		// Solo suma la publicada; las otras tres no cuentan.
+		// Solo suma la pública publicada; las otras cuatro no cuentan.
 		expect(related.signals.collectionCooccurrence).toBe(1);
 	});
 
@@ -204,6 +215,105 @@ describe("getRelatedResourcesById — multi-signal ranking", () => {
 		}
 		expect(result.sameAuthor.every((r) => r.signals.sameAuthor)).toBe(true);
 		expect(result.sameAuthor.some((r) => relatedIds.has(r.id))).toBe(false);
+	});
+
+	// Decisión de 2026-11-25 en #568: la tira sigue la excepción del autor.
+	test("«Más del mismo autor» incluye sus publicados sin sello; los relacionados no", async () => {
+		const author = `Autora Excepción ${crypto.randomUUID().slice(0, 8)}`;
+		const seed = await publish({
+			title: `Seed excepción ${crypto.randomUUID().slice(0, 8)}`,
+			author,
+			subjects: ["ciencias"],
+		});
+		const unsealed = await repo.createResource(db(), {
+			...base,
+			title: `Sin sello de la autora ${crypto.randomUUID().slice(0, 8)}`,
+			author,
+			subjects: ["ciencias"],
+			editorialStatus: "published",
+		});
+		const stranger = await repo.createResource(db(), {
+			...base,
+			title: `Sin sello de otra persona ${crypto.randomUUID().slice(0, 8)}`,
+			author: "Otra Persona",
+			subjects: ["ciencias"],
+			editorialStatus: "published",
+		});
+
+		const result = await getRelatedResourcesById(db(), seed.id, 6);
+
+		expect(result.data.map((r) => r.id)).not.toContain(unsealed.id);
+		expect(result.sameAuthor.map((r) => r.id)).toContain(unsealed.id);
+		expect(
+			[...result.data, ...result.sameAuthor].map((r) => r.id),
+		).not.toContain(stranger.id);
+	});
+
+	// #663: el nombre del autor solo agrupa si las cuentas no se contradicen.
+	test("dos cuentas con el mismo nombre no comparten «Más del mismo autor» (#663)", async () => {
+		const unique = () => crypto.randomUUID().slice(0, 8);
+		async function account(): Promise<string> {
+			const id = `editor-${crypto.randomUUID()}`;
+			await repo.ensureUser(db(), {
+				id,
+				role: "editor",
+				email: `${id}@local.invalid`,
+				name: `User ${id}`,
+			});
+			return id;
+		}
+		const mine = await account();
+		const other = await account();
+		const author = `Nombre Compartido ${unique()}`;
+
+		const seed = await publish({
+			title: `Seed cuenta ${unique()}`,
+			author,
+			createdBy: mine,
+			subjects: ["ciencias"],
+		});
+		const ownUnsealed = await repo.createResource(db(), {
+			...base,
+			title: `Sin sello de la misma cuenta ${unique()}`,
+			author,
+			createdBy: mine,
+			subjects: ["ciencias"],
+			editorialStatus: "published",
+		});
+		const homonymUnsealed = await repo.createResource(db(), {
+			...base,
+			title: `Sin sello de otra cuenta ${unique()}`,
+			author,
+			createdBy: other,
+			subjects: ["ciencias"],
+			editorialStatus: "published",
+		});
+		const homonymSealed = await publish({
+			title: `Con sello de otra cuenta ${unique()}`,
+			author,
+			createdBy: other,
+			resourceType: `tipo-${unique()}`,
+			keywords: `kw-${unique()}`,
+		});
+		const legacy = await repo.createResource(db(), {
+			...base,
+			title: `Histórico sin cuenta ${unique()}`,
+			author,
+			subjects: ["ciencias"],
+			editorialStatus: "published",
+		});
+
+		const result = await getRelatedResourcesById(db(), seed.id, 6);
+		const strip = result.sameAuthor.map((r) => r.id);
+		const all = [...result.data, ...result.sameAuthor];
+
+		expect(strip).toContain(ownUnsealed.id);
+		expect(strip).toContain(legacy.id);
+		expect(all.map((r) => r.id)).not.toContain(homonymUnsealed.id);
+		expect(strip).not.toContain(homonymSealed.id);
+		expect(
+			all.find((r) => r.id === homonymSealed.id)?.signals.sameAuthor ?? false,
+		).toBe(false);
 	});
 
 	test("dos recursos sin idioma no cuentan como mismo idioma (#473)", async () => {

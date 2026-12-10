@@ -1,6 +1,7 @@
 import * as repo from "@procomun/db/repository";
 import { Feed } from "feed";
 import { getDb } from "../db.ts";
+import { readPublicCollection } from "../public/service.ts";
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
@@ -166,6 +167,8 @@ export async function buildGeneralFeed(opts: FeedOptions) {
 		limit,
 		offset,
 		status: "published",
+		// #568: el feed general es descubrimiento; el del autor, no.
+		validatedOnly: true,
 		resourceType: opts.resourceType,
 		language: opts.language,
 		license: opts.license,
@@ -194,24 +197,27 @@ export async function buildGeneralFeed(opts: FeedOptions) {
 export async function buildCollectionFeed(
 	opts: FeedOptions & { collectionSlug: string },
 ) {
-	const db = getDb().db;
 	const limit = normalizeLimit(opts.limit);
 	const offset = opts.offset ?? 0;
 
-	const collection = await repo.getCollectionBySlug(db, opts.collectionSlug, {
-		status: "published",
-		resourceStatus: "published",
-	});
+	// #613: solo las públicas y publicadas. #686: la colección y sus recursos,
+	// de la misma instantánea.
+	const snapshot = await readPublicCollection(
+		opts.collectionSlug,
+		async (tx, collection) => ({
+			collection,
+			resources: await repo.listCollectionResources(tx, collection.id, {
+				limit,
+				offset,
+				status: "published",
+			}),
+		}),
+	);
 
-	if (!collection) {
+	if (!snapshot) {
 		return null;
 	}
-
-	const resources = await repo.listCollectionResources(db, collection.id, {
-		limit,
-		offset,
-		status: "published",
-	});
+	const { collection, resources } = snapshot;
 
 	const feedUrl = `${opts.baseUrl}/feeds/atom/collections/${opts.collectionSlug}`;
 

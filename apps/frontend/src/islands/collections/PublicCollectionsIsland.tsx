@@ -11,10 +11,12 @@ import type {
 	PublicKnowledgeAreaCatalog,
 } from "../../lib/api-client.ts";
 import {
-	classificationLineText,
-	formatEducationalClassifications,
-	sanitizeEducationalFilter,
-} from "../../lib/educational-classification.ts";
+	collectionEducationalLinks,
+	collectionKeywordHref,
+	collectionKnowledgeAreaHref,
+	collectionLanguageHref,
+} from "../../lib/collection-search-links.ts";
+import { sanitizeEducationalFilter } from "../../lib/educational-classification.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import {
 	buildListingUrl,
@@ -32,8 +34,11 @@ import {
 } from "../../lib/resource-filters.ts";
 import { formatDateLong } from "../../lib/shared-utils.ts";
 import { trackViewOnce } from "../../lib/view-tracking.ts";
-import { ResourceByline } from "../../ui/AuthorLinks.tsx";
+import { PublisherLink, ResourceByline } from "../../ui/AuthorLinks.tsx";
 import { CardTypeMarker } from "../../ui/CardTypeMarker.tsx";
+import { MetadataList } from "../../ui/MetadataList.tsx";
+import { MetaTagLinks } from "../../ui/MetaTagLinks.tsx";
+import { ValidatedBadge } from "../../ui/ValidatedBadge.tsx";
 import { EducationalSearchFilters } from "../catalog/EducationalSearchFilters.tsx";
 import { KnowledgeAreaSearchFilters } from "../catalog/KnowledgeAreaSearchFilters.tsx";
 import { KeywordCatalogField } from "../resources/KeywordCatalogField.tsx";
@@ -62,6 +67,13 @@ function coverStyle(coverImageUrl?: string | null) {
 	return {
 		backgroundImage: `linear-gradient(rgba(15, 76, 207, 0.12), rgba(15, 76, 207, 0.42)), url("${coverImageUrl}")`,
 	};
+}
+
+/** Texto del contador de resultados, concordado en número (#606). */
+function collectionsCountLabel(total: number): string {
+	return total === 1
+		? "1 colección publicada"
+		: `${total} colecciones publicadas`;
 }
 
 /** La página pedida queda más allá de la última con resultados. */
@@ -115,26 +127,47 @@ export function CollectionDetailContent({
 	backHref?: string;
 	currentUserId?: string | null;
 }) {
+	// #646: cada valor es una píldora que abre el listado de colecciones
+	// filtrado por él, como las palabras clave de la ficha de recurso.
 	const metadata = [
 		{
 			label: m.detail_language(),
-			value: detail.language ? languageLabel(detail.language) : "",
+			links: detail.language
+				? [
+						{
+							key: detail.language,
+							label: languageLabel(detail.language),
+							href: collectionLanguageHref(detail.language),
+						},
+					]
+				: [],
 		},
 		{
 			label: m.collection_detail_keywords(),
-			value: detail.catalogKeywords?.map(({ label }) => label).join(", "),
+			links: (detail.catalogKeywords ?? []).map(({ id, slug, label }) => ({
+				key: id,
+				label,
+				href: collectionKeywordHref(slug),
+			})),
 		},
 		{
 			label: m.knowledge_areas_label(),
-			value: detail.knowledgeAreas?.map(({ label }) => label).join(", "),
+			links: (detail.knowledgeAreas ?? []).map(({ id, label }) => ({
+				key: id,
+				label,
+				href: collectionKnowledgeAreaHref(id),
+			})),
 		},
 		{
 			label: m.collection_detail_educational(),
-			value: formatEducationalClassifications(detail.educationalAreas)
-				.map(classificationLineText)
-				.join("; "),
+			links: collectionEducationalLinks(detail.educationalAreas),
 		},
-	].filter((field) => field.value);
+	]
+		.filter(({ links }) => links.length > 0)
+		.map(({ label, links }) => ({
+			label,
+			value: <MetaTagLinks links={links} />,
+		}));
 
 	return (
 		<section className="collections-shell">
@@ -189,7 +222,15 @@ export function CollectionDetailContent({
 						</li>
 						<li>
 							{m.detail_authors_label()}{" "}
-							{detail.curatorName ?? "Equipo editorial"}
+							{/* #646: enlace solo si la ficha existe (misma regla que los recursos). */}
+							{detail.curatorHasProfile && detail.curatorName ? (
+								<PublisherLink
+									id={detail.curatorId}
+									name={detail.curatorName}
+								/>
+							) : (
+								(detail.curatorName ?? "Equipo editorial")
+							)}
 						</li>
 						<li>
 							Actualizada {formatDateLong(detail.updatedAt ?? detail.createdAt)}
@@ -204,14 +245,7 @@ export function CollectionDetailContent({
 					aria-labelledby="collection-metadata-title"
 				>
 					<h2 id="collection-metadata-title">{m.detail_technical()}</h2>
-					<dl>
-						{metadata.map(({ label, value }) => (
-							<div key={label}>
-								<dt>{label}</dt>
-								<dd>{value}</dd>
-							</div>
-						))}
-					</dl>
+					<MetadataList items={metadata} />
 				</section>
 			)}
 
@@ -268,6 +302,7 @@ export function CollectionDetailContent({
 									<span>
 										<ResourceByline resource={resource} />
 									</span>
+									<ValidatedBadge resource={resource} />
 								</div>
 							</article>
 						);
@@ -605,7 +640,7 @@ export function PublicCollectionsIsland() {
 						<h2 id="collections-results-title" aria-live="polite">
 							{loading
 								? "Cargando colecciones..."
-								: `${total} colecciones publicadas`}
+								: collectionsCountLabel(total)}
 						</h2>
 					</div>
 				</div>
@@ -689,4 +724,9 @@ export function PublicCollectionsIsland() {
 	);
 }
 
-export { activeFilterCount, pageOutOfRange, readCollectionLocation };
+export {
+	activeFilterCount,
+	collectionsCountLabel,
+	pageOutOfRange,
+	readCollectionLocation,
+};

@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import {
+	isLegacyCertified,
 	LEGACY_IMPORT_SYSTEM_USER_ID,
 	type LegacyOdeJson,
 	mapLegacyRecord,
@@ -43,6 +44,7 @@ import {
 	iterateResolvedPairs,
 	runLinkLegacyAuthors as linkWithUidIndex,
 	type loadImportLegacyProcomunDependencies,
+	resolveLegacyBaseUrl,
 	runBackfillLegacyEducationalAreas,
 	runCopyLegacyPreviews,
 	runFixLegacyLanguage,
@@ -179,6 +181,7 @@ function buildMockDeps(
 		// que esperan los tests existentes.
 		resolveLegacyExternalId,
 		resolveLegacyPublicationStatus,
+		isLegacyCertified,
 		normalizeLanguage,
 		mapLegacyRecord: (() => ({
 			externalId: "es_mock",
@@ -206,6 +209,7 @@ function buildMockDeps(
 				previewImageUrl: null,
 				editorialStatus: "published",
 				sourcePublished: 1,
+				certified: false,
 			},
 		})) as Deps["mapLegacyRecord"],
 		// #456: por defecto ninguna cuenta coincide con publicatorEmailStr.
@@ -224,6 +228,7 @@ function buildMockDeps(
 		}),
 		repo: {
 			backfillLegacyEducationalAreas: async () => [],
+			setLegacyResourceViewCount: async () => "unchanged" as const,
 			findLegacyResourceByExternalId: async () => null,
 			importLegacyResourceWithElpx: async () => ({
 				resourceId: "mock-resource-id",
@@ -237,6 +242,10 @@ function buildMockDeps(
 				resourceId: null,
 			}),
 			unpublishUnreviewedLegacyResource: async () => ({
+				outcome: "not_found",
+				resourceId: null,
+			}),
+			markLegacyResourceCertified: async () => ({
 				outcome: "not_found",
 				resourceId: null,
 			}),
@@ -484,6 +493,7 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 			}) as Deps["processElpxUpload"],
 			repo: {
 				backfillLegacyEducationalAreas: async () => [],
+				setLegacyResourceViewCount: async () => "unchanged" as const,
 				findLegacyResourceByExternalId: async () => null,
 				getElpxProjectByHash: async () => null,
 				fixLegacyResourceLanguage: async () => ({
@@ -491,6 +501,10 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 					resourceId: null,
 				}),
 				unpublishUnreviewedLegacyResource: async () => ({
+					outcome: "not_found",
+					resourceId: null,
+				}),
+				markLegacyResourceCertified: async () => ({
 					outcome: "not_found",
 					resourceId: null,
 				}),
@@ -518,6 +532,7 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 		const deps = buildMockDeps(storageDir, {
 			repo: {
 				backfillLegacyEducationalAreas: async () => [],
+				setLegacyResourceViewCount: async () => "unchanged" as const,
 				findLegacyResourceByExternalId: async () => ({
 					id: "existing-id",
 					slug: "existing",
@@ -529,6 +544,10 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 					resourceId: null,
 				}),
 				unpublishUnreviewedLegacyResource: async () => ({
+					outcome: "not_found",
+					resourceId: null,
+				}),
+				markLegacyResourceCertified: async () => ({
 					outcome: "not_found",
 					resourceId: null,
 				}),
@@ -549,6 +568,76 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 		expect(importCalled).toBe(false);
 	});
 
+	describe("visitas históricas al reimportar (#645)", () => {
+		function depsWithVisits(
+			legacyViewCount: number | null,
+			calls: Array<[string, number, boolean | undefined]>,
+		) {
+			const base = buildMockDeps(storageDir);
+			const map = base.mapLegacyRecord;
+			return buildMockDeps(storageDir, {
+				mapLegacyRecord: ((json: LegacyOdeJson, fallback: string) => {
+					const mapped = map(json, fallback);
+					return {
+						...mapped,
+						resource: { ...mapped.resource, legacyViewCount },
+					};
+				}) as Deps["mapLegacyRecord"],
+				repo: {
+					...base.repo,
+					findLegacyResourceByExternalId: async () => ({
+						id: "existing-id",
+						slug: "existing",
+						createdBy: null,
+					}),
+					setLegacyResourceViewCount: async (_db, id, count, options) => {
+						calls.push([id, count, options?.dryRun]);
+						return options?.dryRun ? "would_update" : "updated";
+					},
+				},
+			});
+		}
+
+		test("actualiza las visitas de origen del recurso ya importado y lo cuenta", async () => {
+			const calls: Array<[string, number, boolean | undefined]> = [];
+			const report = await runImportLegacyProcomun(
+				{ sourceDir: dir, dryRun: false },
+				depsWithVisits(546, calls),
+			);
+
+			expect(calls).toEqual([["existing-id", 546, false]]);
+			expect(report.totals.skippedExisting).toBe(1);
+			expect(report.totals.legacyViewsUpdated).toBe(1);
+			expect(report.records[0]).toMatchObject({
+				outcome: "skipped_existing",
+				legacyViews: "updated",
+			});
+		});
+
+		test("en seco no escribe y lo cuenta como pendiente", async () => {
+			const calls: Array<[string, number, boolean | undefined]> = [];
+			const report = await runImportLegacyProcomun(
+				{ sourceDir: dir, dryRun: true },
+				depsWithVisits(546, calls),
+			);
+
+			expect(calls).toEqual([["existing-id", 546, true]]);
+			expect(report.totals.legacyViewsUpdated).toBe(1);
+			expect(report.records[0]).toMatchObject({ legacyViews: "would_update" });
+		});
+
+		test("sin visits en el JSON conserva las ya importadas", async () => {
+			const calls: Array<[string, number, boolean | undefined]> = [];
+			const report = await runImportLegacyProcomun(
+				{ sourceDir: dir, dryRun: false },
+				depsWithVisits(null, calls),
+			);
+
+			expect(calls).toEqual([]);
+			expect(report.totals.legacyViewsUpdated).toBe(0);
+		});
+	});
+
 	test("--dry-run no llama a processElpxUpload ni a importLegacyResourceWithElpx", async () => {
 		let processCalled = false;
 		let importCalled = false;
@@ -559,6 +648,7 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 			}) as Deps["processElpxUpload"],
 			repo: {
 				backfillLegacyEducationalAreas: async () => [],
+				setLegacyResourceViewCount: async () => "unchanged" as const,
 				findLegacyResourceByExternalId: async () => null,
 				getElpxProjectByHash: async () => null,
 				fixLegacyResourceLanguage: async () => ({
@@ -566,6 +656,10 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 					resourceId: null,
 				}),
 				unpublishUnreviewedLegacyResource: async () => ({
+					outcome: "not_found",
+					resourceId: null,
+				}),
+				markLegacyResourceCertified: async () => ({
 					outcome: "not_found",
 					resourceId: null,
 				}),
@@ -627,6 +721,7 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 					importedAt: null,
 					editorialStatus: "published",
 					sourcePublished: 1,
+					certified: false,
 				},
 			})) as Deps["mapLegacyRecord"],
 		});
@@ -776,6 +871,104 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 				`preview: no se copia la imagen ${REMOTE} (HTTP 404)`,
 			);
 		});
+
+		// #521: la preview relativa de los artículos se resuelve contra el portal.
+		test("pasa la base del portal al mapeo y admite su host al copiar", async () => {
+			let mappedWith: unknown;
+			let copyOptions:
+				| Parameters<Deps["copyLegacyPreviewImage"]>[1]
+				| undefined;
+			const mapping = buildMockDeps(storageDir).mapLegacyRecord({}, "x.elpx");
+			const deps = buildMockDeps(storageDir, {
+				mapLegacyRecord: ((...args: Parameters<Deps["mapLegacyRecord"]>) => {
+					mappedWith = args[2];
+					return {
+						...mapping,
+						resource: {
+							...mapping.resource,
+							previewImageUrl:
+								"https://bancomultimedia.intef.es/files/articulos/a.png",
+						},
+					};
+				}) as Deps["mapLegacyRecord"],
+				copyLegacyPreviewImage: (async (
+					_url: string,
+					options: Parameters<Deps["copyLegacyPreviewImage"]>[1],
+				) => {
+					copyOptions = options;
+					return { ok: false, reason: "sin red", retryable: false };
+				}) as Deps["copyLegacyPreviewImage"],
+			});
+
+			await runImportLegacyProcomun(
+				{
+					sourceDir: dir,
+					dryRun: false,
+					legacyBaseUrl: "https://bancomultimedia.intef.es",
+				},
+				deps,
+			);
+
+			expect(mappedWith).toEqual({
+				legacyBaseUrl: "https://bancomultimedia.intef.es",
+			});
+			expect(copyOptions?.extraHosts).toEqual(["bancomultimedia.intef.es"]);
+		});
+	});
+
+	describe("resolveLegacyBaseUrl (#521)", () => {
+		test("por defecto, el portal procomun.intef.es", () => {
+			expect(resolveLegacyBaseUrl(undefined, undefined)).toBe(
+				"https://procomun.intef.es",
+			);
+			expect(resolveLegacyBaseUrl(undefined, "  ")).toBe(
+				"https://procomun.intef.es",
+			);
+		});
+
+		test("la opción manda sobre la variable de entorno", () => {
+			expect(
+				resolveLegacyBaseUrl(undefined, "https://bancomultimedia.intef.es/"),
+			).toBe("https://bancomultimedia.intef.es");
+			expect(
+				resolveLegacyBaseUrl(
+					"https://otro.intef.es",
+					"https://bancomultimedia.intef.es",
+				),
+			).toBe("https://otro.intef.es");
+		});
+
+		test("rechaza lo que no es una URL http(s) de un dominio", () => {
+			for (const bad of [
+				"procomun.intef.es",
+				"ftp://procomun.intef.es",
+				"https://procomun.intef.es/portal",
+				"https://user:pw@procomun.intef.es",
+			]) {
+				expect(() => resolveLegacyBaseUrl(bad, undefined)).toThrow(
+					"--legacy-base-url",
+				);
+			}
+		});
+
+		// Revisión de #668: el error va a stderr y a los logs; no repite el valor,
+		// que puede llevar credenciales o un token.
+		test("el error no muestra el valor recibido", () => {
+			for (const bad of [
+				"https://user:secreto@procomun.intef.es",
+				"https://procomun.intef.es/?token=secreto",
+				"secreto no es una URL",
+			]) {
+				let message = "";
+				try {
+					resolveLegacyBaseUrl(undefined, bad);
+				} catch (err) {
+					message = (err as Error).message;
+				}
+				expect(message).toContain("--legacy-base-url");
+				expect(message).not.toContain("secreto");
+			}
+		});
 	});
 
 	test("un fallo al persistir se cuenta como error y no aborta el resto del lote", async () => {
@@ -810,10 +1003,12 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 					previewImageUrl: null,
 					editorialStatus: "published",
 					sourcePublished: 1,
+					certified: false,
 				},
 			})) as Deps["mapLegacyRecord"],
 			repo: {
 				backfillLegacyEducationalAreas: async () => [],
+				setLegacyResourceViewCount: async () => "unchanged" as const,
 				findLegacyResourceByExternalId: async () => null,
 				importLegacyResourceWithElpx: async () => {
 					calls++;
@@ -832,6 +1027,10 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 					resourceId: null,
 				}),
 				unpublishUnreviewedLegacyResource: async () => ({
+					outcome: "not_found",
+					resourceId: null,
+				}),
+				markLegacyResourceCertified: async () => ({
 					outcome: "not_found",
 					resourceId: null,
 				}),
@@ -896,6 +1095,7 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 					previewImageUrl: null,
 					editorialStatus: "published",
 					sourcePublished: 1,
+					certified: false,
 				},
 			})) as Deps["mapLegacyRecord"],
 			// computeFileSha256 (heredado del base mock) devuelve siempre
@@ -907,6 +1107,7 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 			}) as Deps["removeElpxExtraction"],
 			repo: {
 				backfillLegacyEducationalAreas: async () => [],
+				setLegacyResourceViewCount: async () => "unchanged" as const,
 				findLegacyResourceByExternalId: async () => null,
 				// Ambas ejecuciones ven "no existe" — la carrera pasa el pre-check.
 				getElpxProjectByHash: async () => null,
@@ -915,6 +1116,10 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 					resourceId: null,
 				}),
 				unpublishUnreviewedLegacyResource: async () => ({
+					outcome: "not_found",
+					resourceId: null,
+				}),
+				markLegacyResourceCertified: async () => ({
 					outcome: "not_found",
 					resourceId: null,
 				}),
@@ -1941,6 +2146,50 @@ describe("runImportLegacyProcomun — artículos (issue #446)", () => {
 		]);
 	});
 
+	// #521: la preview relativa del artículo se descarga del portal y se guarda copiada.
+	test("la miniatura relativa del artículo se descarga del portal y se guarda la copia", async () => {
+		const copied: { url: string; extraHosts?: readonly string[] }[] = [];
+		const local = `/api/v1/thumbnails/${"b".repeat(64)}.jpg`;
+		const { deps, calls } = articleDeps(
+			{
+				"articulista.uno@ejemplo.test": {
+					id: "autora-1",
+					deleted: false,
+					emailVerified: true,
+				},
+			},
+			{
+				copyLegacyPreviewImage: (async (
+					url: string,
+					options: Parameters<Deps["copyLegacyPreviewImage"]>[1],
+				) => {
+					copied.push({ url, extraHosts: options.extraHosts });
+					return { ok: true, url: local };
+				}) as Deps["copyLegacyPreviewImage"],
+			},
+		);
+
+		for (const legacyBaseUrl of [
+			undefined,
+			"https://bancomultimedia.intef.es",
+		]) {
+			copied.length = 0;
+			calls.length = 0;
+			await runImportLegacyProcomun(
+				{ sourceDir: dir, dryRun: false, legacyBaseUrl },
+				deps,
+			);
+			const origin = legacyBaseUrl ?? "https://procomun.intef.es";
+			expect(copied).toEqual([
+				{
+					url: `${origin}/files/articulos/migration_post_preview//00000000-0000-4000-8000-000000000001.jpg`,
+					extraHosts: [new URL(origin).hostname],
+				},
+			]);
+			expect(calls.map((c) => c.resource.previewImageUrl)).toEqual([local]);
+		}
+	});
+
 	test("un fallo de la base de datos al guardar el artículo no copia su texto ni el correo (#543)", async () => {
 		const pglite = new PGlite();
 		const output = captureConsole();
@@ -2064,10 +2313,11 @@ describe("runImportLegacyProcomun — artículos (issue #446)", () => {
 				kind: "article",
 				warnings: [
 					'license: El artículo no trae licencia; se asigna la de por defecto de la plataforma ("cc-by")',
-					"preview: preview no es una URL válida y no se importa",
+					// #521: la ruta relativa de la preview ya no se descarta.
 				],
 				editorialStatus: "published",
 				sourcePublished: 1,
+				certified: false,
 				createdBy: "autora-1",
 			},
 			{
@@ -2802,19 +3052,75 @@ describe("informes sin correos e informe restringido (#543)", () => {
 		).rejects.toThrow("fuera del directorio de los informes");
 	});
 
+	/**
+	 * Si una guarda de opciones dejara pasar el comando, este acabaría en
+	 * process.exit y cerraría bun test sin resultado (#681): que falle el test.
+	 */
+	async function withExitAsError(run: () => Promise<void>) {
+		const exit = spyOn(process, "exit").mockImplementation(((code?: number) => {
+			throw new Error(`process.exit(${code})`);
+		}) as typeof process.exit);
+		try {
+			await run();
+		} finally {
+			exit.mockRestore();
+		}
+	}
+
 	test("--restricted-report solo vale para la importación y --link-authors", async () => {
+		await withExitAsError(async () => {
+			for (const mode of [
+				"--backfill-categories",
+				"--fix-published",
+				"--fix-language",
+				"--copy-previews",
+				"--mark-certified",
+			]) {
+				await expect(
+					importLegacyProcomun(
+						[
+							"--source-dir",
+							dir,
+							mode,
+							"--restricted-report",
+							path.join(base, "privado.json"),
+						],
+						async () => deps(),
+					),
+				).rejects.toThrow("--restricted-report");
+			}
+		});
+	});
+
+	test("--mark-certified acepta el comando sin volcado de usuarios", async () => {
+		const load = new Error("carga dependencias para marcar certificados");
 		await expect(
 			importLegacyProcomun(
-				[
-					"--source-dir",
-					dir,
-					"--fix-published",
-					"--restricted-report",
-					path.join(base, "privado.json"),
-				],
-				async () => deps(),
+				["--source-dir", dir, "--mark-certified", "--dry-run"],
+				async () => {
+					throw load;
+				},
 			),
-		).rejects.toThrow("--restricted-report");
+		).rejects.toThrow(load.message);
+	});
+
+	// Revisión de #587: --mark-certified recorre todo; no ignora en silencio
+	// las opciones que acotarían lo que marca o pedirían otro informe.
+	test("--mark-certified rechaza --only, --limit y --restricted-report", async () => {
+		await withExitAsError(async () => {
+			for (const extra of [
+				["--only", "es_con_cuenta"],
+				["--limit", "1"],
+				["--restricted-report", path.join(base, "privado.json")],
+			]) {
+				await expect(
+					importLegacyProcomun(
+						["--source-dir", dir, "--mark-certified", ...extra],
+						async () => deps(),
+					),
+				).rejects.toThrow(extra[0]);
+			}
+		});
 	});
 
 	// #543, punto 1: los pasos de autoría pasan por summarizeDbStepError.

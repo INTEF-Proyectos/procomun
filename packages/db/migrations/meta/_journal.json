@@ -183,6 +183,27 @@
 			"when": 1794500000000,
 			"tag": "0036_collection_legacy_imported_metadata",
 			"breakpoints": true
+		},
+		{
+			"idx": 26,
+			"version": "7",
+			"when": 1794600000000,
+			"tag": "0037_resource_validation_seal",
+			"breakpoints": true
+		},
+		{
+			"idx": 27,
+			"version": "7",
+			"when": 1794700000000,
+			"tag": "0038_collection_visibility",
+			"breakpoints": true
+		},
+		{
+			"idx": 28,
+			"version": "7",
+			"when": 1794800000000,
+			"tag": "0039_collection_legacy_view_count",
+			"breakpoints": true
 		}
 	]
 }

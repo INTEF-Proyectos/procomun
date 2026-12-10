@@ -91,11 +91,12 @@ export function dashboardResourceCounts(data: {
 
 /**
  * #575: autores y editores ven «Mis colecciones» aunque todavía no tengan
- * ninguna, para que sepan que existe (revisión de #624). El curator las
- * gestiona en el backoffice.
+ * ninguna, para que sepan que existe (revisión de #624). #613: también los
+ * lectores, que crean colecciones privadas. El curator las gestiona en el
+ * backoffice.
  */
 export function showsMyCollectionsTab(role: string | undefined): boolean {
-	return hasMinRole(role, "author") && !hasMinRole(role, "curator");
+	return !hasMinRole(role, "curator");
 }
 
 /** El avatar del perfil mide 6rem (96 px): se pide al doble para pantallas densas. */
@@ -228,6 +229,8 @@ function FavoritesTab({
 								rating: resource.rating,
 								favoriteCount: Number(resource.favoriteCount ?? 0),
 								editorialStatus: resource.editorialStatus,
+								validatedAt: resource.validatedAt ?? null,
+								validationSource: resource.validationSource ?? null,
 								createdAt:
 									typeof resource.createdAt === "string"
 										? resource.createdAt

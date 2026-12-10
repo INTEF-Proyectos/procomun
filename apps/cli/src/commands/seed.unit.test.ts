@@ -137,6 +137,12 @@ describe("seedWithClient", () => {
 				calls.filter((c) => c.statement.includes('INSERT INTO "collections" '))
 					.length,
 			).toBe(DEMO_COLLECTIONS.length);
+			// #613: las colecciones de demo se ven en la parte pública.
+			expect(
+				calls
+					.filter((c) => c.statement.includes('INSERT INTO "collections" '))
+					.every((c) => c.statement.includes("'public'")),
+			).toBe(true);
 			expect(
 				calls.some((c) =>
 					c.statement.includes('INSERT INTO "collection_resources"'),
@@ -341,6 +347,36 @@ describe("seedWithClient sobre una base real (#452)", () => {
 						[SEED_RESOURCE],
 					),
 				).toBe(1);
+			} finally {
+				await db.close();
+			}
+		},
+		{ timeout: 60_000 },
+	);
+
+	test(
+		"los publicados de la demo llevan el sello «Validado» y el resto no (#568)",
+		async () => {
+			const db = new PGlite();
+			try {
+				await createTables(db);
+				await runSeed(db);
+				const published = DEMO_RESOURCES.filter(
+					(r) => r.editorialStatus === "published",
+				).length;
+				expect(published).toBeGreaterThan(0);
+				expect(
+					await count(
+						db,
+						`SELECT COUNT(*) AS n FROM "resources" WHERE editorial_status = 'published' AND validated_at IS NOT NULL AND validation_source = 'review'`,
+					),
+				).toBe(published);
+				expect(
+					await count(
+						db,
+						`SELECT COUNT(*) AS n FROM "resources" WHERE editorial_status <> 'published' AND validated_at IS NOT NULL`,
+					),
+				).toBe(0);
 			} finally {
 				await db.close();
 			}

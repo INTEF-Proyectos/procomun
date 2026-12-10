@@ -203,7 +203,7 @@
 	"collection_updated": "Updated",
 	"collection_search_hint": "Title or description",
 	"collection_empty": "No collections match these filters.",
-	"collection_mine_empty": "You don't have any collections yet. Your itineraries from the old Procomún will appear here once they are imported.",
+	"collection_mine_empty": "You don't have any collections yet. Create one to gather resources; your itineraries from the old Procomún will also appear here once they are imported.",
 	"collection_load_error": "Could not load collections.",
 	"collection_edit": "Edit collection",
 	"collection_ordered": "Fixed order",
@@ -226,6 +226,10 @@
 	"collection_page": "Page {page} of {total}",
 	"collection_apply": "Apply",
 	"collection_no_curator": "No owner",
+	"collection_visibility": "Visibility",
+	"collection_visibility_private": "Private",
+	"collection_visibility_public": "Public",
+	"collection_visibility_note": "Only the editorial team can make a collection public.",
 	"profile_my_resources": "My resources",
 	"profile_favorites": "Favorites",
 	"profile_ratings": "My ratings",
@@ -500,5 +504,9 @@
 	"knowledge_areas_retry": "Retry",
 	"collections_filters_active_one": "1 active filter",
 	"collections_filters_active_other": "{count} active filters",
-	"collections_knowledge_areas_help": "Choose up to {max}."
+	"collections_knowledge_areas_help": "Choose up to {max}.",
+	"validated_badge": "Validated",
+	"validated_badge_explanation": "Reviewed by the Procomún curation team",
+	"validated_badge_on": "Validated on {date}",
+	"validated_edit_warning": "This resource has the “Validated” badge. If you save changes, it will lose it until it goes through review again."
 }

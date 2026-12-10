@@ -100,6 +100,8 @@ test("una sesión real permite denunciar recursos y colecciones publicados (#625
 			id: "625-collection",
 			slug: "625-collection",
 			editorialStatus: "published",
+			// #613: solo se denuncia una colección pública.
+			visibility: "public",
 		},
 		{
 			...collection,

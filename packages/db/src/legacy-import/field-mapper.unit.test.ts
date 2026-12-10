@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { DEFAULT_LICENSE } from "../validation.ts";
-import { mapLegacyRecord, resolveLegacyExternalId } from "./field-mapper.ts";
+import {
+	DEFAULT_LEGACY_PROCOMUN_BASE_URL,
+	mapLegacyRecord,
+	resolveLegacyExternalId,
+} from "./field-mapper.ts";
 import type { LegacyOdeJson } from "./types.ts";
 
 const FIXTURES_DIR = path.join(
@@ -442,6 +446,57 @@ describe("mapLegacyRecord", () => {
 			);
 		});
 
+		// #521: los artículos traen la preview como ruta relativa del Drupal antiguo.
+		describe("preview con ruta relativa del Procomún antiguo (#521)", () => {
+			it("la resuelve contra https://procomun.intef.es por defecto", async () => {
+				const json = await loadFixture("es_2024052212_9181312");
+				const result = mapLegacyRecord(
+					{
+						...json,
+						preview: "/sites/default/files/articulos/2026-11/dele.png",
+					},
+					"fallback.elpx",
+				);
+
+				expect(result.resource.previewImageUrl).toBe(
+					"https://procomun.intef.es/sites/default/files/articulos/2026-11/dele.png",
+				);
+				expect(result.warnings.map((w) => w.field)).not.toContain("preview");
+				expect(DEFAULT_LEGACY_PROCOMUN_BASE_URL).toBe(
+					"https://procomun.intef.es",
+				);
+			});
+
+			it("usa la base configurada si el dominio cambia", async () => {
+				const json = await loadFixture("es_2024052212_9181312");
+				const result = mapLegacyRecord(
+					{ ...json, preview: "/files/articulos/a b.jpg" },
+					"fallback.elpx",
+					{ legacyBaseUrl: "https://bancomultimedia.intef.es/" },
+				);
+
+				expect(result.resource.previewImageUrl).toBe(
+					"https://bancomultimedia.intef.es/files/articulos/a%20b.jpg",
+				);
+			});
+
+			it("no acepta rutas relativas al protocolo ni sin barra inicial", async () => {
+				const json = await loadFixture("es_2024052212_9181312");
+				// El parser de URL quita tabuladores y saltos de línea: "/\t/host"
+				// acabaría siendo "//host" y saldría del portal.
+				for (const preview of [
+					"//evil.example/a.png",
+					"files/a.png",
+					"/\t/evil.example/a.png",
+					"/\n/evil.example/a.png",
+				]) {
+					const result = mapLegacyRecord({ ...json, preview }, "fallback.elpx");
+					expect(result.resource.previewImageUrl).toBeNull();
+					expect(result.warnings.map((w) => w.field)).toContain("preview");
+				}
+			});
+		});
+
 		it("deja la miniatura vacía cuando el JSON no trae preview", async () => {
 			const json = await loadFixture("es_2024052212_9181312");
 			const { preview: _preview, ...withoutPreview } = json;
@@ -497,6 +552,68 @@ describe("mapLegacyRecord — estado de publicación (issue #447)", () => {
 			expect(
 				result.warnings.find((w) => w.field === "published")?.message,
 			).toContain("se importa como borrador");
+		}
+	});
+});
+
+describe("mapLegacyRecord — certified (issue #420)", () => {
+	it("certified = 1 marca el recurso como validado en origen", async () => {
+		const json = await loadFixture("es_2024052212_9181312");
+		const result = mapLegacyRecord({ ...json, certified: 1 }, "fallback.elpx");
+
+		expect(result.resource.certified).toBe(true);
+	});
+
+	it("certified = 0 o nulo no lo marca", async () => {
+		const json = await loadFixture("es_2024052212_9181312");
+		expect(mapLegacyRecord(json, "fallback.elpx").resource.certified).toBe(
+			false,
+		);
+		expect(
+			mapLegacyRecord({ ...json, certified: null }, "fallback.elpx").resource
+				.certified,
+		).toBe(false);
+	});
+});
+
+describe("mapLegacyRecord — visitas históricas (issue #645)", () => {
+	it("lee visits de un recurso (ODE) y de un artículo (POST)", async () => {
+		const ode = await loadFixture("es_2024052212_9181312");
+		expect(
+			mapLegacyRecord({ ...ode, visits: 546 }, "fallback.elpx").resource
+				.legacyViewCount,
+		).toBe(546);
+		const post = await loadFixture("1400000000001");
+		expect(
+			mapLegacyRecord({ ...post, visits: 1457 }, "1400000000001.elpx").resource
+				.legacyViewCount,
+		).toBe(1457);
+	});
+
+	it("sin visits queda nulo y sin aviso; 0 es un valor válido", async () => {
+		const json = await loadFixture("es_2024052212_9181312");
+		const without = mapLegacyRecord(json, "fallback.elpx");
+		expect(without.resource.legacyViewCount).toBeNull();
+		expect(without.warnings.some((w) => w.field === "visits")).toBe(false);
+		expect(
+			mapLegacyRecord({ ...json, visits: 0 }, "fallback.elpx").resource
+				.legacyViewCount,
+		).toBe(0);
+	});
+
+	it("un valor no válido se ignora con aviso, sin bloquear el registro", async () => {
+		const json = await loadFixture("es_2024052212_9181312");
+		for (const visits of [-1, 1.5, "546", 2_147_483_648]) {
+			const result = mapLegacyRecord(
+				{ ...json, visits } as LegacyOdeJson,
+				"fallback.elpx",
+			);
+			expect(result.resource.legacyViewCount).toBeNull();
+			expect(result.blocking).toBe(false);
+			expect(result.warnings).toContainEqual({
+				field: "visits",
+				message: "visits no válido: se ignora",
+			});
 		}
 	});
 });
