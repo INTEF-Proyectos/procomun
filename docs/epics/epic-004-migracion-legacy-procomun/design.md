@@ -415,3 +415,12 @@ El JSON de itinerarios trae el campo `visits`, un entero con las visitas del Pro
 - `mapLegacyRecord` resuelve contra esa base solo las rutas que empiezan por una barra. No resuelve las relativas al protocolo (`//host/...`) ni las que no empiezan por barra. La base se puede cambiar con `--legacy-base-url` o `LEGACY_PROCOMUN_BASE_URL`, y tiene que ser un origen http(s) sin ruta ni credenciales.
 - `copyLegacyPreviewImage` admite `procomun.intef.es` además de `ode.educacion.es` y, con `extraHosts`, el host de la base configurada, también en las redirecciones. Se mantienen el límite de tamaño y la detección del tipo por los primeros bytes.
 - Si la descarga falla, el artículo entra sin miniatura y el informe lo avisa, como en #409.
+
+## Visitas de los recursos y artículos — 2026-12-09 (#645)
+
+El JSON de recursos (ODE) y artículos (POST) trae el campo `visits`, un entero con las visitas del Procomún antiguo. Se guarda aparte de las contadas en la plataforma nueva, como en ADR-0044 (#421) y en los itinerarios (#574).
+
+- Mapeo: `visits` pasa a `legacyViewCount`. Un valor que no sea un entero entre 0 y el máximo de INTEGER se ignora con el aviso «visits no válido: se ignora», sin bloquear el registro. Sin el campo queda nulo y no hay aviso.
+- Alta: `importLegacyResourceWithElpx` guarda `resource_view_counts.legacy_view_count`, como ya hacía desde #421.
+- Reimportación: en un recurso ya importado, `setLegacyResourceViewCount` solo cambia `legacy_view_count` si el origen trae otro valor. No toca `view_count` (las visitas contadas aquí) ni `resources.updated_at`. Si el JSON no trae el campo, conserva el valor importado. Así se rellenan también los recursos importados antes de que el exportador diera las visitas.
+- Informe: `totals.legacyViewsUpdated` cuenta los ya importados cuyas visitas cambian (en seco, los que cambiarían), y cada registro omitido lleva `legacyViews` (`updated`, `would_update` o `unchanged`).

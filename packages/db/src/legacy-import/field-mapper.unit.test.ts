@@ -576,6 +576,48 @@ describe("mapLegacyRecord — certified (issue #420)", () => {
 	});
 });
 
+describe("mapLegacyRecord — visitas históricas (issue #645)", () => {
+	it("lee visits de un recurso (ODE) y de un artículo (POST)", async () => {
+		const ode = await loadFixture("es_2024052212_9181312");
+		expect(
+			mapLegacyRecord({ ...ode, visits: 546 }, "fallback.elpx").resource
+				.legacyViewCount,
+		).toBe(546);
+		const post = await loadFixture("1400000000001");
+		expect(
+			mapLegacyRecord({ ...post, visits: 1457 }, "1400000000001.elpx").resource
+				.legacyViewCount,
+		).toBe(1457);
+	});
+
+	it("sin visits queda nulo y sin aviso; 0 es un valor válido", async () => {
+		const json = await loadFixture("es_2024052212_9181312");
+		const without = mapLegacyRecord(json, "fallback.elpx");
+		expect(without.resource.legacyViewCount).toBeNull();
+		expect(without.warnings.some((w) => w.field === "visits")).toBe(false);
+		expect(
+			mapLegacyRecord({ ...json, visits: 0 }, "fallback.elpx").resource
+				.legacyViewCount,
+		).toBe(0);
+	});
+
+	it("un valor no válido se ignora con aviso, sin bloquear el registro", async () => {
+		const json = await loadFixture("es_2024052212_9181312");
+		for (const visits of [-1, 1.5, "546", 2_147_483_648]) {
+			const result = mapLegacyRecord(
+				{ ...json, visits } as LegacyOdeJson,
+				"fallback.elpx",
+			);
+			expect(result.resource.legacyViewCount).toBeNull();
+			expect(result.blocking).toBe(false);
+			expect(result.warnings).toContainEqual({
+				field: "visits",
+				message: "visits no válido: se ignora",
+			});
+		}
+	});
+});
+
 describe("mapLegacyRecord — correo de quien publicó (issue #456)", () => {
 	it("devuelve publicatorEmailStr normalizado y no cambia los campos de autoría en texto", async () => {
 		const json = await loadFixture("es_2024052212_9181312");

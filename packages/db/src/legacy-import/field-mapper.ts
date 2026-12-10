@@ -500,6 +500,11 @@ export function mapLegacyRecord(
 		});
 	}
 
+	const visits = parseLegacyVisits(json.visits);
+	if (visits === "invalid") {
+		warnings.push({ field: "visits", message: "visits no válido: se ignora" });
+	}
+
 	const resource: MappedLegacyResource = {
 		externalId,
 		importSource: IMPORT_SOURCE,
@@ -520,6 +525,7 @@ export function mapLegacyRecord(
 		editorialStatus: publication.editorialStatus,
 		sourcePublished: publication.sourcePublished,
 		certified: isLegacyCertified(json.certified),
+		legacyViewCount: visits === "invalid" ? null : visits,
 	};
 
 	return {
@@ -532,4 +538,21 @@ export function mapLegacyRecord(
 		articleHtml: article ? (json.descriptionStr ?? null) : null,
 		resource,
 	};
+}
+
+// Tope de una columna INTEGER de PostgreSQL.
+const MAX_LEGACY_VIEW_COUNT = 2_147_483_647;
+
+/**
+ * Visitas del Procomún antiguo (#645): un entero entre 0 y el tope de
+ * INTEGER. Sin el campo, null; cualquier otro valor, "invalid".
+ */
+function parseLegacyVisits(value: unknown): number | null | "invalid" {
+	if (value == null) return null;
+	return typeof value === "number" &&
+		Number.isInteger(value) &&
+		value >= 0 &&
+		value <= MAX_LEGACY_VIEW_COUNT
+		? value
+		: "invalid";
 }

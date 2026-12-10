@@ -37,6 +37,7 @@ import {
 	normalizeLegacyPublicatorEmail,
 	summarizeLegacyEducationalImport,
 } from "@procomun/db/legacy-import";
+import type { LegacyViewCountOutcome } from "@procomun/db/repository";
 import {
 	formatImportError,
 	type ImportErrorSummary,
@@ -112,6 +113,7 @@ export async function loadImportLegacyProcomunDependencies() {
 			getElpxProjectByHash: repo.getElpxProjectByHash,
 			importLegacyResourceWithElpx: repo.importLegacyResourceWithElpx,
 			markLegacyResourceCertified: repo.markLegacyResourceCertified,
+			setLegacyResourceViewCount: repo.setLegacyResourceViewCount,
 			unpublishUnreviewedLegacyResource: repo.unpublishUnreviewedLegacyResource,
 		},
 	};
@@ -295,6 +297,8 @@ type RecordOutcome =
 			outcome: "skipped_existing";
 			externalId: string;
 			authorLink: AuthorLinkOutcome;
+			/** Visitas de origen al reimportar (#645), si el JSON las trae. */
+			legacyViews?: LegacyViewCountOutcome;
 	  } & ArticleTag)
 	| {
 			/**
@@ -353,6 +357,11 @@ export interface ImportLegacyProcomunReport {
 		articles: number;
 		/** Artículos que no se importan por no tener cuenta de autor (#446). */
 		skippedWithoutAuthor: number;
+		/**
+		 * Ya importados cuyas visitas de origen cambian al reimportar (#645).
+		 * En seco, los que cambiarían.
+		 */
+		legacyViewsUpdated: number;
 	};
 	incompletePairs: string[];
 	records: RecordOutcome[];
@@ -1633,6 +1642,7 @@ export async function runImportLegacyProcomun(
 	let authorLinked = 0;
 	let articles = 0;
 	let skippedWithoutAuthor = 0;
+	let legacyViewsUpdated = 0;
 	const authorsWithoutAccount: AuthorWithoutAccount[] = [];
 	const sourceEmailWithoutAccount: SourceEmailWithoutAccount[] = [];
 	const resolveAuthor = createLegacyAuthorResolver(
@@ -1794,6 +1804,7 @@ export async function runImportLegacyProcomun(
 					// Reimportar enlaza lo que ya tiene cuenta (idempotente). Un
 					// fallo aqui tampoco debe abortar el lote (revisión #508).
 					let link: ExistingAuthorLink;
+					let legacyViews: LegacyViewCountOutcome | undefined;
 					try {
 						link = await linkExistingResourceAuthor(
 							deps,
@@ -1802,6 +1813,18 @@ export async function runImportLegacyProcomun(
 							author,
 							options.dryRun,
 						);
+						// #645: las visitas de origen se actualizan sin tocar las
+						// contadas aquí. Sin el campo, se conservan las importadas.
+						const legacyViewCount = mapping.resource.legacyViewCount;
+						if (typeof legacyViewCount === "number") {
+							legacyViews = await deps.repo.setLegacyResourceViewCount(
+								db,
+								existing.id,
+								legacyViewCount,
+								{ dryRun: options.dryRun },
+							);
+							if (legacyViews !== "unchanged") legacyViewsUpdated++;
+						}
 					} catch (err) {
 						errored++;
 						const summary = summarizeDbStepError(err);
@@ -1822,6 +1845,7 @@ export async function runImportLegacyProcomun(
 						outcome: "skipped_existing",
 						externalId: mapping.externalId,
 						authorLink: link.outcome,
+						...(legacyViews ? { legacyViews } : {}),
 						...articleTag,
 					});
 					console.log(
@@ -1927,6 +1951,7 @@ export async function runImportLegacyProcomun(
 			authorWithoutAccount: authorsWithoutAccount.length,
 			articles,
 			skippedWithoutAuthor,
+			legacyViewsUpdated,
 		},
 		incompletePairs: incomplete,
 		records,

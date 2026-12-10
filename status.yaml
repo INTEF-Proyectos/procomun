@@ -5724,6 +5724,17 @@ tasks:
       El guardado común del alta genera un solo paquete .elpx con el estilo
       elegido, también al publicar o enviar a revisión. Prueba de regresión,
       tipos, Biome y ocho E2E de edición en Chromium en verde.
+  T-2026-12-09-12120136:
+    date: 2026-12-09
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Importar las visitas históricas de recursos y artículos (campo visits)"
+    status: Done
+    related: ["#645", "#421", "#574", "ADR-0044"]
+    notes: >
+      El mapper lee visits y el alta ya lo guardaba en legacy_view_count. Al
+      reimportar solo cambia ese valor si el origen trae otro, sin tocar las
+      visitas contadas aquí. Pruebas del mapper, del repositorio, de la CLI y
+      de integración en verde.
   T-2026-12-03-17025220:
     date: 2026-12-03
     agent: "backend-api-servicios + qa-validacion"
@@ -5769,3 +5780,14 @@ tasks:
       itinerarios y miniaturas de artículos. Pasan 170 pruebas dirigidas
       de mapeo, descarga, importación y mensajes de error. Tipos y Biome
       sin errores.
+  T-2026-12-10-12311852:
+    date: 2026-12-10
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Resolver la integración de la PR #687 con main"
+    status: Done
+    related: ["#687", "#645", "#668", "#667"]
+    notes: >
+      El diseño y las tareas conservan los apartados de visitas de
+      itinerarios, miniaturas de artículos y visitas de recursos y artículos.
+      Pasan 220 pruebas dirigidas de mapeo, importación, miniaturas y
+      contadores. Tipos y Biome sin errores.
