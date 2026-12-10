@@ -183,6 +183,8 @@ export interface CollectionRecord {
 	visibility?: CollectionVisibility;
 	curatorId: string;
 	curatorName?: string | null;
+	/** #646: la cuenta tiene ficha pública (`/autor/…`); si no, sin enlace. */
+	curatorHasProfile?: boolean;
 	resourceCount?: number;
 	isOrdered?: number;
 	createdAt?: string | number | Date | null;

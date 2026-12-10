@@ -18,7 +18,9 @@ export {
 	summarizeLegacyEducationalImport,
 } from "./educational-category-map.ts";
 export {
+	DEFAULT_LEGACY_PROCOMUN_BASE_URL,
 	IMPORT_SOURCE,
+	type MapLegacyRecordOptions,
 	mapLegacyRecord,
 	resolveLegacyExternalId,
 } from "./field-mapper.ts";

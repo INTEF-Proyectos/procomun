@@ -787,26 +787,7 @@
 	font-weight: var(--weight-bold);
 }
 
-/* Tags */
-.meta-tags {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-2);
-}
-
-.meta-tag {
-	padding: 0.25rem var(--space-3);
-	background: var(--color-surface-container-lowest);
-	border: 1px solid var(--color-outline-variant);
-	border-radius: var(--radius-full);
-	font-size: 0.75rem;
-	cursor: pointer;
-	transition: border-color var(--transition-fast);
-}
-
-.meta-tag:hover {
-	border-color: var(--color-primary);
-}
+/* Tags: `.meta-tags` y `.meta-tag` están en ui/MetaTagLinks.css (#646). */
 
 /* Competence chips in sidebar */
 .meta-competence-chips {
