@@ -12,6 +12,7 @@ import {
 	listPublishedCollectionResources,
 	listPublishedCollections,
 	listPublishedResources,
+	readPublicCollection,
 } from "../public/service.ts";
 import { getRelatedResourcesBySlug } from "../recommendations/service.ts";
 import { thumbnailUrlForStatus } from "../thumbnails/access.ts";
@@ -205,19 +206,15 @@ publicRoutes.get("/collections", async (c) => {
 
 publicRoutes.get("/collections/:slug", async (c) => {
 	const { slug } = c.req.param();
-	// #613: una privada no se abre por URL directa aunque esté publicada.
-	const collection = await repo.getCollectionBySlug(getDb().db, slug, {
-		publicOnly: true,
-		resourceStatus: "published",
-	});
-	if (!collection) {
+	// #686: la colección y sus recursos, de la misma instantánea.
+	const detail = await readPublicCollection(slug, async (tx, collection) => ({
+		...collection,
+		resources: await listPublishedCollectionResources(collection.id, tx),
+	}));
+	if (!detail) {
 		return c.json({ error: "Colección no encontrada" }, 404);
 	}
-
-	return c.json({
-		...collection,
-		resources: await listPublishedCollectionResources(collection.id),
-	});
+	return c.json(detail);
 });
 
 publicRoutes.get("/config/badges", async (c) => {

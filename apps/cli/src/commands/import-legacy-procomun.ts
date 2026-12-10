@@ -5,7 +5,7 @@
  * "POST"`) llegan en el mismo formato y entran por el mismo comando (#446).
  *
  * Uso:
- *   bun run apps/cli/src/index.ts import:legacy-procomun --source-dir <ruta> [--dry-run] [--limit <n>] [--only <externalId>] [--report-dir <ruta>] [--restricted-report <ruta>] --users-file <usuarios.json>
+ *   bun run apps/cli/src/index.ts import:legacy-procomun --source-dir <ruta> [--dry-run] [--limit <n>] [--only <externalId>] [--report-dir <ruta>] [--restricted-report <ruta>] [--legacy-base-url <url>] --users-file <usuarios.json>
  *   bun run apps/cli/src/index.ts import:legacy-procomun --backfill-categories [--dry-run] [--report-dir <ruta>]
  *   bun run apps/cli/src/index.ts import:legacy-procomun --fix-published --source-dir <ruta> [--dry-run] [--report-dir <ruta>]
  *   bun run apps/cli/src/index.ts import:legacy-procomun --copy-previews [--dry-run] [--report-dir <ruta>]
@@ -16,6 +16,11 @@
  * El informe general no lleva datos personales. `--restricted-report <ruta>`
  * escribe aparte, con permisos 0600 y fuera de --report-dir, el correo de los
  * recursos sin cuenta de autor (#543). Hay que borrarlo al terminar.
+ *
+ * La `preview` de los artículos es una ruta relativa del portal antiguo
+ * (#521): se resuelve contra https://procomun.intef.es, o contra
+ * `--legacy-base-url` / `LEGACY_PROCOMUN_BASE_URL` si el portal cambia de
+ * dominio, y se copia al almacén de miniaturas como la de los ODE.
  */
 import { existsSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, unlink } from "node:fs/promises";
@@ -23,6 +28,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import {
 	assertLegacyCategoryDestinations,
+	DEFAULT_LEGACY_PROCOMUN_BASE_URL,
 	type EducationalImportResourceNote,
 	IMPORT_SOURCE,
 	LEGACY_IMPORT_SYSTEM_USER_ID,
@@ -31,6 +37,7 @@ import {
 	normalizeLegacyPublicatorEmail,
 	summarizeLegacyEducationalImport,
 } from "@procomun/db/legacy-import";
+import type { LegacyViewCountOutcome } from "@procomun/db/repository";
 import {
 	formatImportError,
 	type ImportErrorSummary,
@@ -106,6 +113,7 @@ export async function loadImportLegacyProcomunDependencies() {
 			getElpxProjectByHash: repo.getElpxProjectByHash,
 			importLegacyResourceWithElpx: repo.importLegacyResourceWithElpx,
 			markLegacyResourceCertified: repo.markLegacyResourceCertified,
+			setLegacyResourceViewCount: repo.setLegacyResourceViewCount,
 			unpublishUnreviewedLegacyResource: repo.unpublishUnreviewedLegacyResource,
 		},
 	};
@@ -289,6 +297,8 @@ type RecordOutcome =
 			outcome: "skipped_existing";
 			externalId: string;
 			authorLink: AuthorLinkOutcome;
+			/** Visitas de origen al reimportar (#645), si el JSON las trae. */
+			legacyViews?: LegacyViewCountOutcome;
 	  } & ArticleTag)
 	| {
 			/**
@@ -347,6 +357,11 @@ export interface ImportLegacyProcomunReport {
 		articles: number;
 		/** Artículos que no se importan por no tener cuenta de autor (#446). */
 		skippedWithoutAuthor: number;
+		/**
+		 * Ya importados cuyas visitas de origen cambian al reimportar (#645).
+		 * En seco, los que cambiarían.
+		 */
+		legacyViewsUpdated: number;
 	};
 	incompletePairs: string[];
 	records: RecordOutcome[];
@@ -373,9 +388,14 @@ function parseCliArgs(args: string[]) {
 			"report-dir": { type: "string" },
 			"restricted-report": { type: "string" },
 			"users-file": { type: "string" },
+			"legacy-base-url": { type: "string" },
 		},
 		strict: true,
 	});
+	const legacyBaseUrl = resolveLegacyBaseUrl(
+		values["legacy-base-url"],
+		process.env.LEGACY_PROCOMUN_BASE_URL,
+	);
 
 	const backfillCategories = Boolean(values["backfill-categories"]);
 	const fixPublished = Boolean(values["fix-published"]);
@@ -474,7 +494,44 @@ function parseCliArgs(args: string[]) {
 		reportDir,
 		restrictedReport,
 		usersFile: values["users-file"],
+		legacyBaseUrl,
 	};
+}
+
+/**
+ * Base del portal antiguo para las `preview` relativas (#521): la opción
+ * `--legacy-base-url`, si no la variable `LEGACY_PROCOMUN_BASE_URL` y, si no,
+ * https://procomun.intef.es. Solo un origen http(s), sin ruta ni credenciales:
+ * su host pasa a ser uno de los que el importador puede descargar.
+ */
+export function resolveLegacyBaseUrl(
+	flag: string | undefined,
+	env: string | undefined,
+): string {
+	const raw = flag?.trim() || env?.trim();
+	if (!raw) return DEFAULT_LEGACY_PROCOMUN_BASE_URL;
+	let url: URL;
+	try {
+		url = new URL(raw);
+	} catch {
+		// #668: sin el valor, que puede llevar credenciales o un token.
+		throw new Error(
+			"--legacy-base-url (o LEGACY_PROCOMUN_BASE_URL) no es una URL válida.",
+		);
+	}
+	if (
+		(url.protocol !== "https:" && url.protocol !== "http:") ||
+		url.username ||
+		url.password ||
+		url.pathname !== "/" ||
+		url.search ||
+		url.hash
+	) {
+		throw new Error(
+			`--legacy-base-url (o LEGACY_PROCOMUN_BASE_URL) debe ser solo el dominio del portal, p. ej. ${DEFAULT_LEGACY_PROCOMUN_BASE_URL}.`,
+		);
+	}
+	return url.origin;
 }
 
 export async function importLegacyProcomun(
@@ -1531,11 +1588,17 @@ export async function runImportLegacyProcomun(
 		restrictedEntries?: RestrictedReportEntry[];
 		/** Índice del volcado de usuarios (--users-file, #552). */
 		legacyUidsByEmail?: LegacyUidsByEmail;
+		/** Base de las `preview` relativas (#521); por defecto, el portal. */
+		legacyBaseUrl?: string;
 	},
 	deps: Deps,
 ): Promise<ImportLegacyProcomunReport> {
 	const startedAt = new Date().toISOString();
 	const runId = crypto.randomUUID();
+	const legacyBaseUrl =
+		options.legacyBaseUrl ?? DEFAULT_LEGACY_PROCOMUN_BASE_URL;
+	// #521: el host del portal se puede descargar aunque cambie de dominio.
+	const previewExtraHosts = [new URL(legacyBaseUrl).hostname];
 
 	await deps.waitForDb();
 	const db = deps.getDb().db;
@@ -1579,6 +1642,7 @@ export async function runImportLegacyProcomun(
 	let authorLinked = 0;
 	let articles = 0;
 	let skippedWithoutAuthor = 0;
+	let legacyViewsUpdated = 0;
 	const authorsWithoutAccount: AuthorWithoutAccount[] = [];
 	const sourceEmailWithoutAccount: SourceEmailWithoutAccount[] = [];
 	const resolveAuthor = createLegacyAuthorResolver(
@@ -1631,7 +1695,9 @@ export async function runImportLegacyProcomun(
 
 		let mapping: ReturnType<typeof deps.mapLegacyRecord> | undefined;
 		try {
-			mapping = deps.mapLegacyRecord(json, elpxFilename);
+			mapping = deps.mapLegacyRecord(json, elpxFilename, {
+				legacyBaseUrl,
+			});
 		} catch (err) {
 			errored++;
 			const summary = summarizeImportError(err, "invalid_record");
@@ -1738,6 +1804,7 @@ export async function runImportLegacyProcomun(
 					// Reimportar enlaza lo que ya tiene cuenta (idempotente). Un
 					// fallo aqui tampoco debe abortar el lote (revisión #508).
 					let link: ExistingAuthorLink;
+					let legacyViews: LegacyViewCountOutcome | undefined;
 					try {
 						link = await linkExistingResourceAuthor(
 							deps,
@@ -1746,6 +1813,18 @@ export async function runImportLegacyProcomun(
 							author,
 							options.dryRun,
 						);
+						// #645: las visitas de origen se actualizan sin tocar las
+						// contadas aquí. Sin el campo, se conservan las importadas.
+						const legacyViewCount = mapping.resource.legacyViewCount;
+						if (typeof legacyViewCount === "number") {
+							legacyViews = await deps.repo.setLegacyResourceViewCount(
+								db,
+								existing.id,
+								legacyViewCount,
+								{ dryRun: options.dryRun },
+							);
+							if (legacyViews !== "unchanged") legacyViewsUpdated++;
+						}
 					} catch (err) {
 						errored++;
 						const summary = summarizeDbStepError(err);
@@ -1766,6 +1845,7 @@ export async function runImportLegacyProcomun(
 						outcome: "skipped_existing",
 						externalId: mapping.externalId,
 						authorLink: link.outcome,
+						...(legacyViews ? { legacyViews } : {}),
 						...articleTag,
 					});
 					console.log(
@@ -1826,6 +1906,7 @@ export async function runImportLegacyProcomun(
 						systemUser,
 						createdBy: author.userId,
 						articleTag,
+						previewExtraHosts,
 						records,
 						onImported: () => {
 							imported++;
@@ -1870,6 +1951,7 @@ export async function runImportLegacyProcomun(
 			authorWithoutAccount: authorsWithoutAccount.length,
 			articles,
 			skippedWithoutAuthor,
+			legacyViewsUpdated,
 		},
 		incompletePairs: incomplete,
 		records,
@@ -1920,6 +2002,8 @@ async function persistImportedResource(params: {
 	/** Cuenta del autor (#456); null si no hay cuenta con su correo. */
 	createdBy: string | null;
 	articleTag: ArticleTag;
+	/** Hosts de preview admitidos además de los fijos (#521). */
+	previewExtraHosts: string[];
 	records: RecordOutcome[];
 	onImported: () => void;
 	onErrored: () => void;
@@ -1935,6 +2019,7 @@ async function persistImportedResource(params: {
 		systemUser,
 		createdBy,
 		articleTag,
+		previewExtraHosts,
 		records,
 		onImported,
 		onErrored,
@@ -1996,7 +2081,7 @@ async function persistImportedResource(params: {
 		if (mapping.resource.previewImageUrl) {
 			const copied = await deps.copyLegacyPreviewImage(
 				mapping.resource.previewImageUrl,
-				{ storageDir: config.storageDir },
+				{ storageDir: config.storageDir, extraHosts: previewExtraHosts },
 			);
 			if (copied.ok) previewImageUrl = copied.url;
 			else

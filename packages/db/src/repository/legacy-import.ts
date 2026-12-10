@@ -577,3 +577,35 @@ export async function setResourceThumbnailUrl(
 		.set({ thumbnailUrl })
 		.where(eq(resources.id, resourceId));
 }
+
+export type LegacyViewCountOutcome = "updated" | "would_update" | "unchanged";
+
+/**
+ * Visitas del Procomún antiguo de un recurso ya importado (#645). Al
+ * reimportar solo cambia `legacy_view_count` si el origen trae otro valor; las
+ * visitas contadas aquí (`view_count`) no se tocan, así que no se duplican ni
+ * se pisan. Tampoco mueve `resources.updated_at`: no es una edición.
+ */
+export async function setLegacyResourceViewCount(
+	db: DrizzleDB,
+	resourceId: string,
+	legacyViewCount: number,
+	options: { dryRun?: boolean } = {},
+): Promise<LegacyViewCountOutcome> {
+	const [current] = await db
+		.select({ legacyViewCount: resourceViewCounts.legacyViewCount })
+		.from(resourceViewCounts)
+		.where(eq(resourceViewCounts.resourceId, resourceId))
+		.limit(1);
+	if (current?.legacyViewCount === legacyViewCount) return "unchanged";
+	if (options.dryRun) return "would_update";
+	const now = new Date();
+	await db
+		.insert(resourceViewCounts)
+		.values({ resourceId, legacyViewCount, updatedAt: now })
+		.onConflictDoUpdate({
+			target: resourceViewCounts.resourceId,
+			set: { legacyViewCount, updatedAt: now },
+		});
+	return "updated";
+}

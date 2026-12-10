@@ -443,6 +443,7 @@ describe("Rutas públicas /api/v1", () => {
 					publicatorEmail: null,
 					resources: [],
 					metadata: { knowledgeArea: [], labelsStr: [], learningContext: [] },
+					legacyViewCount: null,
 					warnings: [],
 				},
 			},
