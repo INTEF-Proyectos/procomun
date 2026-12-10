@@ -215,11 +215,11 @@ describe("configuración de Stryker (tools/mutation/components.mjs)", () => {
 	});
 
 	test("MUTATION_MUTATE respeta las llaves y las exclusiones del componente", () => {
-		const options = buildStrykerOptions("cli", {
-			MUTATION_MUTATE: "apps/cli/src/**/*.{ts,tsx}",
+		const options = buildStrykerOptions("frontend", {
+			MUTATION_MUTATE: "apps/frontend/src/lib/**/*.{ts,tsx}",
 		});
-		expect(options.mutate).toContain("apps/cli/src/**/*.{ts,tsx}");
-		expect(options.mutate).toContain("!apps/cli/src/commands/generate-elpx.ts");
+		expect(options.mutate).toContain("apps/frontend/src/lib/**/*.{ts,tsx}");
+		expect(options.mutate).toContain("!apps/frontend/src/lib/mock/**");
 	});
 
 	test("MUTATION_MUTATE no se admite con varios componentes", () => {

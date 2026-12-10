@@ -69,13 +69,7 @@ export const COMPONENTS = {
 	},
 	cli: {
 		description: "Comandos de la CLI e importadores",
-		mutate: [
-			"apps/cli/src/**/*.ts",
-			// Generador de los .elpx de demo de la semilla. Su crc32 recorre bit a
-			// bit cada byte del ZIP: instrumentado, el test de la semilla pasa de
-			// 20 s a más de 60 s y el dry run falla por timeout (medido en #674).
-			"!apps/cli/src/commands/generate-elpx.ts",
-		],
+		mutate: ["apps/cli/src/**/*.ts"],
 		testFiles: [
 			"apps/cli/src/**/*.unit.test.ts",
 			"apps/cli/src/**/*.integration.test.ts",

@@ -129,7 +129,7 @@ Reglas:
 * **`mock.module()`.** No tiene efecto en la prueba en seco sobre un fichero mutado. Hoy lo usan tres ficheros de test, ninguno sobre módulos mutados.
 * **Mutantes estáticos** (código de nivel de módulo). Cada uno ejecuta toda la suite del componente en un proceso nuevo: en `api` eran el 30 % de los mutantes y el 93 % del tiempo. Por defecto se omiten (`ignoreStatic`) y aparecen como `Ignored`. Para medirlos, `MUTATION_IGNORE_STATIC=false`.
 * **Frontend.** Solo `lib` y `hooks`. Las islas (`apps/frontend/src/islands`, unas 17 600 líneas) quedan para otra fase por su coste.
-* **Bucles calientes.** Stryker instrumenta cada expresión, y un bucle que recorre megabytes se vuelve muy lento. Pasa con `apps/cli/src/commands/generate-elpx.ts`, el generador de los `.elpx` de demo: su `crc32` recorre bit a bit cada byte del ZIP, y con él instrumentado el test de la semilla pasa de 20 s a más de 60 s y el dry run falla. Por eso queda fuera de `cli`. Para recuperarlo, `zlib.crc32` (Node ≥ 22.2) sustituiría ese bucle.
+* **Bucles calientes.** Stryker instrumenta cada expresión, y un bucle que recorre megabytes se vuelve muy lento. Pasaba con el `crc32` propio de `apps/cli/src/commands/generate-elpx.ts`, que recorría bit a bit cada byte del ZIP: instrumentado, el test de la semilla pasaba de 60 s y el dry run fallaba. Desde #679 usa `zlib.crc32` y el fichero se mide con `cli`. Si otro fichero tiene el mismo problema, mejor sustituir el bucle por una función nativa que excluirlo.
 * **Thumbnailer.** Sin el navegador real. `capture.integration.test.ts` necesita Chromium.
 * **Issues abiertos del runner**: hughescr/stryker-bun-runner#5 y #9 (ver ADR).
 

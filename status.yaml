@@ -5756,6 +5756,16 @@ tasks:
       para Stryker). Línea base en docs/casos/mutation-testing/validation.md,
       sin umbral obligatorio. Pendiente: no regresión por componente, islas
       del frontend y mutantes entre workspaces.
+  T-2026-12-09-06161824:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "generate-elpx.ts usa zlib.crc32 y vuelve a entrar en las pruebas de mutación de la CLI (#679)"
+    status: Done
+    related: ["#679", "#674", "ADR-0053"]
+    notes: >
+      Test nuevo con unzip -t sobre un .elpx de demo. generate-elpx.ts,
+      medido aparte: 21,77 % (372 mutantes), casi todos los supervivientes en
+      textos de progreso y contenido de demo.
   T-2026-12-09-18195856:
     date: 2026-12-09
     agent: "frontend-ux-accesibilidad + qa-validacion"
@@ -5812,3 +5822,13 @@ tasks:
       La integración conserva el historial y la configuración aislada de
       Stryker. Pasan 169 pruebas dirigidas, tipos y Biome. Una campaña
       acotada al validador de contraseñas detecta los 44 mutantes.
+  T-2026-12-10-13233953:
+    date: 2026-12-10
+    agent: "qa-validacion"
+    task: "Validar la integración de la PR #682 con main"
+    status: Done
+    related: ["#682", "#679", "#675", "ADR-0053"]
+    notes: >
+      La integración conserva el historial y el uso de zlib.crc32 en
+      el generador de .elpx. Pasan 465 pruebas de la CLI y los scripts,
+      incluida la comprobación de CRC con unzip. Tipos y Biome en verde.
