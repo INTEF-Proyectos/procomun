@@ -233,7 +233,13 @@ export async function getCollectionBySlug(
 	const rows = await db
 		.select({
 			...collectionSelection(opts.resourceStatus),
-			viewCount: collections.viewCount,
+			// #574: las del Procomún antiguo más las contadas aquí.
+			// #667: la suma va en bigint (dos `integer` cerca del máximo desbordan)
+			// y vuelve como número en el JSON.
+			viewCount:
+				sql<number>`${collections.viewCount}::bigint + coalesce(${collections.legacyViewCount}, 0)`.mapWith(
+					Number,
+				),
 			language: collections.language,
 			educationalAreas: collections.educationalAreas,
 		})

@@ -148,6 +148,47 @@ describe("mapLegacyItinerary (#432)", () => {
 		expect(mapped?.publishedAt).toBeNull();
 		expect(mapped?.warnings).toContain("publicationDate no válida: se ignora");
 	});
+
+	test("lee las visitas del Procomún antiguo de `visits` (#574)", async () => {
+		const [first, second] = await loadFixture();
+		expect(
+			mapLegacyItinerary(first as LegacyItineraryJson).mapped?.legacyViewCount,
+		).toBe(2186);
+		expect(
+			mapLegacyItinerary(second as LegacyItineraryJson).mapped?.legacyViewCount,
+		).toBe(5597);
+	});
+
+	test("sin `visits` no hay visitas de origen ni aviso (#574)", () => {
+		const mapped = mapLegacyItinerary({
+			id: "it-sin-visitas",
+			titleStr: "Sin visitas",
+			descriptionStr: "x",
+		}).mapped;
+		expect(mapped?.legacyViewCount).toBeNull();
+		expect(mapped?.warnings).toEqual([]);
+	});
+
+	test("unas visitas que no son un entero no negativo se ignoran con aviso (#574)", () => {
+		for (const visits of [-3, 1.5, "12", Number.NaN, 3_000_000_000]) {
+			const mapped = mapLegacyItinerary({
+				id: "it-visitas",
+				titleStr: "Visitas",
+				descriptionStr: "x",
+				visits: visits as number,
+			}).mapped;
+			expect(mapped?.legacyViewCount).toBeNull();
+			expect(mapped?.warnings).toContain("visits no válido: se ignora");
+		}
+		expect(
+			mapLegacyItinerary({
+				id: "it-cero",
+				titleStr: "Cero",
+				descriptionStr: "x",
+				visits: 0,
+			}).mapped?.legacyViewCount,
+		).toBe(0);
+	});
 });
 
 describe("cleanLegacyItineraryDescription", () => {

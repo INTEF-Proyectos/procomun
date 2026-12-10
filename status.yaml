@@ -5614,6 +5614,18 @@ tasks:
       desaparece al guardar y las tarjetas de las colecciones muestran el
       distintivo. tus se rehace si cambia UPLOAD_STORAGE_DIR. La entrada
       T-2026-11-19-07271242 queda cerrada: la migración es ya la 0037.
+  T-2026-12-03-13080713:
+    date: 2026-12-03
+    agent: "ingestas-y-migraciones + backend-api-servicios + qa-validacion"
+    task: "Importar las visitas de los itinerarios del Procomún antiguo como valor inicial de las colecciones"
+    status: Done
+    related: ["#574", "#432", "#620", "ADR-0044"]
+    notes: >
+      El campo `visits` del JSON de itinerarios se guarda en la columna nueva
+      collections.legacy_view_count (migración 0039), como legacy_view_count en
+      los recursos. Reimportar actualiza solo ese valor y no toca view_count,
+      así que no duplica ni pisa las visitas contadas después. La ficha y la
+      ruta de visitas devuelven la suma.
   T-2026-12-03-07284296:
     date: 2026-12-03
     agent: "ingestas-y-migraciones + qa-validacion"
@@ -5724,3 +5736,14 @@ tasks:
       La autoría enlaza a /autor/… solo si la cuenta tiene ficha pública
       (curatorHasProfile, misma regla que getPublicAuthor). El formulario de
       edición queda pendiente de la decisión del autor de la issue.
+  T-2026-12-10-09162019:
+    date: 2026-12-10
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Resolver la integración de la PR #667 con main"
+    status: Done
+    related: ["#667", "#574", "#661", "ADR-0044"]
+    notes: >
+      Drizzle aplica la 0038 de visibilidad antes de la 0039 de visitas
+      históricas. La prueba de actualización desde la 0036 verifica la
+      visibilidad, el contador previo y el valor inicial de las visitas
+      históricas. 216 pruebas dirigidas, tipos y Biome en verde.

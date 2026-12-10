@@ -161,6 +161,17 @@ describe("repository admin helpers", () => {
 			status: "published",
 		});
 		expect(bySlug?.id).toBe(first.id);
+		expect(bySlug?.viewCount).toBe(0);
+
+		// #574: las visitas del Procomún antiguo se suman a las contadas aquí.
+		await db
+			.update(schema.collections)
+			.set({ viewCount: 5, legacyViewCount: 2186 })
+			.where(eq(schema.collections.id, first.id));
+		expect(
+			(await getCollectionBySlug(db, updated.slug, { status: "published" }))
+				?.viewCount,
+		).toBe(2191);
 
 		await deleteCollection(db, first.id);
 		expect(await getCollectionById(db, first.id)).toBeNull();

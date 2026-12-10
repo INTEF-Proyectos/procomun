@@ -399,3 +399,12 @@ La regla de propietario del apartado de itinerarios se actualiza con la atribuci
 Sustituye la fila «`knowledgeArea`, `labelsStr`, `learningContext`, `educationalDescription` — Se descartan» del apartado de itinerarios. Las colecciones ya tienen áreas de conocimiento, palabras clave del catálogo y clasificación educativa, y el importador las rellena como se describe en `epic-001-mvp-recursos-metadatos-minimos/features/collection-metadata/import.md`. `educationalDescription` se añade a la descripción de la colección.
 
 En el informe, `discardedFields` pasa a listar los campos con algún valor que no se ha podido importar, y el nuevo `metadataIssues` da el detalle por campo (`unmatched`, `ambiguous`, `overLimit`, `eleOutsideSpanish`), sin valores de origen. `totals.discardedMetadata` cuenta los registros con incidencias en `knowledgeArea`, `labelsStr` o `learningContext`.
+
+## Visitas de los itinerarios — 2026-12-03 (#574)
+
+El JSON de itinerarios trae el campo `visits`, un entero con las visitas del Procomún antiguo. Se sigue el modelo de ADR-0044 para los recursos: el valor de origen se guarda aparte de las visitas contadas en la plataforma nueva.
+
+- Migración `0039_collection_legacy_view_count`: columna `collections.legacy_view_count INTEGER`, nula en las colecciones existentes.
+- Mapeo: `visits` pasa a `legacyViewCount`. Un valor que no sea un entero entre 0 y el máximo de INTEGER se ignora con el aviso «visits no válido: se ignora». Sin el campo, `legacyViewCount` queda nulo y no hay aviso.
+- Importador: al crear la colección guarda `legacy_view_count`. Al reimportar solo lo actualiza si el origen trae otro valor, sin tocar `view_count` ni `updated_at`. Si el JSON no trae el campo, conserva el valor ya importado. Un cambio de visitas cuenta como actualización en el informe.
+- Lectura: la ficha pública (`getCollectionBySlug`) y la respuesta de `POST /collections/:slug/view` devuelven `view_count + coalesce(legacy_view_count, 0)`.
