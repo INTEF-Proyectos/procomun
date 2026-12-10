@@ -52,3 +52,5 @@ El origen opaco se hereda por los iframes anidados, así que los embeds de YouTu
 ## Nota 2026-12-10 — relay sustituido (ADR-0048)
 
 La sección C describe el diseño de ADR-0027, ya supersedido. `use-elpx-embed-relay.ts`, `EmbedModal.tsx` y `elpx-embed-policy.ts` desaparecen: el reparto de medios lo hace ahora `apps/frontend/public/elpx/exe_embed_relay.js`, que valida cada URL en modo `strict` por defecto (`apps/frontend/src/lib/embed-mode.ts`) y rechaza http y credenciales en la URL. Detalle en [ADR-0048](../../negocio/decisiones/0048-migracion-bridge-medios-compartido-exelearning.md).
+
+**Corrección (2026-12-10).** El relay que carga la ficha es el del bundle `apps/frontend/public/elpx/exe_external_media/exe-external-media-host.min.js`, no `exe_embed_relay.js`, que es una copia que solo usan sus tests. Sin lista de hosts usa el registro de proveedores del artefacto. Ver ADR-0048, actualización del 2026-12-10.
