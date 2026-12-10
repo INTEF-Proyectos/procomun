@@ -6040,3 +6040,14 @@ tasks:
       admin.unit.test.ts: 7 Killed, 1 Survived equivalente, 0 NoCoverage. Sin el
       preload, 8 NoCoverage. Anotado en validation.md §14 y la sintaxis de rango
       de líneas en la guía de operaciones.
+  T-2026-12-10-16162559:
+    date: 2026-12-10
+    agent: "seguridad-privacidad-legal"
+    task: "El relay de medios en modo strict recibe la lista de hosts (#317)"
+    status: Done
+    related: ["#317", "#674", "ADR-0048"]
+    notes: >
+      La ficha arrancaba exeEmbedRelay sin lista y en strict no promovía ningún
+      vídeo. embedRelayConfig() pasa STRICT_EMBED_HOSTS. Tests con el relay
+      vendorizado: los cuatro proveedores pasan; hosts parecidos, http,
+      credenciales y hosts desconocidos se rechazan (casos de #674).

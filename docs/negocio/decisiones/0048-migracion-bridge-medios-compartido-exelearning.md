@@ -82,3 +82,9 @@ Esta fachada desaparece cuando se cumpla cualquiera de las dos condiciones de ar
 ## Nota 2026-11-03 — renumeración
 
 Hasta esta fecha, esta ADR se llamaba ADR-0033 en #293 y en #317. Pasa a ser ADR-0048 porque `main` ya tenía una ADR-0033 (capturas visuales de los PR con `workflow_run`). ADR-0046 es la de #481 y ADR-0047 la usó #484, ya cerrado. Cuando un comentario o una versión anterior de la descripción de #317 dice «ADR-0033», se refiere a esta decisión.
+
+## Actualización 2026-12-10 — lista de hosts del modo estricto
+
+En modo `strict` (el de Procomún por defecto, `PUBLIC_EXELEARNING_EMBED_MODE`) el relay solo promueve los hosts de la lista que recibe en `init()`, y no trae una propia. La ficha lo arrancaba sin lista, así que no abría ningún vídeo: solo los PDF, que van por otra rama. Ahora `embedRelayConfig()` (`apps/frontend/src/lib/embed-mode.ts`) le pasa `STRICT_EMBED_HOSTS`: las URL que reconstruye para YouTube, Vimeo, Dailymotion y la Mediateca de Madrid, y las de inserción de YouTube que acepta su rama estricta.
+
+`embed-mode.unit.test.ts` comprueba con el relay vendorizado que los cuatro proveedores se promueven y que se rechazan los hosts parecidos a YouTube, http, las credenciales en la URL y un host desconocido. Son los casos de `elpx-embed-policy.unit.test.ts` (#674), que se borró con el mecanismo de ADR-0027.
