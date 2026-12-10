@@ -7,7 +7,7 @@
       "devDependencies": {
         "@hughescr/stryker-bun-runner": "1.8.3",
         "@stryker-mutator/core": "10.1.1",
-        "mutation-testing-metrics": "3.8.4",
+        "mutation-testing-metrics": "3.9.0",
         "typescript": "6.0.3",
       },
     },
@@ -269,7 +269,7 @@
 
     "mutation-testing-elements": ["mutation-testing-elements@3.8.4", "", {}, "sha512-5CF1SNa7at5ZH33vEr+21wNebTSrtNIVvnzaUlxortHajOrIPaSLczIWvg6sI/fsExekQ7jookwf2cHftkckqQ=="],
 
-    "mutation-testing-metrics": ["mutation-testing-metrics@3.8.4", "", { "dependencies": { "mutation-testing-report-schema": "3.8.4" } }, "sha512-DZcmndJBH6nrNs3tpiB3OcMVq9KkG2cHCpJSnDxSxPwi9qrafRmoec40xjhkbzOoX1n7/4UkDqg5tIj4A6nvCw=="],
+    "mutation-testing-metrics": ["mutation-testing-metrics@3.9.0", "", { "dependencies": { "mutation-testing-report-schema": "3.9.0" } }, "sha512-E2i+8bXoEST8KIyJymc+OjO3eW+Q2gBAwI+hh0tvEZxif9nZQnawAh/+2hLWg+aZRWsG5s3I5xDAGZfELxC7hw=="],
 
     "mutation-testing-report-schema": ["mutation-testing-report-schema@3.8.4", "", {}, "sha512-s4G71R6Lt/PpZ0cqeglIcgyBdzLM8E+SeCHZAPg1wkSsPtRBa4XfPzAozYKdiJk/TLbNEEb7En9t0/bveuPuxA=="],
 
@@ -383,7 +383,13 @@
 
     "@babel/traverse/@babel/parser": ["@babel/parser@8.1.6", "", { "dependencies": { "@babel/types": "^8.1.6" }, "bin": { "parser": "bin/babel-parser.js" } }, "sha512-ewaBwtMMn8yE9QWL1HFqeLuUYn+x99czIYeK+zy0Be6RvVsSLbXf8T9/MO4u9WUHBtmAfjLbIBNbQUvPuDRE/Q=="],
 
+    "@stryker-mutator/api/mutation-testing-metrics": ["mutation-testing-metrics@3.8.4", "", { "dependencies": { "mutation-testing-report-schema": "3.8.4" } }, "sha512-DZcmndJBH6nrNs3tpiB3OcMVq9KkG2cHCpJSnDxSxPwi9qrafRmoec40xjhkbzOoX1n7/4UkDqg5tIj4A6nvCw=="],
+
+    "@stryker-mutator/core/mutation-testing-metrics": ["mutation-testing-metrics@3.8.4", "", { "dependencies": { "mutation-testing-report-schema": "3.8.4" } }, "sha512-DZcmndJBH6nrNs3tpiB3OcMVq9KkG2cHCpJSnDxSxPwi9qrafRmoec40xjhkbzOoX1n7/4UkDqg5tIj4A6nvCw=="],
+
     "cross-spawn/path-key": ["path-key@3.1.1", "", {}, "sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q=="],
+
+    "mutation-testing-metrics/mutation-testing-report-schema": ["mutation-testing-report-schema@3.9.0", "", {}, "sha512-28CobrcLdQm35zySemaLMKrUpVccLMA1DekUGtfezOSmnI0Xq8oJisixYnO0BQYIwKCkKL7+AE71/uWq/vFSJQ=="],
 
     "@babel/helper-create-class-features-plugin/@babel/traverse/@babel/generator": ["@babel/generator@8.1.5", "", { "dependencies": { "@babel/parser": "^8.1.5", "@babel/types": "^8.1.5", "@jridgewell/gen-mapping": "0.4.0-beta.0", "@jridgewell/trace-mapping": "^0.3.31", "@types/jsesc": "^2.5.0", "jsesc": "^3.0.2" } }, "sha512-0/OWwu+QyJEgM8YXfJ9UVgoDY9JxsqD+Ue8aVvfdgjbknxbWXDGlYB4ZLF+5O+16oOxj5GZTPa72PQM1pASNSQ=="],
 

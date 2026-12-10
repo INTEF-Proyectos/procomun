@@ -1,4 +1,4 @@
-.PHONY: deps up down clean format lint test test-unit test-integration test-ui test-e2e test-e2e-firefox test-e2e-postgres check-coverage mutation-deps test-mutation test-mutation-api test-mutation-db test-mutation-frontend test-mutation-cli test-mutation-thumbnailer cli seed up-docker up-docker-images down-docker seed-docker up-postgres download-exelearning-editor
+.PHONY: deps up down clean format lint test test-unit test-integration test-ui test-e2e test-e2e-firefox test-e2e-postgres check-coverage mutation-deps test-mutation test-mutation-api test-mutation-db test-mutation-frontend test-mutation-cli test-mutation-thumbnailer test-mutation-changed cli seed up-docker up-docker-images down-docker seed-docker up-postgres download-exelearning-editor
 
 # Variables
 BUN = bun
@@ -132,6 +132,10 @@ test-mutation-cli: mutation-deps
 
 test-mutation-thumbnailer: mutation-deps
 	$(BUN) run test:mutation:thumbnailer
+
+# Solo los ficheros productivos cambiados respecto a BASE (main por defecto).
+test-mutation-changed: mutation-deps
+	MUTATION_CHANGED=$(or $(BASE),main) $(BUN) run test:mutation:changed
 
 cli:
 	$(BUN) run --filter '@procomun/cli' cli -- $(ARGS)

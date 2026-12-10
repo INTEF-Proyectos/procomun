@@ -53,6 +53,7 @@ function createDb(): AppDb {
 	const { PGlite } = require("@electric-sql/pglite") as {
 		PGlite: new (
 			dataDir: string,
+			options?: { loadDataDir?: Blob },
 		) => {
 			exec: (sql: string) => Promise<unknown>;
 		};
@@ -62,7 +63,11 @@ function createDb(): AppDb {
 	};
 	const dataDir =
 		process.env.PGLITE_DIR ?? `${import.meta.dir}/../../../local-data`;
-	const pglite = new PGlite(dataDir);
+	const snapshot = pgliteSnapshot(dataDir, process.env);
+	const pglite = new PGlite(
+		dataDir,
+		snapshot ? { loadDataDir: Bun.file(snapshot) } : undefined,
+	);
 
 	_initPromise = (async () => {
 		// PGlite ejecuta Postgres sobre WASM con una pila pequeña; bajo procesos
@@ -76,11 +81,24 @@ function createDb(): AppDb {
 		} catch {
 			// Sin cambios: usar el max_stack_depth por defecto.
 		}
+		if (snapshot) return;
 		const { createTables } = await import("@procomun/db/setup");
 		await createTables(pglite);
 	})();
 
 	return { db: drizzle(pglite, { schema: pgSchema }), provider: "pg" };
+}
+
+/**
+ * Instantánea del esquema que test-setup.ts deja en PGLITE_SNAPSHOT (#694,
+ * ADR-0054). Solo para una base en memoria: con un directorio persistente se
+ * saltaría createTables sobre datos reales (#699).
+ */
+export function pgliteSnapshot(
+	dataDir: string,
+	env: Record<string, string | undefined>,
+): string | undefined {
+	return dataDir === "memory://" ? env.PGLITE_SNAPSHOT : undefined;
 }
 
 export function getDb(): AppDb {

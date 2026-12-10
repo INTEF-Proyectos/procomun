@@ -195,3 +195,148 @@ En el sandbox, el enlace de `@procomun/db` apuntaba al `packages/db` original. `
 * **`validation.ts`:** pasa al 82,45 % (681 Killed de 867).
 * **Más `Ignored` (176 → 437).** Algunos tests de la API usan `packages/db` fuera de un test (al importar o entre tests). Esos mutantes, sin cobertura por test, cuentan como estáticos. El runner avisa de que `apps/api/src/services/elpx-fixtures.unit.test.ts` deja trabajo asíncrono corriendo tras sus tests y de que la atribución de 165 mutantes puede no ser exacta. `elpx-metadata.ts` baja al 73,68 % (68 `Ignored`) por eso. Queda pendiente localizar esa fuga en el test.
 * **Test que dependía del orden.** En la primera ejecución, la prueba en seco falló en `packages/db/src/repository/uploads.unit.test.ts`. Ese test usaba los usuarios compartidos `"1"` y `"system"`, y daba por hecho que no tenían subidas. Fuera de Stryker no se reprodujo en ningún orden, pero el test dependía de un estado compartido. Ahora crea un usuario propio en cada test.
+
+## 10. `elpx-safe-extract.ts` y errores de ejecución de la CLI (2026-12-09, #681)
+
+### Mutantes «estáticos» de `services/elpx-safe-extract.ts`
+
+281 de sus 341 mutantes salían como `Ignored` (estáticos), pero el fichero solo tiene constantes al nivel de módulo. Investigado:
+
+* **Con toda la suite de la API:** 281 `Ignored`, 43,33 %.
+* **Solo con sus tests** (`MUTATION_TEST_FILES`, variable nueva): 3 `Ignored`, 63,91 %. Dos ejecuciones dieron el mismo resultado.
+* **Con sus tests más `elpx-fixtures.unit.test.ts`:** otra vez 281 `Ignored`. El `beforeAll` de ese fichero ejecuta `processElpxUpload`, y desde ahí el runner ya no atribuye esos mutantes a los tests de `elpx-safe-extract`.
+
+No se ha encontrado en los issues del runner. Hasta que se corrija, el fichero se mide con sus tests (`docs/operaciones/mutation-testing.md`, «Limitaciones»).
+
+**Tests reforzados.** `elpx-safe-extract.forged.unit.test.ts` fabrica ZIP a mano y falsea cada campo que lee el extractor. Ninguna de estas ramas, todas de fallo cerrado, tenía test:
+
+* ZIP64 en el EOCD o en una entrada;
+* directorio central truncado o sin firma;
+* nombres que se salen del archivo;
+* campos `extra` y comentarios;
+* modo Unix solo si el origen es Unix;
+* entradas cifradas o con método no soportado;
+* rutas duplicadas tras normalizar;
+* límites exactos de tamaño y ratio;
+* cabeceras locales que contradicen el directorio central;
+* tamaño descomprimido falso;
+* directorios listados después de sus ficheros;
+* rollback sin dejar nada en disco.
+
+Ningún cambio en el código productivo.
+
+| `elpx-safe-extract.ts` (solo sus tests) | Puntuación | Killed | Survived | NoCoverage | Timeout | Ignored |
+|---|---:|---:|---:|---:|---:|---:|
+| Antes | 63,91 % | 214 | 89 | 33 | 2 | 3 |
+| Después | 92,31 % | 310 | 22 | 4 | 2 | 3 |
+
+Casi todos los que quedan son equivalentes o defensa en profundidad inalcanzable:
+
+* `>=` en lugar de `>` en límites que el EOCD hace imposibles;
+* la comprobación de `realpath` cuando los enlaces ya se han rechazado antes;
+* la ruta fuera del destino cuando `isUnsafeZipEntry` ya la ha parado;
+* trozos vacíos del stream;
+* el `close` del `finally`.
+
+### `RuntimeError` de `import-legacy-procomun.ts`
+
+Los 15 eran mutantes de las guardas de opciones (líneas 409-433). Sin ellas, el comando seguía hasta `process.exit(0)` y cerraba `bun test` sin resumen. Los dos tests de esas guardas convierten ahora `process.exit` en un error, como ya hacían otros dos del mismo fichero. El de `--restricted-report` comprueba además cada modo incompatible, no solo `--fix-published`.
+
+| `import-legacy-procomun.ts` (sus tests) | Puntuación | Killed | Survived | NoCoverage | RuntimeError | Duración |
+|---|---:|---:|---:|---:|---:|---:|
+| Antes | 73,25 % | 731 | 133 | 134 | 15 | 12 min 0 s |
+| Después | 73,94 % | 749 | 130 | 134 | 0 | 14 min 35 s |
+
+## 11. Instantánea del esquema de PGlite en los tests (2026-12-09, #694)
+
+Cada proceso de `bun test` arrancaba PGlite desde cero: `initdb` y todo `createTables`. Las pruebas de mutación lanzan un proceso por mutante y lo pagaban cada vez. Ahora el preload carga una instantánea del esquema (ADR-0054).
+
+**Arranque de un fichero de test** (`bun test ./apps/api/src/auth/permissions.unit.test.ts`, carga 4):
+
+| | Tiempo |
+|---|---|
+| Antes | 0,86–0,96 s |
+| Después | 0,26–0,30 s |
+
+**Stryker, ejecutados uno tras otro con la misma carga, misma configuración** (4 workers, `CI=1`):
+
+| Fichero | Antes | Después | Puntuación antes / después |
+|---|---|---|---|
+| `elpx-safe-extract.ts` con sus tests (prototipo, carga 9–30) | 4 min 18 s, 1170 s de CPU | 55 s, 315 s de CPU | 92,31 % / 92,31 % |
+| `elpx-safe-extract.ts` con sus tests (implementación final, carga 50–88) | 7 min 15 s, 1194 s de CPU | 2 min 0 s, 334 s de CPU | 92,31 % / 92,60 % |
+| `import-legacy-procomun.ts` (prototipo, carga 16–22) | 12 min 12 s, 4339 s de CPU | 6 min 16 s, 1988 s de CPU | 74,63 % / 74,53 % |
+
+La diferencia de puntuación de la implementación final es un solo mutante: el que quita el `file.close()` del `finally`, ya citado como casi equivalente en el apartado 10. Solo muere si el recolector de basura cierra el descriptor durante la ejecución y Node lo avisa, y eso depende del tiempo. En `import-legacy-procomun.ts` también cambia un mutante: el que quita `{ hash: uploadId }` al extraer. Lo mata un test de dos importaciones concurrentes del mismo `.elpx`, que depende de cómo se intercalen; con la instantánea, los procesos se intercalan de otra forma.
+
+**Fallow 3.55**, evaluado como alternativa a Stryker (#695):
+
+| Fichero | Sin instantánea | Con instantánea |
+|---|---|---|
+| `permissions.ts` | 30,6 min, 4 `flaky` | 7,2 min, 0 `flaky` |
+| `import-legacy-procomun.ts` | 19,8 min | 9,5 min |
+
+**Comprobaciones:**
+
+* `test-pglite-snapshot.unit.test.ts`:
+  * la clave cambia con el SQL y con la versión de PGlite;
+  * la instantánea tiene las mismas tablas y semillas que `createTables`, y se reutiliza sin reescribirse;
+  * el preload de los tests arranca desde ella.
+
+  El último test falló antes de conectar el preload (`PGLITE_SNAPSHOT` sin definir) y pasa después.
+* `make test`: 2553 tests en verde, cobertura de líneas del 93,35 %. Lint y tipos limpios.
+* `make test` apenas cambia: arranca un proceso por suite.
+
+## 12. Fallow y mutator como alternativas (2026-12-09, #695)
+
+Se midieron [Fallow](https://fallow.tools/docs/cli/mutation/) 3.55.0 y [mizchi/mutator](https://github.com/mizchi/mutator) 0.5.7 contra Stryker sobre cinco módulos, en frío y con caché, y con y sin la instantánea de PGlite del apartado 11. Las tablas completas, el método y los criterios para reevaluar están en el ADR-0053, «Revisión 2026-12-09».
+
+**Resumen:**
+
+* **Stryker es el más rápido en los cinco módulos.**
+  * `permissions.ts`, con estáticos: 1 min 33 s frente a 30 min 40 s de Fallow.
+  * `validation.ts`: 10 min 30 s frente a 53 min 40 s.
+  * `import-legacy-procomun.ts`: 12 min 12 s frente a 19 min 50 s, y con instantánea 6 min 16 s frente a 9 min 29 s.
+* **Fallow con caché** baja a 1 s o 17 s cuando todos sus mutantes acaban limpios. No guarda `timeout`, `flaky` ni `pending`, así que en `validation.ts` la segunda ejecución tardó más que la primera.
+* **Las puntuaciones coinciden donde los dos generan los mismos mutantes:** 74,6 % frente a 74,9 % en `import-legacy-procomun.ts`, y 92,31 % frente a 92,08 % en `elpx-safe-extract.ts` con instantánea.
+  * Fallow dio un 99 % en `elpx-safe-extract.ts` bajo carga, y bajó al repetirlo.
+* **mutator** hizo la prueba en seco de los 270 ficheros de test para mutar uno y falló en 37 tests de PGlite.
+
+**Hallazgo lateral.** La prueba en seco de `db` con los tests de la API rozaba los 5 min por defecto de Stryker y fallaba con la máquina cargada. Corregido en #683 con `dryRunTimeoutMinutes: 30`. Con la corrección, `validation.ts` termina en 10 min 30 s, con un 82,45 %.
+
+Ningún cambio de código en este apartado.
+
+## 13. Sin CI, modo por diff y fiabilidad de la puntuación (2026-12-09, #699)
+
+Cambios tras la revisión del stack:
+
+* **Se quita el workflow de CI.** Los motivos están en el ADR-0053, «Revisión 2026-12-09 (#699)». Las campañas se lanzan a mano siguiendo `.agents/skills/mutation-testing/SKILL.md`.
+* **Modo por diff:** `MUTATION_CHANGED=<rama>`.
+  * Sin cambios productivos respecto a la rama: «Ningún fichero productivo cambiado», código 0 y sin lanzar Stryker.
+  * Con una línea añadida a `apps/frontend/src/lib/password-strength.ts` (`MUTATION_CHANGED=HEAD`): solo `frontend`, con ese fichero; 44 mutantes, 100 % y 24 s.
+  * Tests: `selectChangedFiles` reparte los ficheros por componente y descarta tests, fixtures y exclusiones, y no se combina con `MUTATION_MUTATE`.
+* **Puntuación «Solo Killed» y aviso de resultados poco fiables.** El test parte de 6 `Killed` y 4 `Timeout`: da un 100 % oficial frente a un 60 % solo con `Killed`, y el resumen lo marca.
+* **Instantánea de PGlite** (ADR-0054, revisión de #699):
+  * solo se carga con `memory://`;
+  * se guarda en un directorio privado con permisos 0700;
+  * se regenera si está dañada.
+
+  El test de la instantánea cortada a la mitad falla sin la comprobación del gzip y pasa con ella. La comprobación cuesta 28 ms por proceso.
+
+## 14. Mutantes de `db` detectados solo con tests de la API (2026-12-10, #678)
+
+La comprobación de la sección 9 incluía los tests de `db`, así que no separaba lo que aportan los de la API. Esta usa solo tests de la API sobre `hasMinRole` (`packages/db/src/validation.ts`, línea 474), en una copia limpia de `main` (`f6522459`) con Bun 1.4.6:
+
+```sh
+MUTATION_MUTATE='packages/db/src/validation.ts:474-474' \
+MUTATION_TEST_FILES='apps/api/src/auth/roles.unit.test.ts,apps/api/src/routes/admin.unit.test.ts' \
+CI=1 make test-mutation-db
+```
+
+| | Killed | Survived | NoCoverage | Tests por mutante |
+|---|---:|---:|---:|---:|
+| Con preload | 7 | 1 | 0 | 1,00 |
+| Sin preload (quitando `--preload` de `bunArgs`) | 0 | 0 | 8 | 0,00 |
+
+* El superviviente (`"reader"` → `""`) es equivalente: `reader` vale 0 y la clave desconocida también cae a 0.
+* Ocho `NoCoverage` con 0 tests por mutante es la señal de que el preload no se ha cargado: los tests ejecutan el `packages/db` original y no el del sandbox.
+* El rango de líneas de Stryker es `fichero:inicio-fin`. Con `validation.ts:474` no selecciona ningún mutante y la campaña acaba en «Ningún mutante válido».
