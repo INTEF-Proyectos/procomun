@@ -435,3 +435,36 @@ ADR-0053:
     un bun caído. Sin modo incremental (no invalida por imports de los
     tests) y sin umbral obligatorio hasta fijar la línea base. Workflow
     mutation-testing.yml manual y semanal, sin bloquear PR ni imágenes.
+    Revisión 2026-12-09 (#695): Fallow 3.55 y mizchi/mutator 0.5.7 evaluados
+    y descartados. Stryker fue más rápido en los cinco módulos medidos
+    (permissions 1,5 frente a 30,6 min; validation 10,5 frente a 53,7 min) y
+    estable; la caché de Fallow no guarda timeout, flaky ni pending, y mutator
+    hace la prueba en seco de todo el repositorio. El coste real era arrancar
+    PGlite en cada proceso (ADR-0054).
+    Revisión 2026-12-09 (#699): sin workflow de CI. Campañas a mano con el
+    skill mutation-testing y modo por diff (MUTATION_CHANGED). El resumen
+    añade la puntuación solo con Killed y avisa si hay muchos Timeout.
+ADR-0054:
+  title: "Instantánea del esquema de PGlite en los tests"
+  status: Aceptado
+  date: 2026-12-09
+  file: 0054-instantanea-pglite-en-tests.md
+  notes: >
+    Issue #694. Cada proceso de bun test arrancaba PGlite desde cero (initdb y
+    createTables, de 1,3 a 7 s) y las pruebas de mutación lanzan uno por
+    mutante. test-setup.ts crea una vez una instantánea (dumpDataDir) con clave
+    en el SQL de createTables y la versión de PGlite, y db.ts la carga con
+    loadDataDir. Stryker: elpx-safe-extract de 4 min 18 s a 55 s,
+    import-legacy de 12 min 12 s a 6 min 16 s, mismas puntuaciones. Se descarta
+    PostgreSQL real (0,35-0,5 s) porque obliga a Docker para cualquier test.
+ADR-0055:
+  title: "Pruebas de mutación en el sandbox de Stryker, sin inPlace"
+  status: Aceptado
+  date: 2026-12-09
+  file: 0055-mutacion-en-sandbox-sin-inplace.md
+  notes: >
+    Issue #695. inPlace: true evitaría el preload de workspaces de #678 y da
+    el mismo resultado (validation.ts con un test de la API: 63,56 % y 525
+    muertes en ambos; sin preload ni inPlace, 0 %). Se descarta porque muta
+    los ficheros reales durante toda la campaña: un kill -9 o una edición
+    simultánea dejan código mutado en el repositorio.

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	buildStrykerOptions,
 	COMPONENTS,
+	TEST_FILE_EXCLUSIONS,
 } from "../tools/mutation/components.mjs";
 import {
 	type ComponentOutcome,
@@ -15,6 +16,7 @@ import {
 	parseNodeMajor,
 	renderSummaryMarkdown,
 	resolveComponents,
+	selectChangedFiles,
 } from "./run-mutation.ts";
 
 function metrics(overrides: Partial<MutationMetrics> = {}): MutationMetrics {
@@ -174,7 +176,7 @@ describe("renderSummaryMarkdown", () => {
 	test("separa los fallos de infraestructura de los resultados", () => {
 		const markdown = renderSummaryMarkdown([ok, broken]);
 		expect(markdown).toContain(
-			"| db | 1 min 4 s | 80.00 % | 80.00 % | 10 | 8 | 2 | 0 | 1 | 2 | 0 | 0 |",
+			"| db | 1 min 4 s | 80.00 % | 80.00 % | 80.00 % | 10 | 8 | 2 | 0 | 1 | 2 | 0 | 0 |",
 		);
 		expect(markdown).toContain("| api ⚠️ | 1 s | — |");
 		expect(markdown).toContain("### Fallos de infraestructura");
@@ -188,9 +190,65 @@ describe("renderSummaryMarkdown", () => {
 		expect(markdown).not.toContain("### Fallos de infraestructura");
 	});
 
+	test("muestra la puntuación solo con Killed y avisa si es poco fiable (#699)", () => {
+		const inflated: ComponentOutcome = {
+			component: "api",
+			durationMs: 1_000,
+			metrics: metrics({
+				killed: 6,
+				timeout: 4,
+				survived: 0,
+				mutationScore: 100,
+			}),
+		};
+		const markdown = renderSummaryMarkdown([inflated]);
+		expect(markdown).toContain("| api | 1 s | 100.00 % | 60.00 % |");
+		expect(markdown).toContain("### Resultados poco fiables");
+		expect(markdown).toContain("- **api**: 4 de 10");
+		expect(
+			renderSummaryMarkdown([{ ...inflated, metrics: metrics() }]),
+		).not.toContain("poco fiables");
+	});
+
 	test("lista los ficheros de menor a mayor puntuación", () => {
 		const markdown = renderSummaryMarkdown([ok]);
 		expect(markdown.indexOf("a.ts")).toBeLessThan(markdown.indexOf("b.ts"));
+	});
+});
+
+describe("selectChangedFiles: modo por diff (#699)", () => {
+	test("reparte los ficheros productivos cambiados entre sus componentes", () => {
+		const changed = [
+			"apps/api/src/auth/permissions.ts",
+			"apps/api/src/auth/permissions.unit.test.ts",
+			"packages/db/src/validation.ts",
+			"apps/frontend/src/lib/a11y.tsx",
+			"apps/frontend/src/lib/mock/data.ts",
+			"apps/thumbnailer/src/index.ts",
+			"docs/README.md",
+		];
+		expect(
+			selectChangedFiles(changed, COMPONENTS, TEST_FILE_EXCLUSIONS),
+		).toEqual({
+			api: ["apps/api/src/auth/permissions.ts"],
+			db: ["packages/db/src/validation.ts"],
+			frontend: ["apps/frontend/src/lib/a11y.tsx"],
+		});
+	});
+
+	test("sin cambios productivos no hay nada que mutar", () => {
+		expect(
+			selectChangedFiles(["README.md"], COMPONENTS, TEST_FILE_EXCLUSIONS),
+		).toEqual({});
+	});
+
+	test("no se combina con MUTATION_MUTATE", () => {
+		expect(() =>
+			checkMutateScope(["api"], {
+				MUTATION_CHANGED: "main",
+				MUTATION_MUTATE: "apps/api/src/auth/permissions.ts",
+			}),
+		).toThrow("MUTATION_CHANGED");
 	});
 });
 
@@ -222,14 +280,29 @@ describe("configuración de Stryker (tools/mutation/components.mjs)", () => {
 		expect(options.mutate).toContain("!apps/frontend/src/lib/mock/**");
 	});
 
-	test("MUTATION_MUTATE no se admite con varios componentes", () => {
-		expect(() =>
-			checkMutateScope(["api", "db"], "packages/db/src/x.ts"),
-		).toThrow("solo vale con un componente");
-		expect(() =>
-			checkMutateScope(["db"], "packages/db/src/x.ts"),
-		).not.toThrow();
-		expect(() => checkMutateScope(["api", "db"], undefined)).not.toThrow();
+	test("MUTATION_MUTATE y MUTATION_TEST_FILES no se admiten con varios componentes", () => {
+		for (const name of ["MUTATION_MUTATE", "MUTATION_TEST_FILES"]) {
+			const env = { [name]: "packages/db/src/x.ts" };
+			expect(() => checkMutateScope(["api", "db"], env)).toThrow(
+				`${name} solo vale con un componente`,
+			);
+			expect(() => checkMutateScope(["db"], env)).not.toThrow();
+		}
+		expect(() => checkMutateScope(["api", "db"], {})).not.toThrow();
+	});
+
+	test("MUTATION_TEST_FILES sustituye los tests del componente (#681)", () => {
+		const options = buildStrykerOptions("api", {
+			MUTATION_TEST_FILES:
+				"apps/api/src/services/elpx-safe-extract.unit.test.ts, apps/api/src/services/elpx-safe-extract.*.unit.test.ts",
+		});
+		expect(options.testFiles).toEqual([
+			"apps/api/src/services/elpx-safe-extract.unit.test.ts",
+			"apps/api/src/services/elpx-safe-extract.*.unit.test.ts",
+		]);
+		expect(buildStrykerOptions("api", {}).testFiles).toEqual(
+			COMPONENTS.api.testFiles,
+		);
 	});
 
 	test("MUTATION_MUTATE acota los ficheros mutados sin tocar los tests", () => {
