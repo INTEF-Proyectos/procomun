@@ -32,6 +32,8 @@ export interface LegacyItineraryJson {
 	learningContext?: string[] | null;
 	educationalDescription?: string[] | null;
 	urlDrupal?: string[] | null;
+	/** Visitas en el Procomún antiguo (#574): número entero. */
+	visits?: number | null;
 }
 
 export type LegacyItineraryMetadata = {
@@ -61,6 +63,11 @@ export interface MappedLegacyItinerary {
 	/** Primero los ODE y luego los artículos, cada uno en el orden del JSON. */
 	resources: LegacyItineraryResourceRef[];
 	metadata: LegacyItineraryMetadata;
+	/**
+	 * Visitas del Procomún antiguo (#574): valor inicial del contador, aparte
+	 * de las que se cuentan en la plataforma nueva. Null si no vienen.
+	 */
+	legacyViewCount: number | null;
 	warnings: string[];
 }
 
@@ -141,6 +148,19 @@ function metadataValues(value: unknown): string[] {
 	];
 }
 
+// Tope de una columna INTEGER de PostgreSQL.
+const MAX_VIEW_COUNT = 2_147_483_647;
+
+function parseVisits(value: unknown): number | null | "invalid" {
+	if (value == null) return null;
+	return typeof value === "number" &&
+		Number.isInteger(value) &&
+		value >= 0 &&
+		value <= MAX_VIEW_COUNT
+		? value
+		: "invalid";
+}
+
 function parsePublicationDate(value: unknown): Date | null | "invalid" {
 	if (value == null || value === "") return null;
 	if (typeof value !== "string") return "invalid";
@@ -207,6 +227,9 @@ export function mapLegacyItinerary(
 		warnings.push("publicationDate no válida: se ignora");
 	}
 
+	const visits = parseVisits(json.visits);
+	if (visits === "invalid") warnings.push("visits no válido: se ignora");
+
 	// Primero los ODE y luego los artículos: el exportador los da en dos
 	// bloques y no guarda cómo estaban intercalados. Dentro de cada bloque se
 	// respeta el orden del JSON.
@@ -246,6 +269,7 @@ export function mapLegacyItinerary(
 				),
 				learningContext: metadataValues(json.learningContext),
 			},
+			legacyViewCount: visits === "invalid" ? null : visits,
 			warnings,
 		},
 		blockingErrors: [],

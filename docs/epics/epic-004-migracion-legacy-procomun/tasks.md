@@ -261,3 +261,23 @@ Los JSON/`.elpx` de `ode-export/` contienen datos personales reales (nombres y e
 
 - [x] La pestaña «Mis colecciones» sale siempre a autores y editores, aunque no tengan colecciones, para que sepan que existe.
 - [x] Sin colecciones y sin búsqueda, la tabla explica que ahí aparecerán sus itinerarios del Procomún antiguo cuando se importen.
+
+## Visitas de los itinerarios — 2026-12-03 (#574)
+
+- [x] Migración 0039: `collections.legacy_view_count`, aparte de `view_count`.
+- [x] Mapear `visits` del JSON de itinerarios, con aviso si no es un entero válido.
+- [x] El importador guarda las visitas de origen al crear y las actualiza al reimportar sin tocar las contadas después.
+- [x] La ficha y el registro de visitas devuelven la suma de las de origen y las contadas.
+- [x] Pruebas del mapeo, del importador, de la migración, de la ficha y de la ruta de visitas, con el campo en el JSON de ejemplo.
+
+## Miniaturas de los artículos con ruta relativa — 2026-12-03 (#521)
+
+- [x] Resolver la `preview` relativa (`/files/...`, `/sites/default/files/...`) contra `https://procomun.intef.es`, configurable con `--legacy-base-url` o `LEGACY_PROCOMUN_BASE_URL`.
+- [x] Admitir el host del portal en la descarga de miniaturas, con los límites existentes de tamaño, tipo y redirecciones.
+- [x] Pruebas sin red: mapeo, descarga con `fetch` simulado y flujo del importador con los artículos de los fixtures.
+
+## Visitas históricas de recursos y artículos — 2026-12-09 (#645)
+
+- [x] El mapper lee `visits` de los ODE y de los artículos; un valor no válido se ignora con aviso.
+- [x] Al reimportar, las visitas de origen se actualizan sin tocar las contadas en la plataforma nueva ni la fecha de edición.
+- [x] El informe cuenta los recursos cuyas visitas de origen cambian (`legacyViewsUpdated`).

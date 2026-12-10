@@ -1,0 +1,25 @@
+/* Píldoras de metadatos de la ficha de recurso y de la de colección (#646).
+   Antes en styles/resource-detail.css, que solo carga la ficha de recurso. */
+.meta-tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.meta-tag {
+	display: inline-block;
+	padding: 0.25rem var(--space-3);
+	background: var(--color-surface-container-lowest);
+	border: 1px solid var(--color-outline-variant);
+	border-radius: var(--radius-full);
+	font-size: 0.75rem;
+	cursor: pointer;
+	transition: border-color var(--transition-fast);
+}
+
+.meta-tag:hover {
+	border-color: var(--color-primary);
+}

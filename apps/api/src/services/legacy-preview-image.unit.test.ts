@@ -84,6 +84,16 @@ describe("isAllowedPreviewImageUrl", () => {
 		);
 		expect(isAllowedPreviewImageUrl("no es una url")).toBe(false);
 	});
+
+	test("admite procomun.intef.es y los hosts extra indicados (#521)", () => {
+		const url = "https://procomun.intef.es/files/articulos/a.png";
+		expect(isAllowedPreviewImageUrl(url)).toBe(true);
+		const other = "https://bancomultimedia.intef.es/files/articulos/a.png";
+		expect(isAllowedPreviewImageUrl(other)).toBe(false);
+		expect(isAllowedPreviewImageUrl(other, ["bancomultimedia.intef.es"])).toBe(
+			true,
+		);
+	});
 });
 
 describe("copyLegacyPreviewImage", () => {
@@ -231,6 +241,58 @@ describe("copyLegacyPreviewImage", () => {
 		expect(await readdir(path.join(storageDir, "thumbnails"))).toContainEqual(
 			expect.stringMatching(/\.jpg$/),
 		);
+	});
+
+	// #521: las previews de los artículos están en el portal Procomún.
+	describe("previews de artículos del portal Procomún (#521)", () => {
+		const ARTICLE =
+			"https://procomun.intef.es/sites/default/files/articulos/2026-11/dele.png";
+
+		test("descarga de procomun.intef.es", async () => {
+			const fetchFn = fakeFetch({ [ARTICLE]: () => new Response(PNG) });
+
+			const result = await copyLegacyPreviewImage(ARTICLE, {
+				storageDir,
+				fetch: fetchFn,
+			});
+
+			expect(result.ok && result.url.endsWith(".png")).toBe(true);
+		});
+
+		test("con otro dominio configurado, lo admite también en redirecciones", async () => {
+			const moved =
+				"https://bancomultimedia.intef.es/sites/default/files/articulos/dele.png";
+			const final = "https://bancomultimedia.intef.es/files/dele.gif";
+			const fetchFn = fakeFetch({
+				[moved]: () =>
+					new Response(null, {
+						status: 302,
+						headers: { Location: "/files/dele.gif" },
+					}),
+				[final]: () => new Response(GIF),
+			});
+
+			const result = await copyLegacyPreviewImage(moved, {
+				storageDir,
+				fetch: fetchFn,
+				extraHosts: ["BancoMultimedia.intef.es"],
+			});
+
+			expect(result.ok && result.url.endsWith(".gif")).toBe(true);
+			expect(fetchFn.calls).toEqual([moved, final]);
+		});
+
+		test("sin configurarlo, ese otro dominio no se descarga", async () => {
+			const fetchFn = fakeFetch({});
+
+			const result = await copyLegacyPreviewImage(
+				"https://bancomultimedia.intef.es/files/dele.png",
+				{ storageDir, fetch: fetchFn },
+			);
+
+			expect(result).toMatchObject({ ok: false, reason: "host no permitido" });
+			expect(fetchFn.calls).toEqual([]);
+		});
 	});
 });
 
