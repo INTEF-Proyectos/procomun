@@ -1,4 +1,5 @@
-import { beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, spyOn, test } from "bun:test";
+import * as repo from "@procomun/db/repository";
 import * as schema from "@procomun/db/schema";
 import { Hono } from "hono";
 import type { AuthEnv } from "../auth/middleware.ts";
@@ -102,16 +103,23 @@ async function addPublishedResource(createdBy: string) {
 	return id;
 }
 
-async function addMember(slug: string, userId: string) {
-	const { communityMembers, communities } = schema;
+async function communityIdBySlug(slug: string) {
 	const { eq } = await import("drizzle-orm");
 	const [row] = await getDb()
-		.db.select({ id: communities.id })
-		.from(communities)
-		.where(eq(communities.slug, slug));
+		.db.select({ id: schema.communities.id })
+		.from(schema.communities)
+		.where(eq(schema.communities.slug, slug));
+	return row?.id ?? "";
+}
+
+async function addMember(slug: string, userId: string) {
 	await getDb()
-		.db.insert(communityMembers)
-		.values({ communityId: row?.id ?? "", userId, role: "member" });
+		.db.insert(schema.communityMembers)
+		.values({
+			communityId: await communityIdBySlug(slug),
+			userId,
+			role: "member",
+		});
 }
 
 beforeAll(async () => {
@@ -151,6 +159,47 @@ describe("solicitar una comunidad (RF-010 a RF-013)", () => {
 			visibility: "secreta",
 		});
 		expect(res.status).toBe(400);
+	});
+
+	test("reserva el alias mine y no tapa «Mis comunidades» (#493)", async () => {
+		const rejected = await call("ana", "POST", base, {
+			title: "Comunidad reservada",
+			description: "No debe crearse.",
+			visibility: "public",
+			slug: "mine",
+		});
+		expect(rejected.status).toBe(400);
+		expect(
+			(
+				(await rejected.json()) as {
+					details: { field: string; message: string }[];
+				}
+			).details,
+		).toEqual([
+			{ field: "slug", message: expect.stringContaining("reservado") },
+		]);
+
+		const created = await requestCommunity("ana");
+		expect(
+			(await call("ana", "PATCH", `${base}/${created.slug}`, { slug: "mine" }))
+				.status,
+		).toBe(400);
+
+		// La ruta fija sigue respondiendo y un alias válido abre su ficha.
+		expect((await call("ana", "GET", `${base}/mine`)).status).toBe(200);
+		const valid = await requestCommunity("ana", {
+			slug: `${PREFIX}-docentes-fisica`,
+		});
+		expect((await call("ana", "GET", `${base}/${valid.slug}`)).status).toBe(
+			200,
+		);
+
+		// No deja solicitudes pendientes: el límite por cuenta es de todo el fichero.
+		for (const { id } of [created, valid]) {
+			expect(
+				(await call("admin", "DELETE", `/api/admin/communities/${id}`)).status,
+			).toBe(200);
+		}
 	});
 
 	test("una pendiente solo la ven quien la pidió y el admin, y no sale en el listado", async () => {
@@ -419,5 +468,63 @@ describe("miembros (RF-017, RF-018)", () => {
 			memberships: { slug: string }[];
 		};
 		expect(mine.memberships.map((row) => row.slug)).not.toContain(slug);
+	});
+});
+
+// #493: la ficha y el contenido se leen de una sola instantánea. Una petición
+// iniciada antes del cambio a privada no puede ver un enlace añadido después.
+describe("lecturas coherentes al cambiar la visibilidad (#493)", () => {
+	test("el listado de recursos no mezcla estados si la comunidad pasa a privada a mitad", async () => {
+		const { slug } = await approvedCommunity({ visibility: "public" });
+		await addMember(slug, USERS.bea.id);
+		const before = await addPublishedResource(USERS.ana.id);
+		const after = await addPublishedResource(USERS.ana.id);
+		expect(
+			(await call("ana", "PUT", `${base}/${slug}/resources/${before}`)).status,
+		).toBe(201);
+
+		const communityId = await communityIdBySlug(slug);
+		const turnPrivate = async () => {
+			const { eq } = await import("drizzle-orm");
+			await getDb()
+				.db.update(schema.communities)
+				.set({ visibility: "private" })
+				.where(eq(schema.communities.id, communityId));
+			await getDb()
+				.db.insert(schema.communityResources)
+				.values({ communityId, resourceId: after });
+		};
+
+		const original = repo.listCommunityResources;
+		let change: Promise<void> | undefined;
+		const spy = spyOn(repo, "listCommunityResources").mockImplementationOnce(
+			async (...args: Parameters<typeof original>) => {
+				change = turnPrivate();
+				// PGlite comparte una conexión: el cambio espera a que termine la
+				// lectura, como haría PostgreSQL con REPEATABLE READ.
+				await Promise.race([change, Bun.sleep(300)]);
+				return original(...args);
+			},
+		);
+		try {
+			const res = await call(null, "GET", `${base}/${slug}/resources`);
+			expect(res.status).toBe(200);
+			const body = (await res.json()) as { data: { id: string }[] };
+			expect(body.data.map((row) => row.id)).toEqual([before]);
+		} finally {
+			await change;
+			spy.mockRestore();
+		}
+
+		// Las peticiones nuevas ya ven el estado privado; los miembros siguen dentro.
+		expect((await call(null, "GET", `${base}/${slug}/resources`)).status).toBe(
+			403,
+		);
+		const member = await call("bea", "GET", `${base}/${slug}/resources`);
+		expect(member.status).toBe(200);
+		const memberBody = (await member.json()) as { data: { id: string }[] };
+		expect(memberBody.data.map((row) => row.id).sort()).toEqual(
+			[before, after].sort(),
+		);
 	});
 });

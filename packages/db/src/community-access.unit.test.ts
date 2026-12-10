@@ -242,6 +242,23 @@ describe("validateCommunityInput (#493)", () => {
 		).toEqual([{ field: "slug", message: expect.any(String) }]);
 	});
 
+	test("reserva los alias que tapan una ruta fija (#493)", () => {
+		for (const mode of ["create", "update"] as const) {
+			expect(
+				validateCommunityInput({ ...valid, slug: "mine" }, mode).errors,
+			).toEqual([
+				{
+					field: "slug",
+					message: expect.stringContaining("reservado"),
+				},
+			]);
+		}
+		expect(
+			validateCommunityInput({ ...valid, slug: "docentes-fisica" }, "create")
+				.valid,
+		).toBe(true);
+	});
+
 	test("rechaza títulos demasiado largos y portadas que no son URL", () => {
 		expect(
 			validateCommunityInput({ ...valid, title: "a".repeat(301) }, "create")

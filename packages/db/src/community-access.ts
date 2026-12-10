@@ -28,6 +28,11 @@ export const COMMUNITY_REJECTION_REASON_MAX_LENGTH = 2000;
 const COVER_URL_MAX_LENGTH = 2000;
 const SLUG_MAX_LENGTH = 200;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/**
+ * Alias que tapan una ruta fija de `/api/v1/communities/…`: una comunidad con
+ * ese slug sería inaccesible porque Hono resuelve antes `/mine`.
+ */
+const RESERVED_SLUGS = new Set(["mine"]);
 
 type Viewer = { id: string; role?: string | null } | null;
 
@@ -216,6 +221,11 @@ export function validateCommunityInput(
 			errors.push({
 				field: "slug",
 				message: "El alias solo admite minúsculas sin tildes, cifras y guiones",
+			});
+		} else if (RESERVED_SLUGS.has(b.slug)) {
+			errors.push({
+				field: "slug",
+				message: "Ese alias está reservado para una ruta de la plataforma",
 			});
 		}
 	}

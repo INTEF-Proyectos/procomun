@@ -55,9 +55,10 @@ function viewerOf(c: Context<AuthEnv>): Viewer {
 	return user ?? null;
 }
 
+type DrizzleDB = ReturnType<typeof getDb>["db"];
+
 /** Comunidad del slug con el rol de quien la pide, o null si no existe. */
-async function loadCommunity(c: Context<AuthEnv>) {
-	const db = getDb().db;
+async function loadCommunityFrom(db: DrizzleDB, c: Context<AuthEnv>) {
 	const community = await repo.getCommunityBySlug(
 		db,
 		c.req.param("slug") ?? "",
@@ -72,6 +73,10 @@ async function loadCommunity(c: Context<AuthEnv>) {
 		viewer,
 		role: (membership?.role ?? null) as CommunityMembershipRole | null,
 	};
+}
+
+async function loadCommunity(c: Context<AuthEnv>) {
+	return loadCommunityFrom(getDb().db, c);
 }
 
 function parseDate(value: string | undefined) {
@@ -205,28 +210,38 @@ communityRoutes.get("/:slug", async (c) => {
 });
 
 // Contenido (RF-008): 403 en una privada para quien no es miembro.
+// #493: comunidad, pertenencia y recursos se leen de la misma instantánea.
+// Si la comunidad pasa a privada a mitad, la respuesta sigue un solo estado y
+// nunca mezcla un enlace añadido después del cambio.
 communityRoutes.get("/:slug/resources", async (c) => {
-	const loaded = await loadCommunity(c);
-	if (
-		!loaded ||
-		!canViewCommunity(loaded.viewer, loaded.community, loaded.role)
-	) {
-		return c.json({ error: NOT_FOUND }, 404);
-	}
-	if (!canViewCommunityContent(loaded.viewer, loaded.community, loaded.role)) {
-		return c.json(
-			{ error: "El contenido de esta comunidad es solo para sus miembros" },
-			403,
-		);
-	}
 	const { limit, offset, search } = parsePagination(c);
-	return c.json(
-		await repo.listCommunityResources(getDb().db, loaded.community.id, {
-			search,
-			resourceType: c.req.query("type") || undefined,
-			limit,
-			offset,
-		}),
+	return getDb().db.transaction(
+		async (tx) => {
+			const loaded = await loadCommunityFrom(tx, c);
+			if (
+				!loaded ||
+				!canViewCommunity(loaded.viewer, loaded.community, loaded.role)
+			) {
+				return c.json({ error: NOT_FOUND }, 404);
+			}
+			if (
+				!canViewCommunityContent(loaded.viewer, loaded.community, loaded.role)
+			) {
+				return c.json(
+					{ error: "El contenido de esta comunidad es solo para sus miembros" },
+					403,
+				);
+			}
+			return c.json(
+				await repo.listCommunityResources(tx, loaded.community.id, {
+					search,
+					resourceType: c.req.query("type") || undefined,
+					limit,
+					offset,
+				}),
+			);
+		},
+		{ isolationLevel: "repeatable read", accessMode: "read only" },
 	);
 });
 
