@@ -304,3 +304,39 @@ Se midieron [Fallow](https://fallow.tools/docs/cli/mutation/) 3.55.0 y [mizchi/m
 **Hallazgo lateral.** La prueba en seco de `db` con los tests de la API rozaba los 5 min por defecto de Stryker y fallaba con la máquina cargada. Corregido en #683 con `dryRunTimeoutMinutes: 30`. Con la corrección, `validation.ts` termina en 10 min 30 s, con un 82,45 %.
 
 Ningún cambio de código en este apartado.
+
+## 13. Sin CI, modo por diff y fiabilidad de la puntuación (2026-12-09, #699)
+
+Cambios tras la revisión del stack:
+
+* **Se quita el workflow de CI.** Los motivos están en el ADR-0053, «Revisión 2026-12-09 (#699)». Las campañas se lanzan a mano siguiendo `.agents/skills/mutation-testing/SKILL.md`.
+* **Modo por diff:** `MUTATION_CHANGED=<rama>`.
+  * Sin cambios productivos respecto a la rama: «Ningún fichero productivo cambiado», código 0 y sin lanzar Stryker.
+  * Con una línea añadida a `apps/frontend/src/lib/password-strength.ts` (`MUTATION_CHANGED=HEAD`): solo `frontend`, con ese fichero; 44 mutantes, 100 % y 24 s.
+  * Tests: `selectChangedFiles` reparte los ficheros por componente y descarta tests, fixtures y exclusiones, y no se combina con `MUTATION_MUTATE`.
+* **Puntuación «Solo Killed» y aviso de resultados poco fiables.** El test parte de 6 `Killed` y 4 `Timeout`: da un 100 % oficial frente a un 60 % solo con `Killed`, y el resumen lo marca.
+* **Instantánea de PGlite** (ADR-0054, revisión de #699):
+  * solo se carga con `memory://`;
+  * se guarda en un directorio privado con permisos 0700;
+  * se regenera si está dañada.
+
+  El test de la instantánea cortada a la mitad falla sin la comprobación del gzip y pasa con ella. La comprobación cuesta 28 ms por proceso.
+
+## 14. Mutantes de `db` detectados solo con tests de la API (2026-12-10, #678)
+
+La comprobación de la sección 9 incluía los tests de `db`, así que no separaba lo que aportan los de la API. Esta usa solo tests de la API sobre `hasMinRole` (`packages/db/src/validation.ts`, línea 474), en una copia limpia de `main` (`f6522459`) con Bun 1.4.6:
+
+```sh
+MUTATION_MUTATE='packages/db/src/validation.ts:474-474' \
+MUTATION_TEST_FILES='apps/api/src/auth/roles.unit.test.ts,apps/api/src/routes/admin.unit.test.ts' \
+CI=1 make test-mutation-db
+```
+
+| | Killed | Survived | NoCoverage | Tests por mutante |
+|---|---:|---:|---:|---:|
+| Con preload | 7 | 1 | 0 | 1,00 |
+| Sin preload (quitando `--preload` de `bunArgs`) | 0 | 0 | 8 | 0,00 |
+
+* El superviviente (`"reader"` → `""`) es equivalente: `reader` vale 0 y la clave desconocida también cae a 0.
+* Ocho `NoCoverage` con 0 tests por mutante es la señal de que el preload no se ha cargado: los tests ejecutan el `packages/db` original y no el del sandbox.
+* El rango de líneas de Stryker es `fichero:inicio-fin`. Con `validation.ts:474` no selecciona ningún mutante y la campaña acaba en «Ningún mutante válido».

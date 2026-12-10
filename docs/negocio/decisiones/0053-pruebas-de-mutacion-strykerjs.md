@@ -170,3 +170,25 @@ Se propuso cambiar de motor para que las campañas fueran más rápidas y simple
   * con los mismos cinco módulos y los comandos de arriba;
   * comparando el tiempo de CPU, no solo el de reloj;
   * repitiendo cada ejecución en frío y con caché.
+
+## Revisión 2026-12-09: sin workflow de CI, a mano y por diff (#699)
+
+Se quita `.github/workflows/mutation-testing.yml`. Las campañas se lanzan a mano con `make test-mutation-*`, siguiendo el skill `.agents/skills/mutation-testing/`. Esto sustituye el punto «Workflow propio» de la Decisión.
+
+**Por qué:**
+
+* **Nadie actúa sobre el informe periódico.** No bloquea nada ni tiene umbral, y no lo tendrá hasta que las métricas sean fiables. Lo que aportó este trabajo fue revisar los supervivientes de un módulo y escribir los tests que faltaban, y eso se hace en una sesión, no en un cron.
+* **Una campaña completa apenas cabe.** Con 2 procesos, `db` ronda las 4 h, y el límite de un job es de 6 h. En el runner propio, además, ocupa durante horas la máquina del CI ordinario.
+* **Nunca se ejecutó:** el workflow no llegó a `main`.
+
+**Lo que lo sustituye:**
+
+* **Modo por diff** (`MUTATION_CHANGED=<rama>`, `make test-mutation-changed`). Muta solo los ficheros productivos cambiados respecto a la rama, cada uno con los tests de su componente.
+  * No reutiliza resultados, así que no tiene los problemas de invalidación del modo incremental.
+  * No detecta que alguien debilite los tests de código que no ha cambiado: para eso sigue haciendo falta una campaña completa de vez en cuando.
+  * Comprobado con `password-strength.ts`: muta solo ese fichero, 44 mutantes en 24 s. Sin cambios productivos, sale sin lanzar Stryker.
+* **Puntuación más fiable en el resumen:**
+  * una columna «Solo Killed», que no cuenta los `Timeout`;
+  * un aviso «Resultados poco fiables» cuando más del 10 % de los mutantes acaba en `Timeout` o en error de ejecución.
+
+**Cuándo volver a poner un workflow:** cuando haya un umbral obligatorio (#677) o un runner dedicado que no compita con el CI ordinario.

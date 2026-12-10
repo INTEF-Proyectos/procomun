@@ -10,7 +10,7 @@
 
 import { fileURLToPath } from "node:url";
 
-const TEST_FILE_EXCLUSIONS = [
+export const TEST_FILE_EXCLUSIONS = [
 	"!**/*.test.ts",
 	"!**/*.test.tsx",
 	"!**/test-fixtures/**",

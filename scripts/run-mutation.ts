@@ -2,6 +2,12 @@
  * Ejecuta las pruebas de mutación de uno o varios componentes (ADR-0053).
  *
  *   bun run scripts/run-mutation.ts <api|db|frontend|cli|thumbnailer|all> […]
+ *   MUTATION_CHANGED=main bun run scripts/run-mutation.ts [componentes]
+ *
+ * Con MUTATION_CHANGED solo muta los ficheros productivos cambiados respecto a
+ * esa rama (commits, cambios sin commit y ficheros nuevos), cada uno con los
+ * tests de su componente (#699). No reutiliza resultados: no es el modo
+ * incremental que descarta el ADR-0053.
  *
  * StrykerJS corre con Node desde tools/mutation (entorno aislado, con su propio
  * lockfile y TypeScript 6) y lanza `bun test` con @hughescr/stryker-bun-runner.
@@ -14,7 +20,7 @@
  * todavía: no hay umbral obligatorio hasta fijar la línea base.
  */
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -138,12 +144,33 @@ export function formatDuration(ms: number): string {
 }
 
 const METRIC_COLUMNS =
-	"| Puntuación | Sobre cubierto | Total | Killed | Survived | NoCoverage | Timeout | Error ejecución | Error compilación | Ignored |";
-const METRIC_SEPARATOR = "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|";
+	"| Puntuación | Solo Killed | Sobre cubierto | Total | Killed | Survived | NoCoverage | Timeout | Error ejecución | Error compilación | Ignored |";
+const METRIC_SEPARATOR =
+	"|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|";
+
+/**
+ * Puntuación contando solo las muertes confirmadas: un Timeout puede ser un
+ * bucle infinito real o lentitud de la máquina (#699).
+ */
+export function killedOnlyScore(m: MutationMetrics): number {
+	return m.totalValid > 0 ? (100 * m.killed) / m.totalValid : Number.NaN;
+}
+
+/** Timeouts y errores de ejecución frente a los mutantes que se ejecutaron. */
+function doubtfulMutants(m: MutationMetrics) {
+	return {
+		doubtful: m.timeout + m.runtimeErrors,
+		run: m.totalValid + m.runtimeErrors,
+	};
+}
+
+/** Más del 10 % de dudosos: la puntuación puede estar inflada por la carga. */
+const UNRELIABLE_RATIO = 0.1;
 
 function metricCells(m: MutationMetrics): string {
 	return [
 		formatScore(m.mutationScore),
+		formatScore(killedOnlyScore(m)),
 		formatScore(m.mutationScoreBasedOnCoveredCode),
 		m.totalMutants,
 		m.killed,
@@ -156,12 +183,12 @@ function metricCells(m: MutationMetrics): string {
 	].join(" | ");
 }
 
-/** Resumen Markdown de una ejecución (para $GITHUB_STEP_SUMMARY y el disco). */
+/** Resumen Markdown de una ejecución, que se guarda en el disco. */
 export function renderSummaryMarkdown(outcomes: readonly ComponentOutcome[]) {
 	const lines = [
 		"## Pruebas de mutación",
 		"",
-		"Puntuación = (Killed + Timeout) / (mutantes válidos), según StrykerJS. Los errores de ejecución y compilación no cuentan, ni los Ignored (mutantes estáticos, que se omiten por coste salvo con MUTATION_IGNORE_STATIC=false). Referencias orientativas, sin bloqueo: 60 % inicial, 80 % objetivo (ADR-0053).",
+		"Puntuación = (Killed + Timeout) / (mutantes válidos), según StrykerJS; «Solo Killed» no cuenta los Timeout. Los errores de ejecución y compilación no cuentan, ni los Ignored (mutantes estáticos, que se omiten por coste salvo con MUTATION_IGNORE_STATIC=false). Referencias orientativas, sin bloqueo: 60 % inicial, 80 % objetivo (ADR-0053).",
 		"",
 		`| Componente | Duración ${METRIC_COLUMNS}`,
 		`|---|---:${METRIC_SEPARATOR}`,
@@ -169,7 +196,7 @@ export function renderSummaryMarkdown(outcomes: readonly ComponentOutcome[]) {
 	for (const o of outcomes) {
 		const cells = o.metrics
 			? metricCells(o.metrics)
-			: Array(10).fill("—").join(" | ");
+			: Array(11).fill("—").join(" | ");
 		const name = o.infraError ? `${o.component} ⚠️` : o.component;
 		lines.push(`| ${name} | ${formatDuration(o.durationMs)} | ${cells} |`);
 	}
@@ -183,6 +210,23 @@ export function renderSummaryMarkdown(outcomes: readonly ComponentOutcome[]) {
 		);
 		for (const o of failures)
 			lines.push(`- **${o.component}**: ${o.infraError}`);
+	}
+
+	const unreliable = outcomes.filter((o) => {
+		if (o.infraError || !o.metrics) return false;
+		const { doubtful, run } = doubtfulMutants(o.metrics);
+		return run > 0 && doubtful / run > UNRELIABLE_RATIO;
+	});
+	if (unreliable.length > 0) {
+		lines.push("", "### Resultados poco fiables", "");
+		lines.push(
+			"Más del 10 % de los mutantes acabó en Timeout o en error de ejecución. La puntuación puede estar inflada por la carga de la máquina: mira «Solo Killed» o repite con menos procesos (MUTATION_CONCURRENCY).",
+			"",
+		);
+		for (const o of unreliable) {
+			const { doubtful, run } = doubtfulMutants(o.metrics as MutationMetrics);
+			lines.push(`- **${o.component}**: ${doubtful} de ${run}`);
+		}
 	}
 
 	const withErrors = outcomes.filter(
@@ -257,12 +301,55 @@ async function loadMetricsLibrary(rootDir: string): Promise<MetricsLibrary> {
 	return (await import(entry)) as MetricsLibrary;
 }
 
-async function loadComponentNames(rootDir: string): Promise<string[]> {
+type ComponentConfig = { mutate: string[] };
+
+async function loadComponents(rootDir: string) {
 	const entry = pathToFileURL(join(rootDir, TOOLS_DIR, "components.mjs")).href;
-	const { COMPONENTS } = (await import(entry)) as {
-		COMPONENTS: Record<string, unknown>;
+	return (await import(entry)) as {
+		COMPONENTS: Record<string, ComponentConfig>;
+		TEST_FILE_EXCLUSIONS: string[];
 	};
-	return Object.keys(COMPONENTS);
+}
+
+/**
+ * Reparte los ficheros cambiados entre los componentes cuyo `mutate` los
+ * incluye, sin tests ni exclusiones. Los componentes sin cambios no aparecen.
+ */
+export function selectChangedFiles(
+	changed: readonly string[],
+	components: Record<string, ComponentConfig>,
+	exclusions: readonly string[],
+): Record<string, string[]> {
+	const matches = (patterns: string[], file: string) =>
+		patterns.some((pattern) => new Bun.Glob(pattern).match(file));
+	const selection: Record<string, string[]> = {};
+	for (const [name, { mutate }] of Object.entries(components)) {
+		const include = mutate.filter((p) => !p.startsWith("!"));
+		const exclude = [...mutate, ...exclusions]
+			.filter((p) => p.startsWith("!"))
+			.map((p) => p.slice(1));
+		const files = changed.filter(
+			(file) => matches(include, file) && !matches(exclude, file),
+		);
+		if (files.length > 0) selection[name] = files;
+	}
+	return selection;
+}
+
+/** Ficheros cambiados respecto a `base`: commits, sin commit y nuevos. */
+function changedFiles(rootDir: string, base: string): string[] {
+	const git = (...args: string[]) => {
+		const result = spawnSync("git", args, { cwd: rootDir, encoding: "utf8" });
+		if (result.status !== 0) {
+			throw new Error(`git ${args.join(" ")}: ${result.stderr.trim()}`);
+		}
+		return result.stdout.split("\n").filter(Boolean);
+	};
+	const [mergeBase] = git("merge-base", base, "HEAD");
+	return [
+		...git("diff", "--name-only", "--diff-filter=d", mergeBase as string),
+		...git("ls-files", "--others", "--exclude-standard"),
+	];
 }
 
 function checkPrerequisites(rootDir: string) {
@@ -284,6 +371,7 @@ async function runComponent(
 	rootDir: string,
 	component: string,
 	metricsLibrary: MetricsLibrary,
+	extraEnv: Record<string, string> = {},
 ): Promise<ComponentOutcome> {
 	const reportDir = join(rootDir, MUTATION_DIR, "reports", component);
 	// Un informe de una ejecución anterior se leería como si fuera de esta.
@@ -297,7 +385,7 @@ async function runComponent(
 		{
 			cwd: rootDir,
 			stdio: "inherit",
-			env: { ...process.env, MUTATION_COMPONENT: component },
+			env: { ...process.env, ...extraEnv, MUTATION_COMPONENT: component },
 		},
 	);
 	const durationMs = Date.now() - startedAt;
@@ -329,6 +417,11 @@ export function checkMutateScope(
 	components: string[],
 	env: Record<string, string | undefined>,
 ): void {
+	if (env.MUTATION_CHANGED && env.MUTATION_MUTATE) {
+		throw new Error(
+			"MUTATION_CHANGED ya elige los ficheros a mutar: quita MUTATION_MUTATE.",
+		);
+	}
 	for (const name of ["MUTATION_MUTATE", "MUTATION_TEST_FILES"]) {
 		if (env[name] && components.length > 1) {
 			throw new Error(
@@ -340,15 +433,48 @@ export function checkMutateScope(
 
 async function main() {
 	const rootDir = process.cwd();
-	const available = await loadComponentNames(rootDir);
-	const components = resolveComponents(process.argv.slice(2), available);
+	const { COMPONENTS, TEST_FILE_EXCLUSIONS } = await loadComponents(rootDir);
+	const base = process.env.MUTATION_CHANGED;
+	const args = process.argv.slice(2);
+	let components = resolveComponents(
+		base && args.length === 0 ? ["all"] : args,
+		Object.keys(COMPONENTS),
+	);
 	checkMutateScope(components, process.env);
+
+	// Modo por diff: cada componente con sus ficheros cambiados (#699).
+	let scopes: Record<string, string[]> = {};
+	if (base) {
+		const selected = Object.fromEntries(
+			components.map((name) => [name, COMPONENTS[name] as ComponentConfig]),
+		);
+		scopes = selectChangedFiles(
+			changedFiles(rootDir, base),
+			selected,
+			TEST_FILE_EXCLUSIONS,
+		);
+		components = components.filter((name) => scopes[name]);
+		if (components.length === 0) {
+			console.log(`Ningún fichero productivo cambiado respecto a ${base}.`);
+			return;
+		}
+		for (const name of components) {
+			console.log(`${name}: ${scopes[name]?.join(", ")}`);
+		}
+	}
+
 	checkPrerequisites(rootDir);
 	const metricsLibrary = await loadMetricsLibrary(rootDir);
 
 	const outcomes: ComponentOutcome[] = [];
 	for (const component of components) {
-		const outcome = await runComponent(rootDir, component, metricsLibrary);
+		const scope = scopes[component];
+		const outcome = await runComponent(
+			rootDir,
+			component,
+			metricsLibrary,
+			scope ? { MUTATION_MUTATE: scope.join(",") } : {},
+		);
 		outcomes.push(outcome);
 		const reportDir = join(rootDir, MUTATION_DIR, "reports", component);
 		mkdirSync(reportDir, { recursive: true });
@@ -363,13 +489,12 @@ async function main() {
 		join(rootDir, MUTATION_DIR, "reports", "summary.md"),
 		summary,
 	);
-	if (process.env.GITHUB_STEP_SUMMARY) {
-		appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
-	}
 
 	console.log("");
 	for (const o of outcomes) {
-		const score = o.metrics ? formatScore(o.metrics.mutationScore) : "n/a";
+		const score = o.metrics
+			? `${formatScore(o.metrics.mutationScore)} (solo Killed: ${formatScore(killedOnlyScore(o.metrics))})`
+			: "n/a";
 		const status = o.infraError ? `FALLO: ${o.infraError}` : "ok";
 		console.log(
 			`${o.component}: ${score} en ${formatDuration(o.durationMs)} (${status})`,

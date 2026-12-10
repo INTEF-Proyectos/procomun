@@ -36,7 +36,8 @@
 		"test:mutation:db": "bun run scripts/run-mutation.ts db",
 		"test:mutation:frontend": "bun run paraglide:compile && bun run scripts/run-mutation.ts frontend",
 		"test:mutation:cli": "bun run scripts/run-mutation.ts cli",
-		"test:mutation:thumbnailer": "bun run scripts/run-mutation.ts thumbnailer"
+		"test:mutation:thumbnailer": "bun run scripts/run-mutation.ts thumbnailer",
+		"test:mutation:changed": "bun run paraglide:compile && bun run scripts/run-mutation.ts"
 	},
 	"workspaces": [
 		"apps/*",

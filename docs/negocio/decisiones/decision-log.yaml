@@ -441,6 +441,9 @@ ADR-0053:
     estable; la caché de Fallow no guarda timeout, flaky ni pending, y mutator
     hace la prueba en seco de todo el repositorio. El coste real era arrancar
     PGlite en cada proceso (ADR-0054).
+    Revisión 2026-12-09 (#699): sin workflow de CI. Campañas a mano con el
+    skill mutation-testing y modo por diff (MUTATION_CHANGED). El resumen
+    añade la puntuación solo con Killed y avisa si hay muchos Timeout.
 ADR-0054:
   title: "Instantánea del esquema de PGlite en los tests"
   status: Aceptado
