@@ -7,7 +7,7 @@
 	"devDependencies": {
 		"@hughescr/stryker-bun-runner": "1.8.3",
 		"@stryker-mutator/core": "10.1.1",
-		"mutation-testing-metrics": "3.8.4",
+		"mutation-testing-metrics": "3.9.0",
 		"typescript": "6.0.3"
 	}
 }
