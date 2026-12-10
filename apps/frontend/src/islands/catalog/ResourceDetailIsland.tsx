@@ -47,7 +47,7 @@ import {
 	SearchValueList,
 } from "./EducationalClassificationList.tsx";
 import "../../lib/paraglide-client.ts";
-import { embedRelayConfig } from "../../lib/embed-mode.ts";
+import { configuredEmbedMode } from "../../lib/embed-mode.ts";
 import {
 	buildPublicEmbedIframeCode,
 	CONTENT_IFRAME_SANDBOX,
@@ -470,7 +470,7 @@ export function ResourceDetailContent({
 				// listeners de message/scroll/resize y resuelve el iframe de contenido
 				// por identidad de ventana en cada mensaje).
 				if (w.exeEmbedRelay && !w.__exeEmbedRelayReady) {
-					w.exeEmbedRelay.init(embedRelayConfig());
+					w.exeEmbedRelay.init({ mode: configuredEmbedMode() });
 					w.__exeEmbedRelayReady = true;
 				}
 				// El host de vídeo interactivo es por-iframe: se engancha al montar y se

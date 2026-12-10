@@ -17,6 +17,13 @@ let packageBase = "";
 let packageUrl = "";
 const PADLET = "https://padlet.com/embed/ix8ogfabl3vbz7wt/slideshow";
 const YOUTUBE = "https://www.youtube.com/embed/dQw4w9WgXcQ";
+// #674: hosts que solo se parecen a YouTube y YouTube por http. El relay del padre
+// no debe promoverlos a reproductor.
+const LOOKALIKES = [
+	"https://youtube.com.evil.example/embed/dQw4w9WgXcQ",
+	"https://evilyoutube.com/embed/dQw4w9WgXcQ",
+	"http://www.youtube.com/embed/dQw4w9WgXcQ",
+];
 // Código adaptable de Canva (#427): contenedor de alto 0 que reserva el hueco
 // con padding-top y el <iframe> posicionado encima.
 const CANVA = `<div id="canva" style="position:relative;width:100%;height:0;padding-top:141.4%;overflow:hidden"><iframe style="position:absolute;width:100%;height:100%;top:0;left:0;border:none" src="https://www.canva.com/design/DAG/view?embed"></iframe></div>`;
@@ -31,6 +38,11 @@ test.beforeAll(async () => {
 	await writeFile(
 		path.join(packageDir, "index.html"),
 		`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Paquete</title></head><body><iframe width="400" height="300" src="content/mapa.pdf"></iframe><iframe width="560" height="315" src="${YOUTUBE}"></iframe><iframe src="${PADLET}"></iframe>${CANVA}</body></html>`,
+	);
+	// Página aparte para #674, para no alterar el reparto del paquete principal.
+	await writeFile(
+		path.join(packageDir, "parecidos.html"),
+		`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Parecidos</title></head><body><iframe width="560" height="315" src="${YOUTUBE}"></iframe>${LOOKALIKES.map((src) => `<iframe width="560" height="315" src="${src}"></iframe>`).join("")}</body></html>`,
 	);
 	await writeFile(
 		path.join(packageDir, "content", "mapa.pdf"),
@@ -48,6 +60,9 @@ test.beforeEach(async ({ context }) => {
 		"https://padlet.com/**",
 		"https://*.youtube-nocookie.com/**",
 		"https://*.youtube.com/**",
+		"https://youtube.com.evil.example/**",
+		"https://evilyoutube.com/**",
+		"http://www.youtube.com/**",
 	]) {
 		await context.route(pattern, (route) =>
 			route.fulfill({ contentType: "text/html", body: "<p>externo</p>" }),
@@ -55,7 +70,7 @@ test.beforeEach(async ({ context }) => {
 	}
 });
 
-async function openResourceWithPackage(page: Page) {
+async function openResourceWithPackage(page: Page, previewUrl = packageUrl) {
 	await page.route(
 		`**/api/v1/resources/${PUBLISHED_RESOURCE.slug}`,
 		async (route) => {
@@ -65,7 +80,7 @@ async function openResourceWithPackage(page: Page) {
 				response,
 				json: {
 					...json,
-					elpxPreview: { ...json.elpxPreview, previewUrl: packageUrl },
+					elpxPreview: { ...json.elpxPreview, previewUrl },
 				},
 			});
 		},
@@ -106,6 +121,33 @@ test("en la ficha el YouTube lo trata el artefacto, no la fachada", async ({
 			'a.procomun-embed-facade[data-procomun-embed-url*="youtube"]',
 		),
 	).toHaveCount(0);
+	// El padre lo abre con la URL canónica de youtube-nocookie.
+	await expect(
+		page.locator(
+			"iframe[data-exe-embed-player][src='https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ']",
+		),
+	).toHaveCount(1);
+});
+
+test("en la ficha los hosts parecidos a YouTube y el http no llegan a reproductor (#674)", async ({
+	page,
+}) => {
+	await openResourceWithPackage(page, `${packageBase}parecidos.html`);
+
+	// El YouTube auténtico sí se promueve; así se sabe que el relay está activo.
+	await expect(
+		page.locator(
+			"iframe[data-exe-embed-player][src='https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ']",
+		),
+	).toHaveCount(1);
+	await expect(page.locator("iframe[data-exe-embed-player]")).toHaveCount(1);
+	for (const src of LOOKALIKES) {
+		await expect(
+			page.locator(
+				`iframe[data-exe-embed-player][src*="${new URL(src).host}"]`,
+			),
+		).toHaveCount(0);
+	}
 });
 
 test("en la ficha Padlet y Canva quedan como «Ver contenido de…»", async ({

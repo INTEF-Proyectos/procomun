@@ -23,23 +23,3 @@ export function configuredEmbedMode(): EmbedMode {
 	const env = import.meta.env as Record<string, string | undefined> | undefined;
 	return resolveEmbedMode(env?.PUBLIC_EXELEARNING_EMBED_MODE);
 }
-
-/**
- * Hosts que el relay promueve en modo 'strict'. Son las URL que reconstruye desde
- * {provider, objectId} y las de inserción que acepta su rama estricta. Sin esta lista,
- * 'strict' no abre ningún vídeo: el relay no tiene lista propia.
- */
-export const STRICT_EMBED_HOSTS = [
-	"www.youtube-nocookie.com",
-	"youtube-nocookie.com",
-	"www.youtube.com",
-	"youtube.com",
-	"player.vimeo.com",
-	"www.dailymotion.com",
-	"mediateca.educa.madrid.org",
-] as const;
-
-/** Configuración de `exeEmbedRelay.init()` para este despliegue. */
-export function embedRelayConfig(): { mode: EmbedMode; whitelist: string[] } {
-	return { mode: configuredEmbedMode(), whitelist: [...STRICT_EMBED_HOSTS] };
-}
