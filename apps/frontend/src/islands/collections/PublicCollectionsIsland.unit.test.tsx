@@ -8,6 +8,10 @@ import type {
 } from "../../lib/api-client.ts";
 import { overwriteGetLocale } from "../../paraglide/runtime.js";
 import {
+	COLLECTION_DEFAULT_COVER_PATH,
+	collectionCoverStyle,
+} from "../../ui/CollectionCard.tsx";
+import {
 	activeFilterCount,
 	CollectionDetailContent,
 	collectionsCountLabel,
@@ -409,4 +413,33 @@ test("sin relacionadas no aparece el bloque (#610)", () => {
 	expect(
 		renderCollectionDetail({}, 0, {}, { data: [], sameAuthor: [], limit: 6 }),
 	).not.toContain("También te puede interesar");
+});
+
+describe("portada predeterminada de las colecciones (#607)", () => {
+	test("sin portada propia usa la imagen predeterminada fija, no el degradado azul", () => {
+		for (const cover of [null, undefined, "", "   "]) {
+			const style = collectionCoverStyle(cover);
+			expect(style.backgroundImage).toContain(COLLECTION_DEFAULT_COVER_PATH);
+			expect(style.backgroundImage).not.toContain("#0f4ccf");
+		}
+	});
+
+	test("con portada propia muestra esa y no la predeterminada", () => {
+		const style = collectionCoverStyle("https://example.org/portada.jpg");
+		expect(style.backgroundImage).toContain("https://example.org/portada.jpg");
+		expect(style.backgroundImage).not.toContain(COLLECTION_DEFAULT_COVER_PATH);
+	});
+
+	test("la portada predeterminada no depende de los recursos de la colección", () => {
+		const first = renderCollectionDetail({ thumbnailUrl: "/a.png" });
+		const second = renderCollectionDetail({
+			resourceId: "res-2",
+			thumbnailUrl: "/b.png",
+		});
+		const hero = (html: string) =>
+			html.match(/<header class="collection-detail-hero"[^>]*>/)?.[0] ?? "";
+		expect(hero(first)).toContain(COLLECTION_DEFAULT_COVER_PATH);
+		expect(hero(first)).toBe(hero(second));
+		expect(hero(first)).not.toContain("/a.png");
+	});
 });
