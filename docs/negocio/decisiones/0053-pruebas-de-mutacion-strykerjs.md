@@ -77,3 +77,96 @@ Se adopta la **opción C**: StrykerJS 10.1.1 con `@hughescr/stryker-bun-runner` 
 
 * Ejecución, interpretación de informes, gestión de supervivientes y cómo añadir un componente: `docs/operaciones/mutation-testing.md`.
 * Pendiente para iteraciones futuras: umbral de no regresión por componente, islas del frontend y evaluación del modo incremental cuando Stryker o el runner invaliden por imports.
+
+## Revisión 2026-12-09: Fallow y mutator evaluados y descartados (#695)
+
+Se propuso cambiar de motor para que las campañas fueran más rápidas y simples. Se probaron dos alternativas que admiten `bun test`:
+
+* [Fallow](https://fallow.tools/docs/cli/mutation/) 3.55.0, con su runner propio `bun-test`.
+* [mizchi/mutator](https://github.com/mizchi/mutator) 0.5.7, con su adaptador experimental para Bun.
+
+**Decisión: se sigue con StrykerJS.** Fue más rápido en todos los módulos medidos y sus resultados fueron estables. El cuello de botella era el arranque de PGlite en cada proceso de test, no el motor: se resolvió aparte con una instantánea del esquema (#694, ADR-0054), que acelera Stryker y Fallow por igual.
+
+### Cómo se midió
+
+* **Entorno:**
+  * Commit `eca34732` en un worktree aislado.
+  * Apple Silicon con 10 núcleos, Bun 1.4.6 y Node 26.14.
+  * 4 procesos en los tres motores, uno detrás de otro.
+* **Carga y tiempos:** la máquina tenía otros contenedores Docker, con una carga de 4 a 88. Los tiempos de reloj están inflados, así que también se anota el tiempo de CPU (usuario + sistema, de `/usr/bin/time -l`).
+* **Fallow**, en frío y con su caché:
+  * `fallow mutation --allow-side-effects --concurrency 4 --setup-timeout 20m --format json <fichero>`.
+  * `--allow-side-effects` hace que genere los mismos mutantes que Stryker en las funciones que escriben en disco o en la base de datos.
+* **Stryker:** `MUTATION_MUTATE=<fichero> MUTATION_CONCURRENCY=4 CI=1 bun run scripts/run-mutation.ts <componente>`.
+* **Puntuación de Fallow:** no cuenta los `no_coverage`. Para compararla con la de Stryker, aquí se cuentan.
+
+### Resultados sin instantánea de PGlite
+
+| Módulo (mutantes Stryker / Fallow) | Stryker | Fallow en frío | Fallow con caché |
+|---|---|---|---|
+| `frontend/src/lib/password-strength.ts` (44 / 47) | 37 s · 168 s CPU · 100 % | 52 s · 250 s CPU · 91,49 % | 1 s |
+| `api/src/auth/permissions.ts` (53 / 52, todos estáticos) | con `ignoreStatic`: 37 s, todos `Ignored`; sin él: **1 min 33 s · 221 s CPU · 100 %** | 30 min 40 s · 7470 s CPU · 77,08 % (4 `flaky`) | 10 min 17 s · 71,15 % |
+| `api/src/services/elpx-safe-extract.ts` (341 / 311) | suite entera: 1 min 54 s, 281 `Ignored` (runner#10); solo sus tests: **4 min 18 s · 1170 s CPU · 92,31 %** | 27 min 4 s · 4797 s CPU · 99,04 % | 17 min 15 s (1 `timeout` repetido) |
+| `db/src/validation.ts` (867 / 807) | **10 min 30 s · 2847 s CPU · 82,45 %** (sin `dryRunTimeoutMinutes` fallaba: la prueba en seco pasaba de los 5 min por defecto de Stryker; corregido en #683) | 53 min 40 s · 15 786 s CPU · 83,92 %, 10 `pending` | 55 min 57 s, 6 `pending`, 4 `flaky` |
+| `cli/src/commands/import-legacy-procomun.ts` (1017 / 818) | 12 min 12 s · 4339 s CPU · 74,63 % | 19 min 50 s · 5066 s CPU · 74,94 % | 17 s |
+
+### Con la instantánea de PGlite (#694)
+
+| Módulo | Stryker | Fallow en frío |
+|---|---|---|
+| `elpx-safe-extract.ts` | **55 s** · 315 s CPU · 92,31 % | 48 min 44 s · 9071 s CPU · 92,08 %, 8 `flaky` |
+| `import-legacy-procomun.ts` | **6 min 16 s** · 1988 s CPU · 74,53 % | 9 min 29 s · 2825 s CPU · 74,94 % |
+| `permissions.ts` | (1 min 33 s sin instantánea) | 7 min 11 s · 2139 s CPU · 71,15 %, sin `flaky` |
+
+### Por qué se descarta Fallow
+
+* **Más lento en los módulos con base de datos.**
+  * Lanza un proceso de Bun por fichero de test y mutante.
+  * Un mutante de `permissions.ts` alcanza 37 ficheros de test y uno de `validation.ts`, 118. Cada proceso arrancaba PGlite.
+  * Stryker ejecuta los tests de un mutante en un solo proceso.
+* **La caché no sirve donde más falta.**
+  * Solo guarda `killed` y `survived` confirmados. Nunca guarda `timeout`, `flaky` ni `pending`, que son justo los mutantes más lentos.
+  * En `validation.ts` la segunda ejecución, con 773 aciertos de caché, tardó más que la primera.
+  * Solo ayuda cuando todos los mutantes acaban limpios: 1 s en `password-strength.ts` y 17 s en `import-legacy-procomun.ts`.
+* **Resultados inestables bajo carga.**
+  * `permissions.ts` dio 77,08 % y luego 71,15 %.
+  * `elpx-safe-extract.ts` dio 99,04 % sin instantánea y 92,08 % con ella, con 22 supervivientes como Stryker. El 99 % venía probablemente de tests que fallaban por la carga y Fallow contaba como muertes.
+  * Varias ejecuciones acabaron con mutantes `flaky`.
+* **Ajustes que no son los de por defecto:**
+  * `validation.ts` no termina sin `--setup-timeout` mayor de 2 min.
+  * El límite de 3 min por mutante deja mutantes `pending` (resultado `partial`).
+  * Por defecto omite los mutantes de funciones con efectos (24 en `elpx-safe-extract.ts`, 51 en `import-legacy-procomun.ts`, 4181 en todo el repositorio). Para medirlos hay que pasar `--allow-side-effects`.
+* **Otros mutantes.**
+  * Muta las cadenas de `statement` en `permissions.ts`. Solo declaran nombres de acciones, así que sus 15 supervivientes son casi seguro equivalentes. Stryker no muta esas líneas.
+  * `--all` planifica 28 948 mutantes, frente a los 13 524 de la campaña de Stryker: incluye `scripts/` y todo el frontend. No tiene claves de configuración para incluir o excluir ficheros; se limita pasando rutas.
+* **Madurez:** 3.55, de 2026, con versiones casi diarias.
+
+**Lo que Fallow hace mejor, por si se reevalúa:**
+
+* Sin TypeScript 6 ni runner comunitario.
+* Resuelve los imports entre workspaces sin preload: 657 de los 668 mutantes muertos de `validation.ts` los mataron tests de la API.
+* No le afecta runner#10.
+* Mide los mutantes estáticos.
+* Trae modo por diff (`--changed-since`), presupuesto de tiempo y un plan sin ejecutar nada (`--plan`, menos de 1 s para todo el repositorio).
+
+### Por qué se descarta mutator
+
+* **Prueba en seco de todo el repositorio.** Para mutar un fichero ejecutó los 270 ficheros de test (651 s) y salió con código 4. Fuerza `--timeout=5000`, `--isolate` y ficheros en paralelo, y con eso fallan 37 tests de PGlite sin mutantes.
+* **Limitado a `apps/frontend/src/lib`** (con `--bun-config` y `root`), `password-strength.ts` tardó 116 s, frente a los 23–52 s de Fallow y los 37 s de Stryker.
+* **No genera los `>=`→`==`** que Fallow sí genera.
+* **Otros inconvenientes:**
+  * Necesita Node 24 o posterior.
+  * Deja una carpeta `.mutator/` sin ignorar.
+
+### Cuándo reevaluar
+
+* **Fallow:**
+  * cuando reutilice un proceso de Bun para varios ficheros o mutantes;
+  * o cuando guarde en caché los `timeout`.
+* **Cualquier alternativa, si Stryker o el runner se bloquean:**
+  * stryker-js#6111 sin mezclar, que obliga a mantener TypeScript 6 (#676);
+  * el runner sin mantenimiento.
+* **Cómo repetir la medida:**
+  * con los mismos cinco módulos y los comandos de arriba;
+  * comparando el tiempo de CPU, no solo el de reloj;
+  * repitiendo cada ejecución en frío y con caché.

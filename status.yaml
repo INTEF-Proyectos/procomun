@@ -5887,3 +5887,26 @@ tasks:
       con loadDataDir. Un fichero de test arranca en 0,3 s en vez de 0,9 s;
       Stryker en elpx-safe-extract pasa de 4 min 18 s a 55 s y en
       import-legacy de 12 min 12 s a 6 min 16 s, mismas puntuaciones.
+  T-2026-12-09-18142633:
+    date: 2026-12-09
+    agent: "evaluacion-tecnologica"
+    task: "Evaluación de Fallow y mizchi/mutator frente a StrykerJS para las pruebas de mutación (#695)"
+    status: Done
+    related: ["#695", "#694", "#674", "ADR-0053", "ADR-0054"]
+    notes: >
+      Medidos cinco módulos en frío, con caché y con la instantánea de PGlite.
+      Stryker fue más rápido en todos y estable; Fallow lanza un proceso por
+      fichero de test y mutante, y su caché no guarda timeout, flaky ni
+      pending. mutator hace la prueba en seco de todo el repositorio. Ambos
+      descartados; criterios de reevaluación en el ADR-0053.
+  T-2026-12-09-19542075:
+    date: 2026-12-09
+    agent: "evaluacion-tecnologica"
+    task: "Decidir entre el preload de workspaces y inPlace de Stryker (#695)"
+    status: Done
+    related: ["#695", "#678", "ADR-0053", "ADR-0055"]
+    notes: >
+      inPlace da el mismo resultado que el preload (63,56 %, 525 muertes en
+      validation.ts con un test de la API; 0 % sin ninguno de los dos), pero
+      muta los ficheros reales durante la campaña. Se mantiene el sandbox con
+      el preload.
