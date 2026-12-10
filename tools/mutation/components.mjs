@@ -10,7 +10,7 @@
 
 import { fileURLToPath } from "node:url";
 
-const TEST_FILE_EXCLUSIONS = [
+export const TEST_FILE_EXCLUSIONS = [
 	"!**/*.test.ts",
 	"!**/*.test.tsx",
 	"!**/test-fixtures/**",
@@ -106,6 +106,14 @@ const WORKSPACE_PRELOAD = fileURLToPath(
  */
 const DEFAULT_MAX_CHILD_RSS = 4_000_000_000;
 
+/** Patrones separados por comas; las de un `{ts,tsx}` no cuentan. @param {string} value */
+function splitPatterns(value) {
+	return value
+		.split(/,(?![^{]*\})/)
+		.map((pattern) => pattern.trim())
+		.filter(Boolean);
+}
+
 /** @param {string | undefined} value @param {number} fallback */
 function positiveInt(value, fallback) {
 	const parsed = Number.parseInt(value ?? "", 10);
@@ -138,15 +146,18 @@ export function buildStrykerOptions(name, env = process.env) {
 		mutate: [
 			...(env.MUTATION_MUTATE
 				? [
-						...env.MUTATION_MUTATE.split(/,(?![^{]*\})/)
-							.map((pattern) => pattern.trim())
-							.filter(Boolean),
+						...splitPatterns(env.MUTATION_MUTATE),
 						...component.mutate.filter((pattern) => pattern.startsWith("!")),
 					]
 				: component.mutate),
 			...TEST_FILE_EXCLUSIONS,
 		],
-		testFiles: component.testFiles,
+		// MUTATION_TEST_FILES sustituye los tests del componente (mismo formato).
+		// Sirve para medir un fichero solo con sus tests cuando el runner pierde
+		// la cobertura por test (#681, ver docs/operaciones/mutation-testing.md).
+		testFiles: env.MUTATION_TEST_FILES
+			? splitPatterns(env.MUTATION_TEST_FILES)
+			: component.testFiles,
 		// El sandbox es una copia del repositorio. Solo hace falta lo que los
 		// tests cargan: fuera local-data (miles de ficheros sin versionar), el
 		// editor de eXeLearning, docs y los artefactos generados.

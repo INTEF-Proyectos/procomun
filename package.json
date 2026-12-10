@@ -36,7 +36,8 @@
 		"test:mutation:db": "bun run scripts/run-mutation.ts db",
 		"test:mutation:frontend": "bun run paraglide:compile && bun run scripts/run-mutation.ts frontend",
 		"test:mutation:cli": "bun run scripts/run-mutation.ts cli",
-		"test:mutation:thumbnailer": "bun run scripts/run-mutation.ts thumbnailer"
+		"test:mutation:thumbnailer": "bun run scripts/run-mutation.ts thumbnailer",
+		"test:mutation:changed": "bun run paraglide:compile && bun run scripts/run-mutation.ts"
 	},
 	"workspaces": [
 		"apps/*",
@@ -50,7 +51,7 @@
 		"typescript": "7.0.2"
 	},
 	"dependencies": {
-		"@electric-sql/pglite": "0.6.1",
+		"@electric-sql/pglite": "0.6.2",
 		"drizzle-orm": "^0.45.4"
 	}
 }

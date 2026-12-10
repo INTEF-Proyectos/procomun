@@ -5776,6 +5776,17 @@ tasks:
       scripts/mutation-workspace-preload.ts lleva @procomun/* a la copia del
       sandbox. db pasa del 50,06 % al 75,96 % (48 min 47 s). Pendiente: la fuga
       asíncrona de elpx-fixtures.unit.test.ts que el runner señala.
+  T-2026-12-09-08223254:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "Pruebas de mutación: elpx-safe-extract.ts reforzado con ZIP forjados y sin errores de ejecución en import-legacy-procomun (#681)"
+    status: Done
+    related: ["#681", "#674", "ADR-0053"]
+    notes: >
+      Los 281 «estáticos» eran cobertura por test perdida por el runner tras
+      un beforeAll de elpx-fixtures; MUTATION_TEST_FILES lo esquiva.
+      elpx-safe-extract.ts pasa del 63,91 % al 92,31 %; los 15 RuntimeError
+      de la CLI pasan a 0.
   T-2026-12-09-18195856:
     date: 2026-12-09
     agent: "frontend-ux-accesibilidad + qa-validacion"
@@ -5879,3 +5890,71 @@ tasks:
       áreas o etapa, palabras clave, mismo autor; relleno con las más
       visitadas. Solo publicadas y nunca la actual; el usuario del importador
       no cuenta como autor. Sin migración.
+  T-2026-12-10-13535765:
+    date: 2026-12-10
+    agent: "qa-validacion"
+    task: "Validar la integración de la PR #684 con main"
+    status: Done
+    related: ["#684", "#681", "#683", "ADR-0053"]
+    notes: >
+      La integración conserva el historial y las pruebas de extracción de
+      .elpx, importación y ejecución de Stryker. Pasan 206 pruebas
+      dirigidas con Bun 1.4.5, tipos y Biome.
+  T-2026-12-09-18090861:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "Los tests cargan una instantánea del esquema de PGlite en vez de arrancarlo desde cero (#694)"
+    status: Done
+    related: ["#694", "#674", "ADR-0054", "ADR-0053"]
+    notes: >
+      apps/api/src/test-pglite-snapshot.ts crea la instantánea una vez por
+      máquina (clave: SQL de createTables y versión de PGlite) y db.ts la carga
+      con loadDataDir. Un fichero de test arranca en 0,3 s en vez de 0,9 s;
+      Stryker en elpx-safe-extract pasa de 4 min 18 s a 55 s y en
+      import-legacy de 12 min 12 s a 6 min 16 s, mismas puntuaciones.
+  T-2026-12-09-18142633:
+    date: 2026-12-09
+    agent: "evaluacion-tecnologica"
+    task: "Evaluación de Fallow y mizchi/mutator frente a StrykerJS para las pruebas de mutación (#695)"
+    status: Done
+    related: ["#695", "#694", "#674", "ADR-0053", "ADR-0054"]
+    notes: >
+      Medidos cinco módulos en frío, con caché y con la instantánea de PGlite.
+      Stryker fue más rápido en todos y estable; Fallow lanza un proceso por
+      fichero de test y mutante, y su caché no guarda timeout, flaky ni
+      pending. mutator hace la prueba en seco de todo el repositorio. Ambos
+      descartados; criterios de reevaluación en el ADR-0053.
+  T-2026-12-09-19542075:
+    date: 2026-12-09
+    agent: "evaluacion-tecnologica"
+    task: "Decidir entre el preload de workspaces y inPlace de Stryker (#695)"
+    status: Done
+    related: ["#695", "#678", "ADR-0053", "ADR-0055"]
+    notes: >
+      inPlace da el mismo resultado que el preload (63,56 %, 525 muertes en
+      validation.ts con un test de la API; 0 % sin ninguno de los dos), pero
+      muta los ficheros reales durante la campaña. Se mantiene el sandbox con
+      el preload.
+  T-2026-12-09-22070673:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "Pruebas de mutación a mano y por diff, sin workflow de CI (#699)"
+    status: Done
+    related: ["#699", "#694", "#677", "ADR-0053", "ADR-0054"]
+    notes: >
+      Quitado mutation-testing.yml. Nuevo MUTATION_CHANGED (make
+      test-mutation-changed) y skill .agents/skills/mutation-testing. El
+      resumen añade «Solo Killed» y avisa si más del 10 % son Timeout o
+      errores. La instantánea de PGlite solo se carga con memory://, vive en un
+      directorio 0700 y se regenera si está dañada.
+  T-2026-12-10-15240602:
+    date: 2026-12-10
+    agent: "qa-validacion"
+    task: "Comprobación de mutantes de db solo con tests de la API (#678)"
+    status: Done
+    related: ["#678", "#683", "ADR-0053"]
+    notes: >
+      hasMinRole (validation.ts:474-474) con roles.unit.test.ts y
+      admin.unit.test.ts: 7 Killed, 1 Survived equivalente, 0 NoCoverage. Sin el
+      preload, 8 NoCoverage. Anotado en validation.md §14 y la sintaxis de rango
+      de líneas en la guía de operaciones.
