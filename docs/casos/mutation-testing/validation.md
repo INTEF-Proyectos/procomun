@@ -173,3 +173,25 @@ El `crc32` propio de `apps/cli/src/commands/generate-elpx.ts` se sustituye por `
 | `generate-elpx.ts` | 21,77 % | 23,48 % | 372 | 81 | 264 | 27 |
 
 Casi todos los supervivientes están en el texto de los mensajes de progreso y en el contenido de las páginas de demo, que ningún test comprueba. Es el generador de datos de demo de la semilla. No se refuerzan sus tests en este cambio.
+
+## 9. Tests de la API en `db` (2026-12-09, #678)
+
+En el sandbox, el enlace de `@procomun/db` apuntaba al `packages/db` original. `scripts/mutation-workspace-preload.ts` es un plugin de Bun que se carga con `--preload` en todos los componentes y lleva `@procomun/*` a la copia mutada. Fuera del sandbox no cambia nada. Con él, `db` se mide también con los tests de la API.
+
+**Comprobación acotada.** `validation.ts`, con los tests de `db` y los dos de la API que lo prueban:
+
+| | Puntuación | NoCoverage |
+|---|---:|---:|
+| Sin preload | 0,97 % | 817 |
+| Con preload | 67,92 % | 147 |
+
+**Campaña completa de `db`** (tests de `db` y de toda la API, 4 workers, `CI=1`):
+
+| | Puntuación | Sobre cubierto | Killed | Survived | NoCoverage | Timeout | Ignored | Duración | RSS máx. |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Antes (sección 2) | 50,06 % | 79,87 % | 1799 | 455 | 1346 | 6 | 176 | 39 min 16 s | — |
+| Después | 75,96 % | 84,22 % | 2537 | 476 | 328 | 4 | 437 | 48 min 47 s | 2,72 GB |
+
+* **`validation.ts`:** pasa al 82,45 % (681 Killed de 867).
+* **Más `Ignored` (176 → 437).** Algunos tests de la API usan `packages/db` fuera de un test (al importar o entre tests). Esos mutantes, sin cobertura por test, cuentan como estáticos. El runner avisa de que `apps/api/src/services/elpx-fixtures.unit.test.ts` deja trabajo asíncrono corriendo tras sus tests y de que la atribución de 165 mutantes puede no ser exacta. `elpx-metadata.ts` baja al 73,68 % (68 `Ignored`) por eso. Queda pendiente localizar esa fuga en el test.
+* **Test que dependía del orden.** En la primera ejecución, la prueba en seco falló en `packages/db/src/repository/uploads.unit.test.ts`. Ese test usaba los usuarios compartidos `"1"` y `"system"`, y daba por hecho que no tenían subidas. Fuera de Stryker no se reprodujo en ningún orden, pero el test dependía de un estado compartido. Ahora crea un usuario propio en cada test.

@@ -5766,6 +5766,16 @@ tasks:
       Test nuevo con unzip -t sobre un .elpx de demo. generate-elpx.ts,
       medido aparte: 21,77 % (372 mutantes), casi todos los supervivientes en
       textos de progreso y contenido de demo.
+  T-2026-12-09-07390214:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "Pruebas de mutación: los tests de la API cuentan para packages/db con un preload de workspaces (#678)"
+    status: Done
+    related: ["#678", "#674", "ADR-0053"]
+    notes: >
+      scripts/mutation-workspace-preload.ts lleva @procomun/* a la copia del
+      sandbox. db pasa del 50,06 % al 75,96 % (48 min 47 s). Pendiente: la fuga
+      asíncrona de elpx-fixtures.unit.test.ts que el runner señala.
   T-2026-12-09-18195856:
     date: 2026-12-09
     agent: "frontend-ux-accesibilidad + qa-validacion"
@@ -5832,3 +5842,15 @@ tasks:
       La integración conserva el historial y el uso de zlib.crc32 en
       el generador de .elpx. Pasan 465 pruebas de la CLI y los scripts,
       incluida la comprobación de CRC con unzip. Tipos y Biome en verde.
+  T-2026-12-10-13403902:
+    date: 2026-12-10
+    agent: "qa-validacion"
+    task: "Validar la integración de la PR #683 con main"
+    status: Done
+    related: ["#683", "#678", "#682", "ADR-0053"]
+    notes: >
+      La integración conserva el historial y la configuración del runner.
+      Pasan 180 pruebas dirigidas, tipos y Biome. Queda por revisar la
+      atribución de cobertura entre workspaces: una campaña acotada con
+      Bun 1.4.5 y dos archivos de pruebas de la API dejó ocho mutantes de
+      validation.ts en NoCoverage.

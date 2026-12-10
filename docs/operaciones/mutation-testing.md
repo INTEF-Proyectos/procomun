@@ -17,6 +17,7 @@ La cobertura de líneas solo dice qué líneas se ejecutaron. Un test que llama 
 | Entorno aislado | `tools/mutation/package.json` y `bun.lock` | Stryker, runner, `mutation-testing-metrics` y TypeScript 6, con versiones exactas. No es un workspace ni entra en Docker |
 | Configuración | `tools/mutation/components.mjs` | Opciones comunes y componentes (qué se muta y con qué tests) |
 | Punto de entrada | `tools/mutation/stryker.config.mjs` | Lo que lee Stryker. Elige el componente por `MUTATION_COMPONENT` |
+| Preload de workspaces | `scripts/mutation-workspace-preload.ts` | En el sandbox, hace que `@procomun/*` resuelva a la copia mutada y no al original (#678) |
 | Orquestador | `scripts/run-mutation.ts` | Ejecuta los componentes, calcula las métricas y escribe el resumen |
 | CI | `.github/workflows/mutation-testing.yml` | Ejecución manual y semanal |
 
@@ -61,7 +62,7 @@ Todo lo generado queda en `.mutation/`, ignorado por git y por Docker:
   tmp/<componente>/                    sandbox de Stryker (se borra al terminar)
 ```
 
-Stryker trabaja sobre una copia del repositorio en `.mutation/tmp`. Las fuentes originales no se tocan (verificado en la prueba de concepto). Aun así, **no edites el repositorio mientras corre una campaña**: los imports entre workspaces (`@procomun/db`) resuelven al código original, no a la copia, así que un cambio a medias puede alterar el resultado.
+Stryker trabaja sobre una copia del repositorio en `.mutation/tmp`. Las fuentes originales no se tocan (verificado en la prueba de concepto). Desde #678, los imports entre workspaces (`@procomun/db`) también resuelven a la copia. Las dependencias de `node_modules` siguen siendo las originales: no instales ni actualices paquetes mientras corre una campaña.
 
 ## Ejecución en CI
 
@@ -124,7 +125,7 @@ Reglas:
 
 ## Limitaciones conocidas
 
-* **Mutantes entre workspaces.** Un test de un workspace nunca ve los mutantes de otro: en el sandbox, `@procomun/db` resuelve al `packages/db` original. Cada componente se mide con sus propios tests, y la puntuación de `db` no cuenta los tests de la API.
+* **Mutantes entre workspaces.** En el sandbox, el enlace de `@procomun/db` apunta al `packages/db` original. `scripts/mutation-workspace-preload.ts` (un plugin de Bun que se carga con `--preload`) lo lleva a la copia mutada, y `db` se mide también con los tests de la API (#678). Sin él, un test de la API nunca veía un mutante de `packages/db`.
 * **Expresiones `as const`.** Stryker no muta su contenido (`resource-types.ts` solo tiene un mutante). Son datos declarativos.
 * **`mock.module()`.** No tiene efecto en la prueba en seco sobre un fichero mutado. Hoy lo usan tres ficheros de test, ninguno sobre módulos mutados.
 * **Mutantes estáticos** (código de nivel de módulo). Cada uno ejecuta toda la suite del componente en un proceso nuevo: en `api` eran el 30 % de los mutantes y el 93 % del tiempo. Por defecto se omiten (`ignoreStatic`) y aparecen como `Ignored`. Para medirlos, `MUTATION_IGNORE_STATIC=false`.
@@ -141,7 +142,7 @@ Se podrá activar cuando haya un modo de invalidación fiable. Por ejemplo, guar
 
 ## Incorporar un componente
 
-1. Añadir la entrada en `COMPONENTS` de `tools/mutation/components.mjs` con `description`, `mutate` y `testFiles`. Los tests deben ser del mismo workspace que el código mutado.
+1. Añadir la entrada en `COMPONENTS` de `tools/mutation/components.mjs` con `description`, `mutate` y `testFiles`. Pueden ser de otro workspace (como los de la API en `db`): el preload de workspaces los lleva a la copia mutada. Cada workspace más alarga la prueba en seco: Stryker la corta a los 30 min (`dryRunTimeoutMinutes`, el mismo límite que `bun.timeout`). Su valor por defecto, 5 min, tumbaba la de db con la máquina cargada.
 2. Añadirlo a la lista esperada y a la comprobación de patrones de `scripts/run-mutation.unit.test.ts`.
 3. Añadir `test:mutation:<nombre>` a `package.json`, `test-mutation-<nombre>` al `Makefile` y la opción al workflow (`options` y el `case` del job `plan`).
 4. Ejecutarlo en local, revisar los `RuntimeError` y `Timeout` y anotar la línea base en `docs/casos/mutation-testing/validation.md`.
