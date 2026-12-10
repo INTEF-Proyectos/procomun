@@ -37,10 +37,23 @@ export const collections = pgTable(
 			.default([]),
 		coverImageUrl: text("cover_image_url"),
 		viewCount: integer("view_count").notNull().default(0),
+		/**
+		 * Visitas del itinerario en el Procomún antiguo (#574, migración 0039).
+		 * Se suman a `viewCount` al mostrarlas; el importador solo toca esta.
+		 */
+		legacyViewCount: integer("legacy_view_count"),
 		isOrdered: boolean("is_ordered").notNull().default(false),
 		editorialStatus: varchar("editorial_status", { length: 50 })
 			.notNull()
 			.default("draft"),
+		/**
+		 * #613 (migración 0038): `private` | `public`. Una colección es pública
+		 * si es `public` y está `published`. CHECK en la migración y en setup.ts.
+		 */
+		visibility: varchar("visibility", { length: 20 })
+			.$type<"private" | "public">()
+			.notNull()
+			.default("private"),
 		curatorId: text("curator_id")
 			.notNull()
 			.references(() => user.id),

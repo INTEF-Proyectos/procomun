@@ -1,5 +1,7 @@
 import {
 	canManageCollection,
+	canSetCollectionVisibility,
+	collectionDeleteError,
 	collectionStatusChangeError,
 	hasMinRole,
 	VALID_LANGUAGES,
@@ -18,6 +20,7 @@ import type {
 	CatalogKeyword,
 	CollectionRecord,
 	CollectionResourceRecord,
+	CollectionVisibility,
 	PublicKnowledgeAreaCatalog,
 	Resource,
 } from "../../lib/api-client.ts";
@@ -61,16 +64,81 @@ interface CollectionFormState {
 	description: string;
 	coverImageUrl: string;
 	editorialStatus: string;
+	visibility: CollectionVisibility;
 	isOrdered: boolean;
 }
 
+// #613: toda colección nace privada.
 const EMPTY_FORM: CollectionFormState = {
 	title: "",
 	description: "",
 	coverImageUrl: "",
 	editorialStatus: "draft",
+	visibility: "private",
 	isOrdered: false,
 };
+
+const VISIBILITY_LABELS: Record<CollectionVisibility, () => string> = {
+	private: m.collection_visibility_private,
+	public: m.collection_visibility_public,
+};
+
+/** #613: la que no dice nada se trata como privada, como en las reglas. */
+function visibilityOf(
+	row: Pick<CollectionRecord, "visibility">,
+): CollectionVisibility {
+	return row.visibility === "public" ? "public" : "private";
+}
+
+/**
+ * Campo «Visibilidad» del alta y de la edición (#613). Quien no es curator lo
+ * ve deshabilitado, con una nota que explica por qué (WCAG 3.3.2), enlazada
+ * con aria-describedby para que el lector de pantalla la anuncie.
+ */
+export function CollectionVisibilityField({
+	idPrefix,
+	value,
+	canChange,
+	onChange,
+}: {
+	idPrefix: string;
+	value: CollectionVisibility;
+	canChange: boolean;
+	onChange: (value: CollectionVisibility) => void;
+}) {
+	const noteId = `${idPrefix}-visibility-note`;
+	return (
+		<fieldset
+			className="admin-form-field"
+			aria-describedby={canChange ? undefined : noteId}
+			disabled={!canChange}
+		>
+			<legend>{m.collection_visibility()}</legend>
+			{(["private", "public"] as const).map((option) => (
+				<label
+					key={option}
+					className="admin-form-check"
+					htmlFor={`${idPrefix}-visibility-${option}`}
+				>
+					<input
+						id={`${idPrefix}-visibility-${option}`}
+						type="radio"
+						name={`${idPrefix}-visibility`}
+						value={option}
+						checked={value === option}
+						onChange={() => onChange(option)}
+					/>
+					{VISIBILITY_LABELS[option]()}
+				</label>
+			))}
+			{!canChange && (
+				<p id={noteId} className="admin-collection-meta">
+					{m.collection_visibility_note()}
+				</p>
+			)}
+		</fieldset>
+	);
+}
 
 function formatDate(dateValue: CollectionRecord["updatedAt"]) {
 	if (!dateValue) return "-";
@@ -168,6 +236,15 @@ export function buildCollectionColumns(
 			),
 		},
 		{
+			id: "visibility",
+			header: m.collection_visibility(),
+			cell: (row) => (
+				<span className="admin-badge">
+					{VISIBILITY_LABELS[visibilityOf(row)]()}
+				</span>
+			),
+		},
+		{
 			id: "description",
 			header: m.collection_description(),
 			className: "admin-collection-cell--clamp",
@@ -234,7 +311,11 @@ export function buildCollectionColumns(
 								edit
 							</span>
 						</button>
-						{(!handlers.user || hasMinRole(handlers.user.role, "curator")) && (
+						{/* #613: quien no es curator borra solo sus privadas. */}
+						{(!handlers.user ||
+							!collectionDeleteError(handlers.user, {
+								visibility: visibilityOf(row),
+							})) && (
 							<button
 								type="button"
 								className="admin-action-btn admin-action-btn--delete"
@@ -280,13 +361,22 @@ export function metadataPayload({
 	};
 }
 
-/** Cuerpo del PATCH de edición a partir de los valores del formulario. */
-function editPayload(form: CollectionFormState, metadata: CollectionMetadata) {
+/**
+ * Cuerpo del PATCH de edición a partir de los valores del formulario. Review
+ * de #661: quien no puede cambiar la visibilidad no la envía, para no pisar
+ * el cambio que haga el equipo editorial mientras edita.
+ */
+export function editPayload(
+	form: CollectionFormState,
+	metadata: CollectionMetadata,
+	canChangeVisibility: boolean,
+) {
 	return {
 		title: form.title,
 		description: form.description,
 		coverImageUrl: form.coverImageUrl || null,
 		editorialStatus: form.editorialStatus,
+		...(canChangeVisibility && { visibility: form.visibility }),
 		isOrdered: form.isOrdered,
 		...metadataPayload(metadata),
 	};
@@ -379,6 +469,8 @@ export function CollectionsCrudIsland({
 	user?: CollectionViewer;
 } = {}) {
 	const canCurate = !user || hasMinRole(user.role, "curator");
+	// #613: solo el equipo editorial pone la visibilidad.
+	const canChangeVisibility = !user || canSetCollectionVisibility(user);
 	const [rows, setRows] = useState<CollectionRecord[]>([]);
 	const [search, setSearch] = useState("");
 	const [appliedSearch, setAppliedSearch] = useState("");
@@ -573,6 +665,7 @@ export function CollectionsCrudIsland({
 				description: collection.description,
 				coverImageUrl: collection.coverImageUrl ?? "",
 				editorialStatus: collection.editorialStatus,
+				visibility: visibilityOf(collection),
 				isOrdered: isOrderedValue(collection.isOrdered),
 			};
 			const metadata = {
@@ -581,7 +674,7 @@ export function CollectionsCrudIsland({
 				areas: collection.knowledgeAreas?.map(({ id }) => id) ?? [],
 				educational: assignmentsToSelections(collection.educationalAreas ?? []),
 			};
-			loadedPayload.current = editPayload(form, metadata);
+			loadedPayload.current = editPayload(form, metadata, canChangeVisibility);
 			setEditMetadata(metadata);
 			setEditing(collection);
 			// Si el catálogo no cargó al montar, se reintenta al abrir la edición.
@@ -606,6 +699,8 @@ export function CollectionsCrudIsland({
 				title: createForm.title,
 				description: createForm.description,
 				coverImageUrl: createForm.coverImageUrl || null,
+				// #613: la API ignora la de quien no es curator; no se manda.
+				...(canChangeVisibility && { visibility: createForm.visibility }),
 				isOrdered: createForm.isOrdered,
 				...metadataPayload(createMetadata),
 			});
@@ -639,6 +734,7 @@ export function CollectionsCrudIsland({
 				user,
 				editing.editorialStatus,
 				requestedStatus,
+				visibilityOf(editing),
 			);
 		if (statusError) {
 			setEditError(statusError);
@@ -662,6 +758,7 @@ export function CollectionsCrudIsland({
 							editorialStatus: requestedStatus ?? editing.editorialStatus,
 						},
 						editMetadata,
+						canChangeVisibility,
 					),
 				),
 			);
@@ -778,111 +875,116 @@ export function CollectionsCrudIsland({
 
 	return (
 		<>
-			{canCurate && (
-				<section className="admin-inline-form">
-					<h3>Nueva coleccion</h3>
-					<form onSubmit={handleCreate}>
-						<div className="admin-form-row">
-							<div className="admin-form-field">
-								<label htmlFor="collection-create-title">
-									{m.collection_title()}
-								</label>
-								<input
-									id="collection-create-title"
-									value={createForm.title}
-									onChange={(event) => {
-										const value = event.currentTarget.value;
-										setCreateForm((current) => ({ ...current, title: value }));
-									}}
-									required
-								/>
-							</div>
-							<div className="admin-form-field">
-								<label htmlFor="collection-create-cover">
-									{m.collection_cover_url()}
-								</label>
-								<input
-									id="collection-create-cover"
-									type="url"
-									placeholder="https://..."
-									value={createForm.coverImageUrl}
-									onChange={(event) => {
-										const value = event.currentTarget.value;
-										setCreateForm((current) => ({
-											...current,
-											coverImageUrl: value,
-										}));
-									}}
-								/>
-							</div>
-						</div>
-						<div className="admin-form-row admin-form-row--full">
-							<div className="admin-form-field">
-								<label htmlFor="collection-create-description">
-									{m.collection_description()}
-								</label>
-								<textarea
-									id="collection-create-description"
-									rows={4}
-									value={createForm.description}
-									onChange={(event) => {
-										const value = event.currentTarget.value;
-										setCreateForm((current) => ({
-											...current,
-											description: value,
-										}));
-									}}
-									required
-								/>
-							</div>
-						</div>
-						<div className="admin-form-row admin-form-row--full">
-							<label
-								className="admin-form-check"
-								htmlFor="collection-create-ordered"
-							>
-								<input
-									id="collection-create-ordered"
-									type="checkbox"
-									checked={createForm.isOrdered}
-									onChange={(event) => {
-										const checked = event.currentTarget.checked;
-										setCreateForm((current) => ({
-											...current,
-											isOrdered: checked,
-										}));
-									}}
-								/>
-								{m.collection_ordered()}
+			{/* #613: cualquier usuario crea colecciones. */}
+			<section className="admin-inline-form">
+				<h3>Nueva coleccion</h3>
+				<form onSubmit={handleCreate}>
+					<div className="admin-form-row">
+						<div className="admin-form-field">
+							<label htmlFor="collection-create-title">
+								{m.collection_title()}
 							</label>
+							<input
+								id="collection-create-title"
+								value={createForm.title}
+								onChange={(event) => {
+									const value = event.currentTarget.value;
+									setCreateForm((current) => ({ ...current, title: value }));
+								}}
+								required
+							/>
 						</div>
-						<CollectionMetadataFields
-							key={createFormKey}
-							idPrefix="collection-create"
-							metadata={createMetadata}
-							setMetadata={setCreateMetadata}
-							catalog={catalog}
-							onCatalogRetry={
-								catalogFailed && !catalog ? loadCatalog : undefined
-							}
-						/>
-						<div className="admin-form-actions">
-							<button
-								type="submit"
-								className="admin-form-btn admin-form-btn--primary"
-								disabled={busyAction === "create"}
-							>
-								{busyAction === "create" ? "Creando..." : "Crear coleccion"}
-							</button>
+						<div className="admin-form-field">
+							<label htmlFor="collection-create-cover">
+								{m.collection_cover_url()}
+							</label>
+							<input
+								id="collection-create-cover"
+								type="url"
+								placeholder="https://..."
+								value={createForm.coverImageUrl}
+								onChange={(event) => {
+									const value = event.currentTarget.value;
+									setCreateForm((current) => ({
+										...current,
+										coverImageUrl: value,
+									}));
+								}}
+							/>
 						</div>
-					</form>
-					<AccessibleFeedback
-						id="collections-create-feedback"
-						message={createFeedback.message}
-						variant={createFeedback.variant}
+					</div>
+					<div className="admin-form-row admin-form-row--full">
+						<div className="admin-form-field">
+							<label htmlFor="collection-create-description">
+								{m.collection_description()}
+							</label>
+							<textarea
+								id="collection-create-description"
+								rows={4}
+								value={createForm.description}
+								onChange={(event) => {
+									const value = event.currentTarget.value;
+									setCreateForm((current) => ({
+										...current,
+										description: value,
+									}));
+								}}
+								required
+							/>
+						</div>
+					</div>
+					<div className="admin-form-row admin-form-row--full">
+						<label
+							className="admin-form-check"
+							htmlFor="collection-create-ordered"
+						>
+							<input
+								id="collection-create-ordered"
+								type="checkbox"
+								checked={createForm.isOrdered}
+								onChange={(event) => {
+									const checked = event.currentTarget.checked;
+									setCreateForm((current) => ({
+										...current,
+										isOrdered: checked,
+									}));
+								}}
+							/>
+							{m.collection_ordered()}
+						</label>
+					</div>
+					<CollectionVisibilityField
+						idPrefix="collection-create"
+						value={createForm.visibility}
+						canChange={canChangeVisibility}
+						onChange={(visibility) =>
+							setCreateForm((current) => ({ ...current, visibility }))
+						}
 					/>
-				</section>
-			)}
+					<CollectionMetadataFields
+						key={createFormKey}
+						idPrefix="collection-create"
+						metadata={createMetadata}
+						setMetadata={setCreateMetadata}
+						catalog={catalog}
+						onCatalogRetry={catalogFailed && !catalog ? loadCatalog : undefined}
+					/>
+					<div className="admin-form-actions">
+						<button
+							type="submit"
+							className="admin-form-btn admin-form-btn--primary"
+							disabled={busyAction === "create"}
+						>
+							{busyAction === "create" ? "Creando..." : "Crear coleccion"}
+						</button>
+					</div>
+				</form>
+				<AccessibleFeedback
+					id="collections-create-feedback"
+					message={createFeedback.message}
+					variant={createFeedback.variant}
+				/>
+			</section>
 
 			<section className="admin-toolbar">
 				<label className="admin-toolbar-field">
@@ -1070,6 +1172,14 @@ export function CollectionsCrudIsland({
 								{m.collection_ordered()}
 							</label>
 						</div>
+						<CollectionVisibilityField
+							idPrefix="collection-edit"
+							value={editForm.visibility}
+							canChange={canChangeVisibility}
+							onChange={(visibility) =>
+								setEditForm((current) => ({ ...current, visibility }))
+							}
+						/>
 
 						<CollectionMetadataFields
 							idPrefix="collection-edit"
@@ -1279,6 +1389,7 @@ export function CollectionsCrudIsland({
 									user,
 									editing.editorialStatus,
 									"review",
+									visibilityOf(editing),
 								) && (
 									<button
 										type="submit"

@@ -3,7 +3,10 @@
  * Implementación actual: HttpApiClient (contra la API del servidor).
  */
 
+import type { CollectionVisibility } from "@procomun/db/validation";
 import type { RatingSummary } from "./types/social.ts";
+
+export type { CollectionVisibility };
 
 /**
  * Previsualización del .elpx que la API adjunta a cada recurso. El visor y la
@@ -176,8 +179,12 @@ export interface CollectionRecord {
 	description: string;
 	coverImageUrl?: string | null;
 	editorialStatus: string;
+	/** #613: solo `public` y `published` sale al público. */
+	visibility?: CollectionVisibility;
 	curatorId: string;
 	curatorName?: string | null;
+	/** #646: la cuenta tiene ficha pública (`/autor/…`); si no, sin enlace. */
+	curatorHasProfile?: boolean;
 	resourceCount?: number;
 	isOrdered?: number;
 	createdAt?: string | number | Date | null;
@@ -648,6 +655,7 @@ export interface ApiClient {
 		description: string;
 		coverImageUrl?: string | null;
 		editorialStatus?: string;
+		visibility?: CollectionVisibility;
 		isOrdered?: boolean;
 		language?: string | null;
 		educationalAreas?: { categoryId: string; optionId: string | null }[];
@@ -661,6 +669,7 @@ export interface ApiClient {
 			description: string;
 			coverImageUrl: string | null;
 			editorialStatus: string;
+			visibility: CollectionVisibility;
 			isOrdered: boolean;
 			language: string | null;
 			keywordIds: string[];

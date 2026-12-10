@@ -199,15 +199,19 @@ describe("profileChanges (#533, revisión de #586)", () => {
 	});
 });
 
-describe("showsMyCollectionsTab (#575, revisión de #624)", () => {
+describe("showsMyCollectionsTab (#575, revisión de #624, #613)", () => {
 	test("la pestaña sale a autores y editores aunque no tengan colecciones", () => {
 		expect(showsMyCollectionsTab("author")).toBe(true);
 		expect(showsMyCollectionsTab("editor")).toBe(true);
 	});
 
-	test("no sale a lectores ni a quien gestiona colecciones en el backoffice", () => {
-		expect(showsMyCollectionsTab("reader")).toBe(false);
-		expect(showsMyCollectionsTab(undefined)).toBe(false);
+	// #613: cualquier usuario crea colecciones privadas.
+	test("también sale a los lectores", () => {
+		expect(showsMyCollectionsTab("reader")).toBe(true);
+		expect(showsMyCollectionsTab(undefined)).toBe(true);
+	});
+
+	test("no sale a quien gestiona colecciones en el backoffice", () => {
 		expect(showsMyCollectionsTab("curator")).toBe(false);
 		expect(showsMyCollectionsTab("admin")).toBe(false);
 	});

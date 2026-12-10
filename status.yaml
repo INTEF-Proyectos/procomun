@@ -5586,6 +5586,20 @@ tasks:
       ignora, y check-types fallaba en local pero no en CI. El esquema Drizzle
       seguía declarando único resource_id, que la migración 0007 ya había
       quitado. Sin migración nueva.
+  T-2026-12-01-09581333:
+    date: 2026-12-01
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Colecciones privadas para cualquier usuario: columna visibility, reglas por rol, filtro público y campo «Visibilidad»"
+    status: Done
+    related: ["#613", "ADR-0008", "#432", "#538", "#575"]
+    notes: >
+      Migración 0038_collection_visibility: lo que ya existía pasa a pública una
+      sola vez y lo nuevo nace privado. Cualquier usuario autenticado crea
+      colecciones privadas en borrador; solo curator y admin cambian la
+      visibilidad (403 al resto). Una privada solo la ven su dueño y el admin,
+      y ninguna superficie pública la muestra (publicCollectionWhere). Quien no
+      es curator borra sus privadas. Detalle y tests cambiados en
+      docs/epics/epic-003/features/feature-colecciones-privadas/tasks.md.
   T-2026-12-01-08305754:
     date: 2026-12-01
     agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
@@ -5611,6 +5625,41 @@ tasks:
       https://procomun.intef.es (configurable con --legacy-base-url o
       LEGACY_PROCOMUN_BASE_URL) y se copia al almacén de miniaturas con los
       mismos límites que las de los ODE. Sin migración ni ADR.
+  T-2026-12-03-13080713:
+    date: 2026-12-03
+    agent: "ingestas-y-migraciones + backend-api-servicios + qa-validacion"
+    task: "Importar las visitas de los itinerarios del Procomún antiguo como valor inicial de las colecciones"
+    status: Done
+    related: ["#574", "#432", "#620", "ADR-0044"]
+    notes: >
+      El campo `visits` del JSON de itinerarios se guarda en la columna nueva
+      collections.legacy_view_count (migración 0039), como legacy_view_count en
+      los recursos. Reimportar actualiza solo ese valor y no toca view_count,
+      así que no duplica ni pisa las visitas contadas después. La ficha y la
+      ruta de visitas devuelven la suma.
+  T-2026-12-03-07284296:
+    date: 2026-12-03
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Corregir la integración de las migraciones 0037 y 0038 en la PR #661"
+    status: Done
+    related: ["#661", "#613", "#587", "#568"]
+    notes: >
+      Las dos migraciones tienen entradas separadas. Se conservan las
+      pruebas del sello y de visibilidad, con actualización desde la 0036
+      y la 0037. Se declara pública la colección de prueba de descubrimiento.
+      Pasan 68 pruebas de base de datos, 193 de API, Biome y tipos.
+  T-2026-12-03-13153592:
+    date: 2026-12-03
+    agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
+    task: "Atender la revisión de #661: denuncias de colecciones privadas y carrera al editar la visibilidad"
+    status: Done
+    related: ["#661", "#613", "#539", "#585"]
+    notes: >
+      La cola de denuncias aplica canManageCollection al listado, su total, el
+      detalle y toda actualización, con la colección bloqueada en la
+      transacción. Quien no es curator nunca escribe la visibilidad, y la
+      edición y el borrado de colecciones deciden sobre la fila bloqueada
+      (lockForWrite). Sin migración nueva.
   T-2026-12-03-13013166:
     date: 2026-12-03
     agent: "backend-api-servicios + busqueda-y-descubrimiento + qa-validacion"
@@ -5675,3 +5724,48 @@ tasks:
       El guardado común del alta genera un solo paquete .elpx con el estilo
       elegido, también al publicar o enviar a revisión. Prueba de regresión,
       tipos, Biome y ocho E2E de edición en Chromium en verde.
+  T-2026-12-03-17025220:
+    date: 2026-12-03
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Atender la segunda revisión de la PR #661 (colecciones privadas)"
+    status: Done
+    related: ["#661", "#613"]
+    notes: >
+      Añadir, quitar y reordenar recursos comprueban el permiso sobre la
+      colección bloqueada en la misma transacción. Los feeds de colección
+      exigen revalidación (no-cache). Pruebas de regresión, tipos y Biome en verde.
+  T-2026-12-09-18195856:
+    date: 2026-12-09
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Metadatos de la ficha pública de colección como enlaces al buscador (#646)"
+    status: Done
+    related: ["#646", "#661", "#612", "#458"]
+    notes: >
+      Idioma, palabras clave, áreas de conocimiento y contexto educativo salen
+      como píldoras en pares dt/dd que abren el listado de colecciones filtrado
+      (language, tag, knowledgeAreas, educationalCategory y educationalOption).
+      La autoría enlaza a /autor/… solo si la cuenta tiene ficha pública
+      (curatorHasProfile, misma regla que getPublicAuthor). El formulario de
+      edición queda pendiente de la decisión del autor de la issue.
+  T-2026-12-10-09162019:
+    date: 2026-12-10
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Resolver la integración de la PR #667 con main"
+    status: Done
+    related: ["#667", "#574", "#661", "ADR-0044"]
+    notes: >
+      Drizzle aplica la 0038 de visibilidad antes de la 0039 de visitas
+      históricas. La prueba de actualización desde la 0036 verifica la
+      visibilidad, el contador previo y el valor inicial de las visitas
+      históricas. 216 pruebas dirigidas, tipos y Biome en verde.
+  T-2026-12-10-11122939:
+    date: 2026-12-10
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Resolver la integración de la PR #668 con main"
+    status: Done
+    related: ["#668", "#521", "#667"]
+    notes: >
+      El diseño y las tareas conservan los apartados de visitas de
+      itinerarios y miniaturas de artículos. Pasan 170 pruebas dirigidas
+      de mapeo, descarga, importación y mensajes de error. Tipos y Biome
+      sin errores.
