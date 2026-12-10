@@ -48,6 +48,7 @@ Variables opcionales:
 |---|---|---|
 | `MUTATION_CONCURRENCY` | 2 | Procesos `bun test` en paralelo |
 | `MUTATION_MUTATE` | (todo el componente) | Ficheros que mutar, separados por comas (los globs con `{ts,tsx}` valen). Se mantienen las exclusiones del componente y solo se admite con un componente. Para comprobar un módulo tras reforzar sus tests: `MUTATION_MUTATE=packages/db/src/validation-seal.ts make test-mutation-db` |
+| `MUTATION_TEST_FILES` | (los del componente) | Tests que ejecutar, con el mismo formato. Solo con un componente. Sirve para medir un fichero solo con sus tests cuando otros ficheros le roban la cobertura por test (ver «Limitaciones»): `MUTATION_TEST_FILES='apps/api/src/services/elpx-safe-extract*.unit.test.ts' MUTATION_MUTATE=apps/api/src/services/elpx-safe-extract.ts make test-mutation-api` |
 | `MUTATION_IGNORE_STATIC` | (activado) | `false` mide también los mutantes estáticos. Cuesta horas en `api` y `db` |
 | `MUTATION_MAX_CHILD_RSS` | 4000000000 | Límite blando de memoria por proceso `bun test`, en bytes. Si se supera en la prueba en seco, la campaña falla; con un mutante, cuenta como `Timeout` (detectado), así que no conviene bajarlo |
 
@@ -131,8 +132,9 @@ Reglas:
 * **Mutantes estáticos** (código de nivel de módulo). Cada uno ejecuta toda la suite del componente en un proceso nuevo: en `api` eran el 30 % de los mutantes y el 93 % del tiempo. Por defecto se omiten (`ignoreStatic`) y aparecen como `Ignored`. Para medirlos, `MUTATION_IGNORE_STATIC=false`.
 * **Frontend.** Solo `lib` y `hooks`. Las islas (`apps/frontend/src/islands`, unas 17 600 líneas) quedan para otra fase por su coste.
 * **Bucles calientes.** Stryker instrumenta cada expresión, y un bucle que recorre megabytes se vuelve muy lento. Pasaba con el `crc32` propio de `apps/cli/src/commands/generate-elpx.ts`, que recorría bit a bit cada byte del ZIP: instrumentado, el test de la semilla pasaba de 60 s y el dry run fallaba. Desde #679 usa `zlib.crc32` y el fichero se mide con `cli`. Si otro fichero tiene el mismo problema, mejor sustituir el bucle por una función nativa que excluirlo.
+* **Cobertura por test que se pierde.** Con toda la suite de la API, 278 de los 281 mutantes de `services/elpx-safe-extract.ts` salían como estáticos (`Ignored`), aunque sus tests los ejecutan. Basta con tres ficheros para reproducirlo: el `beforeAll` de `elpx-fixtures.unit.test.ts` llama a `processElpxUpload`, y tras él el runner ya no registra esos mutantes en los tests de `elpx-safe-extract`. Midiendo el fichero solo con sus tests (`MUTATION_TEST_FILES`), los 278 tienen cobertura por test. Es un fallo del runner, reproducido en un proyecto mínimo y abierto como [hughescr/stryker-bun-runner#10](https://github.com/hughescr/stryker-bun-runner/issues/10) (#681). Si un fichero sale con muchos `Ignored` sin tener código de nivel de módulo, mídelo así.
 * **Thumbnailer.** Sin el navegador real. `capture.integration.test.ts` necesita Chromium.
-* **Issues abiertos del runner**: hughescr/stryker-bun-runner#5 y #9 (ver ADR).
+* **Issues abiertos del runner**: hughescr/stryker-bun-runner#5, #9 y #10 (ver ADR).
 
 ## Estrategia incremental
 

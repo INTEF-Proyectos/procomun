@@ -195,3 +195,54 @@ En el sandbox, el enlace de `@procomun/db` apuntaba al `packages/db` original. `
 * **`validation.ts`:** pasa al 82,45 % (681 Killed de 867).
 * **Más `Ignored` (176 → 437).** Algunos tests de la API usan `packages/db` fuera de un test (al importar o entre tests). Esos mutantes, sin cobertura por test, cuentan como estáticos. El runner avisa de que `apps/api/src/services/elpx-fixtures.unit.test.ts` deja trabajo asíncrono corriendo tras sus tests y de que la atribución de 165 mutantes puede no ser exacta. `elpx-metadata.ts` baja al 73,68 % (68 `Ignored`) por eso. Queda pendiente localizar esa fuga en el test.
 * **Test que dependía del orden.** En la primera ejecución, la prueba en seco falló en `packages/db/src/repository/uploads.unit.test.ts`. Ese test usaba los usuarios compartidos `"1"` y `"system"`, y daba por hecho que no tenían subidas. Fuera de Stryker no se reprodujo en ningún orden, pero el test dependía de un estado compartido. Ahora crea un usuario propio en cada test.
+
+## 10. `elpx-safe-extract.ts` y errores de ejecución de la CLI (2026-12-09, #681)
+
+### Mutantes «estáticos» de `services/elpx-safe-extract.ts`
+
+281 de sus 341 mutantes salían como `Ignored` (estáticos), pero el fichero solo tiene constantes al nivel de módulo. Investigado:
+
+* **Con toda la suite de la API:** 281 `Ignored`, 43,33 %.
+* **Solo con sus tests** (`MUTATION_TEST_FILES`, variable nueva): 3 `Ignored`, 63,91 %. Dos ejecuciones dieron el mismo resultado.
+* **Con sus tests más `elpx-fixtures.unit.test.ts`:** otra vez 281 `Ignored`. El `beforeAll` de ese fichero ejecuta `processElpxUpload`, y desde ahí el runner ya no atribuye esos mutantes a los tests de `elpx-safe-extract`.
+
+No se ha encontrado en los issues del runner. Hasta que se corrija, el fichero se mide con sus tests (`docs/operaciones/mutation-testing.md`, «Limitaciones»).
+
+**Tests reforzados.** `elpx-safe-extract.forged.unit.test.ts` fabrica ZIP a mano y falsea cada campo que lee el extractor. Ninguna de estas ramas, todas de fallo cerrado, tenía test:
+
+* ZIP64 en el EOCD o en una entrada;
+* directorio central truncado o sin firma;
+* nombres que se salen del archivo;
+* campos `extra` y comentarios;
+* modo Unix solo si el origen es Unix;
+* entradas cifradas o con método no soportado;
+* rutas duplicadas tras normalizar;
+* límites exactos de tamaño y ratio;
+* cabeceras locales que contradicen el directorio central;
+* tamaño descomprimido falso;
+* directorios listados después de sus ficheros;
+* rollback sin dejar nada en disco.
+
+Ningún cambio en el código productivo.
+
+| `elpx-safe-extract.ts` (solo sus tests) | Puntuación | Killed | Survived | NoCoverage | Timeout | Ignored |
+|---|---:|---:|---:|---:|---:|---:|
+| Antes | 63,91 % | 214 | 89 | 33 | 2 | 3 |
+| Después | 92,31 % | 310 | 22 | 4 | 2 | 3 |
+
+Casi todos los que quedan son equivalentes o defensa en profundidad inalcanzable:
+
+* `>=` en lugar de `>` en límites que el EOCD hace imposibles;
+* la comprobación de `realpath` cuando los enlaces ya se han rechazado antes;
+* la ruta fuera del destino cuando `isUnsafeZipEntry` ya la ha parado;
+* trozos vacíos del stream;
+* el `close` del `finally`.
+
+### `RuntimeError` de `import-legacy-procomun.ts`
+
+Los 15 eran mutantes de las guardas de opciones (líneas 409-433). Sin ellas, el comando seguía hasta `process.exit(0)` y cerraba `bun test` sin resumen. Los dos tests de esas guardas convierten ahora `process.exit` en un error, como ya hacían otros dos del mismo fichero. El de `--restricted-report` comprueba además cada modo incompatible, no solo `--fix-published`.
+
+| `import-legacy-procomun.ts` (sus tests) | Puntuación | Killed | Survived | NoCoverage | RuntimeError | Duración |
+|---|---:|---:|---:|---:|---:|---:|
+| Antes | 73,25 % | 731 | 133 | 134 | 15 | 12 min 0 s |
+| Después | 73,94 % | 749 | 130 | 134 | 0 | 14 min 35 s |

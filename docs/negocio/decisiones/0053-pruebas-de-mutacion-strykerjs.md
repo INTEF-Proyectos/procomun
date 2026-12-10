@@ -70,7 +70,8 @@ Se adopta la **opción C**: StrykerJS 10.1.1 con `@hughescr/stryker-bun-runner` 
 * **Código de nivel de módulo sin medir por defecto** (`ignoreStatic`). Las constantes y la configuración que se evalúan al importar un fichero no entran en la puntuación de las campañas ordinarias.
 * **Coste.** Los tests se ejecutan de uno en uno para que la cobertura por test sea exacta. Sin estáticos y con 4 workers en local, la campaña más larga (`db`) tardó 39 min. En el runner propio, con 2, puede rondar las 4 h.
 * **Bucles calientes.** El código instrumentado es mucho más lento en bucles que recorren megabytes. El `crc32` propio del generador de `.elpx` de demo (`apps/cli/src/commands/generate-elpx.ts`) hacía que el test de la semilla pasara de su timeout. Desde #679 usa `zlib.crc32` y vuelve a medirse.
-* Issues abiertos del runner: #5 (prueba en seco incompleta si bun sale antes de enviar su última salida del inspector) y #9 (crédito de muerte por fallo de carga en mutantes estáticos). Afectan a casos concretos; si aparecen, lo hacen como un fallo de la prueba en seco o un `Error`, no como una muerte falsa.
+* **Cobertura por test que se pierde** (#681): un `beforeAll` de otro fichero que ejecuta el código mutado hace que el runner deje de atribuir esos mutantes a los tests posteriores, y salen como estáticos. Se esquiva midiendo el fichero con sus tests (`MUTATION_TEST_FILES`).
+* Issues abiertos del runner: #10 (el de la cobertura por test perdida, arriba: sale como `Ignored`, nunca como una muerte falsa), #5 (prueba en seco incompleta si bun sale antes de enviar su última salida del inspector) y #9 (crédito de muerte por fallo de carga en mutantes estáticos). Los dos últimos afectan a casos concretos; si aparecen, lo hacen como un fallo de la prueba en seco o un `Error`, no como una muerte falsa.
 
 ## Notas de Implementación
 

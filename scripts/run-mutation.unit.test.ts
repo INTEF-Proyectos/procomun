@@ -222,14 +222,29 @@ describe("configuración de Stryker (tools/mutation/components.mjs)", () => {
 		expect(options.mutate).toContain("!apps/frontend/src/lib/mock/**");
 	});
 
-	test("MUTATION_MUTATE no se admite con varios componentes", () => {
-		expect(() =>
-			checkMutateScope(["api", "db"], "packages/db/src/x.ts"),
-		).toThrow("solo vale con un componente");
-		expect(() =>
-			checkMutateScope(["db"], "packages/db/src/x.ts"),
-		).not.toThrow();
-		expect(() => checkMutateScope(["api", "db"], undefined)).not.toThrow();
+	test("MUTATION_MUTATE y MUTATION_TEST_FILES no se admiten con varios componentes", () => {
+		for (const name of ["MUTATION_MUTATE", "MUTATION_TEST_FILES"]) {
+			const env = { [name]: "packages/db/src/x.ts" };
+			expect(() => checkMutateScope(["api", "db"], env)).toThrow(
+				`${name} solo vale con un componente`,
+			);
+			expect(() => checkMutateScope(["db"], env)).not.toThrow();
+		}
+		expect(() => checkMutateScope(["api", "db"], {})).not.toThrow();
+	});
+
+	test("MUTATION_TEST_FILES sustituye los tests del componente (#681)", () => {
+		const options = buildStrykerOptions("api", {
+			MUTATION_TEST_FILES:
+				"apps/api/src/services/elpx-safe-extract.unit.test.ts, apps/api/src/services/elpx-safe-extract.*.unit.test.ts",
+		});
+		expect(options.testFiles).toEqual([
+			"apps/api/src/services/elpx-safe-extract.unit.test.ts",
+			"apps/api/src/services/elpx-safe-extract.*.unit.test.ts",
+		]);
+		expect(buildStrykerOptions("api", {}).testFiles).toEqual(
+			COMPONENTS.api.testFiles,
+		);
 	});
 
 	test("MUTATION_MUTATE acota los ficheros mutados sin tocar los tests", () => {

@@ -5776,6 +5776,17 @@ tasks:
       scripts/mutation-workspace-preload.ts lleva @procomun/* a la copia del
       sandbox. db pasa del 50,06 % al 75,96 % (48 min 47 s). Pendiente: la fuga
       asíncrona de elpx-fixtures.unit.test.ts que el runner señala.
+  T-2026-12-09-08223254:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "Pruebas de mutación: elpx-safe-extract.ts reforzado con ZIP forjados y sin errores de ejecución en import-legacy-procomun (#681)"
+    status: Done
+    related: ["#681", "#674", "ADR-0053"]
+    notes: >
+      Los 281 «estáticos» eran cobertura por test perdida por el runner tras
+      un beforeAll de elpx-fixtures; MUTATION_TEST_FILES lo esquiva.
+      elpx-safe-extract.ts pasa del 63,91 % al 92,31 %; los 15 RuntimeError
+      de la CLI pasan a 0.
   T-2026-12-09-18195856:
     date: 2026-12-09
     agent: "frontend-ux-accesibilidad + qa-validacion"
@@ -5854,3 +5865,13 @@ tasks:
       atribución de cobertura entre workspaces: una campaña acotada con
       Bun 1.4.5 y dos archivos de pruebas de la API dejó ocho mutantes de
       validation.ts en NoCoverage.
+  T-2026-12-10-13535765:
+    date: 2026-12-10
+    agent: "qa-validacion"
+    task: "Validar la integración de la PR #684 con main"
+    status: Done
+    related: ["#684", "#681", "#683", "ADR-0053"]
+    notes: >
+      La integración conserva el historial y las pruebas de extracción de
+      .elpx, importación y ejecución de Stryker. Pasan 206 pruebas
+      dirigidas con Bun 1.4.5, tipos y Biome.
