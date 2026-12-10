@@ -5724,6 +5724,16 @@ tasks:
       El guardado común del alta genera un solo paquete .elpx con el estilo
       elegido, también al publicar o enviar a revisión. Prueba de regresión,
       tipos, Biome y ocho E2E de edición en Chromium en verde.
+  T-2026-12-09-12285814:
+    date: 2026-12-09
+    agent: "interoperabilidad-educativa + documentacion-y-roadmap"
+    task: "Cerrar el caso de integración del Banco Multimedia"
+    status: Done
+    related: ["#571", "#579"]
+    notes: >
+      Se queda el enlace externo configurable. Sin API ni pestaña, y cada
+      aplicación con su propio inicio de sesión. Documentado en
+      docs/casos/integracion-banco-multimedia/.
   T-2026-12-09-12120136:
     date: 2026-12-09
     agent: "ingestas-y-migraciones + qa-validacion"
@@ -5865,6 +5875,19 @@ tasks:
       atribución de cobertura entre workspaces: una campaña acotada con
       Bun 1.4.5 y dos archivos de pruebas de la API dejó ocho mutantes de
       validation.ts en NoCoverage.
+  T-2026-12-03-13052450:
+    date: 2026-12-03
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "La ficha pública de autor muestra sus colecciones publicadas"
+    status: Done
+    related: ["#605", "#458", "#487", "#493"]
+    notes: >
+      Nuevo GET /api/v1/authors/:id/collections con las colecciones publicadas
+      de las que la cuenta es propietaria (curatorId), incluidas las importadas
+      de itinerarios; responde 404 si la ficha no existe, igual que la ficha.
+      La ficha añade el apartado «Colecciones» y su contador con la tarjeta del
+      listado, que pasa a ui/CollectionCard.tsx. Sin colecciones no se muestra.
+      Comunidades fuera de alcance hasta #493 (decidido: solo las que administra).
   T-2026-12-10-13535765:
     date: 2026-12-10
     agent: "qa-validacion"
@@ -5961,3 +5984,33 @@ tasks:
       lo decidido en la plataforma (R-1) y borrador sin administrador. Pruebas
       con datos sintéticos de los cinco casos de #495. Va sobre la rama de F1
       (#689).
+  T-2026-12-10-16513608:
+    date: 2026-12-10
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Calcular curatorHasProfile solo en la ficha de colección (#701)"
+    status: Done
+    related: ["#701", "#646", "#698"]
+    notes: >
+      curatorHasProfile sale de collectionSelection y queda solo en
+      getCollectionById y getCollectionBySlug. El listado de colecciones ya no
+      comprueba si la cuenta tiene recursos publicados. Regresión en
+      public-authors.integration.test.ts: la ficha conserva el campo y el
+      listado no lo calcula.
+  T-2026-12-10-19115555:
+    date: 2026-12-10
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Comunidades: publicar y bloquear al único administrador a la vez (#689, revisión)"
+    status: Done
+    related: ["#493", "#689"]
+    notes: >
+      Aprobar una solicitud y publicar un borrador comprobaban que el
+      administrador estaba activo, pero el bloqueo de la cuenta podía
+      confirmarse en medio: no veía aún la comunidad como publicada y esta
+      quedaba sin administrador activo. Ahora aprobar, publicar, bloquear y
+      dar de baja toman primero un bloqueo consultivo de transacción
+      (lockCommunityAdminGuard), antes del de fila de la comunidad, así que no
+      hay ciclos. Regresión con PostgreSQL real en
+      community-admin-race.integration.test.ts (se salta sin
+      TEST_DATABASE_URL; PGlite serializa las transacciones y no puede
+      reproducir la carrera). No corre en CI: ci.yml no tiene servicio de
+      PostgreSQL.
