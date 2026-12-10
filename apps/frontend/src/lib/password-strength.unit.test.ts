@@ -39,4 +39,30 @@ describe("passwordStrength (#532)", () => {
 	test("repetir un solo carácter no es fuerte por largo que sea", () => {
 		expect(passwordStrength("aaaaaaaaaaaaaaaaaaaaaaaa")).toBe("weak");
 	});
+
+	test("dos caracteres alternados tampoco son fuertes", () => {
+		expect(passwordStrength("ab".repeat(12))).toBe("weak");
+		// Con tres distintos ya cuenta la longitud.
+		expect(passwordStrength("abc".repeat(8))).toBe("strong");
+	});
+
+	test("dos tipos de caracteres, por debajo de 20, son débiles", () => {
+		expect(passwordStrength("abcd1234")).toBe("weak");
+		expect(passwordStrength("ABCD1234")).toBe("weak");
+		expect(passwordStrength("abcdEFGH")).toBe("weak");
+	});
+
+	test("la longitud sola hace fuerte a partir de 20 caracteres", () => {
+		expect(passwordStrength("abcdefghijklmnopqrs")).toBe("weak");
+		expect(passwordStrength("abcdefghijklmnopqrst")).toBe("strong");
+	});
+
+	test("tres tipos de caracteres son fuertes a partir de 12", () => {
+		expect(passwordStrength("abcdEFGH123")).toBe("fair");
+		expect(passwordStrength("abcdEFGH1234")).toBe("strong");
+	});
+
+	test("los cuatro tipos son fuertes con la longitud mínima", () => {
+		expect(passwordStrength("aB1!aB1!")).toBe("strong");
+	});
 });

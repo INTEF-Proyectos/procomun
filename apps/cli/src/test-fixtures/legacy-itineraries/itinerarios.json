@@ -27,7 +27,8 @@
 		"educationalDescription": ["", ""],
 		"id": "5FCZLpYBAcddN1-Hc4ZU",
 		"idDrupal": "101347",
-		"urlDrupal": ["/view-resource/LEARNING_PATH/5FCZLpYBAcddN1-Hc4ZU"]
+		"urlDrupal": ["/view-resource/LEARNING_PATH/5FCZLpYBAcddN1-Hc4ZU"],
+		"visits": 2186
 	},
 	{
 		"publicationDate": "2026-07-31T15:58:26.000Z",
@@ -52,6 +53,7 @@
 		"educationalDescription": ["", ""],
 		"id": "zKIXqJ8BL0sscyf8tW7W",
 		"idDrupal": "136281",
-		"urlDrupal": ["/view-resource/LEARNING_PATH/zKIXqJ8BL0sscyf8tW7W"]
+		"urlDrupal": ["/view-resource/LEARNING_PATH/zKIXqJ8BL0sscyf8tW7W"],
+		"visits": 5597
 	}
 ]

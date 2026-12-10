@@ -696,6 +696,16 @@ export function validateCollection(body: unknown): ValidationResult {
 			message: `Estado no válido. Valores permitidos: ${VALID_STATUSES.join(", ")}`,
 		});
 	}
+	// #613: quién puede cambiarla se decide en la ruta.
+	if (
+		b.visibility !== undefined &&
+		!COLLECTION_VISIBILITIES.includes(b.visibility as CollectionVisibility)
+	) {
+		errors.push({
+			field: "visibility",
+			message: `Visibilidad no válida. Valores permitidos: ${COLLECTION_VISIBILITIES.join(", ")}`,
+		});
+	}
 	return { valid: errors.length === 0, errors };
 }
 
@@ -758,34 +768,104 @@ export function validateStatus(status: unknown): ValidationResult {
 	return { valid: true, errors: [] };
 }
 
+/** #613: visibilidad de una colección, separada del estado editorial. */
+export const COLLECTION_VISIBILITIES = ["private", "public"] as const;
+export type CollectionVisibility = (typeof COLLECTION_VISIBILITIES)[number];
+
+type CollectionAccessTarget = {
+	curatorId?: string | null;
+	editorialStatus?: string | null;
+	visibility?: string | null;
+};
+
 /**
- * Quién gestiona una colección. El admin, cualquiera. El curator, las suyas y
- * las que no están en borrador: la cola de curación (revisión), las publicadas
- * y las archivadas.
+ * #613: una colección sale al público si es pública y está publicada. El SQL
+ * equivalente es `publicCollectionWhere()` del repositorio.
+ */
+export function isPublicCollection(collection: {
+	visibility?: string | null;
+	editorialStatus?: string | null;
+}) {
+	return (
+		collection.visibility === "public" &&
+		collection.editorialStatus === "published"
+	);
+}
+
+/**
+ * Colección privada de otra persona (#613). Sin visibilidad conocida se trata
+ * como privada: mejor ocultar de más que enseñar lo que no toca.
+ */
+export function isOthersPrivateCollection(
+	user: { id: string },
+	collection: CollectionAccessTarget,
+) {
+	return collection.visibility !== "public" && collection.curatorId !== user.id;
+}
+
+/**
+ * Quién gestiona una colección.
  *
- * Issue #538: un borrador es trabajo de quien lo crea y no lo ve otro curator,
- * la misma regla que `canManageResource`/`isOthersPrivateDraft` aplica a los
- * recursos desde #460. En las colecciones el dueño es `curatorId`.
- * `listCollections({ hideOthersDraftsFor })` la aplica en SQL para que el
- * listado y esta comprobación no se desalineen.
+ * - El admin, cualquiera.
+ * - Su dueño (`curatorId`), la suya, sea cual sea su rol. Desde #613 también
+ *   el reader, que crea colecciones privadas. En #432 ya valía para author y
+ *   editor (itinerarios importados).
+ * - El curator, las ajenas públicas que no estén en borrador: la cola de
+ *   curación (revisión), las publicadas y las archivadas. Una privada ajena,
+ *   nunca (#613); un borrador ajeno, tampoco (#538, como
+ *   `canManageResource`/`isOthersPrivateDraft` en los recursos desde #460).
+ *
+ * `listCollections({ hideOthersDraftsFor, hidePrivateOf })` aplica lo mismo en
+ * SQL para que el listado y esta comprobación no se desalineen. Crear, borrar
+ * y cambiar el estado o la visibilidad tienen reglas propias: ver
+ * `collectionDeleteError`, `collectionStatusChangeError` y
+ * `collectionVisibilityChangeError`.
  */
 export function canManageCollection(
 	user: { id: string; role?: string },
-	collection: { curatorId?: string | null; editorialStatus?: string | null },
+	collection: CollectionAccessTarget,
 ) {
 	if (hasMinRole(user.role, "admin")) return true;
+	if (collection.curatorId === user.id) return true;
 	if (hasMinRole(user.role, "curator")) {
-		return !isOthersPrivateCollectionDraft(user, collection);
-	}
-	// #432: los itinerarios importados conservan a su autor como propietario,
-	// aunque sea author o editor. Gestiona la suya en cualquier estado, como el
-	// creador de un recurso (`canManageResource`). Crear, borrar y publicar
-	// siguen siendo del curator: ver las rutas de colecciones y
-	// `collectionStatusChangeError`.
-	if (hasMinRole(user.role, "author")) {
-		return collection.curatorId === user.id;
+		return (
+			!isOthersPrivateCollection(user, collection) &&
+			!isOthersPrivateCollectionDraft(user, collection)
+		);
 	}
 	return false;
+}
+
+/** #613: solo el equipo editorial pone o cambia la visibilidad. */
+export function canSetCollectionVisibility(user: { role?: string }) {
+	return hasMinRole(user.role, "curator");
+}
+
+/**
+ * #613: error si quien no es curator intenta cambiar la visibilidad, o null.
+ * Mandar el valor que ya tiene no es un cambio.
+ */
+export function collectionVisibilityChangeError(
+	user: { role?: string },
+	from: string | null | undefined,
+	to: string | undefined,
+): string | null {
+	if (to === undefined || to === from) return null;
+	if (canSetCollectionVisibility(user)) return null;
+	return "Solo el equipo editorial puede cambiar la visibilidad de una colección";
+}
+
+/**
+ * #613: quién borra una colección que ya gestiona. Curator y admin, cualquiera;
+ * el resto, solo sus privadas: una pública solo la borra el equipo editorial.
+ */
+export function collectionDeleteError(
+	user: { role?: string },
+	collection: { visibility?: string | null },
+): string | null {
+	if (hasMinRole(user.role, "curator")) return null;
+	if (collection.visibility === "private") return null;
+	return "Solo el equipo editorial puede borrar una colección pública";
 }
 
 /**
@@ -793,15 +873,24 @@ export function canManageCollection(
  * pero el estado editorial es del curator: solo puede mandar su borrador a
  * revisión, igual que el autor de un recurso. Publicar, archivar o devolver a
  * borrador lo hace el curator desde la cola. Devuelve el error, o null.
+ *
+ * #613: una colección privada no se manda a revisión (el flujo para
+ * proponerla queda para otra fase). Si no se pasa la visibilidad, se aplica
+ * solo la regla de #432.
  */
 export function collectionStatusChangeError(
 	user: { role?: string },
 	from: string,
 	to: string | undefined,
+	visibility?: string | null,
 ): string | null {
 	if (to === undefined || to === from) return null;
 	if (hasMinRole(user.role, "curator")) return null;
-	if (from === "draft" && to === "review") return null;
+	if (from === "draft" && to === "review") {
+		return visibility === "private"
+			? "Una colección privada no se puede enviar a revisión"
+			: null;
+	}
 	return `Solo un curator puede cambiar el estado de una colección de ${from} a ${to}`;
 }
 

@@ -4,6 +4,13 @@
  */
 process.env.PGLITE_DIR = "memory://";
 
+// Arrancar PGlite desde cero cuesta de 1,3 a 7 s por proceso, y las pruebas
+// de mutación lanzan un proceso por mutante: se carga una instantánea del
+// esquema (#694, ADR-0054).
+import { ensureSchemaSnapshot } from "./test-pglite-snapshot.ts";
+
+process.env.PGLITE_SNAPSHOT ??= await ensureSchemaSnapshot();
+
 import { getDb, waitForDb } from "./db.ts";
 
 await waitForDb();

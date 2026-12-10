@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import * as repo from "@procomun/db/repository";
 import * as schema from "@procomun/db/schema";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -872,6 +873,8 @@ test("las fichas de colecciones publicadas cuentan una visita por pestaña (#608
 		.update(schema.collections)
 		.set({
 			editorialStatus: "published",
+			// #613: solo cuentan las visitas a una colección pública.
+			visibility: "public",
 			importSource: "legacy-procomun",
 			externalId: slug,
 		})
@@ -900,6 +903,40 @@ test("las fichas de colecciones publicadas cuentan una visita por pestaña (#608
 		})
 		.where(eq(schema.collectionViewSessions.collectionId, collection.id));
 	expect(await (await visit(sessionA)).json()).toEqual({ viewCount: 3 });
+
+	// #574: las visitas del Procomún antiguo se suman a las contadas aquí.
+	await db
+		.update(schema.collections)
+		.set({ legacyViewCount: 2186 })
+		.where(eq(schema.collections.id, collection.id));
+	expect(await (await visit(sessionA)).json()).toEqual({ viewCount: 2189 });
+	expect(await (await visit(crypto.randomUUID())).json()).toEqual({
+		viewCount: 2190,
+	});
+	expect(await (await app.request(detailPath)).json()).toMatchObject({
+		viewCount: 2190,
+	});
+	const [stored] = await db
+		.select({
+			viewCount: schema.collections.viewCount,
+			legacyViewCount: schema.collections.legacyViewCount,
+		})
+		.from(schema.collections)
+		.where(eq(schema.collections.id, collection.id));
+	expect(stored).toEqual({ viewCount: 4, legacyViewCount: 2186 });
+
+	// Revisión de #667: el máximo que admite el importador (2^31 - 1) más las
+	// visitas contadas no desborda la suma de la ficha (antes, HTTP 500).
+	await db
+		.update(schema.collections)
+		.set({ legacyViewCount: 2_147_483_647 })
+		.where(eq(schema.collections.id, collection.id));
+	expect(await (await visit(crypto.randomUUID())).json()).toEqual({
+		viewCount: 2_147_483_652,
+	});
+	const detail = await app.request(detailPath);
+	expect(detail.status).toBe(200);
+	expect(await detail.json()).toMatchObject({ viewCount: 2_147_483_652 });
 });
 
 test("las cuentas pueden valorar y modificar su voto en colecciones públicas (#609)", async () => {
@@ -912,6 +949,8 @@ test("las cuentas pueden valorar y modificar su voto en colecciones públicas (#
 			slug,
 			description: "Prueba",
 			editorialStatus: "published",
+			// #613: solo se valora una colección pública.
+			visibility: "public",
 			curatorId: "1",
 			importSource: "legacy-procomun",
 			externalId: "609",
@@ -976,4 +1015,188 @@ test("las cuentas pueden valorar y modificar su voto en colecciones públicas (#
 		totalRatings: 2,
 		userScore: null,
 	});
+});
+
+// #613: una colección privada no sale en ninguna superficie pública, aunque
+// esté publicada. Su gemela pública demuestra que la prueba no es vacía.
+test("una colección privada publicada no sale en ninguna superficie pública (#613)", async () => {
+	const { db } = getDb();
+	const suffix = crypto.randomUUID().slice(0, 8);
+	const privateSlug = `privada-613-${suffix}`;
+	const publicSlug = `publica-613-${suffix}`;
+	await db.insert(schema.collections).values([
+		{
+			id: privateSlug,
+			slug: privateSlug,
+			title: `Privada 613 ${suffix}`,
+			description: "Prueba",
+			editorialStatus: "published",
+			visibility: "private",
+			curatorId: "1",
+		},
+		{
+			id: publicSlug,
+			slug: publicSlug,
+			title: `Publica 613 ${suffix}`,
+			description: "Prueba",
+			editorialStatus: "published",
+			visibility: "public",
+			curatorId: "1",
+		},
+	]);
+	const app = new Hono<AuthEnv>();
+	app.route("/api/v1", publicRoutes);
+	const list = await app.request(`/api/v1/collections?q=613 ${suffix}`);
+	const slugs = ((await list.json()).data as Array<{ slug: string }>).map(
+		(c) => c.slug,
+	);
+	expect(slugs).toContain(publicSlug);
+	expect(slugs).not.toContain(privateSlug);
+
+	expect((await app.request(`/api/v1/collections/${publicSlug}`)).status).toBe(
+		200,
+	);
+	expect((await app.request(`/api/v1/collections/${privateSlug}`)).status).toBe(
+		404,
+	);
+
+	for (const [slug, status] of [
+		[publicSlug, 200],
+		[privateSlug, 404],
+	] as const) {
+		const base = `/api/v1/collections/${slug}`;
+		expect((await anonApp.request(`${base}/ratings`)).status).toBe(status);
+		expect(
+			(
+				await adminApp.request(`${base}/ratings`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ score: 4 }),
+				})
+			).status,
+		).toBe(status);
+		expect(
+			(
+				await anonApp.request(`${base}/view`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ sessionId: crypto.randomUUID() }),
+				})
+			).status,
+		).toBe(status);
+		expect(
+			(
+				await adminApp.request(`${base}/report`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ reason: "spam" }),
+				})
+			).status,
+		).toBe(slug === publicSlug ? 201 : 404);
+	}
+	// Los feeds se prueban en feeds/collection-feed-visibility.unit.test.ts:
+	// routes/feeds.unit.test.ts sustituye el servicio con mock.module.
+});
+
+// #686: una colección que pasa a privada mientras otra petición la lee.
+async function seedCollectionTurningPrivate(prefix: string) {
+	const { db } = getDb();
+	const suffix = `${prefix}-686-${crypto.randomUUID().slice(0, 8)}`;
+	const base = {
+		description: "Prueba",
+		license: "cc-by",
+		resourceType: "documento",
+		editorialStatus: "published",
+	};
+	await db.insert(schema.resources).values([
+		{ ...base, id: `antes-${suffix}`, slug: `antes-${suffix}`, title: "Antes" },
+		{
+			...base,
+			id: `despues-${suffix}`,
+			slug: `despues-${suffix}`,
+			title: "Después",
+		},
+	]);
+	await db.insert(schema.collections).values({
+		id: suffix,
+		slug: suffix,
+		title: `Colección ${suffix}`,
+		description: "Prueba",
+		editorialStatus: "published",
+		visibility: "public",
+		curatorId: "1",
+	});
+	await db
+		.insert(schema.collectionResources)
+		.values({ collectionId: suffix, resourceId: `antes-${suffix}` });
+	const turnPrivate = async () => {
+		await db
+			.update(schema.collections)
+			.set({ visibility: "private" })
+			.where(eq(schema.collections.id, suffix));
+		await db.insert(schema.collectionResources).values({
+			collectionId: suffix,
+			resourceId: `despues-${suffix}`,
+			position: 1,
+		});
+	};
+	return { slug: suffix, turnPrivate };
+}
+
+// PGlite no tiene dos conexiones, así que el cambio se lanza entre las dos
+// lecturas de la ficha (espiando la de recursos) y se le deja terminar si
+// puede. Sin transacción, se confirma antes de leer los recursos y la
+// respuesta mezcla los dos estados; dentro de una, espera a que acabe la
+// lectura, como haría PostgreSQL con REPEATABLE READ.
+test("la ficha de una colección responde a un único estado aunque pase a privada a mitad (#686)", async () => {
+	const { slug, turnPrivate } = await seedCollectionTurningPrivate("ficha");
+	const app = new Hono<AuthEnv>();
+	app.route("/api/v1", publicRoutes);
+	const original = repo.listCollectionResources;
+	let change: Promise<void> | undefined;
+	const spy = spyOn(repo, "listCollectionResources").mockImplementationOnce(
+		async (...args: Parameters<typeof original>) => {
+			change = turnPrivate();
+			await Promise.race([change, Bun.sleep(300)]);
+			return original(...args);
+		},
+	);
+	try {
+		const res = await app.request(`/api/v1/collections/${slug}`);
+		expect(res.status).toBe(200);
+		const body = (await res.json()) as {
+			resources: Array<{ resourceId: string }>;
+		};
+		expect(body.resources.map((r) => r.resourceId)).toEqual([`antes-${slug}`]);
+	} finally {
+		await change;
+		spy.mockRestore();
+	}
+	expect((await app.request(`/api/v1/collections/${slug}`)).status).toBe(404);
+});
+
+test("no se guarda la denuncia de una colección que pasa a privada antes de escribirla (#686)", async () => {
+	const { slug, turnPrivate } = await seedCollectionTurningPrivate("denuncia");
+	const encoder = new TextEncoder();
+	// El cambio se confirma mientras la ruta lee el cuerpo: después de la
+	// primera comprobación y antes de insertar la denuncia.
+	const body = new ReadableStream<Uint8Array>({
+		async pull(controller) {
+			await turnPrivate();
+			controller.enqueue(encoder.encode(JSON.stringify({ reason: "spam" })));
+			controller.close();
+		},
+	});
+	const res = await adminApp.request(`/api/v1/collections/${slug}/report`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body,
+		duplex: "half",
+	} as RequestInit);
+	expect(res.status).toBe(404);
+	const saved = await getDb()
+		.db.select({ id: schema.reports.id })
+		.from(schema.reports)
+		.where(eq(schema.reports.collectionId, slug));
+	expect(saved).toEqual([]);
 });

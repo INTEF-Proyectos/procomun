@@ -26,6 +26,11 @@ describe("validationSealOnStatusChange", () => {
 		expect(validationSealOnStatusChange("review", "draft")).toBe("revoke");
 		expect(validationSealOnStatusChange("draft", "review")).toBe("revoke");
 	});
+
+	test("devolver a revisión un recurso publicado le quita el sello", () => {
+		// Lo cubre solo `to === "review"`: el origen no es borrador.
+		expect(validationSealOnStatusChange("published", "review")).toBe("revoke");
+	});
 });
 
 describe("keepsValidationOnEdit", () => {
@@ -60,6 +65,10 @@ describe("isResourceValidated", () => {
 			isResourceValidated({ editorialStatus: "published", validatedAt: null }),
 		).toBe(false);
 		expect(isResourceValidated({ editorialStatus: "published" })).toBe(false);
+		// Una fecha vacía (p. ej. de un formulario o un import) no es un sello.
+		expect(
+			isResourceValidated({ editorialStatus: "published", validatedAt: "" }),
+		).toBe(false);
 	});
 });
 
@@ -93,6 +102,8 @@ describe("withSealAfterEdit", () => {
 
 	test("si guarda un curator un recurso ajeno, no cambia", () => {
 		expect(withSealAfterEdit(sealed, "curator", false)).toBe(sealed);
+		// Sin indicar la autoría, se entiende que el recurso no es suyo.
+		expect(withSealAfterEdit(sealed, "curator")).toBe(sealed);
 	});
 
 	test("si un curator guarda el suyo, también lo pierde", () => {

@@ -12,6 +12,7 @@ import {
 import {
 	resourceEducationalAreas,
 	resources,
+	resourceViewCounts,
 	uploadSessions,
 	user,
 } from "@procomun/db/schema";
@@ -799,6 +800,99 @@ describe("import:legacy-procomun — idioma sin valor en origen (issue #473)", (
 			deps,
 		);
 		expect(again.totals.fixed).toBe(0);
+	});
+});
+
+describe("import:legacy-procomun — visitas históricas (issue #645)", () => {
+	let deps: Awaited<ReturnType<typeof loadImportLegacyProcomunDependencies>>;
+	let sourceDir: string;
+
+	async function writeSource(visits?: number) {
+		await writeFile(
+			path.join(sourceDir, "visitas.json"),
+			JSON.stringify({
+				idODE: "es_visitas_ode",
+				titleStr: "Banda sonora guitarra (bucle)",
+				descriptionStr: "Audición de una guitarra.",
+				rightsCopyrightAndOtherRestrictionsStr:
+					"creative commons: attribution - non commercial - share alike",
+				resourceType: ["Música"],
+				published: "1",
+				...(visits === undefined ? {} : { visits }),
+			}),
+		);
+	}
+
+	async function countsOf() {
+		const db = deps.getDb().db;
+		const [row] = await db
+			.select({
+				viewCount: resourceViewCounts.viewCount,
+				legacyViewCount: resourceViewCounts.legacyViewCount,
+			})
+			.from(resourceViewCounts)
+			.innerJoin(resources, eq(resources.id, resourceViewCounts.resourceId))
+			.where(eq(resources.externalId, "es_visitas_ode"));
+		return row;
+	}
+
+	beforeAll(async () => {
+		process.env.UPLOAD_STORAGE_DIR = await mkdtemp(
+			path.join(tmpdir(), "legacy-import-storage-visits-"),
+		);
+		deps = await loadImportLegacyProcomunDependencies();
+		sourceDir = await mkdtemp(path.join(tmpdir(), "legacy-import-visits-"));
+		await createMinimalElpx(path.join(sourceDir, "visitas.elpx"), "visitas");
+	});
+
+	test("importa las visitas de origen y al reimportar no duplica ni pisa las contadas aquí", async () => {
+		await writeSource(546);
+		await runImportLegacyProcomun({ sourceDir, dryRun: false }, deps);
+		expect(await countsOf()).toEqual({ viewCount: 0, legacyViewCount: 546 });
+
+		// Visitas contadas en la plataforma nueva.
+		await deps
+			.getDb()
+			.db.update(resourceViewCounts)
+			.set({ viewCount: 3 })
+			.where(
+				inArray(
+					resourceViewCounts.resourceId,
+					deps
+						.getDb()
+						.db.select({ id: resources.id })
+						.from(resources)
+						.where(eq(resources.externalId, "es_visitas_ode")),
+				),
+			);
+
+		const same = await runImportLegacyProcomun(
+			{ sourceDir, dryRun: false },
+			deps,
+		);
+		expect(same.totals.skippedExisting).toBe(1);
+		expect(same.totals.legacyViewsUpdated).toBe(0);
+		expect(await countsOf()).toEqual({ viewCount: 3, legacyViewCount: 546 });
+
+		await writeSource(600);
+		const dry = await runImportLegacyProcomun(
+			{ sourceDir, dryRun: true },
+			deps,
+		);
+		expect(dry.totals.legacyViewsUpdated).toBe(1);
+		expect(await countsOf()).toEqual({ viewCount: 3, legacyViewCount: 546 });
+
+		const changed = await runImportLegacyProcomun(
+			{ sourceDir, dryRun: false },
+			deps,
+		);
+		expect(changed.totals.legacyViewsUpdated).toBe(1);
+		expect(await countsOf()).toEqual({ viewCount: 3, legacyViewCount: 600 });
+
+		// Sin el campo se conservan las ya importadas.
+		await writeSource();
+		await runImportLegacyProcomun({ sourceDir, dryRun: false }, deps);
+		expect(await countsOf()).toEqual({ viewCount: 3, legacyViewCount: 600 });
 	});
 });
 

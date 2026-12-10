@@ -1,5 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
+import { user } from "@procomun/db/schema";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb, waitForDb } from "../db.ts";
 import type { AuthEnv } from "./middleware.ts";
@@ -95,5 +97,73 @@ describe("tokenAuthMiddleware", () => {
 			headers: { Authorization: `Bearer ${token2.rawToken}` },
 		});
 		expect(res.status).toBe(429);
+	});
+
+	async function createUserWithToken(prefix: string) {
+		await waitForDb();
+		const db = getDb().db;
+		const userId = `${prefix}-${crypto.randomUUID()}`;
+		await repo.ensureUser(db, {
+			id: userId,
+			email: `${userId}@example.com`,
+			name: prefix,
+			role: "author",
+		});
+		const token = await repo.createApiToken(db, { userId, name: prefix });
+		return { db, userId, authorization: `Bearer ${token.rawToken}` };
+	}
+
+	afterEach(() => {
+		setSystemTime();
+	});
+
+	test("un token válido autentica la petición como su dueño e informa de la cuota", async () => {
+		const { userId, authorization } = await createUserWithToken("ok");
+		const now = new Date("2026-12-08T10:00:00.400Z");
+		setSystemTime(now);
+
+		const res = await createTestApp().request("/test", {
+			headers: { Authorization: authorization },
+		});
+
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ userId });
+		expect(res.headers.get("X-RateLimit-Limit")).toBe("100");
+		expect(res.headers.get("X-RateLimit-Remaining")).toBe("99");
+		// Segundos Unix del fin de la ventana de un minuto, redondeados arriba.
+		expect(res.headers.get("X-RateLimit-Reset")).toBe(
+			String(Math.ceil((now.getTime() + 60_000) / 1000)),
+		);
+	});
+
+	test("agotada la cuota, se recupera justo al acabar la ventana de un minuto", async () => {
+		const { authorization } = await createUserWithToken("window");
+		const start = new Date("2026-12-08T11:00:00.000Z").getTime();
+		setSystemTime(start);
+		const app = createTestApp();
+		const request = () =>
+			app.request("/test", { headers: { Authorization: authorization } });
+
+		for (let i = 0; i < 100; i++) await request();
+		const blocked = await request();
+		expect(blocked.status).toBe(429);
+		expect(blocked.headers.get("X-RateLimit-Remaining")).toBe("0");
+
+		setSystemTime(start + 60_000);
+		const res = await request();
+		expect(res.status).toBe(200);
+		expect(res.headers.get("X-RateLimit-Remaining")).toBe("99");
+	});
+
+	test("rechaza con 403 el token de un usuario desactivado", async () => {
+		const { db, userId, authorization } = await createUserWithToken("inactive");
+		await db.update(user).set({ isActive: false }).where(eq(user.id, userId));
+
+		const res = await createTestApp().request("/test", {
+			headers: { Authorization: authorization },
+		});
+
+		expect(res.status).toBe(403);
+		expect(await res.json()).toEqual({ error: "Usuario no activo" });
 	});
 });

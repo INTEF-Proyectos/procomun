@@ -14,6 +14,8 @@ export interface LegacyOdeJson {
 	published?: string | number | null;
 	/** 1 = validado por expertos en el Procomún antiguo (#420). */
 	certified?: number | string | boolean | null;
+	/** Visitas en el Procomún antiguo (#645): número entero. */
+	visits?: number | null;
 	mecIdentifierStr?: string | null;
 	descriptionStr?: string | null;
 	publicatorStr?: string | null;
@@ -91,9 +93,8 @@ export interface MappedLegacyResource {
 	 */
 	certified: boolean;
 	/**
-	 * Visitas del Procomún antiguo (#421, ADR-0044). Pendiente: el exportador
-	 * todavía no incluye el dato y aún no se sabe el nombre del campo del JSON,
-	 * así que el mapper no lo rellena. Cuando exista, basta con leerlo aquí.
+	 * Visitas del Procomún antiguo (#421, ADR-0044), del campo `visits` del
+	 * JSON (#645). Null si no vienen o no son válidas.
 	 */
 	legacyViewCount?: number | null;
 }

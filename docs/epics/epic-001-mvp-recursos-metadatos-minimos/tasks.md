@@ -179,3 +179,10 @@ En desarrollo
 - [x] Si falla el catálogo de áreas, el panel de filtros lo avisa y ofrece «Reintentar» sin tocar los filtros ni el texto de búsqueda.
 - [x] El encabezado del panel dice cuántos filtros hay activos y «Limpiar filtros» queda fuera del panel, visible aunque esté cerrado.
 - [x] `listPublicCollections` rechaza ante un error HTTP y el listado muestra su aviso de error.
+
+## Ficha pública de colección: metadatos enlazados — 2026-12-09 (#646)
+
+- [x] Idioma, palabras clave, áreas de conocimiento y contexto educativo salen como píldoras (`MetaTagLinks`, las mismas de la ficha de recurso) dentro de pares `dt`/`dd`; los campos vacíos no se muestran.
+- [x] Cada píldora abre el listado de colecciones filtrado: `language`, `tag` (slug), `knowledgeAreas` (id), `educationalCategory` y, si hay etapa, `educationalOption`.
+- [x] La autoría enlaza a la ficha pública solo si la cuenta la tiene (`curatorHasProfile`, misma condición que `getPublicAuthor`).
+- [ ] Formulario de edición de colección como página propia: pendiente de la decisión del autor de la issue.

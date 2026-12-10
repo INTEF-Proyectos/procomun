@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { user } from "../schema/auth.ts";
 import { collections } from "../schema/collections.ts";
 import { reports } from "../schema/reports.ts";
@@ -81,7 +81,29 @@ type ListReportsOptions = {
 	reason?: string;
 	resourceId?: string;
 	collectionId?: string;
+	/**
+	 * Review de #661: deja fuera las denuncias de colecciones que este usuario
+	 * no gestiona (privadas o borradores ajenos). Misma regla que
+	 * `canManageCollection` para un curator; sin valor (admin), todas.
+	 */
+	collectionManagerId?: string;
 };
+
+/**
+ * Condición SQL de «colección que gestiona este curator»: la suya, o una
+ * pública ajena que no está en borrador. Es `canManageCollection` (#538 y
+ * #613) para el rol curator.
+ */
+function manageableCollectionWhere(userId: string) {
+	return or(
+		isNull(reports.collectionId),
+		eq(collections.curatorId, userId),
+		and(
+			eq(collections.visibility, "public"),
+			ne(collections.editorialStatus, "draft"),
+		),
+	);
+}
 
 type UpdateReportInput = {
 	status?: ReportStatus;
@@ -139,6 +161,9 @@ export async function listReports(
 		opts.reason ? eq(reports.reason, opts.reason) : undefined,
 		opts.resourceId ? eq(reports.resourceId, opts.resourceId) : undefined,
 		opts.collectionId ? eq(reports.collectionId, opts.collectionId) : undefined,
+		opts.collectionManagerId
+			? manageableCollectionWhere(opts.collectionManagerId)
+			: undefined,
 	].filter(Boolean);
 
 	const where = conditions.length > 0 ? and(...conditions) : undefined;
@@ -156,6 +181,8 @@ export async function listReports(
 	const countResult = await db
 		.select({ count: sql<number>`count(*)` })
 		.from(reports)
+		// El total cuenta lo mismo que el listado, también el filtro de colección.
+		.leftJoin(collections, eq(reports.collectionId, collections.id))
 		.where(where);
 
 	return {
