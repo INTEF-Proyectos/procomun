@@ -246,3 +246,42 @@ Los 15 eran mutantes de las guardas de opciones (líneas 409-433). Sin ellas, el
 |---|---:|---:|---:|---:|---:|---:|
 | Antes | 73,25 % | 731 | 133 | 134 | 15 | 12 min 0 s |
 | Después | 73,94 % | 749 | 130 | 134 | 0 | 14 min 35 s |
+
+## 11. Instantánea del esquema de PGlite en los tests (2026-12-09, #694)
+
+Cada proceso de `bun test` arrancaba PGlite desde cero: `initdb` y todo `createTables`. Las pruebas de mutación lanzan un proceso por mutante y lo pagaban cada vez. Ahora el preload carga una instantánea del esquema (ADR-0054).
+
+**Arranque de un fichero de test** (`bun test ./apps/api/src/auth/permissions.unit.test.ts`, carga 4):
+
+| | Tiempo |
+|---|---|
+| Antes | 0,86–0,96 s |
+| Después | 0,26–0,30 s |
+
+**Stryker, ejecutados uno tras otro con la misma carga, misma configuración** (4 workers, `CI=1`):
+
+| Fichero | Antes | Después | Puntuación antes / después |
+|---|---|---|---|
+| `elpx-safe-extract.ts` con sus tests (prototipo, carga 9–30) | 4 min 18 s, 1170 s de CPU | 55 s, 315 s de CPU | 92,31 % / 92,31 % |
+| `elpx-safe-extract.ts` con sus tests (implementación final, carga 50–88) | 7 min 15 s, 1194 s de CPU | 2 min 0 s, 334 s de CPU | 92,31 % / 92,60 % |
+| `import-legacy-procomun.ts` (prototipo, carga 16–22) | 12 min 12 s, 4339 s de CPU | 6 min 16 s, 1988 s de CPU | 74,63 % / 74,53 % |
+
+La diferencia de puntuación de la implementación final es un solo mutante: el que quita el `file.close()` del `finally`, ya citado como casi equivalente en el apartado 10. Solo muere si el recolector de basura cierra el descriptor durante la ejecución y Node lo avisa, y eso depende del tiempo. En `import-legacy-procomun.ts` también cambia un mutante: el que quita `{ hash: uploadId }` al extraer. Lo mata un test de dos importaciones concurrentes del mismo `.elpx`, que depende de cómo se intercalen; con la instantánea, los procesos se intercalan de otra forma.
+
+**Fallow 3.55**, evaluado como alternativa a Stryker (#695):
+
+| Fichero | Sin instantánea | Con instantánea |
+|---|---|---|
+| `permissions.ts` | 30,6 min, 4 `flaky` | 7,2 min, 0 `flaky` |
+| `import-legacy-procomun.ts` | 19,8 min | 9,5 min |
+
+**Comprobaciones:**
+
+* `test-pglite-snapshot.unit.test.ts`:
+  * la clave cambia con el SQL y con la versión de PGlite;
+  * la instantánea tiene las mismas tablas y semillas que `createTables`, y se reutiliza sin reescribirse;
+  * el preload de los tests arranca desde ella.
+
+  El último test falló antes de conectar el preload (`PGLITE_SNAPSHOT` sin definir) y pasa después.
+* `make test`: 2553 tests en verde, cobertura de líneas del 93,35 %. Lint y tipos limpios.
+* `make test` apenas cambia: arranca un proceso por suite.

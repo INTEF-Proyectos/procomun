@@ -53,6 +53,7 @@ function createDb(): AppDb {
 	const { PGlite } = require("@electric-sql/pglite") as {
 		PGlite: new (
 			dataDir: string,
+			options?: { loadDataDir?: Blob },
 		) => {
 			exec: (sql: string) => Promise<unknown>;
 		};
@@ -62,7 +63,13 @@ function createDb(): AppDb {
 	};
 	const dataDir =
 		process.env.PGLITE_DIR ?? `${import.meta.dir}/../../../local-data`;
-	const pglite = new PGlite(dataDir);
+	// Solo en los tests: test-setup.ts deja aquí una instantánea con el esquema
+	// ya creado (#694, ADR-0054).
+	const snapshot = process.env.PGLITE_SNAPSHOT;
+	const pglite = new PGlite(
+		dataDir,
+		snapshot ? { loadDataDir: Bun.file(snapshot) } : undefined,
+	);
 
 	_initPromise = (async () => {
 		// PGlite ejecuta Postgres sobre WASM con una pila pequeña; bajo procesos
@@ -76,6 +83,7 @@ function createDb(): AppDb {
 		} catch {
 			// Sin cambios: usar el max_stack_depth por defecto.
 		}
+		if (snapshot) return;
 		const { createTables } = await import("@procomun/db/setup");
 		await createTables(pglite);
 	})();

@@ -5875,3 +5875,15 @@ tasks:
       La integración conserva el historial y las pruebas de extracción de
       .elpx, importación y ejecución de Stryker. Pasan 206 pruebas
       dirigidas con Bun 1.4.5, tipos y Biome.
+  T-2026-12-09-18090861:
+    date: 2026-12-09
+    agent: "qa-validacion"
+    task: "Los tests cargan una instantánea del esquema de PGlite en vez de arrancarlo desde cero (#694)"
+    status: Done
+    related: ["#694", "#674", "ADR-0054", "ADR-0053"]
+    notes: >
+      apps/api/src/test-pglite-snapshot.ts crea la instantánea una vez por
+      máquina (clave: SQL de createTables y versión de PGlite) y db.ts la carga
+      con loadDataDir. Un fichero de test arranca en 0,3 s en vez de 0,9 s;
+      Stryker en elpx-safe-extract pasa de 4 min 18 s a 55 s y en
+      import-legacy de 12 min 12 s a 6 min 16 s, mismas puntuaciones.
