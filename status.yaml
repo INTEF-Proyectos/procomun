@@ -5995,6 +5995,18 @@ tasks:
       public-authors.integration.test.ts: la ficha conserva el campo y el
       listado no lo calcula.
 
+  T-2026-12-10-20183341:
+    date: 2026-12-10
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Review de #666: la pasada masiva de etiquetas conserva content_changed_at"
+    status: Done
+    related: ["#662", "#666"]
+    notes: >
+      migrateKeywordsToTags enlaza las palabras clave importadas con
+      setResourceTagsByLabels(..., { markContentChanged: false }): no es una
+      edición manual y no debe impedir recuperar el sello legacy. Regresión en
+      legacy-certified.unit.test.ts (migración antes de --mark-certified):
+      rojo (edited) a verde (marked). El resto de llamadores mantiene la marca.
   T-2026-12-10-19085288:
     date: 2026-12-10
     agent: "backend-api-servicios + qa-validacion"

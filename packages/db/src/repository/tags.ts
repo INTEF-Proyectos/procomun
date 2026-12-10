@@ -270,11 +270,17 @@ export async function recomputeUsageCount(db: DrizzleDB, tagId: string) {
  * Returns the final tag list. Also refreshes denormalized usage counts.
  * ADR-0042: free text never attaches or removes catalog keywords, and
  * `resources.keywords` keeps the original text.
+ *
+ * `markContentChanged` (por defecto true) anota `content_changed_at` en la
+ * misma transacción que el cambio de etiquetas. La pasada masiva de
+ * `migrateKeywordsToTags` lo desactiva: enlazar lo ya importado no es una
+ * edición y no debe impedir recuperar el sello legacy (#666).
  */
 export async function setResourceTagsByLabels(
 	db: DrizzleDB,
 	resourceId: string,
 	labels: string[],
+	opts: { markContentChanged?: boolean } = {},
 ): Promise<TagRecord[]> {
 	const normalized = uniqueNormalizedLabels(labels);
 	const desired: TagRecord[] = [];
@@ -317,10 +323,12 @@ export async function setResourceTagsByLabels(
 				});
 			}
 
-			await tx
-				.update(resources)
-				.set({ contentChangedAt: new Date() })
-				.where(eq(resources.id, resourceId));
+			if (opts.markContentChanged !== false) {
+				await tx
+					.update(resources)
+					.set({ contentChangedAt: new Date() })
+					.where(eq(resources.id, resourceId));
+			}
 		});
 	}
 
@@ -342,9 +350,10 @@ export async function syncTagsFromKeywords(
 	db: DrizzleDB,
 	resourceId: string,
 	keywords: string | null | undefined,
+	opts: { markContentChanged?: boolean } = {},
 ): Promise<TagRecord[]> {
 	const labels = parseKeywordString(keywords);
-	return setResourceTagsByLabels(db, resourceId, labels);
+	return setResourceTagsByLabels(db, resourceId, labels, opts);
 }
 
 /**
@@ -375,7 +384,11 @@ export async function migrateKeywordsToTags(db: DrizzleDB): Promise<{
 	const linksBefore = Number(linksBeforeRows[0]?.count ?? 0);
 
 	for (const row of rows) {
-		await syncTagsFromKeywords(db, row.id, row.keywords);
+		// Enlazar las palabras clave importadas no es una edición manual: no
+		// debe anotar `content_changed_at` ni bloquear el sello legacy (#666).
+		await syncTagsFromKeywords(db, row.id, row.keywords, {
+			markContentChanged: false,
+		});
 	}
 
 	const afterCount = await db

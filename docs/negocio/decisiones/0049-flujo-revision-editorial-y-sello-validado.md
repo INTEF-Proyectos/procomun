@@ -436,3 +436,10 @@ Implementación: `apps/api/src/recommendations/service.ts`. La consulta admite c
 * **Sin cambios.** Repetir el comando conserva los sellos existentes (`already_validated`) y `--dry-run` no escribe.
 
 Validación: `packages/db/src/repository/legacy-certified.unit.test.ts` (edición, vuelta a borrador y sello de otro proceso entre la lectura y la escritura) y `apps/cli/src/commands/import-legacy-procomun.integration.test.ts` (edición entre el ensayo y la ejecución real).
+
+## Adenda 2026-12-10 — la pasada masiva no cuenta como edición (#666)
+
+* **`migrateKeywordsToTags` conserva `content_changed_at`.** Enlazar las palabras clave ya importadas no es una edición manual y no debe impedir recuperar el sello legacy de un recurso intacto. `setResourceTagsByLabels` sigue anotando la marca por defecto (ediciones manuales de etiquetas); solo la pasada masiva pasa `markContentChanged: false`.
+* **Misma transacción en todas las rutas de edición.** Etiquetas libres, borrado de adjuntos y restauración de versión anotan `content_changed_at` junto al cambio, como ya hacían los metadatos. Así `--mark-certified` no sella lo que un curator ajeno guardó justo antes de que la ruta retirara el sello.
+
+Validación: regresión de la migración seguida de `--mark-certified` en `packages/db/src/repository/legacy-certified.unit.test.ts`, además de las de etiquetas y adjuntos.

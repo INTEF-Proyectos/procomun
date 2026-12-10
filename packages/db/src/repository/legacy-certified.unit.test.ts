@@ -9,6 +9,7 @@ import {
 	importLegacyResourceWithElpx,
 	markLegacyResourceCertified,
 	markResourceContentChanged,
+	migrateKeywordsToTags,
 	revokeResourceValidation,
 	setResourceTagsByLabels,
 	unpublishUnreviewedLegacyResource,
@@ -387,6 +388,30 @@ describe("sello de los importados con certified (#420)", () => {
 			await updateResource(db, id, { title: "Nuevo título" });
 
 			expect((await row(id))?.contentChangedAt).toBeInstanceOf(Date);
+		});
+
+		// Revisión de #666 (tercera ronda): la pasada masiva de etiquetas no es
+		// una edición manual; si anotara el cambio, no se podría recuperar el
+		// sello legacy de lo que solo tenía las palabras clave importadas.
+		test("la pasada masiva de etiquetas no impide recuperar el sello legacy", async () => {
+			const input = legacyInput("r8");
+			const { resourceId: id } = await importLegacyResourceWithElpx(db, {
+				...input,
+				resource: { ...input.resource, keywords: "mates, ciencia" },
+			});
+
+			await migrateKeywordsToTags(db);
+			expect((await row(id))?.contentChangedAt).toBeNull();
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"r8",
+				{ dryRun: false },
+			);
+
+			expect(result).toEqual({ outcome: "marked", resourceId: id });
+			expect((await row(id))?.validationSource).toBe("legacy");
 		});
 
 		test("no cuenta como marcado uno que otro proceso selló antes", async () => {
