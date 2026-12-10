@@ -44,6 +44,7 @@ import {
 	iterateResolvedPairs,
 	runLinkLegacyAuthors as linkWithUidIndex,
 	type loadImportLegacyProcomunDependencies,
+	resolveLegacyBaseUrl,
 	runBackfillLegacyEducationalAreas,
 	runCopyLegacyPreviews,
 	runFixLegacyLanguage,
@@ -795,6 +796,104 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 			expect(record.warnings).toContain(
 				`preview: no se copia la imagen ${REMOTE} (HTTP 404)`,
 			);
+		});
+
+		// #521: la preview relativa de los artículos se resuelve contra el portal.
+		test("pasa la base del portal al mapeo y admite su host al copiar", async () => {
+			let mappedWith: unknown;
+			let copyOptions:
+				| Parameters<Deps["copyLegacyPreviewImage"]>[1]
+				| undefined;
+			const mapping = buildMockDeps(storageDir).mapLegacyRecord({}, "x.elpx");
+			const deps = buildMockDeps(storageDir, {
+				mapLegacyRecord: ((...args: Parameters<Deps["mapLegacyRecord"]>) => {
+					mappedWith = args[2];
+					return {
+						...mapping,
+						resource: {
+							...mapping.resource,
+							previewImageUrl:
+								"https://bancomultimedia.intef.es/files/articulos/a.png",
+						},
+					};
+				}) as Deps["mapLegacyRecord"],
+				copyLegacyPreviewImage: (async (
+					_url: string,
+					options: Parameters<Deps["copyLegacyPreviewImage"]>[1],
+				) => {
+					copyOptions = options;
+					return { ok: false, reason: "sin red", retryable: false };
+				}) as Deps["copyLegacyPreviewImage"],
+			});
+
+			await runImportLegacyProcomun(
+				{
+					sourceDir: dir,
+					dryRun: false,
+					legacyBaseUrl: "https://bancomultimedia.intef.es",
+				},
+				deps,
+			);
+
+			expect(mappedWith).toEqual({
+				legacyBaseUrl: "https://bancomultimedia.intef.es",
+			});
+			expect(copyOptions?.extraHosts).toEqual(["bancomultimedia.intef.es"]);
+		});
+	});
+
+	describe("resolveLegacyBaseUrl (#521)", () => {
+		test("por defecto, el portal procomun.intef.es", () => {
+			expect(resolveLegacyBaseUrl(undefined, undefined)).toBe(
+				"https://procomun.intef.es",
+			);
+			expect(resolveLegacyBaseUrl(undefined, "  ")).toBe(
+				"https://procomun.intef.es",
+			);
+		});
+
+		test("la opción manda sobre la variable de entorno", () => {
+			expect(
+				resolveLegacyBaseUrl(undefined, "https://bancomultimedia.intef.es/"),
+			).toBe("https://bancomultimedia.intef.es");
+			expect(
+				resolveLegacyBaseUrl(
+					"https://otro.intef.es",
+					"https://bancomultimedia.intef.es",
+				),
+			).toBe("https://otro.intef.es");
+		});
+
+		test("rechaza lo que no es una URL http(s) de un dominio", () => {
+			for (const bad of [
+				"procomun.intef.es",
+				"ftp://procomun.intef.es",
+				"https://procomun.intef.es/portal",
+				"https://user:pw@procomun.intef.es",
+			]) {
+				expect(() => resolveLegacyBaseUrl(bad, undefined)).toThrow(
+					"--legacy-base-url",
+				);
+			}
+		});
+
+		// Revisión de #668: el error va a stderr y a los logs; no repite el valor,
+		// que puede llevar credenciales o un token.
+		test("el error no muestra el valor recibido", () => {
+			for (const bad of [
+				"https://user:secreto@procomun.intef.es",
+				"https://procomun.intef.es/?token=secreto",
+				"secreto no es una URL",
+			]) {
+				let message = "";
+				try {
+					resolveLegacyBaseUrl(undefined, bad);
+				} catch (err) {
+					message = (err as Error).message;
+				}
+				expect(message).toContain("--legacy-base-url");
+				expect(message).not.toContain("secreto");
+			}
 		});
 	});
 
@@ -1971,6 +2070,50 @@ describe("runImportLegacyProcomun — artículos (issue #446)", () => {
 		]);
 	});
 
+	// #521: la preview relativa del artículo se descarga del portal y se guarda copiada.
+	test("la miniatura relativa del artículo se descarga del portal y se guarda la copia", async () => {
+		const copied: { url: string; extraHosts?: readonly string[] }[] = [];
+		const local = `/api/v1/thumbnails/${"b".repeat(64)}.jpg`;
+		const { deps, calls } = articleDeps(
+			{
+				"articulista.uno@ejemplo.test": {
+					id: "autora-1",
+					deleted: false,
+					emailVerified: true,
+				},
+			},
+			{
+				copyLegacyPreviewImage: (async (
+					url: string,
+					options: Parameters<Deps["copyLegacyPreviewImage"]>[1],
+				) => {
+					copied.push({ url, extraHosts: options.extraHosts });
+					return { ok: true, url: local };
+				}) as Deps["copyLegacyPreviewImage"],
+			},
+		);
+
+		for (const legacyBaseUrl of [
+			undefined,
+			"https://bancomultimedia.intef.es",
+		]) {
+			copied.length = 0;
+			calls.length = 0;
+			await runImportLegacyProcomun(
+				{ sourceDir: dir, dryRun: false, legacyBaseUrl },
+				deps,
+			);
+			const origin = legacyBaseUrl ?? "https://procomun.intef.es";
+			expect(copied).toEqual([
+				{
+					url: `${origin}/files/articulos/migration_post_preview//00000000-0000-4000-8000-000000000001.jpg`,
+					extraHosts: [new URL(origin).hostname],
+				},
+			]);
+			expect(calls.map((c) => c.resource.previewImageUrl)).toEqual([local]);
+		}
+	});
+
 	test("un fallo de la base de datos al guardar el artículo no copia su texto ni el correo (#543)", async () => {
 		const pglite = new PGlite();
 		const output = captureConsole();
@@ -2094,7 +2237,7 @@ describe("runImportLegacyProcomun — artículos (issue #446)", () => {
 				kind: "article",
 				warnings: [
 					'license: El artículo no trae licencia; se asigna la de por defecto de la plataforma ("cc-by")',
-					"preview: preview no es una URL válida y no se importa",
+					// #521: la ruta relativa de la preview ya no se descarta.
 				],
 				editorialStatus: "published",
 				sourcePublished: 1,

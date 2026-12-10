@@ -5614,6 +5614,17 @@ tasks:
       desaparece al guardar y las tarjetas de las colecciones muestran el
       distintivo. tus se rehace si cambia UPLOAD_STORAGE_DIR. La entrada
       T-2026-11-19-07271242 queda cerrada: la migración es ya la 0037.
+  T-2026-12-03-13043990:
+    date: 2026-12-03
+    agent: "ingestas-y-migraciones + backend-api-servicios + qa-validacion"
+    task: "Descargar las miniaturas relativas de los artículos importados del portal Procomún"
+    status: Done
+    related: ["#521", "#446", "#409"]
+    notes: >
+      La preview relativa de los artículos se resuelve contra
+      https://procomun.intef.es (configurable con --legacy-base-url o
+      LEGACY_PROCOMUN_BASE_URL) y se copia al almacén de miniaturas con los
+      mismos límites que las de los ODE. Sin migración ni ADR.
   T-2026-12-03-13080713:
     date: 2026-12-03
     agent: "ingestas-y-migraciones + backend-api-servicios + qa-validacion"
@@ -5747,3 +5758,14 @@ tasks:
       históricas. La prueba de actualización desde la 0036 verifica la
       visibilidad, el contador previo y el valor inicial de las visitas
       históricas. 216 pruebas dirigidas, tipos y Biome en verde.
+  T-2026-12-10-11122939:
+    date: 2026-12-10
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Resolver la integración de la PR #668 con main"
+    status: Done
+    related: ["#668", "#521", "#667"]
+    notes: >
+      El diseño y las tareas conservan los apartados de visitas de
+      itinerarios y miniaturas de artículos. Pasan 170 pruebas dirigidas
+      de mapeo, descarga, importación y mensajes de error. Tipos y Biome
+      sin errores.

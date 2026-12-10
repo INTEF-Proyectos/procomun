@@ -269,3 +269,9 @@ Los JSON/`.elpx` de `ode-export/` contienen datos personales reales (nombres y e
 - [x] El importador guarda las visitas de origen al crear y las actualiza al reimportar sin tocar las contadas después.
 - [x] La ficha y el registro de visitas devuelven la suma de las de origen y las contadas.
 - [x] Pruebas del mapeo, del importador, de la migración, de la ficha y de la ruta de visitas, con el campo en el JSON de ejemplo.
+
+## Miniaturas de los artículos con ruta relativa — 2026-12-03 (#521)
+
+- [x] Resolver la `preview` relativa (`/files/...`, `/sites/default/files/...`) contra `https://procomun.intef.es`, configurable con `--legacy-base-url` o `LEGACY_PROCOMUN_BASE_URL`.
+- [x] Admitir el host del portal en la descarga de miniaturas, con los límites existentes de tamaño, tipo y redirecciones.
+- [x] Pruebas sin red: mapeo, descarga con `fetch` simulado y flujo del importador con los artículos de los fixtures.

@@ -408,3 +408,10 @@ El JSON de itinerarios trae el campo `visits`, un entero con las visitas del Pro
 - Mapeo: `visits` pasa a `legacyViewCount`. Un valor que no sea un entero entre 0 y el máximo de INTEGER se ignora con el aviso «visits no válido: se ignora». Sin el campo, `legacyViewCount` queda nulo y no hay aviso.
 - Importador: al crear la colección guarda `legacy_view_count`. Al reimportar solo lo actualiza si el origen trae otro valor, sin tocar `view_count` ni `updated_at`. Si el JSON no trae el campo, conserva el valor ya importado. Un cambio de visitas cuenta como actualización en el informe.
 - Lectura: la ficha pública (`getCollectionBySlug`) y la respuesta de `POST /collections/:slug/view` devuelven `view_count + coalesce(legacy_view_count, 0)`.
+
+## Miniaturas de los artículos con ruta relativa — 2026-12-03 (#521)
+
+- La `preview` de los artículos es una ruta relativa al portal (`/sites/default/files/articulos/...`). El equipo del Procomún confirma que la base es `https://procomun.intef.es` y que, si el portal cambia de dominio, las rutas se mantienen.
+- `mapLegacyRecord` resuelve contra esa base solo las rutas que empiezan por una barra. No resuelve las relativas al protocolo (`//host/...`) ni las que no empiezan por barra. La base se puede cambiar con `--legacy-base-url` o `LEGACY_PROCOMUN_BASE_URL`, y tiene que ser un origen http(s) sin ruta ni credenciales.
+- `copyLegacyPreviewImage` admite `procomun.intef.es` además de `ode.educacion.es` y, con `extraHosts`, el host de la base configurada, también en las redirecciones. Se mantienen el límite de tamaño y la detección del tipo por los primeros bytes.
+- Si la descarga falla, el artículo entra sin miniatura y el informe lo avisa, como en #409.
