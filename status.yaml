@@ -5995,6 +5995,31 @@ tasks:
       La ficha añade el apartado «Colecciones» y su contador con la tarjeta del
       listado, que pasa a ui/CollectionCard.tsx. Sin colecciones no se muestra.
       Comunidades fuera de alcance hasta #493 (decidido: solo las que administra).
+  T-2026-12-03-13071790:
+    date: 2026-12-03
+    agent: "busqueda-y-descubrimiento + backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Colecciones relacionadas en la ficha de colección (#610)"
+    status: Done
+    related: ["#610", "#611", "ADR-0052", "ADR-0036"]
+    notes: >
+      GET /api/v1/collections/:slug/related y bloques «También te puede
+      interesar» y «Más del mismo autor» en la ficha. Orden por escalones:
+      áreas o etapa, palabras clave, mismo autor; relleno con las más
+      visitadas. Solo publicadas y nunca la actual; el usuario del importador
+      no cuenta como autor. Sin migración.
+  T-2026-12-03-13011183:
+    date: 2026-12-03
+    agent: "frontend-ux-accesibilidad + metadatos-y-curacion + qa-validacion"
+    task: "Portada predeterminada fija para las colecciones sin portada propia"
+    status: Done
+    related: ["#607", "#432", "#605"]
+    notes: >
+      Decisión del hilo de #607: no se usa la miniatura del primer recurso. Las
+      colecciones sin portada propia, incluidas las importadas sin imagen,
+      muestran un mosaico genérico fijo (images/collection-default-cover.svg)
+      en la tarjeta y en la ficha, en lugar del degradado azul. Si tienen
+      portada propia, se muestra esa. La portada es un fondo decorativo
+      (aria-hidden en la tarjeta); el título ya nombra la colección.
   T-2026-12-10-13535765:
     date: 2026-12-10
     agent: "qa-validacion"
@@ -6095,3 +6120,14 @@ tasks:
       Merge de origin/main en la rama del visor de origen opaco. Sin conflictos
       de texto ni migraciones nuevas del PR. bun test (3042 pass) y check-types
       limpios.
+  T-2026-12-10-18584625:
+    date: 2026-12-10
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Colecciones relacionadas: excluir las privadas (#670, revisión)"
+    status: Done
+    related: ["#610", "#613", "#670"]
+    notes: >
+      El endpoint de relacionadas exigía solo editorial_status published. Ahora
+      el origen usa publicCollectionWhere (privada → 404) y las candidatas
+      filtran visibility = 'public'. Regresiones en
+      collection-service.unit.test.ts.
