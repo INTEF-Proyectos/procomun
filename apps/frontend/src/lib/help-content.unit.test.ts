@@ -32,4 +32,13 @@ describe("help content", () => {
 			{ label: "Preguntas Frecuentes", sectionId: "faq" },
 		]);
 	});
+
+	// #613: cualquier usuario crea colecciones privadas.
+	test("explica que cualquiera crea colecciones privadas y quién las hace públicas", () => {
+		const collections = HELP_SECTIONS.find(({ id }) => id === "colecciones");
+		const text = collections?.items.join(" ") ?? "";
+		expect(text).toContain("Mis colecciones");
+		expect(text).toContain("privadas");
+		expect(text).toContain("equipo editorial");
+	});
 });

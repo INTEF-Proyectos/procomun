@@ -100,6 +100,16 @@ describe("feed routes", () => {
 		expect(res.status).toBe(404);
 	});
 
+	// Segunda review de #661: una colección puede pasar a privada; la caché
+	// tiene que volver a preguntar en vez de servir la copia pública.
+	test("los feeds de colección exigen revalidación", async () => {
+		for (const format of ["atom", "rss"]) {
+			const res = await app.request(`/feeds/${format}/collections/una`);
+			expect(res.status).toBe(200);
+			expect(res.headers.get("cache-control")).toBe("public, no-cache");
+		}
+	});
+
 	test("GET /feeds/atom/resources passes query params", async () => {
 		await app.request(
 			"/feeds/atom/resources?limit=10&offset=5&q=math&resourceType=documento",

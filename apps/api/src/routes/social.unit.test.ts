@@ -872,6 +872,8 @@ test("las fichas de colecciones publicadas cuentan una visita por pestaña (#608
 		.update(schema.collections)
 		.set({
 			editorialStatus: "published",
+			// #613: solo cuentan las visitas a una colección pública.
+			visibility: "public",
 			importSource: "legacy-procomun",
 			externalId: slug,
 		})
@@ -912,6 +914,8 @@ test("las cuentas pueden valorar y modificar su voto en colecciones públicas (#
 			slug,
 			description: "Prueba",
 			editorialStatus: "published",
+			// #613: solo se valora una colección pública.
+			visibility: "public",
 			curatorId: "1",
 			importSource: "legacy-procomun",
 			externalId: "609",
@@ -976,4 +980,85 @@ test("las cuentas pueden valorar y modificar su voto en colecciones públicas (#
 		totalRatings: 2,
 		userScore: null,
 	});
+});
+
+// #613: una colección privada no sale en ninguna superficie pública, aunque
+// esté publicada. Su gemela pública demuestra que la prueba no es vacía.
+test("una colección privada publicada no sale en ninguna superficie pública (#613)", async () => {
+	const { db } = getDb();
+	const suffix = crypto.randomUUID().slice(0, 8);
+	const privateSlug = `privada-613-${suffix}`;
+	const publicSlug = `publica-613-${suffix}`;
+	await db.insert(schema.collections).values([
+		{
+			id: privateSlug,
+			slug: privateSlug,
+			title: `Privada 613 ${suffix}`,
+			description: "Prueba",
+			editorialStatus: "published",
+			visibility: "private",
+			curatorId: "1",
+		},
+		{
+			id: publicSlug,
+			slug: publicSlug,
+			title: `Publica 613 ${suffix}`,
+			description: "Prueba",
+			editorialStatus: "published",
+			visibility: "public",
+			curatorId: "1",
+		},
+	]);
+	const app = new Hono<AuthEnv>();
+	app.route("/api/v1", publicRoutes);
+	const list = await app.request(`/api/v1/collections?q=613 ${suffix}`);
+	const slugs = ((await list.json()).data as Array<{ slug: string }>).map(
+		(c) => c.slug,
+	);
+	expect(slugs).toContain(publicSlug);
+	expect(slugs).not.toContain(privateSlug);
+
+	expect((await app.request(`/api/v1/collections/${publicSlug}`)).status).toBe(
+		200,
+	);
+	expect((await app.request(`/api/v1/collections/${privateSlug}`)).status).toBe(
+		404,
+	);
+
+	for (const [slug, status] of [
+		[publicSlug, 200],
+		[privateSlug, 404],
+	] as const) {
+		const base = `/api/v1/collections/${slug}`;
+		expect((await anonApp.request(`${base}/ratings`)).status).toBe(status);
+		expect(
+			(
+				await adminApp.request(`${base}/ratings`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ score: 4 }),
+				})
+			).status,
+		).toBe(status);
+		expect(
+			(
+				await anonApp.request(`${base}/view`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ sessionId: crypto.randomUUID() }),
+				})
+			).status,
+		).toBe(status);
+		expect(
+			(
+				await adminApp.request(`${base}/report`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ reason: "spam" }),
+				})
+			).status,
+		).toBe(slug === publicSlug ? 201 : 404);
+	}
+	// Los feeds se prueban en feeds/collection-feed-visibility.unit.test.ts:
+	// routes/feeds.unit.test.ts sustituye el servicio con mock.module.
 });

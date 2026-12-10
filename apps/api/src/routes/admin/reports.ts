@@ -5,6 +5,7 @@ import {
 	canManageCollection,
 	canManageResource,
 	getCurrentUser,
+	hasMinRole,
 } from "../../auth/roles.ts";
 import { getDb } from "../../db.ts";
 import { parsePagination } from "../../http/pagination.ts";
@@ -13,6 +14,24 @@ const reportRoutes = new Hono<AuthEnv>();
 
 // All report management requires curator role (moderate permission)
 reportRoutes.use("*", requireRole("curator"));
+
+/**
+ * Review de #661: la denuncia de una colección solo la ve y la atiende quien
+ * gestiona la colección (`canManageCollection`). Si pasa a privada, el curator
+ * ajeno pierde el acceso; su dueño y el admin lo conservan. Las de recursos no
+ * cambian.
+ */
+async function canSeeReportTarget(
+	user: ReturnType<typeof getCurrentUser>,
+	report: { collectionId: string | null },
+) {
+	if (!report.collectionId) return true;
+	const collection = await repo.getCollectionById(
+		getDb().db,
+		report.collectionId,
+	);
+	return !!collection && canManageCollection(user, collection);
+}
 
 // ---------------------------------------------------------------------------
 // GET /reports — list reports with optional filters
@@ -23,6 +42,7 @@ reportRoutes.get("/", async (c) => {
 	const reason = c.req.query("reason");
 	const resourceId = c.req.query("resourceId");
 	const collectionId = c.req.query("collectionId");
+	const user = getCurrentUser(c);
 
 	const result = await repo.listReports(getDb().db, {
 		limit,
@@ -31,6 +51,8 @@ reportRoutes.get("/", async (c) => {
 		reason: reason || undefined,
 		resourceId: resourceId || undefined,
 		collectionId: collectionId || undefined,
+		// El admin ve todas; el curator, solo las de colecciones que gestiona.
+		collectionManagerId: hasMinRole(user.role, "admin") ? undefined : user.id,
 	});
 
 	return c.json(result);
@@ -44,6 +66,9 @@ reportRoutes.get("/:id", async (c) => {
 	const report = await repo.getReportById(getDb().db, id);
 	if (!report) {
 		return c.json({ error: "Denuncia no encontrada" }, 404);
+	}
+	if (!(await canSeeReportTarget(getCurrentUser(c), report))) {
+		return c.json({ error: "Permisos insuficientes" }, 403);
 	}
 	return c.json(report);
 });
@@ -113,7 +138,10 @@ reportRoutes.patch("/:id", async (c) => {
 		// Review de #585: se lee y se bloquea el contenido dentro de la
 		// transacción y se comprueba el permiso sobre su estado actual (puede
 		// haber vuelto a borrador desde la denuncia). Sin permiso no se escribe nada.
-		if (body.actionTaken) {
+		// Review de #661: en las de colecciones se comprueba siempre, aunque no
+		// haya acción: si la colección ha pasado a privada, el curator ajeno no
+		// puede ni cambiar el estado de la denuncia.
+		if (body.actionTaken || report.collectionId) {
 			const locked = report.collectionId
 				? await repo.lockCollectionForUpdate(tx, report.collectionId)
 				: report.resourceId

@@ -1540,7 +1540,7 @@ describe("migración 0037_resource_validation_seal", () => {
 		);
 	});
 
-	test("Drizzle aplica el sello a una base que ya tiene la 0036 (#587)", async () => {
+	test("Drizzle aplica el sello y la visibilidad a una base que ya tiene la 0036 (#587, #613)", async () => {
 		const journal = JSON.parse(
 			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
 		) as { entries: Array<{ tag: string; when: number }> };
@@ -1553,6 +1553,8 @@ describe("migración 0037_resource_validation_seal", () => {
 			await db.exec(OLD_SCHEMA);
 			await db.exec(`
 				INSERT INTO resources VALUES ('r1', 'Existente');
+				CREATE TABLE collections (id TEXT PRIMARY KEY);
+				INSERT INTO collections (id) VALUES ('existente');
 				CREATE SCHEMA drizzle;
 				CREATE TABLE drizzle.__drizzle_migrations (
 					id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint
@@ -1579,6 +1581,9 @@ describe("migración 0037_resource_validation_seal", () => {
 					content_changed_at: null,
 				},
 			]);
+			expect(
+				(await db.query("SELECT id, visibility FROM collections")).rows,
+			).toEqual([{ id: "existente", visibility: "public" }]);
 		} finally {
 			await db.close();
 		}
@@ -1655,6 +1660,128 @@ describe("migración 0037_resource_validation_seal", () => {
 			expect(
 				SCHEMA_STATEMENTS.some((statement) => statement.includes(column)),
 			).toBe(true);
+		}
+	});
+});
+
+// #613: visibilidad de las colecciones. Lo que ya existía pasa a pública una
+// sola vez; lo nuevo nace privado.
+describe("migración 0038_collection_visibility (#613)", () => {
+	const TAG = "0038_collection_visibility";
+
+	async function readMigration() {
+		return readFile(path.join(migrationsDir, `${TAG}.sql`), "utf8");
+	}
+
+	test("va en el journal justo después de la 0037, con su when reservado", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ idx: number; tag: string; when: number }> };
+		const entry = journal.entries.find((e) => e.tag === TAG);
+		const previous = journal.entries.find(
+			(e) => e.tag === "0037_resource_validation_seal",
+		);
+		expect(entry?.idx).toBe((previous?.idx ?? -1) + 1);
+		expect(entry?.when).toBe(1794700000000);
+		expect(entry?.when ?? 0).toBeGreaterThan(previous?.when ?? Infinity);
+	});
+
+	test("coincide con setup.ts", async () => {
+		const { COLLECTION_VISIBILITY_SCHEMA } = await import("./setup.ts");
+		expect(
+			(await readMigration())
+				.split("--> statement-breakpoint")
+				.map((statement) => statement.trim().replace(/;$/, "")),
+		).toEqual(COLLECTION_VISIBILITY_SCHEMA);
+	});
+
+	test("pasa a pública lo que existe una sola vez, lo nuevo nace privado y el CHECK rechaza otros valores", async () => {
+		const migration = await readMigration();
+		const db = new PGlite();
+		try {
+			await db.exec(`
+				CREATE TABLE collections (id TEXT PRIMARY KEY, editorial_status VARCHAR(50) NOT NULL DEFAULT 'draft');
+				INSERT INTO collections (id, editorial_status) VALUES ('publicada', 'published'), ('borrador', 'draft');
+			`);
+			await db.exec(migration);
+			expect(
+				(await db.query("SELECT id, visibility FROM collections ORDER BY id"))
+					.rows,
+			).toEqual([
+				{ id: "borrador", visibility: "public" },
+				{ id: "publicada", visibility: "public" },
+			]);
+
+			await db.exec("INSERT INTO collections (id) VALUES ('nueva')");
+			await db.exec(
+				"UPDATE collections SET visibility = 'private' WHERE id = 'borrador'",
+			);
+			// Idempotente: la segunda pasada no vuelve a rellenar.
+			await db.exec(migration);
+			expect(
+				(await db.query("SELECT id, visibility FROM collections ORDER BY id"))
+					.rows,
+			).toEqual([
+				{ id: "borrador", visibility: "private" },
+				{ id: "nueva", visibility: "private" },
+				{ id: "publicada", visibility: "public" },
+			]);
+
+			await expect(
+				db.exec(
+					"UPDATE collections SET visibility = 'secreta' WHERE id = 'nueva'",
+				),
+			).rejects.toThrow();
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("createTables crea la columna privada por defecto, también en una base ya existente", async () => {
+		const { createTables } = await import("./setup.ts");
+		const db = new PGlite();
+		try {
+			await createTables(db);
+			const { rows } = await db.query<{ column_default: string }>(
+				`SELECT column_default FROM information_schema.columns
+					WHERE table_name = 'collections' AND column_name = 'visibility'`,
+			);
+			expect(rows[0]?.column_default).toContain("private");
+			await createTables(db);
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("el migrador de drizzle la aplica sobre una base que ya tiene la 0037", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ tag: string; when: number }> };
+		const at = journal.entries.findIndex(
+			(e) => e.tag === "0037_resource_validation_seal",
+		);
+		const db = new PGlite();
+		try {
+			await db.exec(`
+				CREATE TABLE collections (id TEXT PRIMARY KEY, editorial_status VARCHAR(50) NOT NULL DEFAULT 'draft');
+				INSERT INTO collections (id, editorial_status) VALUES ('importada', 'published');
+				CREATE SCHEMA drizzle;
+				CREATE TABLE drizzle.__drizzle_migrations (
+					id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint
+				);
+			`);
+			for (const entry of journal.entries.slice(0, at + 1)) {
+				await db.query(
+					"INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)",
+					[entry.tag, entry.when],
+				);
+			}
+			await migrate(drizzle(db), { migrationsFolder: migrationsDir });
+			expect(
+				(await db.query("SELECT id, visibility FROM collections")).rows,
+			).toEqual([{ id: "importada", visibility: "public" }]);
+		} finally {
+			await db.close();
 		}
 	});
 });

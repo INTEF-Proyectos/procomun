@@ -1,13 +1,12 @@
+import { publicCollectionWhere } from "@procomun/db/repository";
 import { collectionRatings, collections, ratings } from "@procomun/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../db.ts";
 import { roundRatingAverage } from "./resource-card.ts";
 
+/** #613: solo se valora una colección pública y publicada. */
 function publishedCollection(slug: string) {
-	return and(
-		eq(collections.slug, slug),
-		eq(collections.editorialStatus, "published"),
-	);
+	return and(eq(collections.slug, slug), publicCollectionWhere());
 }
 
 async function getRatingsSummary(

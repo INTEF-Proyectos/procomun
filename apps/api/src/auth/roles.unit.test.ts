@@ -168,12 +168,20 @@ describe("auth roles helpers", () => {
 	});
 
 	test("canManageCollection allows curator and admin access", () => {
+		// #613: el curator gestiona las ajenas públicas; sin visibilidad conocida
+		// se trata como privada.
+		expect(
+			canManageCollection(
+				{ id: "curator-1", role: "curator" },
+				{ curatorId: "curator-2", visibility: "public" },
+			),
+		).toBe(true);
 		expect(
 			canManageCollection(
 				{ id: "curator-1", role: "curator" },
 				{ curatorId: "curator-2" },
 			),
-		).toBe(true);
+		).toBe(false);
 		expect(
 			canManageCollection(
 				{ id: "curator-1", role: "curator" },
@@ -212,11 +220,12 @@ describe("auth roles helpers", () => {
 				),
 			).toBe(false);
 		}
+		// #613: el reader también gestiona la suya.
 		expect(
 			canManageCollection(
 				{ id: "reader-1", role: "reader" },
 				{ curatorId: "reader-1", editorialStatus: "draft" },
 			),
-		).toBe(false);
+		).toBe(true);
 	});
 });
