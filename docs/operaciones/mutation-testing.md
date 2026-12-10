@@ -51,7 +51,7 @@ Variables opcionales:
 | Variable | Por defecto | Efecto |
 |---|---|---|
 | `MUTATION_CONCURRENCY` | 2 | Procesos `bun test` en paralelo |
-| `MUTATION_MUTATE` | (todo el componente) | Ficheros que mutar, separados por comas (los globs con `{ts,tsx}` valen). Se mantienen las exclusiones del componente y solo se admite con un componente. Para comprobar un módulo tras reforzar sus tests: `MUTATION_MUTATE=packages/db/src/validation-seal.ts make test-mutation-db` |
+| `MUTATION_MUTATE` | (todo el componente) | Ficheros que mutar, separados por comas (los globs con `{ts,tsx}` valen). Se mantienen las exclusiones del componente y solo se admite con un componente. Para comprobar un módulo tras reforzar sus tests: `MUTATION_MUTATE=packages/db/src/validation-seal.ts make test-mutation-db`. Para unas líneas, `fichero:inicio-fin` (`validation.ts:474-474`; `validation.ts:474` no selecciona nada) |
 | `MUTATION_TEST_FILES` | (los del componente) | Tests que ejecutar, con el mismo formato. Solo con un componente. Sirve para medir un fichero solo con sus tests cuando otros ficheros le roban la cobertura por test (ver «Limitaciones»): `MUTATION_TEST_FILES='apps/api/src/services/elpx-safe-extract*.unit.test.ts' MUTATION_MUTATE=apps/api/src/services/elpx-safe-extract.ts make test-mutation-api` |
 | `MUTATION_CHANGED` | (sin definir) | Rama de referencia. Muta solo los ficheros productivos cambiados respecto a ella (commits, cambios sin commit y ficheros nuevos), cada uno con los tests de su componente. Sin componentes en la orden, mira todos. No reutiliza resultados: no es el modo incremental. No se combina con `MUTATION_MUTATE` (#699) |
 | `MUTATION_IGNORE_STATIC` | (activado) | `false` mide también los mutantes estáticos. Cuesta horas en `api` y `db` |

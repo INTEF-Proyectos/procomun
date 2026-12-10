@@ -5922,3 +5922,14 @@ tasks:
       resumen añade «Solo Killed» y avisa si más del 10 % son Timeout o
       errores. La instantánea de PGlite solo se carga con memory://, vive en un
       directorio 0700 y se regenera si está dañada.
+  T-2026-12-10-15240602:
+    date: 2026-12-10
+    agent: "qa-validacion"
+    task: "Comprobación de mutantes de db solo con tests de la API (#678)"
+    status: Done
+    related: ["#678", "#683", "ADR-0053"]
+    notes: >
+      hasMinRole (validation.ts:474-474) con roles.unit.test.ts y
+      admin.unit.test.ts: 7 Killed, 1 Survived equivalente, 0 NoCoverage. Sin el
+      preload, 8 NoCoverage. Anotado en validation.md §14 y la sintaxis de rango
+      de líneas en la guía de operaciones.

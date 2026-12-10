@@ -321,3 +321,22 @@ Cambios tras la revisión del stack:
   * se regenera si está dañada.
 
   El test de la instantánea cortada a la mitad falla sin la comprobación del gzip y pasa con ella. La comprobación cuesta 28 ms por proceso.
+
+## 14. Mutantes de `db` detectados solo con tests de la API (2026-12-10, #678)
+
+La comprobación de la sección 9 incluía los tests de `db`, así que no separaba lo que aportan los de la API. Esta usa solo tests de la API sobre `hasMinRole` (`packages/db/src/validation.ts`, línea 474), en una copia limpia de `main` (`f6522459`) con Bun 1.4.6:
+
+```sh
+MUTATION_MUTATE='packages/db/src/validation.ts:474-474' \
+MUTATION_TEST_FILES='apps/api/src/auth/roles.unit.test.ts,apps/api/src/routes/admin.unit.test.ts' \
+CI=1 make test-mutation-db
+```
+
+| | Killed | Survived | NoCoverage | Tests por mutante |
+|---|---:|---:|---:|---:|
+| Con preload | 7 | 1 | 0 | 1,00 |
+| Sin preload (quitando `--preload` de `bunArgs`) | 0 | 0 | 8 | 0,00 |
+
+* El superviviente (`"reader"` → `""`) es equivalente: `reader` vale 0 y la clave desconocida también cae a 0.
+* Ocho `NoCoverage` con 0 tests por mutante es la señal de que el preload no se ha cargado: los tests ejecutan el `packages/db` original y no el del sandbox.
+* El rango de líneas de Stryker es `fichero:inicio-fin`. Con `validation.ts:474` no selecciona ningún mutante y la campaña acaba en «Ningún mutante válido».
