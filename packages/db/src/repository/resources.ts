@@ -791,5 +791,13 @@ export async function createMediaItem(
 }
 
 export async function deleteMediaItem(db: DrizzleDB, id: string) {
-	await db.delete(mediaItems).where(eq(mediaItems.id, id));
+	// Revisión de #666: la marca de cambio va en la misma transacción que el
+	// borrado, para que `--mark-certified` no vea el adjunto borrado sin ella.
+	await db.transaction(async (tx: DrizzleDB) => {
+		const [item] = await tx
+			.delete(mediaItems)
+			.where(eq(mediaItems.id, id))
+			.returning({ resourceId: mediaItems.resourceId });
+		if (item) await markResourceContentChanged(tx, item.resourceId);
+	});
 }

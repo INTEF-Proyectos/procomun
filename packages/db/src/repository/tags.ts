@@ -292,24 +292,35 @@ export async function setResourceTagsByLabels(
 	const toRemove = current.filter((t) => !desiredIds.has(t.id));
 	const toAdd = desired.filter((t) => !currentIds.has(t.id));
 
-	if (toRemove.length > 0) {
-		await db.delete(resourceTags).where(
-			and(
-				eq(resourceTags.resourceId, resourceId),
-				inArray(
-					resourceTags.tagId,
-					toRemove.map((t) => t.id),
-				),
-			),
-		);
-	}
+	// Revisión de #666: la marca `content_changed_at` va en la misma transacción
+	// que el cambio de etiquetas, para que `--mark-certified` no los vea separados.
+	if (toRemove.length > 0 || toAdd.length > 0) {
+		await db.transaction(async (tx: DrizzleDB) => {
+			if (toRemove.length > 0) {
+				await tx.delete(resourceTags).where(
+					and(
+						eq(resourceTags.resourceId, resourceId),
+						inArray(
+							resourceTags.tagId,
+							toRemove.map((t) => t.id),
+						),
+					),
+				);
+			}
 
-	const now = new Date();
-	for (const tag of toAdd) {
-		await db.insert(resourceTags).values({
-			resourceId,
-			tagId: tag.id,
-			createdAt: now,
+			const now = new Date();
+			for (const tag of toAdd) {
+				await tx.insert(resourceTags).values({
+					resourceId,
+					tagId: tag.id,
+					createdAt: now,
+				});
+			}
+
+			await tx
+				.update(resources)
+				.set({ contentChangedAt: new Date() })
+				.where(eq(resources.id, resourceId));
 		});
 	}
 

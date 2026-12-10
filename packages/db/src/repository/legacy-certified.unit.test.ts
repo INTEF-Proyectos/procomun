@@ -3,10 +3,13 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import {
+	createMediaItem,
+	deleteMediaItem,
 	ensureUser,
 	importLegacyResourceWithElpx,
 	markLegacyResourceCertified,
 	markResourceContentChanged,
+	setResourceTagsByLabels,
 	revokeResourceValidation,
 	unpublishUnreviewedLegacyResource,
 	updateEditorialStatus,
@@ -325,6 +328,53 @@ describe("sello de los importados con certified (#420)", () => {
 			);
 			// La ruta termina: anota el cambio y, como es un curator ajeno, no quita el sello.
 			await markResourceContentChanged(db, id);
+			await revokeResourceValidation(db, id, { createdBy: "curator-ajeno" });
+
+			expect(result).toEqual({ outcome: "edited", resourceId: id });
+			expect((await row(id))?.validatedAt).toBeNull();
+		});
+
+		// Revisión de #666 (segunda ronda): las etiquetas libres y el borrado de
+		// adjuntos tenían el mismo hueco que los metadatos.
+		test("no sella uno cuyas etiquetas guardó un curator ajeno antes de anotar el cambio", async () => {
+			const id = await imported("r6");
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"r6",
+				{
+					dryRun: false,
+					beforeWrite: async () => {
+						await setResourceTagsByLabels(db, id, ["etiqueta nueva"]);
+					},
+				},
+			);
+			await revokeResourceValidation(db, id, { createdBy: "curator-ajeno" });
+
+			expect(result).toEqual({ outcome: "edited", resourceId: id });
+			expect((await row(id))?.validatedAt).toBeNull();
+		});
+
+		test("no sella uno cuyo adjunto borró un curator ajeno antes de anotar el cambio", async () => {
+			const id = await imported("r7");
+			const { id: mediaId } = await createMediaItem(db, {
+				resourceId: id,
+				type: "file",
+				url: "/api/v1/uploads/m/content",
+			});
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"r7",
+				{
+					dryRun: false,
+					beforeWrite: async () => {
+						await deleteMediaItem(db, mediaId);
+					},
+				},
+			);
 			await revokeResourceValidation(db, id, { createdBy: "curator-ajeno" });
 
 			expect(result).toEqual({ outcome: "edited", resourceId: id });
