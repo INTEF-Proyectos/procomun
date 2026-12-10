@@ -8,7 +8,11 @@ import {
 	addResourceToCollection,
 	listCollectionResources,
 } from "./collection-resources.ts";
-import { createCollection } from "./collections.ts";
+import {
+	createCollection,
+	getCollectionBySlug,
+	listCollections,
+} from "./collections.ts";
 import { getPublicAuthor } from "./public-authors.ts";
 import {
 	createResource,
@@ -183,5 +187,41 @@ describe("cuenta creadora activa o dada de baja (#541)", () => {
 				["baja", false],
 			],
 		);
+	});
+});
+
+// #646: la ficha de colección solo enlaza la autoría si la cuenta tiene ficha
+// pública, con la misma regla que getPublicAuthor.
+describe("la colección indica si quien la creó tiene ficha pública (#646)", () => {
+	const CASES = [
+		["publicadora", true],
+		["una-publicada", true],
+		["lectora", false],
+		["baja", false],
+		["solo-borradores", false],
+		["solo-eliminados", false],
+		["revision-y-archivo", false],
+	] as const;
+
+	test("coincide con getPublicAuthor en el detalle y en el listado", async () => {
+		for (const [curatorId, expected] of CASES) {
+			const created = await createCollection(db, {
+				title: `Colección de ${curatorId} 646`,
+				description: "D",
+				curatorId,
+			});
+			expect((await getPublicAuthor(db, curatorId)) !== null).toBe(expected);
+			const detail = await getCollectionBySlug(db, created.slug);
+			expect([curatorId, detail?.curatorHasProfile]).toEqual([
+				curatorId,
+				expected,
+			]);
+			const listed = await listCollections(db, { curatorId });
+			expect(
+				listed.data
+					.filter(({ id }) => id === created.id)
+					.map(({ curatorHasProfile }) => curatorHasProfile),
+			).toEqual([expected]);
+		}
 	});
 });

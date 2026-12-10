@@ -25,6 +25,7 @@ import { tags } from "../schema/tags.ts";
 import { type CollectionVisibility, VALID_LANGUAGES } from "../validation.ts";
 import { assertCatalogKeywordIds } from "./keyword-catalog.ts";
 import { assertResourceKnowledgeAreaIds } from "./knowledge-areas.ts";
+import { publicAuthorProfileWhere } from "./public-authors.ts";
 import {
 	andWhere,
 	buildSearchTerm,
@@ -77,6 +78,8 @@ const collectionSelection = (resourceStatus?: string) => ({
 	visibility: collections.visibility,
 	curatorId: collections.curatorId,
 	curatorName: user.name,
+	/** #646: la cuenta tiene ficha pública, así que la autoría se enlaza. */
+	curatorHasProfile: sql<boolean>`coalesce(${publicAuthorProfileWhere()}, false)`,
 	resourceCount: collectionResourceCountSql(resourceStatus),
 	isOrdered: collections.isOrdered,
 	createdAt: collections.createdAt,

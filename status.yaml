@@ -5711,3 +5711,16 @@ tasks:
       Añadir, quitar y reordenar recursos comprueban el permiso sobre la
       colección bloqueada en la misma transacción. Los feeds de colección
       exigen revalidación (no-cache). Pruebas de regresión, tipos y Biome en verde.
+  T-2026-12-09-18195856:
+    date: 2026-12-09
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Metadatos de la ficha pública de colección como enlaces al buscador (#646)"
+    status: Done
+    related: ["#646", "#661", "#612", "#458"]
+    notes: >
+      Idioma, palabras clave, áreas de conocimiento y contexto educativo salen
+      como píldoras en pares dt/dd que abren el listado de colecciones filtrado
+      (language, tag, knowledgeAreas, educationalCategory y educationalOption).
+      La autoría enlaza a /autor/… solo si la cuenta tiene ficha pública
+      (curatorHasProfile, misma regla que getPublicAuthor). El formulario de
+      edición queda pendiente de la decisión del autor de la issue.
