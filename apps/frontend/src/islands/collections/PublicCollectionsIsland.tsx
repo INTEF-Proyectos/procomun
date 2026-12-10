@@ -9,6 +9,8 @@ import type {
 	CollectionDetailRecord,
 	CollectionRecord,
 	PublicKnowledgeAreaCatalog,
+	RelatedCollection,
+	RelatedCollectionsResult,
 } from "../../lib/api-client.ts";
 import {
 	collectionEducationalLinks,
@@ -111,17 +113,62 @@ function buildCollectionUrl(state: CollectionLocationState) {
 	return buildListingUrl(url("colecciones"), slug.toString(), state);
 }
 
+/** Bloque de colecciones relacionadas, como el de los recursos (#610). */
+function RelatedCollectionsSection({
+	headingId,
+	title,
+	description,
+	items,
+	hrefFor,
+	onOpen,
+}: {
+	headingId: string;
+	title: string;
+	description?: string;
+	items: RelatedCollection[];
+	hrefFor: (slug: string) => string;
+	onOpen?: (slug: string) => void;
+}) {
+	if (items.length === 0) return null;
+	return (
+		<section className="collection-detail-section" aria-labelledby={headingId}>
+			<div className="collections-section-head">
+				<div>
+					<h2 id={headingId}>{title}</h2>
+					{description ? <p>{description}</p> : null}
+				</div>
+			</div>
+			<CollectionCardGrid>
+				{items.map((item) => (
+					<CollectionCard
+						key={item.id}
+						collection={item}
+						href={hrefFor(item.slug)}
+						onNavigate={onOpen ? () => onOpen(item.slug) : undefined}
+					/>
+				))}
+			</CollectionCardGrid>
+		</section>
+	);
+}
+
 /** Detalle de una colección pública; sin estado, para poder probarlo. */
 export function CollectionDetailContent({
 	detail,
 	onBack,
 	backHref = url("colecciones"),
 	currentUserId = null,
+	related = null,
+	relatedHref = (slug) => url(`colecciones?slug=${encodeURIComponent(slug)}`),
+	onOpenRelated,
 }: {
 	detail: CollectionDetailRecord;
 	onBack: () => void;
 	backHref?: string;
 	currentUserId?: string | null;
+	related?: RelatedCollectionsResult | null;
+	relatedHref?: (slug: string) => string;
+	onOpenRelated?: (slug: string) => void;
 }) {
 	// #646: cada valor es una píldora que abre el listado de colecciones
 	// filtrado por él, como las palabras clave de la ficha de recurso.
@@ -313,6 +360,25 @@ export function CollectionDetailContent({
 					currentUserId={currentUserId}
 				/>
 			</div>
+			{related ? (
+				<>
+					<RelatedCollectionsSection
+						headingId="related-collections-heading"
+						title={m.detail_related_title()}
+						description={m.collection_related_desc()}
+						items={related.data}
+						hrefFor={relatedHref}
+						onOpen={onOpenRelated}
+					/>
+					<RelatedCollectionsSection
+						headingId="same-author-collections-heading"
+						title={m.detail_same_author_title()}
+						items={related.sameAuthor}
+						hrefFor={relatedHref}
+						onOpen={onOpenRelated}
+					/>
+				</>
+			) : null}
 		</section>
 	);
 }
@@ -364,6 +430,23 @@ export function PublicCollectionsIsland() {
 	}, [loadAreaCatalog]);
 
 	const detailSlug = detail?.slug;
+	const [related, setRelated] = useState<RelatedCollectionsResult | null>(null);
+	// #610: las relacionadas llegan después de la ficha y no la bloquean.
+	useEffect(() => {
+		setRelated(null);
+		if (!detailSlug) return;
+		let active = true;
+		void getApiClient()
+			.then((api) => api.getRelatedCollections(detailSlug))
+			.then((result) => {
+				if (active) setRelated(result);
+			})
+			.catch(() => {});
+		return () => {
+			active = false;
+		};
+	}, [detailSlug]);
+
 	useEffect(() => {
 		if (!detailSlug) return;
 		let active = true;
@@ -498,6 +581,12 @@ export function PublicCollectionsIsland() {
 				currentUserId={currentUserId}
 				backHref={buildCollectionUrl(back)}
 				onBack={() => navigate(back, "push")}
+				related={related}
+				relatedHref={(slug) => buildCollectionUrl({ ...back, slug })}
+				onOpenRelated={(slug) => {
+					navigate({ ...back, slug }, "push");
+					window.scrollTo({ top: 0 });
+				}}
 			/>
 		);
 	}
