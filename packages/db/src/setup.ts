@@ -59,6 +59,34 @@ export const COLLECTION_LEGACY_IMPORTED_METADATA_SCHEMA = [
 ];
 
 /**
+ * DDL de la migración 0038_collection_visibility (#613). Lo que ya existía
+ * pasa a `public` una sola vez: la columna se crea con ese valor por defecto
+ * y en el mismo bloque pasa a `private`, que es como nace lo nuevo. Si la
+ * columna ya existe no se toca nada.
+ */
+export const COLLECTION_VISIBILITY_SCHEMA = [
+	`DO $$ BEGIN
+	IF NOT EXISTS (
+		SELECT 1 FROM information_schema.columns
+		WHERE table_schema = current_schema()
+			AND table_name = 'collections' AND column_name = 'visibility'
+	) THEN
+		ALTER TABLE "collections" ADD COLUMN visibility VARCHAR(20) NOT NULL DEFAULT 'public';
+		ALTER TABLE "collections" ALTER COLUMN visibility SET DEFAULT 'private';
+		ALTER TABLE "collections" ADD CONSTRAINT collections_visibility_check CHECK (visibility IN ('private', 'public'));
+	END IF;
+END $$`,
+];
+
+/**
+ * DDL de la migración 0039_collection_legacy_view_count (#574): visitas del
+ * itinerario en el Procomún antiguo, aparte de las contadas en `view_count`.
+ */
+export const COLLECTION_LEGACY_VIEW_COUNT_SCHEMA = [
+	`ALTER TABLE "collections" ADD COLUMN IF NOT EXISTS legacy_view_count INTEGER`,
+];
+
+/**
  * Cola de miniaturas generadas en el servidor (#470, ADR-0046). La migración
  * 0020_elpx_thumbnail_queue contiene estas mismas sentencias; un test
  * comprueba que coinciden.
@@ -466,6 +494,8 @@ export const SCHEMA_STATEMENTS = [
 	...COLLECTION_VIEWS_SCHEMA,
 	...COLLECTION_METADATA_SCHEMA,
 	...COLLECTION_LEGACY_IMPORTED_METADATA_SCHEMA,
+	...COLLECTION_VISIBILITY_SCHEMA,
+	...COLLECTION_LEGACY_VIEW_COUNT_SCHEMA,
 	`CREATE TABLE IF NOT EXISTS "collection_resources" (
 		collection_id TEXT NOT NULL REFERENCES "collections"(id) ON DELETE CASCADE,
 		resource_id TEXT NOT NULL REFERENCES "resources"(id) ON DELETE CASCADE,

@@ -113,6 +113,7 @@ describe("getRelatedResourcesById — multi-signal ranking", () => {
 			description: "Colección de prueba",
 			curatorId: "1",
 			editorialStatus: "published",
+			visibility: "public",
 		});
 		await repo.addResourceToCollection(db(), collection.id, seed.id);
 		await repo.addResourceToCollection(db(), collection.id, coMember.id);
@@ -148,12 +149,16 @@ describe("getRelatedResourcesById — multi-signal ranking", () => {
 			keywords: `kw-${unique()}`,
 		});
 
-		async function collectionWith(editorialStatus: string) {
+		async function collectionWith(
+			editorialStatus: string,
+			visibility: "private" | "public" = "public",
+		) {
 			const collection = await repo.createCollection(db(), {
 				title: `Colección ${editorialStatus} ${unique()}`,
 				description: "Agrupación de prueba",
 				curatorId: "1",
 				editorialStatus,
+				visibility,
 			});
 			await repo.addResourceToCollection(db(), collection.id, a.id);
 			await repo.addResourceToCollection(db(), collection.id, b.id);
@@ -162,6 +167,8 @@ describe("getRelatedResourcesById — multi-signal ranking", () => {
 		await collectionWith("draft");
 		await collectionWith("review");
 		await collectionWith("archived");
+		// #613: una privada tampoco cuenta, aunque esté publicada.
+		await collectionWith("published", "private");
 
 		const hidden = await getRelatedResourcesById(db(), a.id, 6);
 		expect(hidden.data.map((r) => r.id)).not.toContain(b.id);
@@ -170,7 +177,7 @@ describe("getRelatedResourcesById — multi-signal ranking", () => {
 		const shown = await getRelatedResourcesById(db(), a.id, 6);
 		const related = shown.data.find((r) => r.id === b.id);
 		if (!related) throw new Error("expected B via the published collection");
-		// Solo suma la publicada; las otras tres no cuentan.
+		// Solo suma la pública publicada; las otras cuatro no cuentan.
 		expect(related.signals.collectionCooccurrence).toBe(1);
 	});
 

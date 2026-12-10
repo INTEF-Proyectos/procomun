@@ -336,6 +336,9 @@ function sameList(a: string[], b: string[]) {
  *   pasada. El slug y `isOrdered` se fijan al crear.
  * - Recursos: los que no estén importados (o estén dados de baja) se omiten y
  *   se devuelven para el informe.
+ * - Visitas (#574): las de origen van a `legacy_view_count` y se actualizan
+ *   si el origen cambia; las contadas aquí (`view_count`) no se tocan. Sin el
+ *   campo en el JSON se conservan las ya importadas.
  */
 export async function importLegacyCollection(
 	db: DrizzleDB,
@@ -357,6 +360,7 @@ export async function importLegacyCollection(
 			curatorId: collections.curatorId,
 			editorialStatus: collections.editorialStatus,
 			legacyImportedMetadata: collections.legacyImportedMetadata,
+			legacyViewCount: collections.legacyViewCount,
 		})
 		.from(collections)
 		.where(
@@ -408,10 +412,14 @@ export async function importLegacyCollection(
 				description: itinerary.description,
 				isOrdered: itinerary.isOrdered,
 				editorialStatus: ownerId ? itinerary.editorialStatus : "draft",
+				// #613: los itinerarios del Procomún antiguo eran públicos; siguen
+				// a la vista cuando están publicados, como los ya importados.
+				visibility: "public",
 				curatorId: ownerId ?? LEGACY_IMPORT_SYSTEM_USER_ID,
 				importSource: itinerary.importSource,
 				externalId: itinerary.externalId,
 				publishedAt: itinerary.publishedAt,
+				legacyViewCount: itinerary.legacyViewCount,
 				createdAt: now,
 				updatedAt: now,
 			});
@@ -438,11 +446,15 @@ export async function importLegacyCollection(
 		await currentResourceIds(db, existing.id),
 		resourceIds,
 	);
+	const visitsChanged =
+		itinerary.legacyViewCount !== null &&
+		itinerary.legacyViewCount !== existing.legacyViewCount;
 
 	if (
 		!contentChanged &&
 		!resourcesChanged &&
 		!metadataChanged &&
+		!visitsChanged &&
 		owner !== "linked"
 	) {
 		if (metadata && offeredChanged && !options.dryRun)
@@ -493,6 +505,13 @@ export async function importLegacyCollection(
 		}
 		if (resourcesChanged) {
 			await replaceResources(tx, existing.id, resourceIds);
+		}
+		// No mueve updatedAt: las visitas no son una edición del contenido.
+		if (visitsChanged) {
+			await tx
+				.update(collections)
+				.set({ legacyViewCount: itinerary.legacyViewCount })
+				.where(eq(collections.id, existing.id));
 		}
 		if (metadata && (metadataChanged || offeredChanged))
 			await applyImportedMetadata(tx, existing.id, metadata);

@@ -165,9 +165,9 @@ test("los rótulos de los detalles técnicos siguen el idioma de la interfaz (#6
 			knowledgeAreas: [{ id: "a1", label: "Matemáticas" }],
 		} as Partial<CollectionDetailRecord>);
 		expect(html).toContain("Technical Details");
-		expect(html).toContain("<dt>Language</dt>");
-		expect(html).toContain("<dt>Keywords</dt>");
-		expect(html).toContain("<dt>Knowledge areas</dt>");
+		expect(html).toMatch(/<dt[^>]*>Language<\/dt>/);
+		expect(html).toMatch(/<dt[^>]*>Keywords<\/dt>/);
+		expect(html).toMatch(/<dt[^>]*>Knowledge areas<\/dt>/);
 		expect(html).not.toContain("Detalles técnicos");
 	} finally {
 		overwriteGetLocale(() => "es");
@@ -209,4 +209,147 @@ test("el contador concuerda en número: «1 colección publicada» (#606)", () =
 	expect(collectionsCountLabel(1)).toBe("1 colección publicada");
 	expect(collectionsCountLabel(0)).toBe("0 colecciones publicadas");
 	expect(collectionsCountLabel(10)).toBe("10 colecciones publicadas");
+});
+
+// #646: los metadatos de la ficha llevan al buscador de colecciones filtrado.
+describe("metadatos de la ficha como enlaces al buscador (#646)", () => {
+	const full = {
+		language: "en",
+		catalogKeywords: [
+			{ id: "k1", slug: "geometria", label: "Geometría" },
+			{ id: "k2", slug: "año & más", label: "Año y más" },
+		],
+		knowledgeAreas: [
+			{ id: "musica", label: "Música", blockId: "artes", active: true },
+		],
+		educationalAreas: [
+			{ categoryId: "educacion-primaria", optionId: "primer-ciclo" },
+			{ categoryId: "formacion-profesorado", optionId: null },
+		],
+	} as Partial<CollectionDetailRecord>;
+
+	/** Bloque «Detalles técnicos» de la ficha. */
+	function metadataBlock(html: string): string {
+		return (
+			html.match(
+				/<section[^>]*aria-labelledby="collection-metadata-title"[^>]*>(.*?)<\/section>/,
+			)?.[1] ?? ""
+		);
+	}
+
+	/** Pares rótulo y valor del bloque, con el valor de cada píldora. */
+	function definitions(html: string) {
+		const block = metadataBlock(html);
+		return [...block.matchAll(/<dt[^>]*>(.*?)<\/dt><dd[^>]*>(.*?)<\/dd>/g)].map(
+			([, term, value]) => ({
+				term,
+				links: [
+					...(value ?? "").matchAll(
+						/<a class="meta-tag" href="([^"]+)">(.*?)<\/a>/g,
+					),
+				].map(([, href, label]) => ({
+					href: href?.replaceAll("&amp;", "&"),
+					label,
+				})),
+			}),
+		);
+	}
+
+	test("cada valor es una píldora que filtra el buscador de colecciones", () => {
+		expect(definitions(renderCollectionDetail({}, 0, full))).toEqual([
+			{
+				term: "Idioma",
+				links: [{ href: "/colecciones?language=en", label: "Inglés" }],
+			},
+			{
+				term: "Palabras clave",
+				links: [
+					{ href: "/colecciones?tag=geometria", label: "Geometría" },
+					{
+						href: "/colecciones?tag=a%C3%B1o%20%26%20m%C3%A1s",
+						label: "Año y más",
+					},
+				],
+			},
+			{
+				term: "Áreas de conocimiento",
+				links: [
+					{ href: "/colecciones?knowledgeAreas=musica", label: "Música" },
+				],
+			},
+			{
+				term: "Etapa, programa o ámbito educativo",
+				links: [
+					{
+						href: "/colecciones?educationalCategory=educacion-primaria&educationalOption=primer-ciclo",
+						label: "Educación Primaria: Primer ciclo (1.º y 2.º)",
+					},
+					{
+						href: "/colecciones?educationalCategory=formacion-profesorado",
+						label: "Formación del Profesorado",
+					},
+				],
+			},
+		]);
+	});
+
+	test("las píldoras son listas dentro de pares dt/dd, no párrafos apilados", () => {
+		const block = metadataBlock(renderCollectionDetail({}, 0, full));
+		expect(block).toContain("<dl");
+		expect(block.match(/<ul class="meta-tags" role="list">/g)).toHaveLength(4);
+		expect(block).not.toContain("<p");
+	});
+
+	test("el nombre accesible de cada píldora es su valor visible", () => {
+		const block = metadataBlock(renderCollectionDetail({}, 0, full));
+		// Sin aria-label que tape el texto (WCAG 2.5.3): se lee lo que se ve.
+		expect(block).not.toContain("aria-label");
+		expect(block).toContain(">Geometría</a>");
+		expect(renderCollectionDetail({}, 0, full)).toMatch(
+			/<h2 id="collection-metadata-title">Detalles Técnicos<\/h2>/,
+		);
+	});
+
+	test("omite los campos vacíos y el bloque entero si no hay ninguno", () => {
+		const onlyAreas = renderCollectionDetail({}, 0, {
+			language: null,
+			catalogKeywords: [],
+			knowledgeAreas: [
+				{ id: "musica", label: "Música", blockId: "artes", active: true },
+			],
+			educationalAreas: [],
+		} as Partial<CollectionDetailRecord>);
+		expect(definitions(onlyAreas).map(({ term }) => term)).toEqual([
+			"Áreas de conocimiento",
+		]);
+		const empty = renderCollectionDetail({}, 0, {
+			language: null,
+			catalogKeywords: [],
+			knowledgeAreas: [],
+			educationalAreas: [],
+		} as Partial<CollectionDetailRecord>);
+		expect(empty).not.toContain("collection-metadata-title");
+		expect(empty).not.toContain("meta-tag");
+	});
+
+	test("la autoría enlaza a la ficha pública si la cuenta la tiene", () => {
+		const html = renderCollectionDetail({}, 0, {
+			curatorId: "cuenta 1",
+			curatorName: "Curadora",
+			curatorHasProfile: true,
+		} as Partial<CollectionDetailRecord>);
+		expect(html).toContain(
+			'Autoría: <a class="author-link" href="/autor/cuenta%201">Curadora</a>',
+		);
+	});
+
+	test("sin ficha pública (sin recursos publicados o de baja) la autoría va sin enlace", () => {
+		for (const curatorHasProfile of [false, undefined]) {
+			const html = renderCollectionDetail({}, 0, {
+				curatorHasProfile,
+			} as Partial<CollectionDetailRecord>);
+			expect(html).toContain("Autoría: Curadora");
+			expect(html).not.toContain("/autor/curator-1");
+		}
+	});
 });

@@ -162,9 +162,73 @@ describe("repository admin helpers", () => {
 			status: "published",
 		});
 		expect(bySlug?.id).toBe(first.id);
+		expect(bySlug?.viewCount).toBe(0);
+
+		// #574: las visitas del Procomún antiguo se suman a las contadas aquí.
+		await db
+			.update(schema.collections)
+			.set({ viewCount: 5, legacyViewCount: 2186 })
+			.where(eq(schema.collections.id, first.id));
+		expect(
+			(await getCollectionBySlug(db, updated.slug, { status: "published" }))
+				?.viewCount,
+		).toBe(2191);
 
 		await deleteCollection(db, first.id);
 		expect(await getCollectionById(db, first.id)).toBeNull();
+	});
+
+	// #613: visibilidad de las colecciones.
+	test("la visibilidad nace privada y los filtros públicos y de curator la respetan", async () => {
+		for (const id of ["dueno-613", "curator-613"]) {
+			await ensureUser(db, { id, email: `${id}@example.com`, role: "reader" });
+		}
+		const privada = await createCollection(db, {
+			title: "Privada publicada 613",
+			description: "d",
+			curatorId: "dueno-613",
+			editorialStatus: "published",
+		});
+		const publica = await createCollection(db, {
+			title: "Pública publicada 613",
+			description: "d",
+			curatorId: "dueno-613",
+			editorialStatus: "published",
+			visibility: "public",
+		});
+		expect((await getCollectionById(db, privada.id))?.visibility).toBe(
+			"private",
+		);
+		expect((await getCollectionById(db, publica.id))?.visibility).toBe(
+			"public",
+		);
+
+		const publicIds = (
+			await listCollections(db, { publicOnly: true, limit: 100 })
+		).data.map((c) => c.id);
+		expect(publicIds).toContain(publica.id);
+		expect(publicIds).not.toContain(privada.id);
+		expect(
+			await getCollectionBySlug(db, privada.slug, { publicOnly: true }),
+		).toBeNull();
+		expect(
+			(await getCollectionBySlug(db, publica.slug, { publicOnly: true }))?.id,
+		).toBe(publica.id);
+
+		const forCurator = (
+			await listCollections(db, { hidePrivateOf: "curator-613", limit: 100 })
+		).data.map((c) => c.id);
+		expect(forCurator).toContain(publica.id);
+		expect(forCurator).not.toContain(privada.id);
+		const forOwner = (
+			await listCollections(db, { hidePrivateOf: "dueno-613", limit: 100 })
+		).data.map((c) => c.id);
+		expect(forOwner).toContain(privada.id);
+
+		await updateCollection(db, privada.id, { visibility: "public" });
+		expect((await getCollectionById(db, privada.id))?.visibility).toBe(
+			"public",
+		);
 	});
 
 	test("gestiona taxonomías con slug normalizado, filtro por tipo y borrado", async () => {

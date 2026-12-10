@@ -206,6 +206,7 @@ describe("excepciones: enlace directo, autor y colecciones (#568)", () => {
 			description: "Colección de prueba",
 			curatorId: curator.id,
 			editorialStatus: "published",
+			visibility: "public",
 		});
 		await repo.addResourceToCollection(
 			getDb().db,

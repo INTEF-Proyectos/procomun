@@ -400,6 +400,22 @@ Sustituye la fila «`knowledgeArea`, `labelsStr`, `learningContext`, `educationa
 
 En el informe, `discardedFields` pasa a listar los campos con algún valor que no se ha podido importar, y el nuevo `metadataIssues` da el detalle por campo (`unmatched`, `ambiguous`, `overLimit`, `eleOutsideSpanish`), sin valores de origen. `totals.discardedMetadata` cuenta los registros con incidencias en `knowledgeArea`, `labelsStr` o `learningContext`.
 
+## Visitas de los itinerarios — 2026-12-03 (#574)
+
+El JSON de itinerarios trae el campo `visits`, un entero con las visitas del Procomún antiguo. Se sigue el modelo de ADR-0044 para los recursos: el valor de origen se guarda aparte de las visitas contadas en la plataforma nueva.
+
+- Migración `0039_collection_legacy_view_count`: columna `collections.legacy_view_count INTEGER`, nula en las colecciones existentes.
+- Mapeo: `visits` pasa a `legacyViewCount`. Un valor que no sea un entero entre 0 y el máximo de INTEGER se ignora con el aviso «visits no válido: se ignora». Sin el campo, `legacyViewCount` queda nulo y no hay aviso.
+- Importador: al crear la colección guarda `legacy_view_count`. Al reimportar solo lo actualiza si el origen trae otro valor, sin tocar `view_count` ni `updated_at`. Si el JSON no trae el campo, conserva el valor ya importado. Un cambio de visitas cuenta como actualización en el informe.
+- Lectura: la ficha pública (`getCollectionBySlug`) y la respuesta de `POST /collections/:slug/view` devuelven `view_count + coalesce(legacy_view_count, 0)`.
+
+## Miniaturas de los artículos con ruta relativa — 2026-12-03 (#521)
+
+- La `preview` de los artículos es una ruta relativa al portal (`/sites/default/files/articulos/...`). El equipo del Procomún confirma que la base es `https://procomun.intef.es` y que, si el portal cambia de dominio, las rutas se mantienen.
+- `mapLegacyRecord` resuelve contra esa base solo las rutas que empiezan por una barra. No resuelve las relativas al protocolo (`//host/...`) ni las que no empiezan por barra. La base se puede cambiar con `--legacy-base-url` o `LEGACY_PROCOMUN_BASE_URL`, y tiene que ser un origen http(s) sin ruta ni credenciales.
+- `copyLegacyPreviewImage` admite `procomun.intef.es` además de `ode.educacion.es` y, con `extraHosts`, el host de la base configurada, también en las redirecciones. Se mantienen el límite de tamaño y la detección del tipo por los primeros bytes.
+- Si la descarga falla, el artículo entra sin miniatura y el informe lo avisa, como en #409.
+
 ## Visitas de los recursos y artículos — 2026-12-09 (#645)
 
 El JSON de recursos (ODE) y artículos (POST) trae el campo `visits`, un entero con las visitas del Procomún antiguo. Se guarda aparte de las contadas en la plataforma nueva, como en ADR-0044 (#421) y en los itinerarios (#574).

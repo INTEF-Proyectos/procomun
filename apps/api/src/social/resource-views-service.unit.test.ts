@@ -75,6 +75,18 @@ describe("resource-views-service", () => {
 		);
 	});
 
+	test("la suma no desborda con el máximo de visitas históricas (#667)", async () => {
+		const resource = await createResource();
+		await getDb()
+			.db.insert(resourceViewCounts)
+			.values({ resourceId: resource.id, legacyViewCount: 2_147_483_647 });
+
+		expect(await recordResourceView(resource.id, crypto.randomUUID())).toBe(
+			2_147_483_648,
+		);
+		expect(await getResourceViewCount(resource.id)).toBe(2_147_483_648);
+	});
+
 	test("un recurso sin visitas devuelve 0", async () => {
 		const resource = await createResource();
 		expect(await getResourceViewCount(resource.id)).toBe(0);
