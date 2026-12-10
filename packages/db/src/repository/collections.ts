@@ -78,8 +78,6 @@ const collectionSelection = (resourceStatus?: string) => ({
 	visibility: collections.visibility,
 	curatorId: collections.curatorId,
 	curatorName: user.name,
-	/** #646: la cuenta tiene ficha pública, así que la autoría se enlaza. */
-	curatorHasProfile: sql<boolean>`coalesce(${publicAuthorProfileWhere()}, false)`,
 	resourceCount: collectionResourceCountSql(resourceStatus),
 	isOrdered: collections.isOrdered,
 	createdAt: collections.createdAt,
@@ -208,6 +206,8 @@ export async function getCollectionById(db: DrizzleDB, id: string) {
 	const rows = await db
 		.select({
 			...collectionSelection(),
+			/** #646: la cuenta tiene ficha pública, así que la autoría se enlaza. */
+			curatorHasProfile: sql<boolean>`coalesce(${publicAuthorProfileWhere()}, false)`,
 			language: collections.language,
 			educationalAreas: collections.educationalAreas,
 		})
@@ -233,6 +233,8 @@ export async function getCollectionBySlug(
 	const rows = await db
 		.select({
 			...collectionSelection(opts.resourceStatus),
+			/** #646: la cuenta tiene ficha pública, así que la autoría se enlaza. */
+			curatorHasProfile: sql<boolean>`coalesce(${publicAuthorProfileWhere()}, false)`,
 			// #574: las del Procomún antiguo más las contadas aquí.
 			// #667: la suma va en bigint (dos `integer` cerca del máximo desbordan)
 			// y vuelve como número en el JSON.

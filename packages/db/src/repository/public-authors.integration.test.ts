@@ -191,7 +191,7 @@ describe("cuenta creadora activa o dada de baja (#541)", () => {
 });
 
 // #646: la ficha de colección solo enlaza la autoría si la cuenta tiene ficha
-// pública, con la misma regla que getPublicAuthor.
+// pública, con la misma regla que getPublicAuthor. #701: el listado no lo calcula.
 describe("la colección indica si quien la creó tiene ficha pública (#646)", () => {
 	const CASES = [
 		["publicadora", true],
@@ -203,7 +203,7 @@ describe("la colección indica si quien la creó tiene ficha pública (#646)", (
 		["revision-y-archivo", false],
 	] as const;
 
-	test("coincide con getPublicAuthor en el detalle y en el listado", async () => {
+	test("coincide con getPublicAuthor en la ficha y no se calcula en el listado", async () => {
 		for (const [curatorId, expected] of CASES) {
 			const created = await createCollection(db, {
 				title: `Colección de ${curatorId} 646`,
@@ -216,12 +216,11 @@ describe("la colección indica si quien la creó tiene ficha pública (#646)", (
 				curatorId,
 				expected,
 			]);
-			const listed = await listCollections(db, { curatorId });
-			expect(
-				listed.data
-					.filter(({ id }) => id === created.id)
-					.map(({ curatorHasProfile }) => curatorHasProfile),
-			).toEqual([expected]);
+			const [listed] = (await listCollections(db, { curatorId })).data.filter(
+				({ id }) => id === created.id,
+			);
+			// #701: el listado no necesita el campo y no debe pagar su consulta.
+			expect(Object.hasOwn(listed ?? {}, "curatorHasProfile")).toBe(false);
 		}
 	});
 });

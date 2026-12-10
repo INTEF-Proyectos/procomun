@@ -5724,6 +5724,16 @@ tasks:
       El guardado común del alta genera un solo paquete .elpx con el estilo
       elegido, también al publicar o enviar a revisión. Prueba de regresión,
       tipos, Biome y ocho E2E de edición en Chromium en verde.
+  T-2026-12-09-12285814:
+    date: 2026-12-09
+    agent: "interoperabilidad-educativa + documentacion-y-roadmap"
+    task: "Cerrar el caso de integración del Banco Multimedia"
+    status: Done
+    related: ["#571", "#579"]
+    notes: >
+      Se queda el enlace externo configurable. Sin API ni pestaña, y cada
+      aplicación con su propio inicio de sesión. Documentado en
+      docs/casos/integracion-banco-multimedia/.
   T-2026-12-09-12120136:
     date: 2026-12-09
     agent: "ingestas-y-migraciones + qa-validacion"
@@ -5958,3 +5968,15 @@ tasks:
       admin.unit.test.ts: 7 Killed, 1 Survived equivalente, 0 NoCoverage. Sin el
       preload, 8 NoCoverage. Anotado en validation.md §14 y la sintaxis de rango
       de líneas en la guía de operaciones.
+  T-2026-12-10-16513608:
+    date: 2026-12-10
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Calcular curatorHasProfile solo en la ficha de colección (#701)"
+    status: Done
+    related: ["#701", "#646", "#698"]
+    notes: >
+      curatorHasProfile sale de collectionSelection y queda solo en
+      getCollectionById y getCollectionBySlug. El listado de colecciones ya no
+      comprueba si la cuenta tiene recursos publicados. Regresión en
+      public-authors.integration.test.ts: la ficha conserva el campo y el
+      listado no lo calcula.
