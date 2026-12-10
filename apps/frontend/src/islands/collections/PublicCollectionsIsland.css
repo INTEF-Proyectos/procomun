@@ -23,7 +23,6 @@
 }
 
 .collections-eyebrow,
-.collection-public-card-eyebrow,
 .collection-resource-type {
 	margin: 0 0 0.5rem;
 	font-size: 0.75rem;
@@ -42,7 +41,6 @@
 }
 
 .collections-hero p,
-.collection-public-card p,
 .collection-detail-overlay p,
 .collection-resource-card p {
 	color: #334155;
@@ -130,23 +128,15 @@
 	margin-bottom: 1rem;
 }
 
-.collection-card-grid,
+/* auto-fill y no auto-fit: una tarjeta sola conserva el ancho de su columna
+   en vez de estirarse por las columnas vacías (#606). La rejilla de
+   colecciones está en ui/CollectionCard.css (#605). */
 .collection-resource-grid {
+	grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
 	display: grid;
 	gap: 1rem;
 }
 
-/* auto-fill y no auto-fit: una tarjeta sola conserva el ancho de su columna
-   en vez de estirarse por las columnas vacías (#606). */
-.collection-card-grid {
-	grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-}
-
-.collection-resource-grid {
-	grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-}
-
-.collection-public-card,
 .collection-resource-card {
 	display: block;
 	border-radius: 1.25rem;
@@ -156,13 +146,6 @@
 	overflow: hidden;
 }
 
-.collection-public-card-cover {
-	height: 12rem;
-	background-size: cover;
-	background-position: center;
-}
-
-.collection-public-card-body,
 .collection-resource-card {
 	padding: 1.25rem;
 }
@@ -177,14 +160,12 @@
 	outline-offset: 2px;
 }
 
-.collection-public-card h3,
 .collection-resource-card h3 {
 	margin: 0;
 	font-family: var(--font-display);
 	color: #0f172a;
 }
 
-.collection-public-card-meta,
 .collection-resource-meta,
 .collection-detail-meta {
 	display: flex;

@@ -7,6 +7,8 @@ export interface PaginationProps {
 	totalPages: number;
 	onPageChange: (page: number) => void;
 	className?: string;
+	/** Nombre accesible propio cuando hay varias paginaciones en la página. */
+	label?: string;
 }
 
 function getVisiblePages(
@@ -33,6 +35,7 @@ export function Pagination({
 	totalPages,
 	onPageChange,
 	className = "",
+	label,
 }: PaginationProps) {
 	if (totalPages <= 1) return null;
 
@@ -49,7 +52,7 @@ export function Pagination({
 	return (
 		<nav
 			className={`pagination ${className}`.trim()}
-			aria-label={m.pagination_label()}
+			aria-label={label ?? m.pagination_label()}
 		>
 			<button
 				type="button"

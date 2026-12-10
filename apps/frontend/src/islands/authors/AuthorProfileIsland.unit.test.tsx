@@ -93,6 +93,89 @@ describe("AuthorProfileIsland (#458)", () => {
 		expect(html).not.toContain('aria-label="Paginación"');
 	});
 
+	test("muestra sus colecciones publicadas con las tarjetas del listado (#605)", () => {
+		const html = renderToStaticMarkup(
+			<AuthorProfileContent
+				author={{ id: "u1", name: "Ana", image: null }}
+				resources={[resource(1)]}
+				total={1}
+				page={1}
+				pageSize={12}
+				onPageChange={() => {}}
+				collections={{
+					data: [
+						{
+							id: "c1",
+							slug: "itinerario-1",
+							title: "Itinerario importado",
+							description: "Desde el Procomún antiguo",
+							editorialStatus: "published",
+							curatorId: "u1",
+							curatorName: "Ana",
+							resourceCount: 3,
+						},
+					],
+					total: 7,
+					page: 1,
+					pageSize: 6,
+					onPageChange: () => {},
+				}}
+			/>,
+		);
+		expect(html).toContain("Colecciones publicadas");
+		expect(html).toContain("collection-public-card");
+		expect(html).toContain("Itinerario importado");
+		expect(html).toContain("3 recursos");
+		expect(html).toContain('href="/colecciones?slug=itinerario-1"');
+		expect(html).toContain(">7<");
+		expect(html).toContain('aria-label="Paginación de colecciones"');
+	});
+
+	test("sin colecciones publicadas no aparece el apartado (#605)", () => {
+		const html = renderToStaticMarkup(
+			<AuthorProfileContent
+				author={{ id: "u1", name: "Ana", image: null }}
+				resources={[resource(1)]}
+				total={1}
+				page={1}
+				pageSize={12}
+				onPageChange={() => {}}
+				collections={{
+					data: [],
+					total: 0,
+					page: 1,
+					pageSize: 6,
+					onPageChange: () => {},
+				}}
+			/>,
+		);
+		expect(html).not.toContain("Colecciones publicadas");
+		expect(html).not.toContain("collection-public-card");
+	});
+
+	test("si fallan las colecciones lo avisa sin ocultar los recursos (#605)", () => {
+		const html = renderToStaticMarkup(
+			<AuthorProfileContent
+				author={{ id: "u1", name: "Ana", image: null }}
+				resources={[resource(1)]}
+				total={1}
+				page={1}
+				pageSize={12}
+				onPageChange={() => {}}
+				collections={{
+					data: [],
+					total: 0,
+					page: 1,
+					pageSize: 6,
+					onPageChange: () => {},
+					error: "No se pudieron cargar las colecciones.",
+				}}
+			/>,
+		);
+		expect(html).toContain("Recurso 1");
+		expect(html).toContain("No se pudieron cargar las colecciones.");
+	});
+
 	test("ficha inexistente", () => {
 		const html = renderToStaticMarkup(<AuthorNotFound />);
 		expect(html).toContain("Ficha no encontrada");

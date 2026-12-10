@@ -5831,6 +5831,16 @@ tasks:
       El guardado común del alta genera un solo paquete .elpx con el estilo
       elegido, también al publicar o enviar a revisión. Prueba de regresión,
       tipos, Biome y ocho E2E de edición en Chromium en verde.
+  T-2026-12-09-12285814:
+    date: 2026-12-09
+    agent: "interoperabilidad-educativa + documentacion-y-roadmap"
+    task: "Cerrar el caso de integración del Banco Multimedia"
+    status: Done
+    related: ["#571", "#579"]
+    notes: >
+      Se queda el enlace externo configurable. Sin API ni pestaña, y cada
+      aplicación con su propio inicio de sesión. Documentado en
+      docs/casos/integracion-banco-multimedia/.
   T-2026-12-09-12120136:
     date: 2026-12-09
     agent: "ingestas-y-migraciones + qa-validacion"
@@ -5972,6 +5982,19 @@ tasks:
       atribución de cobertura entre workspaces: una campaña acotada con
       Bun 1.4.5 y dos archivos de pruebas de la API dejó ocho mutantes de
       validation.ts en NoCoverage.
+  T-2026-12-03-13052450:
+    date: 2026-12-03
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "La ficha pública de autor muestra sus colecciones publicadas"
+    status: Done
+    related: ["#605", "#458", "#487", "#493"]
+    notes: >
+      Nuevo GET /api/v1/authors/:id/collections con las colecciones publicadas
+      de las que la cuenta es propietaria (curatorId), incluidas las importadas
+      de itinerarios; responde 404 si la ficha no existe, igual que la ficha.
+      La ficha añade el apartado «Colecciones» y su contador con la tarjeta del
+      listado, que pasa a ui/CollectionCard.tsx. Sin colecciones no se muestra.
+      Comunidades fuera de alcance hasta #493 (decidido: solo las que administra).
   T-2026-12-10-13535765:
     date: 2026-12-10
     agent: "qa-validacion"
@@ -6050,3 +6073,15 @@ tasks:
       Los hosts parecidos a YouTube y el YouTube por http no se promueven a
       reproductor; el auténtico sí, con youtube-nocookie. Se prueba contra el
       relay del bundle que carga la ficha, no contra la copia suelta.
+  T-2026-12-10-16513608:
+    date: 2026-12-10
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Calcular curatorHasProfile solo en la ficha de colección (#701)"
+    status: Done
+    related: ["#701", "#646", "#698"]
+    notes: >
+      curatorHasProfile sale de collectionSelection y queda solo en
+      getCollectionById y getCollectionBySlug. El listado de colecciones ya no
+      comprueba si la cuenta tiene recursos publicados. Regresión en
+      public-authors.integration.test.ts: la ficha conserva el campo y el
+      listado no lo calcula.
