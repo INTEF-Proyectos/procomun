@@ -6045,3 +6045,10 @@ tasks:
     notes: >
       Se incorpora main a la rama conservando la migraci?n 0040_communities
       despu?s de la 0039 y el historial de ambas ramas.
+  T-2026-12-11-21365642:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #689"
+    status: In Progress
+    related: ["#689"]
+    notes: "Lectura coherente de miembros y operaciones de cuenta centralizadas. Pendiente de revisión."
