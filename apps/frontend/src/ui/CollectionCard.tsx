@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
 import type { CollectionRecord } from "../lib/api-client.ts";
+import { getBaseUrl } from "../lib/paths.ts";
 import "./CollectionCard.css";
 
 function truncate(text: string, maxLength: number) {
@@ -7,12 +8,24 @@ function truncate(text: string, maxLength: number) {
 	return `${text.slice(0, maxLength)}...`;
 }
 
+/**
+ * Portada fija de las colecciones sin portada propia, incluidas las importadas
+ * sin imagen (#607). No sale de los recursos: no cambia al añadirlos o
+ * reordenarlos. Es un fondo decorativo; el título de la colección ya la nombra.
+ */
+export const COLLECTION_DEFAULT_COVER_PATH =
+	"images/collection-default-cover.svg";
+
+/** Fondo de la tarjeta y de la ficha: la portada propia o la predeterminada. */
 export function collectionCoverStyle(coverImageUrl?: string | null) {
-	if (!coverImageUrl) {
-		return { backgroundImage: "linear-gradient(135deg, #0f4ccf, #60a5fa)" };
+	const cover = coverImageUrl?.trim();
+	if (!cover) {
+		return {
+			backgroundImage: `url("${getBaseUrl()}${COLLECTION_DEFAULT_COVER_PATH}")`,
+		};
 	}
 	return {
-		backgroundImage: `linear-gradient(rgba(15, 76, 207, 0.12), rgba(15, 76, 207, 0.42)), url("${coverImageUrl}")`,
+		backgroundImage: `linear-gradient(rgba(15, 76, 207, 0.12), rgba(15, 76, 207, 0.42)), url("${cover}")`,
 	};
 }
 

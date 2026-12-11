@@ -3,8 +3,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type {
 	CollectionDetailRecord,
 	CollectionResourceRecord,
+	RelatedCollection,
+	RelatedCollectionsResult,
 } from "../../lib/api-client.ts";
 import { overwriteGetLocale } from "../../paraglide/runtime.js";
+import {
+	COLLECTION_DEFAULT_COVER_PATH,
+	collectionCoverStyle,
+} from "../../ui/CollectionCard.tsx";
 import {
 	activeFilterCount,
 	CollectionDetailContent,
@@ -18,6 +24,7 @@ function renderCollectionDetail(
 	resource: Partial<CollectionResourceRecord>,
 	viewCount = 0,
 	extra: Partial<CollectionDetailRecord> = {},
+	related: RelatedCollectionsResult | null = null,
 ): string {
 	const detail: CollectionDetailRecord = {
 		id: "col-1",
@@ -48,7 +55,11 @@ function renderCollectionDetail(
 		...extra,
 	};
 	return renderToStaticMarkup(
-		<CollectionDetailContent detail={detail} onBack={() => {}} />,
+		<CollectionDetailContent
+			detail={detail}
+			related={related}
+			onBack={() => {}}
+		/>,
 	);
 }
 
@@ -354,5 +365,81 @@ describe("metadatos de la ficha como enlaces al buscador (#646)", () => {
 			expect(html).toContain("Autoría: Curadora");
 			expect(html).not.toContain("/autor/curator-1");
 		}
+	});
+});
+
+function relatedCollection(
+	id: string,
+	extra: Partial<RelatedCollection> = {},
+): RelatedCollection {
+	return {
+		id,
+		slug: `slug-${id}`,
+		title: `Colección ${id}`,
+		description: "Otra colección",
+		editorialStatus: "published",
+		curatorId: "curator-2",
+		curatorName: "Otra curadora",
+		resourceCount: 3,
+		reason: "similar",
+		...extra,
+	};
+}
+
+test("la ficha recomienda otras colecciones y más del mismo autor (#610)", () => {
+	const html = renderCollectionDetail(
+		{},
+		0,
+		{},
+		{
+			data: [relatedCollection("a"), relatedCollection("b")],
+			sameAuthor: [relatedCollection("c", { curatorId: "curator-1" })],
+			limit: 6,
+		},
+	);
+	expect(html).toContain("También te puede interesar");
+	expect(html).toContain("Más del mismo autor");
+	expect(html).toContain("Colección a");
+	expect(html).toContain("Colección c");
+	expect(html).toContain("slug=slug-a");
+	expect(html).toContain('aria-labelledby="related-collections-heading"');
+	expect(html).toContain('aria-labelledby="same-author-collections-heading"');
+});
+
+test("sin relacionadas no aparece el bloque (#610)", () => {
+	expect(renderCollectionDetail({})).not.toContain(
+		"También te puede interesar",
+	);
+	expect(
+		renderCollectionDetail({}, 0, {}, { data: [], sameAuthor: [], limit: 6 }),
+	).not.toContain("También te puede interesar");
+});
+
+describe("portada predeterminada de las colecciones (#607)", () => {
+	test("sin portada propia usa la imagen predeterminada fija, no el degradado azul", () => {
+		for (const cover of [null, undefined, "", "   "]) {
+			const style = collectionCoverStyle(cover);
+			expect(style.backgroundImage).toContain(COLLECTION_DEFAULT_COVER_PATH);
+			expect(style.backgroundImage).not.toContain("#0f4ccf");
+		}
+	});
+
+	test("con portada propia muestra esa y no la predeterminada", () => {
+		const style = collectionCoverStyle("https://example.org/portada.jpg");
+		expect(style.backgroundImage).toContain("https://example.org/portada.jpg");
+		expect(style.backgroundImage).not.toContain(COLLECTION_DEFAULT_COVER_PATH);
+	});
+
+	test("la portada predeterminada no depende de los recursos de la colección", () => {
+		const first = renderCollectionDetail({ thumbnailUrl: "/a.png" });
+		const second = renderCollectionDetail({
+			resourceId: "res-2",
+			thumbnailUrl: "/b.png",
+		});
+		const hero = (html: string) =>
+			html.match(/<header class="collection-detail-hero"[^>]*>/)?.[0] ?? "";
+		expect(hero(first)).toContain(COLLECTION_DEFAULT_COVER_PATH);
+		expect(hero(first)).toBe(hero(second));
+		expect(hero(first)).not.toContain("/a.png");
 	});
 });

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
+	COLLECTION_DEFAULT_COVER_PATH,
 	CollectionCard,
 	CollectionCardGrid,
 	collectionCoverStyle,
@@ -46,9 +47,9 @@ describe("CollectionCard (#605)", () => {
 		expect(html).toContain("Equipo editorial");
 	});
 
-	test("la portada usa la imagen o un degradado", () => {
+	test("la portada usa la imagen propia o la predeterminada", () => {
 		expect(collectionCoverStyle(null).backgroundImage).toContain(
-			"linear-gradient(135deg",
+			COLLECTION_DEFAULT_COVER_PATH,
 		);
 		expect(
 			collectionCoverStyle("https://x.test/c.png").backgroundImage,
