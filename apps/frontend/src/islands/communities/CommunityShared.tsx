@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionUser } from "../../lib/api-client.ts";
 import {
 	CommunityApiError,
@@ -122,4 +122,57 @@ export function useSessionUser() {
 		};
 	}, []);
 	return state;
+}
+
+type Feedback = { message: string; error: boolean };
+const NO_FEEDBACK: Feedback = { message: "", error: false };
+
+/** Aviso de cada bloque: recibe el foco tras la acción (WCAG 2.4.3). */
+export function SectionFeedback({
+	feedback,
+	feedbackRef,
+}: {
+	feedback: Feedback;
+	feedbackRef: React.RefObject<HTMLDivElement | null>;
+}) {
+	return (
+		<div
+			ref={feedbackRef}
+			tabIndex={-1}
+			role={feedback.error ? "alert" : "status"}
+			aria-live={feedback.error ? "assertive" : "polite"}
+			className={
+				feedback.message
+					? `community-notice${feedback.error ? " community-notice--error" : ""}`
+					: undefined
+			}
+		>
+			{feedback.message}
+		</div>
+	);
+}
+
+/** Ejecuta una acción y deja el resultado en el aviso del bloque. */
+export function useSectionAction() {
+	const [feedback, setFeedback] = useState<Feedback>(NO_FEEDBACK);
+	const [busy, setBusy] = useState(false);
+	const feedbackRef = useRef<HTMLDivElement>(null);
+	const run = useCallback(
+		async (action: () => Promise<unknown>, success: string) => {
+			setBusy(true);
+			try {
+				await action();
+				setFeedback({ message: success, error: false });
+				return true;
+			} catch (error) {
+				setFeedback({ message: apiErrorMessage(error), error: true });
+				return false;
+			} finally {
+				setBusy(false);
+				feedbackRef.current?.focus();
+			}
+		},
+		[],
+	);
+	return { feedback, busy, feedbackRef, run };
 }

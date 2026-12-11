@@ -6164,3 +6164,10 @@ tasks:
       ?volver=; OIDC aún no. Textos en los cinco idiomas, pruebas de
       componente y e2e del flujo principal.
 
+  T-2026-12-11-21444556:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #692"
+    status: In Progress
+    related: ["#692"]
+    notes: "Navegación móvil, contenido propio en la ficha y gestión paginada. Pendiente de revisión."
