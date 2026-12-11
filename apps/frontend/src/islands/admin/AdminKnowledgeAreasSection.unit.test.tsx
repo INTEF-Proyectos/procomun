@@ -11,6 +11,7 @@ describe("AdminKnowledgeAreasSection (#448)", () => {
 		expect(html).toContain('for="areas-block-filter"');
 		expect(html).toContain('for="areas-status-filter"');
 		expect(html).toContain("Nueva área");
+		expect(html).toContain("Revisar recursos importados");
 		expect(html).toContain("Familias profesionales");
 		expect(html).toContain("admin-table");
 	});

@@ -75,3 +75,16 @@ export const resourceProfessionalFamilies = pgTable(
 		index("resource_professional_families_family_idx").on(table.familyId),
 	],
 );
+
+export const legacyAreaReviews = pgTable("legacy_area_reviews", {
+	resourceId: text("resource_id")
+		.primaryKey()
+		.references(() => resources.id, { onDelete: "cascade" }),
+	source: text("source").array().notNull(),
+	areaIds: text("area_ids").array().notNull(),
+	reason: text("reason"),
+	reviewer: text("reviewer").references(() => user.id, {
+		onDelete: "set null",
+	}),
+	reviewedAt: timestamp("reviewed_at"),
+});

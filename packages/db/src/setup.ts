@@ -472,6 +472,14 @@ export const SCHEMA_STATEMENTS = [
 		PRIMARY KEY (resource_id, family_id)
 	)`,
 	`CREATE INDEX IF NOT EXISTS resource_professional_families_family_idx ON resource_professional_families (family_id)`,
+	`CREATE TABLE IF NOT EXISTS legacy_area_reviews (
+ resource_id text PRIMARY KEY REFERENCES resources(id) ON DELETE CASCADE,
+ source text[] NOT NULL,
+ area_ids text[] NOT NULL,
+ reason text,
+ reviewer text REFERENCES "user"(id) ON DELETE SET NULL,
+ reviewed_at timestamp
+);`,
 	KNOWLEDGE_AREA_SEED_SQL,
 	`CREATE TABLE IF NOT EXISTS "collections" (
 		id TEXT PRIMARY KEY,

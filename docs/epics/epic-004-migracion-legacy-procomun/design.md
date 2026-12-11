@@ -424,3 +424,11 @@ El JSON de recursos (ODE) y artículos (POST) trae el campo `visits`, un entero 
 - Alta: `importLegacyResourceWithElpx` guarda `resource_view_counts.legacy_view_count`, como ya hacía desde #421.
 - Reimportación: en un recurso ya importado, `setLegacyResourceViewCount` solo cambia `legacy_view_count` si el origen trae otro valor. No toca `view_count` (las visitas contadas aquí) ni `resources.updated_at`. Si el JSON no trae el campo, conserva el valor importado. Así se rellenan también los recursos importados antes de que el exportador diera las visitas.
 - Informe: `totals.legacyViewsUpdated` cuenta los ya importados cuyas visitas cambian (en seco, los que cambiarían), y cada registro omitido lleva `legacyViews` (`updated`, `would_update` o `unchanged`).
+
+## 2026-12-11 · Curación de áreas (#448, ADR-0045)
+
+Tras importar recursos, ejecutar `bun apps/cli/src/index.ts catalog:legacy-areas`. El informe JSON cuenta recursos nuevos procesados, sin origen, pendientes, asociaciones propuestas y recursos ya procesados. Añadir `--apply` tras revisarlo. Lee lotes de 200 y confirma por recurso. Una interrupción permite continuar con la misma orden.
+
+La migración 0042 conserva una copia de las materias de resource_subjects y registra la última revisión. Los límites de la importación original siguen vigentes, incluido el máximo de 255 caracteres por materia. Se reconocen las denominaciones de la semilla por su id estable y las equivalencias de #448. Una categoría creada después no entra en el cruce automáticamente. Se respetan las selecciones existentes. Si hay más de tres equivalencias se deja la elección al equipo editorial. No se asignan familias profesionales.
+
+En Administración → Áreas de conocimiento → Revisar recursos importados se filtra por título o motivo. Guardar con motivo mantiene el recurso pendiente. Sin motivo se exige al menos un área. La ruta de escritura registra la cuenta de sesión y aplica la regla del sello cuando cambia la selección. Los pendientes se consultan en páginas de 20. No se ofrecen datos del revisor en la ficha pública.

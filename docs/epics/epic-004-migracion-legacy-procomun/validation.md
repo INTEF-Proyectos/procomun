@@ -202,3 +202,7 @@ Verde:
 - `bun test apps/cli/src/commands/import-legacy-procomun.unit.test.ts` → 66 pass, 0 fail. Los artículos sin autor quedan en `skipped_without_author` sin `email` (el informe serializado no lleva ningún `@`); con `restrictedEntries`, el correo va a la lista restringida con `list: "skipped_without_author"`. Un error real de Drizzle sobre PGlite con el texto del artículo y el correo como parámetros deja `db_error [SQLSTATE 22P02]` y ni el informe ni la consola llevan el texto, el correo ni `params:`.
 - `bun run check-types` ✅ (0 errores). `bun run lint` (sin la exclusión de `.claude`, restaurada después) ✅: 0 errores, los 3 avisos de siempre. `bun run check-test-files` ✅.
 - `bun run check-coverage`: 1807 pass, 0 fail; líneas 92,2 % (≥ 90 %). `bun run test:integration`: 54 pass, 0 fail.
+
+## 2026-12-11 · #448
+
+En PostgreSQL 17 aislado, Ciencias Biológicas y Lengua generaron una asociación a Biología y una revisión pendiente. La simulación no escribió filas. Una segunda aplicación omitió el recurso. PGlite cubre también la ausencia de origen, los permisos, el rechazo de ids desconocidos, la marca de edición y el respeto de revisiones manuales. En Chromium se probó la selección y el envío de dos áreas con respuestas HTTP simuladas.
