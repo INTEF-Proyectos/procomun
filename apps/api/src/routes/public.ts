@@ -14,6 +14,7 @@ import {
 	listPublishedResources,
 	readPublicCollection,
 } from "../public/service.ts";
+import { getRelatedCollectionsBySlug } from "../recommendations/collection-service.ts";
 import { getRelatedResourcesBySlug } from "../recommendations/service.ts";
 import { thumbnailUrlForStatus } from "../thumbnails/access.ts";
 import { contentDisposition } from "../uploads/config.ts";
@@ -227,6 +228,18 @@ publicRoutes.get("/collections", async (c) => {
 			educationalOption: c.req.query("educationalOption"),
 		}),
 	);
+});
+
+// Más específica que /collections/:slug: colecciones relacionadas (#610).
+publicRoutes.get("/collections/:slug/related", async (c) => {
+	const related = await getRelatedCollectionsBySlug(
+		getDb().db,
+		c.req.param("slug"),
+	);
+	if (!related) {
+		return c.json({ error: "Colección no encontrada" }, 404);
+	}
+	return c.json(related);
 });
 
 publicRoutes.get("/collections/:slug", async (c) => {

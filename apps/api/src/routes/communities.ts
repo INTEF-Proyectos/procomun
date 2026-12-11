@@ -262,29 +262,36 @@ communityRoutes.get("/:slug/resources", async (c) => {
 
 // Lista nominal (Q-3): solo miembros y admin.
 communityRoutes.get("/:slug/members", async (c) => {
-	const loaded = await loadCommunity(c);
-	if (
-		!loaded ||
-		!canViewCommunity(loaded.viewer, loaded.community, loaded.role)
-	) {
-		return c.json({ error: NOT_FOUND }, 404);
-	}
-	if (!canViewCommunityMembers(loaded.viewer, loaded.community, loaded.role)) {
-		return c.json(
-			{ error: "La lista de miembros es solo para los miembros" },
-			403,
-		);
-	}
-	const { limit, offset } = parsePagination(c);
-	return c.json({
-		data: await repo.listCommunityMembers(getDb().db, loaded.community.id, {
-			limit,
-			offset,
-		}),
-		total: loaded.community.memberCount,
-		limit,
-		offset,
-	});
+	return getDb().db.transaction(
+		async (tx) => {
+			const loaded = await loadCommunityFrom(tx, c);
+			if (
+				!loaded ||
+				!canViewCommunity(loaded.viewer, loaded.community, loaded.role)
+			) {
+				return c.json({ error: NOT_FOUND }, 404);
+			}
+			if (
+				!canViewCommunityMembers(loaded.viewer, loaded.community, loaded.role)
+			) {
+				return c.json(
+					{ error: "La lista de miembros es solo para los miembros" },
+					403,
+				);
+			}
+			const { limit, offset } = parsePagination(c);
+			return c.json({
+				data: await repo.listCommunityMembers(tx, loaded.community.id, {
+					limit,
+					offset,
+				}),
+				total: loaded.community.memberCount,
+				limit,
+				offset,
+			});
+		},
+		{ isolationLevel: "repeatable read", accessMode: "read only" },
+	);
 });
 
 // Visitas (RF-026, ADR-0044): una por sesión de pestaña, sin datos personales.

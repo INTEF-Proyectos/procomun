@@ -153,3 +153,7 @@ Deuda y riesgos:
 - La portada es una URL, como en las colecciones; no hay subida de imagen.
 - La lista de miembros de la ficha carga hasta 100 y resume el resto.
 - Las pruebas de componentes renderizan el HTML estático: no cubren el foco ni los envíos, que cubre el e2e.
+### 2026-12-11 · Revisión #691
+
+- [x] Borrar la solicitud al aceptar la invitación y permitir retirarla por titularidad en borrador.
+- [x] Ejecutar el barrido al arrancar el contenedor de la API y cada 24 horas desde docker-entrypoint.sh.

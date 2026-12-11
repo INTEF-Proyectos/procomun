@@ -195,6 +195,35 @@ describe("HttpApiClient", () => {
 		]);
 	});
 
+	test("getRelatedCollections pide las relacionadas y no rompe si falla (#610)", async () => {
+		const calls = mockFetchQueue([
+			jsonResponse({
+				data: [{ id: "c2", slug: "otra", reason: "similar" }],
+				sameAuthor: [],
+				limit: 6,
+			}),
+			jsonResponse({ error: "Colección no encontrada" }, 404),
+		]);
+		const client = new HttpApiClient();
+
+		await expect(client.getRelatedCollections("mi coleccion")).resolves.toEqual(
+			{
+				data: [{ id: "c2", slug: "otra", reason: "similar" }],
+				sameAuthor: [],
+				limit: 6,
+			} as never,
+		);
+		await expect(client.getRelatedCollections("missing")).resolves.toEqual({
+			data: [],
+			sameAuthor: [],
+			limit: 6,
+		});
+		expect(calls.map((call) => call.url)).toEqual([
+			"/api/v1/collections/mi%20coleccion/related",
+			"/api/v1/collections/missing/related",
+		]);
+	});
+
 	test("signIn devuelve el código de cuenta bloqueada (#456)", async () => {
 		mockFetchQueue([
 			jsonResponse(
