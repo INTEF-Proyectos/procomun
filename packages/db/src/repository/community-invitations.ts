@@ -9,6 +9,7 @@ import { user } from "../schema/auth.ts";
 import {
 	communities,
 	communityInvitations,
+	communityJoinRequests,
 	communityMembers,
 } from "../schema/communities.ts";
 import {
@@ -278,6 +279,16 @@ export async function respondToCommunityInvitation(
 				addedBy: invitation.invitedBy,
 				joinedAt: new Date(),
 			});
+		}
+		if (action === "accept") {
+			await tx
+				.delete(communityJoinRequests)
+				.where(
+					and(
+						eq(communityJoinRequests.communityId, community.id),
+						eq(communityJoinRequests.userId, accountId),
+					),
+				);
 		}
 		const closed = await tx
 			.update(communityInvitations)

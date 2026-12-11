@@ -6066,3 +6066,10 @@ tasks:
     status: In Progress
     related: ["#689"]
     notes: "Lectura coherente de miembros y operaciones de cuenta centralizadas. Pendiente de revisión."
+  T-2026-12-11-21384497:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #691"
+    status: In Progress
+    related: ["#691"]
+    notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
