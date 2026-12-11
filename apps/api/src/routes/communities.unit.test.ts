@@ -529,3 +529,31 @@ describe("lecturas coherentes al cambiar la visibilidad (#493)", () => {
 		);
 	});
 });
+test("una expulsión no mezcla miembros de dos instantáneas", async () => {
+	const { slug } = await approvedCommunity({ visibility: "private" });
+	await addMember(slug, USERS.bea.id);
+	const url = `${base}/${slug}/members`;
+	const read = () => call("bea", "GET", url);
+	const before = await (await read()).json();
+	const original = repo.listCommunityMembers;
+	let change: Promise<void> | undefined;
+	const spy = spyOn(repo, "listCommunityMembers").mockImplementationOnce(
+		async (...args: Parameters<typeof original>) => {
+			change = (async () => {
+				expect(
+					(await call("ana", "DELETE", url + "/" + USERS.bea.id)).status,
+				).toBe(200);
+				await addMember(slug, USERS.carlos.id);
+			})();
+			await Promise.race([change, Bun.sleep(300)]);
+			return original(...args);
+		},
+	);
+	try {
+		expect(await (await read()).json()).toEqual(before);
+	} finally {
+		spy.mockRestore();
+		await change;
+	}
+	expect((await read()).status).toBe(403);
+});
