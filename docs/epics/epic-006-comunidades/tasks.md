@@ -129,3 +129,8 @@ Estado de la épica: **F1 y F3 en revisión** (F3 va sobre la rama de F1). F2 y 
 - [ ] Programar `communities:expire-invitations` en el cron del despliegue.
 
 Riesgos y deuda: sin límite de invitaciones por persona; Q-14 sigue pendiente con la responsable legal.
+
+### 2026-12-11 · Revisión #691
+
+- [x] Borrar la solicitud al aceptar la invitación y permitir retirarla por titularidad en borrador.
+- [x] Ejecutar el barrido al arrancar el contenedor de la API y cada 24 horas desde docker-entrypoint.sh.

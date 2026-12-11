@@ -671,3 +671,32 @@ describe("responder invitaciones: cuenta activa con el correo verificado (R-6)",
 		).toBe(400);
 	});
 });
+test("aceptar una invitación elimina la solicitud y su mensaje", async () => {
+	const { id, slug } = await community();
+	expect(
+		(
+			await call("invitada", "POST", `${base}/${slug}/membership`, {
+				message: "Privado",
+			})
+		).status,
+	).toBe(201);
+	const inv = await invite(id, "invitada");
+	expect(
+		(await call("invitada", "POST", `${base}/invitations/${inv.id}/accept`))
+			.status,
+	).toBe(200);
+	expect(await joinRequestRows(id)).toEqual([]);
+});
+test("solo la titular retira su solicitud en borrador", async () => {
+	const { id, slug } = await community();
+	const url = `${base}/${slug}/membership`;
+	await call("bea", "POST", url, { message: "Privado" });
+	await getDb()
+		.db.update(schema.communities)
+		.set({ status: "draft" })
+		.where(eq(schema.communities.id, id));
+	expect((await call("otra", "DELETE", url)).status).toBe(404);
+	expect((await call("bea", "GET", `${base}/${slug}`)).status).toBe(404);
+	expect((await call("bea", "DELETE", url)).status).toBe(200);
+	expect(await joinRequestRows(id)).toEqual([]);
+});

@@ -161,7 +161,7 @@ communityMembershipRoutes.delete(
 	"/:slug/membership",
 	requireAuth,
 	async (c) => {
-		const loaded = await loadVisibleCommunity(c);
+		const loaded = await loadCommunity(c);
 		if (!loaded) return c.json({ error: NOT_FOUND }, 404);
 		try {
 			await repo.withdrawCommunityJoinRequest(
@@ -170,6 +170,8 @@ communityMembershipRoutes.delete(
 				requireUser(c).id,
 			);
 		} catch (error) {
+			if ((error as { status?: unknown })?.status === 404)
+				return c.json({ error: NOT_FOUND }, 404);
 			return communityErrorResponse(c, error);
 		}
 		return c.json({ withdrawn: true });
