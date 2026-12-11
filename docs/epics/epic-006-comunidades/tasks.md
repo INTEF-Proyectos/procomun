@@ -157,3 +157,9 @@ Deuda y riesgos:
 
 - [x] Borrar la solicitud al aceptar la invitación y permitir retirarla por titularidad en borrador.
 - [x] Ejecutar el barrido al arrancar el contenedor de la API y cada 24 horas desde docker-entrypoint.sh.
+
+### 2026-12-11 · Revisión #692
+
+- [x] Mostrar Colecciones y Comunidades a 390 px.
+- [x] Permitir que un miembro enlace recursos propios publicados y quite solo sus enlaces.
+- [x] Paginar la gestión y probar el cambio de rol de la página 2 con 101 miembros.

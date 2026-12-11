@@ -140,3 +140,11 @@ describe("ficha de comunidad (#493 F2)", () => {
 		}
 	});
 });
+test("un miembro puede enlazar desde la ficha y un visitante no", () => {
+	expect(render({}, { role: "member", canViewContent: true })).toContain(
+		"community-link-search",
+	);
+	expect(render({}, { role: null, canViewContent: true })).not.toContain(
+		"community-link-search",
+	);
+});

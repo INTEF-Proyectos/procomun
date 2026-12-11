@@ -19,7 +19,7 @@ import {
 import { url } from "../../lib/paths.ts";
 import { trackViewOnce } from "../../lib/view-tracking.ts";
 import { ConfirmDialog } from "../shared/ConfirmDialog.tsx";
-import { CommunityContent } from "./CommunityContent.tsx";
+import { CommunityContent, ContentPanel } from "./CommunityContent.tsx";
 import {
 	apiErrorMessage,
 	CommunityCover,
@@ -571,7 +571,13 @@ export function CommunityDetailView({
 			>
 				<h2 id="community-content-title">{m.community_content_title()}</h2>
 				{detail.viewer.canViewContent ? (
-					<CommunityContent slug={detail.slug} />
+					detail.viewer.role === "member" &&
+					currentUserId &&
+					detail.status === "published" ? (
+						<ContentPanel slug={detail.slug} memberId={currentUserId} />
+					) : (
+						<CommunityContent slug={detail.slug} />
+					)
 				) : (
 					<div className="community-notice">
 						<span className="material-symbols-outlined" aria-hidden="true">

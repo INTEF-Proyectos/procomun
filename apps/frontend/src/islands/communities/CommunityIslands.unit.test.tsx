@@ -181,6 +181,7 @@ describe("gestión de la comunidad", () => {
 					createdAt: "2026-11-03T00:00:00.000Z",
 				},
 			]}
+			memberPage={{ offset: 100, total: 102, limit: 100, onOffset: () => {} }}
 			members={[
 				{
 					id: "u-admin",
@@ -202,6 +203,10 @@ describe("gestión de la comunidad", () => {
 		/>,
 	);
 
+	test("permite gestionar la segunda página", () => {
+		expect(html).toContain("Página 2 de 2");
+		expect(html).toContain("Expulsar");
+	});
 	test("tiene los apartados de la gestión", () => {
 		for (const title of [
 			"Publicación",

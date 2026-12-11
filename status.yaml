@@ -6089,3 +6089,10 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+  T-2026-12-11-21444556:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #692"
+    status: In Progress
+    related: ["#692"]
+    notes: "Navegación móvil, contenido propio en la ficha y gestión paginada. Pendiente de revisión."

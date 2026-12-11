@@ -1,13 +1,5 @@
-import {
-	type FormEvent,
-	type ReactNode,
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import type { Resource } from "../../lib/api-client.ts";
 import {
 	type CommunityDetail,
 	type CommunityInvitation,
@@ -16,77 +8,23 @@ import {
 	type CommunityRole,
 	communityApi,
 } from "../../lib/community-api.ts";
-import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
-import { resourceTypeLabel } from "../../lib/resource-display.ts";
 import { ConfirmDialog } from "../shared/ConfirmDialog.tsx";
-import { CommunityContent } from "./CommunityContent.tsx";
+import { ContentPanel } from "./CommunityContent.tsx";
 import { CommunityInviteForm } from "./CommunityDetailIsland.tsx";
 import { CommunityForm, initialFromDetail } from "./CommunityForm.tsx";
 import {
-	apiErrorMessage,
 	communityRoleLabel,
 	formatCommunityDate,
+	SectionFeedback,
 	StatusBadge,
+	useSectionAction,
 	useSessionUser,
 	VisibilityBadge,
 } from "./CommunityShared.tsx";
 import "../collections/PublicCollectionsIsland.css";
 import "../../lib/paraglide-client.ts";
 import * as m from "../../paraglide/messages.js";
-
-type Feedback = { message: string; error: boolean };
-const NO_FEEDBACK: Feedback = { message: "", error: false };
-
-/** Aviso de cada bloque: recibe el foco tras la acción (WCAG 2.4.3). */
-function SectionFeedback({
-	feedback,
-	feedbackRef,
-}: {
-	feedback: Feedback;
-	feedbackRef: React.RefObject<HTMLDivElement | null>;
-}) {
-	return (
-		<div
-			ref={feedbackRef}
-			tabIndex={-1}
-			role={feedback.error ? "alert" : "status"}
-			aria-live={feedback.error ? "assertive" : "polite"}
-			className={
-				feedback.message
-					? `community-notice${feedback.error ? " community-notice--error" : ""}`
-					: undefined
-			}
-		>
-			{feedback.message}
-		</div>
-	);
-}
-
-/** Ejecuta una acción y deja el resultado en el aviso del bloque. */
-function useSectionAction() {
-	const [feedback, setFeedback] = useState<Feedback>(NO_FEEDBACK);
-	const [busy, setBusy] = useState(false);
-	const feedbackRef = useRef<HTMLDivElement>(null);
-	const run = useCallback(
-		async (action: () => Promise<unknown>, success: string) => {
-			setBusy(true);
-			try {
-				await action();
-				setFeedback({ message: success, error: false });
-				return true;
-			} catch (error) {
-				setFeedback({ message: apiErrorMessage(error), error: true });
-				return false;
-			} finally {
-				setBusy(false);
-				feedbackRef.current?.focus();
-			}
-		},
-		[],
-	);
-	return { feedback, busy, feedbackRef, run };
-}
 
 function ManageSection({
 	id,
@@ -414,115 +352,6 @@ export function MembersPanel({
 	);
 }
 
-/** Enlazar recursos publicados del catálogo y quitar los enlazados. */
-function ContentPanel({ slug }: { slug: string }) {
-	const { feedback, busy, feedbackRef, run } = useSectionAction();
-	const [query, setQuery] = useState("");
-	const [results, setResults] = useState<Resource[] | null>(null);
-	const [reloadKey, setReloadKey] = useState(0);
-
-	async function search(event: FormEvent) {
-		event.preventDefault();
-		const q = query.trim();
-		if (!q) return;
-		try {
-			const api = await getApiClient();
-			const found = await api.listResources({ q, limit: 8 });
-			setResults(found.data);
-		} catch {
-			setResults([]);
-		}
-	}
-
-	return (
-		<>
-			<h3>{m.community_link_title()}</h3>
-			<form className="community-toolbar" onSubmit={search}>
-				<div className="community-field">
-					<label htmlFor="community-link-search">
-						{m.community_link_search_label()}
-					</label>
-					<input
-						id="community-link-search"
-						type="search"
-						value={query}
-						onChange={(event) => setQuery(event.currentTarget.value)}
-					/>
-				</div>
-				<button
-					type="submit"
-					className="community-btn community-btn--secondary"
-				>
-					{m.hero_search_btn()}
-				</button>
-			</form>
-			{results ? (
-				<div aria-live="polite">
-					{results.length === 0 ? (
-						<p>{m.community_link_no_results()}</p>
-					) : (
-						<ul className="community-list">
-							{results.map((resource) => (
-								<li key={resource.id} className="community-list-item">
-									<div>
-										<strong>{resource.title}</strong>
-										<p>{resourceTypeLabel(resource.resourceType)}</p>
-									</div>
-									<button
-										type="button"
-										className="community-btn"
-										disabled={busy}
-										aria-label={m.community_link_named({
-											title: resource.title,
-										})}
-										onClick={() =>
-											void run(
-												async () => {
-													await communityApi.linkResource(slug, resource.id);
-													setReloadKey((key) => key + 1);
-												},
-												m.community_linked({ title: resource.title }),
-											)
-										}
-									>
-										{m.community_link()}
-									</button>
-								</li>
-							))}
-						</ul>
-					)}
-				</div>
-			) : null}
-			<SectionFeedback feedback={feedback} feedbackRef={feedbackRef} />
-			<h3>{m.community_linked_title()}</h3>
-			<CommunityContent
-				slug={slug}
-				idPrefix="community-manage-content"
-				reloadKey={reloadKey}
-				renderAction={(resource) => (
-					<button
-						type="button"
-						className="community-btn community-btn--danger"
-						disabled={busy}
-						aria-label={m.community_unlink_named({ title: resource.title })}
-						onClick={() =>
-							void run(
-								async () => {
-									await communityApi.unlinkResource(slug, resource.id);
-									setReloadKey((key) => key + 1);
-								},
-								m.community_unlinked({ title: resource.title }),
-							)
-						}
-					>
-						{m.community_unlink()}
-					</button>
-				)}
-			/>
-		</>
-	);
-}
-
 export function CommunityManageIsland() {
 	const { slug = "" } = useParams<{ slug: string }>();
 	const session = useSessionUser();
@@ -533,23 +362,25 @@ export function CommunityManageIsland() {
 	const [invitations, setInvitations] = useState<CommunityInvitation[] | null>(
 		null,
 	);
-	const [members, setMembers] = useState<CommunityMember[] | null>(null);
+	const [offset, setOffset] = useState(0);
+	const [members, setMembers] = useState<Awaited<
+		ReturnType<typeof communityApi.members>
+	> | null>(null);
 
 	const loadDetail = useCallback(async () => {
 		setDetail(await communityApi.get(slug).catch(() => null));
 	}, [slug]);
 
 	const loadLists = useCallback(async () => {
-		const [nextRequests, nextInvitations, nextMembers] = await Promise.all([
+		const [nextRequests, nextInvitations] = await Promise.all([
 			communityApi.joinRequests(slug).catch(() => ({ data: [] })),
 			communityApi.invitations(slug).catch(() => ({ data: [] })),
-			communityApi.members(slug, { limit: 100 }).catch(() => ({ data: [] })),
 		]);
 		setRequests(nextRequests.data);
 		setInvitations(nextInvitations.data);
-		setMembers(nextMembers.data);
 	}, [slug]);
 
+	const [membersFailed, setMembersFailed] = useState(false);
 	const reloadAll = useCallback(async () => {
 		await Promise.all([loadDetail(), loadLists()]);
 	}, [loadDetail, loadLists]);
@@ -566,6 +397,27 @@ export function CommunityManageIsland() {
 		if (canManage) void loadLists();
 	}, [canManage, loadLists]);
 
+	const managed = canManage ? detail : null;
+	useEffect(() => {
+		if (!managed) return;
+		setMembersFailed(false);
+		let active = true;
+		setMembers(null);
+		communityApi
+			.members(managed.slug, { limit: 100, offset })
+			.then((page) => {
+				if (!active) return;
+				if (!page.data.length && offset > 0)
+					setOffset(Math.max(0, offset - page.limit));
+				else setMembers(page);
+			})
+			.catch(() => {
+				if (active) setMembersFailed(true);
+			});
+		return () => {
+			active = false;
+		};
+	}, [managed, offset]);
 	if (!session.loaded || detail === undefined) {
 		return (
 			<section className="collections-shell">
@@ -598,7 +450,9 @@ export function CommunityManageIsland() {
 			currentUserId={session.user?.id ?? null}
 			requests={requests}
 			invitations={invitations}
-			members={members}
+			members={members?.data ?? null}
+			membersFailed={membersFailed}
+			memberPage={members ? { ...members, onOffset: setOffset } : undefined}
 			onDetailChanged={reloadAll}
 			onListsChanged={reloadAll}
 		/>
@@ -611,6 +465,8 @@ export function CommunityManageView({
 	currentUserId,
 	requests,
 	invitations,
+	membersFailed,
+	memberPage,
 	members,
 	onDetailChanged,
 	onListsChanged,
@@ -619,6 +475,13 @@ export function CommunityManageView({
 	currentUserId: string | null;
 	requests: CommunityJoinRequest[] | null;
 	invitations: CommunityInvitation[] | null;
+	membersFailed?: boolean;
+	memberPage?: {
+		limit: number;
+		offset: number;
+		total: number;
+		onOffset: (offset: number) => void;
+	};
 	members: CommunityMember[] | null;
 	onDetailChanged: () => Promise<void>;
 	onListsChanged: () => Promise<void>;
@@ -736,14 +599,54 @@ export function CommunityManageView({
 				id="community-manage-members"
 				title={m.community_members_title()}
 			>
-				<MembersPanel
-					slug={detail.slug}
-					members={members}
-					currentUserId={currentUserId}
-					onChanged={onListsChanged}
-				/>
+				{membersFailed ? (
+					<p role="alert">{m.community_members_error()}</p>
+				) : (
+					<MembersPanel
+						slug={detail.slug}
+						members={members}
+						currentUserId={currentUserId}
+						onChanged={onListsChanged}
+					/>
+				)}
+				{memberPage && memberPage.total > memberPage.limit ? (
+					<nav
+						className="collections-pagination community-pagination"
+						aria-label={m.community_members_title()}
+					>
+						<button
+							type="button"
+							disabled={!memberPage.offset}
+							onClick={() =>
+								memberPage.onOffset(
+									Math.max(0, memberPage.offset - memberPage.limit),
+								)
+							}
+						>
+							{m.community_previous()}
+						</button>
+						<span>
+							{m.community_page_of({
+								page: String(
+									1 + Math.floor(memberPage.offset / memberPage.limit),
+								),
+								total: String(Math.ceil(memberPage.total / memberPage.limit)),
+							})}
+						</span>
+						<button
+							type="button"
+							disabled={
+								memberPage.offset + memberPage.limit >= memberPage.total
+							}
+							onClick={() =>
+								memberPage.onOffset(memberPage.offset + memberPage.limit)
+							}
+						>
+							{m.community_next()}
+						</button>
+					</nav>
+				) : null}
 			</ManageSection>
-
 			<ManageSection
 				id="community-manage-content"
 				title={m.community_content_title()}

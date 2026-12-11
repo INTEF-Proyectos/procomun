@@ -117,13 +117,13 @@ export function PublicLayout() {
 							<MediaBankLink className="public-nav-link" />
 							<Link
 								to={localUrl("colecciones")}
-								className={`public-nav-link${activePage === "colecciones" ? " public-nav-link-active" : ""}`}
+								className={`public-nav-link public-nav-catalog${activePage === "colecciones" ? " public-nav-link-active" : ""}`}
 							>
 								{m.footer_collections()}
 							</Link>
 							<Link
 								to={localUrl("comunidades")}
-								className={`public-nav-link${activePage === "comunidades" ? " public-nav-link-active" : ""}`}
+								className={`public-nav-link public-nav-catalog${activePage === "comunidades" ? " public-nav-link-active" : ""}`}
 								aria-current={activePage === "comunidades" ? "page" : undefined}
 							>
 								{m.nav_communities()}

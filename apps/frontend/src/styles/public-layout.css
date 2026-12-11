@@ -333,9 +333,50 @@ body.nav-search-visible .public-nav-search {
 }
 
 @media (max-width: 767px) {
+	.public-nav-bar {
+		position: sticky;
+		background: white;
+	}
+
+	.public-nav-inner {
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		padding: 0.5rem 1rem;
+	}
+
+	.public-nav-left {
+		display: contents;
+	}
+
+	.public-nav-links {
+		display: flex;
+		order: 2;
+		width: 100%;
+		justify-content: center;
+	}
+
+	.public-nav-links > :not(.public-nav-catalog),
+	body:not(.nav-search-visible) .public-nav-search {
+		display: none;
+	}
+
+	.public-nav-catalog {
+		padding: 0.375rem 0;
+	}
+
+	.public-nav-search {
+		order: 1;
+		flex-basis: 100%;
+		min-width: 0;
+		margin: auto;
+	}
+
+	.public-main-full {
+		padding-top: 0;
+	}
+
 	.public-main {
 		padding: 1rem;
-		padding-top: 4.5rem;
 	}
 
 	.public-footer-grid {

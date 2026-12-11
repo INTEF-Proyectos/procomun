@@ -46,13 +46,13 @@ describe("App shell islands", () => {
 			nav.indexOf(">Colecciones<"),
 		);
 		expect(nav).toContain(
-			'class="public-nav-link public-nav-link-active" aria-current="page" href="/comunidades"',
+			'class="public-nav-link public-nav-catalog public-nav-link-active" aria-current="page" href="/comunidades"',
 		);
 		const footer = html.slice(html.indexOf("<footer"));
 		expect(footer).toMatch(/href="\/comunidades"[^>]*>Comunidades<\/a>/);
 		// En otra ruta no está activa.
 		expect(renderPublicNav("/colecciones")).toContain(
-			'class="public-nav-link" href="/comunidades"',
+			'class="public-nav-link public-nav-catalog" href="/comunidades"',
 		);
 	});
 
