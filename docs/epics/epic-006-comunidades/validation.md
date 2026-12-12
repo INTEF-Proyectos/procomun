@@ -110,3 +110,9 @@ Cada caso usa sus propios datos. El UID identifica a A y el correo del mismo JSO
 | Flujo principal | e2e: una editora solicita una privada, el admin la aprueba, sale en el listado con «Privada», quien no es miembro ve la explicación, una lectora pide el ingreso, quien la administra lo acepta y la lectora ve el contenido | `e2e/tests/public/communities.e2e.ts` |
 
 Revisión manual con la base PGlite de desarrollo y capturas de escritorio y móvil (390 px). En las capturas se vio que la paginación con `hidden` seguía visible por el `display: flex` de las colecciones; se corrigió con `.community-pagination[hidden]`.
+
+## Revisión de F1 — 2026-12-12
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| RF-024: ninguna vía de Better Auth bloquea cuentas sin pasar por `setUserBlocked` | `ban-user`, `unban-user`, `remove-user` y `update-user` devuelven 404. `update-user` cambiaba `banned` sin actualizar `isActive` ni pasar a `draft` la comunidad cuyo único administrador quedaba bloqueado | `apps/api/src/auth/user-blocking.integration.test.ts` |
