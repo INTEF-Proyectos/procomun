@@ -58,6 +58,12 @@ export function createAuth(env: NodeJS.ProcessEnv = process.env) {
 		trustedOrigins: [frontendUrl],
 		database: drizzleAdapter(getDb().db, { provider: "pg", schema: pgSchema }),
 		basePath: "/api/auth",
+		disabledPaths: [
+			"/admin/ban-user",
+			"/admin/unban-user",
+			"/admin/remove-user",
+			"/admin/update-user",
+		],
 		advanced: {
 			defaultCookieAttributes: AUTH_DEFAULT_COOKIE_ATTRIBUTES,
 		},

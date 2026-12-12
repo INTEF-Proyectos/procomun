@@ -39,6 +39,7 @@ test("solo elimina las miniaturas huérfanas antiguas y simula sin borrar (#520)
 			CREATE TABLE elpx_projects (thumbnail_file text);
 			CREATE TABLE resources (thumbnail_url text);
 			CREATE TABLE collections (cover_image_url text);
+			CREATE TABLE communities (cover_image_url text);
 		`);
 		await db.query("INSERT INTO elpx_projects VALUES ($1)", [project]);
 		await db.query("INSERT INTO resources VALUES ($1)", [
@@ -67,6 +68,37 @@ test("solo elimina las miniaturas huérfanas antiguas y simula sin borrar (#520)
 			files: [],
 			bytes: 0,
 		});
+	} finally {
+		await db.close();
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+test("no borra la portada de una comunidad (#493)", async () => {
+	const root = await mkdtemp(join(tmpdir(), "procomun-prune-"));
+	const dir = join(root, "thumbnails");
+	const cover = `${"6".repeat(64)}.png`;
+	const db = new PGlite();
+	const old = new Date("2026-01-01T00:00:00Z");
+	try {
+		await db.exec(`
+			CREATE TABLE elpx_projects (thumbnail_file text);
+			CREATE TABLE resources (thumbnail_url text);
+			CREATE TABLE collections (cover_image_url text);
+			CREATE TABLE communities (cover_image_url text);
+		`);
+		await db.query("INSERT INTO communities VALUES ($1)", [
+			`/api/v1/thumbnails/${cover}`,
+		]);
+		await mkdir(dir);
+		await writeFile(join(dir, cover), "test");
+		await utimes(join(dir, cover), old, old);
+		const database = drizzle(db, { schema });
+		expect(await pruneThumbnails(database, root, false)).toEqual({
+			files: [],
+			bytes: 0,
+		});
+		expect(await readdir(dir)).toEqual([cover]);
 	} finally {
 		await db.close();
 		await rm(root, { recursive: true, force: true });
@@ -106,6 +138,7 @@ test("no borra nada si la base no tiene ninguna referencia (#630)", async () => 
 			CREATE TABLE elpx_projects (thumbnail_file text);
 			CREATE TABLE resources (thumbnail_url text);
 			CREATE TABLE collections (cover_image_url text);
+			CREATE TABLE communities (cover_image_url text);
 		`);
 		await mkdir(dir);
 		await writeFile(join(dir, file), "test");

@@ -443,3 +443,88 @@ Se puede revocar (`revoked_at` más evento `…_revoked`): una revocación no de
 
 ### Preguntas abiertas que se añaden (tercera revisión)
 - Q-16: confirmar que solo el rol global `admin` registra resoluciones y que basta una sola persona, sin doble confirmación. Sin respuesta, se aplica así.
+
+## Respuestas de #493 e implementación de F1 — 2026-12-09
+
+Prevalece sobre lo anterior donde lo contradiga; el texto previo se conserva.
+
+### Respuestas de #493
+
+- **Q-13:** las comunidades públicas también piden el ingreso, y lo aprueba un administrador de la comunidad. El flujo es el de las privadas: `POST …/membership` crea siempre una solicitud (F3). Desaparece la incorporación directa de R-4.
+- **Q-4:** invitan los miembros y los administradores. La invitación va por correo, caduca a los 14 días y siempre es como miembro.
+- **Q-8:** opción B de R-2. El bloqueo cuenta como una baja para la invariante.
+- **Q-6:** una solicitud rechazada se corrige y se reenvía.
+- **Se confirman** Q-1, Q-2, Q-3, Q-5 y Q-7 tal como se propusieron.
+- **Q-9 a Q-12 (importador):** IDs como `[idDrupal: idElasticSearch]`, también para los itinerarios. De `metadata`, solo `labelsStr`. Imagen por ruta relativa. Sin áreas, sin contexto y sin visitas antiguas.
+
+### Implementación de F1
+
+**Migración `0040_communities`** (el 0038 y el 0039 los tienen #661 y #667). Crea `communities`, `community_members`, `community_join_requests`, `community_invitations`, `community_resources`, `community_tags`, `community_knowledge_areas` y `community_view_sessions`. Cambios respecto al modelo propuesto:
+
+| Propuesto | Implementado | Motivo |
+|---|---|---|
+| `community_educational_areas` | `communities.educational_areas` JSONB | Igual que las colecciones (#611). El listado no filtra por contexto |
+| `community_view_counts` con `legacy_view_count` | `communities.view_count` y `community_view_sessions` | Igual que las colecciones (#608). El Procomún antiguo no contaba visitas de comunidades |
+| `search_vector` con índice GIN | Búsqueda sin tildes en título y descripción | Igual que las colecciones. Son unas decenas; el FTS se añade si crece el volumen |
+| `deleted_at` | Borrado físico por un `admin` | Borra en cascada miembros, solicitudes, invitaciones, enlaces y visitas. No conserva datos personales de comunidades retiradas |
+| `community_join_requests.status` | Sin estado: solo hay filas pendientes, con unicidad por comunidad y usuario | R-3 |
+| `community_invitations` con `email` o `user_id` y rol | Solo `email`, rol fijo `member` | Q-4. Dos `CHECK` obligan a que una pendiente tenga correo y token y a que una cerrada no tenga ninguno de los dos (R-3) |
+| `community_legacy_relations` en F1 | Pasa a F4 con `community_legacy_resolutions` | Solo la usa el importador y su forma la fijan R-1, R-5 y R-7 |
+
+**Invariante «publicada ⇒ al menos un administrador activo».** Una cuenta cuenta como activa con `deleted_at` nulo e `is_active = true`. Se mantiene en transacción, con la fila de la comunidad bloqueada:
+
+- `setCommunityMemberRole` y `removeCommunityMember` rechazan con 409 degradar, expulsar o dejar salir al último administrador activo de una publicada. En un borrador sí se permite.
+- `setCommunityStatus` no publica un borrador sin administrador activo.
+- `approveCommunity` publica y hace administrador a quien la pidió en la misma transacción. Si esa cuenta ya no está activa, no aprueba.
+- `softDeleteUser` y `setUserBlocked` (también por `updateUser`) van ahora en una transacción. Esa transacción pasa a `draft` las publicadas que se quedan sin administrador activo y lo registra en `activity_events` (`community_unpublished_without_admin`). Si algo falla, no se aplica nada. La membresía se conserva. Desbloquear o deshacer la baja no vuelve a publicar.
+- `communities:check` lista las publicadas sin administrador activo y sale con error si hay alguna.
+
+**Alias.** Si no se indica, se genera desde el título con un sufijo, como en las colecciones. Solo admite minúsculas sin tildes, cifras y guiones. Se puede cambiar mientras la solicitud está pendiente o rechazada; una vez aprobada no cambia, para no romper enlaces.
+
+**Contratos de la API.** Sustituyen a los propuestos en «Contratos API».
+
+Sin sesión o con ella, en `/api/v1/communities`:
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /?q=&visibility=&tag=&admin=&from=&to=&limit=&offset=` | Listado de publicadas, con recuentos y administradores activos, sin correos |
+| `GET /:slug` | Ficha según `canViewCommunity`, más un bloque `viewer` con el rol y lo que se puede hacer. El motivo del rechazo solo lo ven quien la pidió y quien la gestiona |
+| `GET /:slug/resources?q=&type=` | Contenido publicado y recuento por tipo. 403 si la comunidad es visible pero el contenido no |
+| `GET /:slug/members` | Lista nominal sin correos. 403 si no se es miembro ni `admin` |
+| `POST /:slug/view` | Visita (ADR-0044) |
+
+Con sesión, también en `/api/v1/communities`:
+
+| Ruta | Qué hace |
+|---|---|
+| `POST /` | Solicitud de creación en `pending` |
+| `GET /mine` | Comunidades propias con el rol, y solicitudes de creación pendientes o rechazadas |
+| `PATCH /:slug` | Metadatos: quien gestiona la comunidad, o quien la pidió mientras está pendiente o rechazada |
+| `POST /:slug/resubmit` | Reenviar una solicitud rechazada |
+| `PATCH /:slug/status` | `draft` ↔ `published` |
+| `PATCH /:slug/members/:userId` | Rol: `admin` o `member` |
+| `DELETE /:slug/members/:userId` | Expulsar, o abandonar si es la propia cuenta |
+| `PUT /:slug/resources/:resourceId` | Enlazar un recurso |
+| `DELETE /:slug/resources/:resourceId` | Quitar un enlace |
+
+Solo `admin`, en `/api/admin/communities`:
+
+| Ruta | Qué hace |
+|---|---|
+| `GET /?status=&withoutAdmin=true` | Cola de solicitudes y lista «Sin administrador» |
+| `POST /:id/approve` | Aprobar |
+| `POST /:id/reject` | Rechazar; el motivo es obligatorio |
+| `PUT /:id/admins` | Asignar administrador. No publica la comunidad |
+| `DELETE /:id` | Borrar |
+
+Los errores usan el formato de la API: `{ error }`, con `details` en los 400 de validación.
+
+**Auditoría.** Estos eventos van a `activity_events` en la misma transacción que el cambio, sin correos ni mensajes:
+
+- `community_requested`, `community_resubmitted`, `community_approved`, `community_rejected` y `community_deleted`;
+- `community_status_changed` y `community_unpublished_without_admin`;
+- `community_admin_added`, `community_member_role_changed`, `community_member_removed` y `community_left`.
+
+**Otros cambios.** `thumbnails:prune` conserva las portadas de las comunidades, igual que las de las colecciones.
+
+**Queda para F3.** Unirse por solicitud (Q-13), las solicitudes de ingreso, las invitaciones y el límite de solicitudes de creación pendientes por usuario. Las tablas ya existen.

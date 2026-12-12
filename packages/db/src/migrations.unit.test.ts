@@ -1548,6 +1548,27 @@ test("la migración 0039 coincide con setup.ts y deja sin visitas de origen las 
 	}
 });
 
+/** Aplica el journal hasta la migración que puede ejecutar el esquema de prueba. */
+async function migrateThrough(db: PGlite, lastTag: string) {
+	const { cp, mkdtemp, rm, writeFile } = await import("node:fs/promises");
+	const { tmpdir } = await import("node:os");
+	const folder = await mkdtemp(path.join(tmpdir(), "procomun-migrations-"));
+	try {
+		await cp(migrationsDir, folder, { recursive: true });
+		const journalPath = path.join(folder, "meta/_journal.json");
+		const journal = JSON.parse(await readFile(journalPath, "utf8")) as {
+			entries: Array<{ tag: string }>;
+		};
+		const last = journal.entries.findIndex(({ tag }) => tag === lastTag);
+		if (last < 0) throw new Error(`Falta ${lastTag} en el journal`);
+		journal.entries = journal.entries.slice(0, last + 1);
+		await writeFile(journalPath, JSON.stringify(journal));
+		await migrate(drizzle(db), { migrationsFolder: folder });
+	} finally {
+		await rm(folder, { recursive: true, force: true });
+	}
+}
+
 // Issue #420, ADR-0049 (adenda 2026-11-16): sello «Validado».
 describe("migración 0037_resource_validation_seal", () => {
 	const OLD_SCHEMA = `CREATE TABLE "user" (id TEXT PRIMARY KEY);
@@ -1594,7 +1615,7 @@ describe("migración 0037_resource_validation_seal", () => {
 				[previous.tag, previous.when],
 			);
 
-			await migrate(drizzle(db), { migrationsFolder: migrationsDir });
+			await migrateThrough(db, "0039_collection_legacy_view_count");
 
 			expect(
 				(
@@ -1816,10 +1837,121 @@ describe("migración 0038_collection_visibility (#613)", () => {
 					[entry.tag, entry.when],
 				);
 			}
-			await migrate(drizzle(db), { migrationsFolder: migrationsDir });
+			await migrateThrough(db, TAG);
 			expect(
 				(await db.query("SELECT id, visibility FROM collections")).rows,
 			).toEqual([{ id: "importada", visibility: "public" }]);
+		} finally {
+			await db.close();
+		}
+	});
+});
+
+describe("0040_communities (#493, ADR-0050)", () => {
+	async function readCommunitiesMigration() {
+		return readFile(path.join(migrationsDir, "0040_communities.sql"), "utf8");
+	}
+
+	test("Drizzle aplica la 0040 después de la 0039 y conserva las colecciones", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ idx: number; tag: string; when: number }> };
+		const previous = journal.entries.find(
+			({ tag }) => tag === "0039_collection_legacy_view_count",
+		);
+		if (!previous) throw new Error("Falta la 0039 en el journal");
+		const entry = journal.entries[journal.entries.indexOf(previous) + 1];
+		expect(entry?.tag).toBe("0040_communities");
+		expect(entry?.idx).toBe(previous.idx + 1);
+		expect(entry?.when ?? 0).toBeGreaterThan(previous.when);
+		const db = new PGlite();
+		try {
+			await db.exec(`
+				CREATE TABLE "user" (id TEXT PRIMARY KEY);
+				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				CREATE TABLE tags (id TEXT PRIMARY KEY);
+				CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
+				CREATE TABLE collections (id TEXT PRIMARY KEY, visibility TEXT, view_count INTEGER, legacy_view_count INTEGER);
+				INSERT INTO collections VALUES ('existente', 'private', 7, 2186);
+				CREATE SCHEMA drizzle;
+				CREATE TABLE drizzle.__drizzle_migrations (
+					id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint
+				);
+			`);
+			await db.query(
+				"INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)",
+				[previous.tag, previous.when],
+			);
+
+			await migrateThrough(db, "0040_communities");
+
+			expect((await db.query("SELECT id FROM communities")).rows).toEqual([]);
+			expect(
+				(await db.query("SELECT id FROM community_invitations")).rows,
+			).toEqual([]);
+			expect((await db.query("SELECT * FROM collections")).rows).toEqual([
+				{
+					id: "existente",
+					visibility: "private",
+					view_count: 7,
+					legacy_view_count: 2186,
+				},
+			]);
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("contiene las mismas sentencias que COMMUNITIES_SCHEMA de setup.ts", async () => {
+		const migration = await readCommunitiesMigration();
+		const { COMMUNITIES_SCHEMA } = await import("./setup.ts");
+		const statements = migration
+			.split("\n")
+			.filter((line) => !line.startsWith("-- "))
+			.join("\n")
+			.split("--> statement-breakpoint")
+			.map((statement) => statement.trim().replace(/;$/, ""));
+		expect(statements).toEqual(COMMUNITIES_SCHEMA);
+		expect(SCHEMA_STATEMENTS).toEqual(
+			expect.arrayContaining(COMMUNITIES_SCHEMA),
+		);
+	});
+
+	test("se puede aplicar dos veces y protege modalidad, estado e invitaciones cerradas", async () => {
+		const migration = await readCommunitiesMigration();
+		const db = new PGlite();
+		try {
+			await db.exec(`
+				CREATE TABLE "user" (id TEXT PRIMARY KEY);
+				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				CREATE TABLE tags (id TEXT PRIMARY KEY);
+				CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
+				INSERT INTO "user" VALUES ('u1');
+			`);
+			await db.exec(migration);
+			await db.exec(migration);
+			await db.exec(
+				"INSERT INTO communities (id, slug, title, description) VALUES ('c1', 'c1', 'T', 'D')",
+			);
+			const [row] = (
+				await db.query<{ visibility: string; status: string }>(
+					"SELECT visibility, status FROM communities",
+				)
+			).rows;
+			expect(row).toEqual({ visibility: "public", status: "pending" });
+			for (const invalid of [
+				"UPDATE communities SET visibility = 'secreta'",
+				"UPDATE communities SET status = 'archived'",
+				"INSERT INTO community_members (community_id, user_id, role) VALUES ('c1', 'u1', 'owner')",
+				// Una invitación cerrada no conserva el correo ni el token (R-3).
+				"INSERT INTO community_invitations (id, community_id, email, token_hash, status, expires_at) VALUES ('i1', 'c1', 'a@b.c', 'h', 'accepted', NOW())",
+				"INSERT INTO community_invitations (id, community_id, email, token_hash, role, expires_at) VALUES ('i2', 'c1', 'a@b.c', 'h', 'admin', NOW())",
+			]) {
+				await expect(db.exec(invalid)).rejects.toThrow();
+			}
+			await db.exec(
+				"INSERT INTO community_invitations (id, community_id, status, expires_at) VALUES ('i3', 'c1', 'expired', NOW())",
+			);
 		} finally {
 			await db.close();
 		}
