@@ -337,10 +337,21 @@ export async function setResourceTagsByLabels(
 			}
 		}
 
-		const touched = new Set([
-			...toRemove.map((t) => t.id),
-			...toAdd.map((t) => t.id),
-		]);
+		// Bloquear las etiquetas en orden de id antes de contar: dos guardados que
+		// comparten etiquetas no se interbloquean y cada recuento ve el enlace del
+		// otro ya confirmado (revisión de #711).
+		const touched = [
+			...new Set([...toRemove.map((t) => t.id), ...toAdd.map((t) => t.id)]),
+		].sort();
+		if (touched.length > 0) {
+			await tx
+				.select({ id: tags.id })
+				.from(tags)
+				.where(inArray(tags.id, touched))
+				.orderBy(asc(tags.id))
+				// El mismo modo que el UPDATE: no choca con el KEY SHARE de la clave foránea.
+				.for("no key update");
+		}
 		for (const tagId of touched) {
 			await recomputeUsageCount(tx, tagId);
 		}

@@ -14,6 +14,74 @@ import type { DrizzleDB } from "./shared.ts";
 import { listResourceTags, setResourceTagsByLabels } from "./tags.ts";
 
 const url = process.env.TEST_DATABASE_URL;
+
+async function withDatabase(fn: (db: DrizzleDB) => Promise<void>) {
+	const admin = postgres(url as string);
+	const name = "tags_" + crypto.randomUUID().replaceAll("-", "");
+	const target = new URL(url as string);
+	target.pathname = "/" + name;
+	await admin.unsafe("CREATE DATABASE " + name);
+	const client = postgres(target.toString(), { onnotice: () => {} });
+	try {
+		await createTables({ exec: (sql) => client.unsafe(sql) });
+		const db = drizzle(client, { schema }) as unknown as DrizzleDB;
+		await db
+			.insert(schema.user)
+			.values({ id: "a", email: "a@example.test", name: "Ana" });
+		await fn(db);
+	} finally {
+		await client.end();
+		await admin.unsafe("DROP DATABASE " + name);
+		await admin.end();
+	}
+}
+
+function newResource(db: DrizzleDB, title: string) {
+	return createResource(db, {
+		title,
+		description: "desc",
+		language: "es",
+		license: "cc-by",
+		resourceType: "documento",
+		createdBy: "a",
+	});
+}
+
+test.skipIf(!url)(
+	"dos recursos que comparten etiquetas en orden inverso no se interbloquean (#709)",
+	async () => {
+		await withDatabase(async (db) => {
+			const { id: r1 } = await newResource(db, "Uno");
+			const { id: r2 } = await newResource(db, "Dos");
+			const { id: seed } = await newResource(db, "Semilla");
+			const rounds = 20;
+			const labels = Array.from({ length: rounds }, (_, i) => [
+				`a${i}`,
+				`b${i}`,
+			]);
+			// Las etiquetas ya existen: solo compiten los recálculos de contadores.
+			await setResourceTagsByLabels(db, seed, labels.flat());
+			for (const [a, b] of labels) {
+				await Promise.all([
+					setResourceTagsByLabels(db, r1, [a as string, b as string]),
+					setResourceTagsByLabels(db, r2, [b as string, a as string]),
+				]);
+			}
+			const counts = await db
+				.select({ label: schema.tags.label, n: schema.tags.usageCount })
+				.from(schema.tags);
+			const last = labels.at(-1) as string[];
+			// Las etiquetas del catálogo sembrado no intervienen.
+			const own = counts.filter((row) => /^[ab]\d+$/.test(row.label));
+			expect(own).toHaveLength(rounds * 2);
+			for (const row of own) {
+				expect(row.n).toBe(last.includes(row.label) ? 3 : 1);
+			}
+		});
+	},
+	60000,
+);
+
 test.skipIf(!url)(
 	"restaurar y editar etiquetas bloquean primero el recurso (#709)",
 	async () => {
