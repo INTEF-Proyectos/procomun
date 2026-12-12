@@ -6117,3 +6117,13 @@ tasks:
     status: In Progress
     related: ["#677"]
     notes: "Comprobados los 38 mutantes estáticos, faltan campañas completas comparables. Pendiente de revisión."
+  T-2026-12-12-08220817:
+    date: 2026-12-12
+    agent: "qa-validacion"
+    task: "Segunda campaña de mutación sobre #713"
+    status: In Progress
+    related: ["#677", "#713"]
+    notes: >
+      Cinco componentes medidos en 4e5d2f6e. Repetidos los 19 tiempos de espera de miniaturas
+      con un solo proceso. Pruebas nuevas para desempates de colecciones y user:list.
+      Pendiente de revisión. No se activan umbrales.
