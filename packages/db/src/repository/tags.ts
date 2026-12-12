@@ -282,26 +282,32 @@ export async function setResourceTagsByLabels(
 	labels: string[],
 	opts: { markContentChanged?: boolean } = {},
 ): Promise<TagRecord[]> {
-	const normalized = uniqueNormalizedLabels(labels);
-	const desired: TagRecord[] = [];
-	for (const label of normalized) {
-		const tag = await ensureTag(db, label);
-		if (!tag.catalog) desired.push(tag);
-	}
-	const desiredIds = new Set(desired.map((t) => t.id));
+	return db.transaction(async (tx: DrizzleDB) => {
+		// Mismo orden que restoreResourceVersion, antes de calcular las diferencias (#709).
+		await tx
+			.select({ id: resources.id })
+			.from(resources)
+			.where(eq(resources.id, resourceId))
+			.for("update");
+		const normalized = uniqueNormalizedLabels(labels);
+		const desired: TagRecord[] = [];
+		for (const label of normalized) {
+			const tag = await ensureTag(tx, label);
+			if (!tag.catalog) desired.push(tag);
+		}
+		const desiredIds = new Set(desired.map((t) => t.id));
 
-	const current = (await listResourceTags(db, resourceId)).filter(
-		(t) => !t.catalog,
-	);
-	const currentIds = new Set(current.map((t) => t.id));
+		const current = (await listResourceTags(tx, resourceId)).filter(
+			(t) => !t.catalog,
+		);
+		const currentIds = new Set(current.map((t) => t.id));
 
-	const toRemove = current.filter((t) => !desiredIds.has(t.id));
-	const toAdd = desired.filter((t) => !currentIds.has(t.id));
+		const toRemove = current.filter((t) => !desiredIds.has(t.id));
+		const toAdd = desired.filter((t) => !currentIds.has(t.id));
 
-	// Revisión de #666: la marca `content_changed_at` va en la misma transacción
-	// que el cambio de etiquetas, para que `--mark-certified` no los vea separados.
-	if (toRemove.length > 0 || toAdd.length > 0) {
-		await db.transaction(async (tx: DrizzleDB) => {
+		// Revisión de #666: la marca `content_changed_at` va en la misma transacción
+		// que el cambio de etiquetas, para que `--mark-certified` no los vea separados.
+		if (toRemove.length > 0 || toAdd.length > 0) {
 			if (toRemove.length > 0) {
 				await tx.delete(resourceTags).where(
 					and(
@@ -329,18 +335,29 @@ export async function setResourceTagsByLabels(
 					.set({ contentChangedAt: new Date() })
 					.where(eq(resources.id, resourceId));
 			}
-		});
-	}
+		}
 
-	const touched = new Set([
-		...toRemove.map((t) => t.id),
-		...toAdd.map((t) => t.id),
-	]);
-	for (const tagId of touched) {
-		await recomputeUsageCount(db, tagId);
-	}
+		// Bloquear las etiquetas en orden de id antes de contar: dos guardados que
+		// comparten etiquetas no se interbloquean y cada recuento ve el enlace del
+		// otro ya confirmado (revisión de #711).
+		const touched = [
+			...new Set([...toRemove.map((t) => t.id), ...toAdd.map((t) => t.id)]),
+		].sort();
+		if (touched.length > 0) {
+			await tx
+				.select({ id: tags.id })
+				.from(tags)
+				.where(inArray(tags.id, touched))
+				.orderBy(asc(tags.id))
+				// El mismo modo que el UPDATE: no choca con el KEY SHARE de la clave foránea.
+				.for("no key update");
+		}
+		for (const tagId of touched) {
+			await recomputeUsageCount(tx, tagId);
+		}
 
-	return listResourceTags(db, resourceId);
+		return listResourceTags(tx, resourceId);
+	});
 }
 
 /**
