@@ -192,3 +192,7 @@ Se quita `.github/workflows/mutation-testing.yml`. Las campañas se lanzan a man
   * un aviso «Resultados poco fiables» cuando más del 10 % de los mutantes acaba en `Timeout` o en error de ejecución.
 
 **Cuándo volver a poner un workflow:** cuando haya un umbral obligatorio (#677) o un runner dedicado que no compita con el CI ordinario.
+
+### 2026-12-11 · Revisión de #677 y #680
+
+Se mantiene la ejecución manual sin bloqueo. Los pilotos verifican la viabilidad del renderizado estático y de Chromium real en módulos concretos. No hay dos campañas completas comparables que justifiquen fijar mínimos por componente. Antes de activar un umbral se revisarán las ejecuciones sin cobertura y los timeouts, separando las campañas con y sin estáticos.

@@ -14,6 +14,26 @@ describe("upload config helpers", () => {
 	test("usa defaults conservadores cuando no hay env", () => {
 		const config = getUploadConfig({});
 		expect(config.maxFileSizeBytes).toBe(10 * 1024 * 1024 * 1024);
+		expect(config.chunkSizeBytes).toBe(5242880);
+		expect(config.sessionTtlMs).toBe(86400000);
+		expect(config.allowedExtensions).toContain(".elpx");
+		expect(
+			config.allowedExtensions.every((ext) => /^\.[a-z0-9]+$/.test(ext)),
+		).toBe(true);
+		expect(config.allowedMimeTypes.every((type) => type.includes("/"))).toBe(
+			true,
+		);
+		expect(config.allowedMimeTypes).toContain("application/zip");
+		expect(
+			getUploadConfig({
+				UPLOAD_SESSION_TTL_MS: "0",
+				UPLOAD_CHUNK_SIZE_BYTES: "Infinity",
+			}),
+		).toMatchObject({ sessionTtlMs: 86400000, chunkSizeBytes: 5242880 });
+		expect(
+			getUploadConfig({ UPLOAD_ALLOWED_EXTENSIONS: " .zip, , .elpx " })
+				.allowedExtensions,
+		).toEqual([".zip", ".elpx"]);
 		expect(config.maxFilesPerBatch).toBe(20);
 		expect(config.maxConcurrentPerUser).toBe(3);
 		expect(config.maxTotalBytesPerUser).toBe(50 * 1024 * 1024 * 1024);

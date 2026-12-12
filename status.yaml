@@ -6052,3 +6052,17 @@ tasks:
     status: In Progress
     related: ["#709"]
     notes: "Reproducido en PostgreSQL 17 y validado el orden de bloqueo. Pendiente de revisión."
+  T-2026-12-11-22232062:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #680"
+    status: In Progress
+    related: ["#680"]
+    notes: "Pilotos de islas y Chromium, revisión de estáticos de #677. Pendiente de revisión."
+  T-2026-12-11-22232006:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #677"
+    status: In Progress
+    related: ["#677"]
+    notes: "Comprobados los 38 mutantes estáticos, faltan campañas completas comparables. Pendiente de revisión."
