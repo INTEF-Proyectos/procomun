@@ -5614,6 +5614,20 @@ tasks:
       desaparece al guardar y las tarjetas de las colecciones muestran el
       distintivo. tus se rehace si cambia UPLOAD_STORAGE_DIR. La entrada
       T-2026-11-19-07271242 queda cerrada: la migración es ya la 0037.
+  T-2026-12-03-13052651:
+    date: 2026-12-03
+    agent: "backend-api-servicios + ingestas-y-migraciones + qa-validacion"
+    task: "--mark-certified comprueba la elegibilidad en el propio UPDATE"
+    status: Done
+    related: ["#662", "#420", "#587", "ADR-0049"]
+    notes: >
+      El UPDATE repite las condiciones de la lectura y solo cuenta como marcado
+      un recurso cuya fila se actualizó; lo editado entre la lectura y la
+      escritura sale como «edited». Se descartó un indicio por fecha de
+      enlace de etiquetas (saltaría en casi todos, porque migrateKeywordsToTags
+      las enlaza después de importar). El criterio para los candidatos
+      anteriores a la 0037 sin rastro seguro queda pendiente de acordar en #662. Sin
+      migración.
   T-2026-12-03-13043990:
     date: 2026-12-03
     agent: "ingestas-y-migraciones + backend-api-servicios + qa-validacion"
@@ -6038,6 +6052,33 @@ tasks:
       TEST_DATABASE_URL; PGlite serializa las transacciones y no puede
       reproducir la carrera). No corre en CI: ci.yml no tiene servicio de
       PostgreSQL.
+
+  T-2026-12-10-20183341:
+    date: 2026-12-10
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Review de #666: la pasada masiva de etiquetas conserva content_changed_at"
+    status: Done
+    related: ["#662", "#666"]
+    notes: >
+      migrateKeywordsToTags enlaza las palabras clave importadas con
+      setResourceTagsByLabels(..., { markContentChanged: false }): no es una
+      edición manual y no debe impedir recuperar el sello legacy. Regresión en
+      legacy-certified.unit.test.ts (migración antes de --mark-certified):
+      rojo (edited) a verde (marked). El resto de llamadores mantiene la marca.
+  T-2026-12-10-19085288:
+    date: 2026-12-10
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Review de #666: content_changed_at en la misma transacción en etiquetas, adjuntos y restauración"
+    status: Done
+    related: ["#662", "#666"]
+    notes: >
+      setResourceTagsByLabels, deleteMediaItem y restoreResourceVersion anotan
+      content_changed_at en la misma transacción que el cambio, como ya hacía
+      updateResource. Así --mark-certified no sella un recurso cuyo cambio
+      guardó un curator ajeno antes de que la ruta llamara a
+      onPublicContentChanged. Regresiones en legacy-certified.unit.test.ts
+      (etiquetas y adjuntos): rojo (marked) a verde (edited). Los demás
+      llamadores (.elpx, subidas) ya anotan antes de cambiar.
   T-2026-12-10-18584625:
     date: 2026-12-10
     agent: "backend-api-servicios + qa-validacion"
@@ -6073,3 +6114,17 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+  T-2026-12-11-22232062:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #680"
+    status: In Progress
+    related: ["#680"]
+    notes: "Pilotos de islas y Chromium, revisión de estáticos de #677. Pendiente de revisión."
+  T-2026-12-11-22232006:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #677"
+    status: In Progress
+    related: ["#677"]
+    notes: "Comprobados los 38 mutantes estáticos, faltan campañas completas comparables. Pendiente de revisión."

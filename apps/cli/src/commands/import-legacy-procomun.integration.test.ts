@@ -1611,4 +1611,41 @@ describe("import:legacy-procomun — certified (issue #420)", () => {
 		expect(again.totals.marked).toBe(0);
 		expect(again.totals.alreadyValidated).toBe(1);
 	});
+
+	// #662: lo editado después del ensayo no se sella ni cuenta como marcado.
+	test("--mark-certified no sella lo editado después del ensayo", async () => {
+		const { id } = await sealOf("es_certified_cert-pub");
+		const db = deps.getDb().db;
+		await db
+			.update(resources)
+			.set({ validatedAt: null, validationSource: null })
+			.where(eq(resources.id, id));
+
+		const dry = await runMarkLegacyCertified({ sourceDir, dryRun: true }, deps);
+		expect(dry.totals.marked).toBe(1);
+		expect(dry.records).toContainEqual({
+			externalId: "es_certified_cert-pub",
+			outcome: "would_mark",
+			resourceId: id,
+		});
+
+		// Alguien edita entre el ensayo y la ejecución real.
+		await db
+			.update(resources)
+			.set({ contentChangedAt: new Date() })
+			.where(eq(resources.id, id));
+
+		const real = await runMarkLegacyCertified(
+			{ sourceDir, dryRun: false },
+			deps,
+		);
+		expect(real.totals.marked).toBe(0);
+		expect(real.totals.edited).toBe(1);
+		expect(real.records).toContainEqual({
+			externalId: "es_certified_cert-pub",
+			outcome: "edited",
+			resourceId: id,
+		});
+		expect((await sealOf("es_certified_cert-pub")).validatedAt).toBeNull();
+	});
 });
