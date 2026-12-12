@@ -560,7 +560,6 @@ test("una expulsión no mezcla miembros de dos instantáneas", async () => {
 	expect((await read()).status).toBe(403);
 });
 
-
 describe("«Está en las comunidades…» de la ficha del recurso (F2, Q-1)", () => {
 	async function link(slug: string, resourceId: string) {
 		expect(
