@@ -94,3 +94,9 @@ Cada caso usa sus propios datos. El UID identifica a A y el correo del mismo JSO
 | Límite de solicitudes de creación | La cuarta pendiente da 409, también al reenviar una rechazada; no afecta a otra cuenta | `packages/db/src/repository/communities.unit.test.ts` |
 | Correo de invitación | Enlace con el token en el fragmento; el registro del transporte lo tacha; sin transporte no se envía | `apps/api/src/email/community-invitation.unit.test.ts` |
 | Caducidad programada | `communities:expire-invitations` cierra solo las vencidas, sin correo ni hash, e imprime solo el recuento | `apps/cli/src/commands/communities-expire-invitations.unit.test.ts` |
+
+## Revisión de F1 — 2026-12-12
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| RF-024: ninguna vía de Better Auth bloquea cuentas sin pasar por `setUserBlocked` | `ban-user`, `unban-user`, `remove-user` y `update-user` devuelven 404. `update-user` cambiaba `banned` sin actualizar `isActive` ni pasar a `draft` la comunidad cuyo único administrador quedaba bloqueado | `apps/api/src/auth/user-blocking.integration.test.ts` |

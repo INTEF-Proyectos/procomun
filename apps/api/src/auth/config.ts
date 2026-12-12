@@ -62,6 +62,7 @@ export function createAuth(env: NodeJS.ProcessEnv = process.env) {
 			"/admin/ban-user",
 			"/admin/unban-user",
 			"/admin/remove-user",
+			"/admin/update-user",
 		],
 		advanced: {
 			defaultCookieAttributes: AUTH_DEFAULT_COOKIE_ATTRIBUTES,
