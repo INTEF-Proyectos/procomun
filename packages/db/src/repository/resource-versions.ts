@@ -362,6 +362,8 @@ export async function restoreResourceVersion(
 					: { otherAuthors: snapshot.otherAuthors }),
 				publisher: snapshot.publisher,
 				updatedAt: new Date(),
+				// Revisión de #666: misma escritura que el contenido restaurado.
+				contentChangedAt: new Date(),
 			})
 			.where(eq(resources.id, input.resourceId));
 
