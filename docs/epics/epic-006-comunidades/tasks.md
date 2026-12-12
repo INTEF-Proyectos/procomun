@@ -25,17 +25,17 @@ Depende de F0 (al menos Q-1, Q-2 y Q-3).
 
 ## F2 — Interfaz pública y de gestión (#493)
 Depende de F1.
-- [ ] «Comunidades» en la navegación superior y en el pie de `PublicLayout`.
-- [ ] `/comunidades`: listado con buscador, filtros y paginación; modalidad visible sin depender del color.
-- [ ] `/comunidades/:slug`: ficha con los nueve metadatos, recuentos, administradores, contenido con buscador y filtro por tipo, y botón «Unirme» o «Solicitar ingreso» según la modalidad.
-- [ ] `/comunidades/nueva`: formulario de solicitud reutilizando los selectores de etiquetas, áreas y contexto educativo de los recursos.
-- [ ] `/comunidades/:slug/gestionar`: metadatos, solicitudes, invitaciones, miembros y contenido.
-- [ ] «Mis comunidades» en el perfil.
-- [ ] Textos en Paraglide (es, en, ca, gl, eu), WCAG 2.1 AA y tests de componentes; e2e del flujo principal.
+- [x] «Comunidades» en la navegación superior y en el pie de `PublicLayout`.
+- [x] `/comunidades`: listado con buscador, filtros y paginación; modalidad visible sin depender del color.
+- [x] `/comunidades/:slug`: ficha con los nueve metadatos, recuentos, administradores, contenido con buscador y filtro por tipo, y botón «Unirme» o «Solicitar ingreso» según la modalidad.
+- [x] `/comunidades/nueva`: formulario de solicitud reutilizando los selectores de etiquetas, áreas y contexto educativo de los recursos.
+- [x] `/comunidades/:slug/gestionar`: metadatos, solicitudes, invitaciones, miembros y contenido.
+- [x] «Mis comunidades» en el perfil.
+- [x] Textos en Paraglide (es, en, ca, gl, eu), WCAG 2.1 AA y tests de componentes; e2e del flujo principal.
 
 ## F3 — Solicitudes, aprobación e invitaciones (#493)
 Depende de F1; la interfaz se apoya en F2.
-- [ ] Cola «Solicitudes de comunidad» en el panel de administración: aprobar (el creador pasa a administrador) y rechazar con motivo.
+- [x] Cola «Solicitudes de comunidad» en el panel de administración: aprobar (el creador pasa a administrador) y rechazar con motivo.
 - [x] Límite de solicitudes de creación pendientes por usuario.
 - [x] Solicitudes de ingreso a privadas: crear, cancelar, aceptar y rechazar.
 - [x] Invitaciones con token, caducidad y respuesta igual exista o no la cuenta; borrado del correo al cerrarse.
@@ -103,7 +103,7 @@ Pendiente, y cambia por las respuestas de #493:
 
 - [x] F3: unirse a una pública también es por solicitud (Q-13). Lo resuelve el mismo `POST …/membership` de las privadas.
 - [x] F3: los miembros también invitan (Q-4).
-- [ ] F2: «Está en las comunidades…» en la ficha del recurso, solo con las públicas (Q-1).
+- [x] F2: «Está en las comunidades…» en la ficha del recurso, solo con las públicas (Q-1).
 - [ ] F4: IDs `[idDrupal: idElasticSearch]` de recursos, artículos e itinerarios (Q-11); solo `labelsStr` de `metadata`; imagen por ruta relativa.
 - [ ] Q-14 con la responsable legal; Q-15 y Q-16.
 
@@ -124,13 +124,42 @@ Estado de la épica: **F1 y F3 en revisión** (F3 va sobre la rama de F1). F2 y 
 - [x] `canDecideJoinRequest`, `canInviteToCommunity`, `canViewCommunityInvitations` y `canRevokeCommunityInvitation`, con pruebas por actor. Ampliación en ADR-0008.
 - [x] `communities:expire-invitations` en el CLI, la ayuda y el README.
 - [x] Alias `mine` e `invitations` reservados.
-- [ ] Cola «Solicitudes de comunidad» y lista «Sin administrador» en el panel: la API está desde F1; la interfaz va en F2.
-- [ ] Interfaz del enlace de invitación, «Mis comunidades» y bandeja de solicitudes (F2).
+- [x] Cola «Solicitudes de comunidad» y lista «Sin administrador» en el panel: la API está desde F1; la interfaz va en F2.
+- [x] Interfaz del enlace de invitación, «Mis comunidades» y bandeja de solicitudes (F2).
 - [ ] Programar `communities:expire-invitations` en el cron del despliegue.
 
 Riesgos y deuda: sin límite de invitaciones por persona; Q-14 sigue pendiente con la responsable legal.
 
+## F2 — 2026-12-09
+
+Estado de la épica: **F1, F3 y F2 en revisión** (F2 va sobre la rama de F3). F4 pendiente.
+
+- [x] «Comunidades» tras «Colecciones» en la cabecera y en el pie, con `aria-current` por ruta. Bajo 768 px la cabecera oculta los enlaces y queda el pie, como con Colecciones.
+- [x] `/comunidades`: buscador, filtros (modalidad, palabra clave, fechas y administración) y paginación en la URL. La modalidad lleva icono y texto.
+- [x] `/comunidades/:slug`: los nueve metadatos, recuentos, administradores, contenido con buscador y filtro por tipo con recuentos, explicación en las privadas para quien no es miembro, visita con `trackViewOnce` y botones según el bloque `viewer` de la API. Por Q-13 el botón es siempre «Solicitar ingreso», con mensaje opcional; no hay «Unirme».
+- [x] `/comunidades/nueva`, y `/comunidades/nueva?editar=<alias>` para corregir una pendiente o rechazada (con el motivo) y reenviarla.
+- [x] `/comunidades/:slug/gestionar`: publicación, datos, solicitudes de ingreso, invitaciones, miembros (sin expulsarse a sí mismo) y contenido. Los 409 se anuncian en una región con `role="alert"`.
+- [x] «Mis comunidades» en el perfil y en el menú de la cuenta: invitaciones, pertenencias, solicitudes de creación y de ingreso.
+- [x] `/comunidades/invitacion#token=…`: guarda el token en `sessionStorage`, lo quita de la URL y, sin sesión, manda a iniciarla y volver.
+- [x] Panel: sección «Comunidades» solo para `admin`, con la cola «Solicitudes de comunidad» (rechazo con motivo obligatorio) y «Sin administrador» (asignar con buscador de cuentas activas, o borrar).
+- [x] Ficha del recurso: «Está en las comunidades…» con `GET /api/v1/resources/:slug/communities` y `listPublicCommunitiesForResource`, solo públicas y publicadas (Q-1).
+- [x] El inicio de sesión con contraseña respeta `?volver=` si es una ruta interna (`safeReturnPath`).
+- [x] Alias `nueva` e `invitacion` reservados: las rutas del frontend los taparían.
+- [x] 227 textos en Paraglide (es, en, ca, gl, eu), pruebas de componentes y e2e `e2e/tests/public/communities.e2e.ts`.
+
+Deuda y riesgos:
+
+- El acceso con OIDC no conserva `?volver=`: tras entrar por la cuenta institucional se llega al perfil y hay que volver al enlace de la invitación (el token sigue en `sessionStorage`).
+- La portada es una URL, como en las colecciones; no hay subida de imagen.
+- La lista de miembros de la ficha carga hasta 100 y resume el resto.
+- Las pruebas de componentes renderizan el HTML estático: no cubren el foco ni los envíos, que cubre el e2e.
 ### 2026-12-11 · Revisión #691
 
 - [x] Borrar la solicitud al aceptar la invitación y permitir retirarla por titularidad en borrador.
 - [x] Ejecutar el barrido al arrancar el contenedor de la API y cada 24 horas desde docker-entrypoint.sh.
+
+### 2026-12-11 · Revisión #692
+
+- [x] Mostrar Colecciones y Comunidades a 390 px.
+- [x] Permitir que un miembro enlace recursos propios publicados y quite solo sus enlaces.
+- [x] Paginar la gestión y probar el cambio de rol de la página 2 con 101 miembros.

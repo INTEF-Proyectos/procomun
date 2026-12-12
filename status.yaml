@@ -6022,6 +6022,22 @@ tasks:
       sola función de servidor aplica R-6 en el enlace y en «Mis comunidades».
       Límite de 3 solicitudes de creación pendientes por cuenta y comando
       communities:expire-invitations. Sin migración nueva.
+  T-2026-12-09-15325423:
+    date: 2026-12-09
+    agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"
+    task: "Comunidades F2: interfaz pública y de gestión (#493)"
+    status: In Progress
+    related: ["#493", "ADR-0050", "ADR-0008"]
+    notes: >
+      Listado, ficha, solicitud y corrección, gestión, «Mis comunidades»,
+      enlace de invitación y sección «Comunidades» del panel solo para admin.
+      Los botones salen del bloque viewer de la API. Endpoint nuevo
+      GET /api/v1/resources/:slug/communities para «Está en las
+      comunidades…», solo con públicas y publicadas (Q-1). Alias nueva e
+      invitacion reservados. El inicio de sesión con contraseña respeta
+      ?volver=; OIDC aún no. Textos en los cinco idiomas, pruebas de
+      componente y e2e del flujo principal.
+
   T-2026-12-10-16513608:
     date: 2026-12-10
     agent: "backend-api-servicios + qa-validacion"
@@ -6114,6 +6130,13 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+  T-2026-12-11-21444556:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #692"
+    status: In Progress
+    related: ["#692"]
+    notes: "Navegación móvil, contenido propio en la ficha y gestión paginada. Pendiente de revisión."
 
   T-2026-12-12-07191117:
     date: 2026-12-12

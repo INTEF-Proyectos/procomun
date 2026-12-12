@@ -327,6 +327,17 @@ export function PublicNavIsland() {
 							{m.nav_favorites()}
 						</a>
 
+						<a
+							href={url("perfil?tab=communities")}
+							className="pnav-dropdown-item"
+							role="menuitem"
+						>
+							<span className="material-symbols-outlined" aria-hidden="true">
+								groups
+							</span>
+							{m.community_my_communities()}
+						</a>
+
 						{isHighRole && (
 							<>
 								<div className="pnav-dropdown-divider" />

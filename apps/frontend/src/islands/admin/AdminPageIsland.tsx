@@ -5,6 +5,7 @@ import { ROLE_LEVELS, roleLevelOf } from "../../lib/shared-utils.ts";
 import { AdminApiTokensSection } from "./AdminApiTokensSection.tsx";
 import { AdminCategoriesSection } from "./AdminCategoriesSection.tsx";
 import { AdminCollectionsSection } from "./AdminCollectionsSection.tsx";
+import { AdminCommunitiesSection } from "./AdminCommunitiesSection.tsx";
 import { AdminDashboardSection } from "./AdminDashboardSection.tsx";
 import { AdminKnowledgeAreasSection } from "./AdminKnowledgeAreasSection.tsx";
 import { AdminReportsSection } from "./AdminReportsSection.tsx";
@@ -24,6 +25,7 @@ export type AdminSection =
 	| "tags"
 	| "reports"
 	| "users"
+	| "communities"
 	| "api-tokens";
 
 export function AdminPageIsland() {
@@ -121,6 +123,9 @@ export function AdminPageIsland() {
 				)}
 				{section === "users" && userLevel >= ROLE_LEVELS.admin && (
 					<AdminUsersSection />
+				)}
+				{section === "communities" && userLevel >= ROLE_LEVELS.admin && (
+					<AdminCommunitiesSection />
 				)}
 				{section === "api-tokens" && userLevel >= ROLE_LEVELS.admin && (
 					<AdminApiTokensSection />

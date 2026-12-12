@@ -25,6 +25,15 @@ describe("resolveAdminSection (DEF-021)", () => {
 		);
 	});
 
+	test("comunidades solo es accesible para admin (#493)", () => {
+		expect(resolveAdminSection("communities", ROLE_LEVELS.curator)).toBe(
+			"dashboard",
+		);
+		expect(resolveAdminSection("communities", ROLE_LEVELS.admin)).toBe(
+			"communities",
+		);
+	});
+
 	test("api-tokens solo es accesible para admin", () => {
 		expect(resolveAdminSection("api-tokens", ROLE_LEVELS.curator)).toBe(
 			"dashboard",
