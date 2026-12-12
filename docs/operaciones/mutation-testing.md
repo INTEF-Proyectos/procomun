@@ -167,3 +167,7 @@ Para introducir controles de no regresión por componente:
 2. Fijar `break` por componente un poco por debajo de la línea base. Habrá que añadir a `run-mutation.ts` una salida distinta para ese caso, separada del fallo por infraestructura.
 3. Subirlo a medida que se refuerzan los tests, nunca bajarlo sin un ADR.
 4. Para PR, evaluar una campaña acotada a los ficheros cambiados (`--mutate` con el diff) e informativa al principio.
+
+### 2026-12-11 · Comparar campañas (#677)
+
+Guardar el resumen con SHA, versiones, alcance, concurrencia y tratamiento de estáticos. Para proponer un umbral hacen falta al menos dos campañas completas comparables por componente. Revisar las diferencias entre la puntuación y Solo Killed y repetir los timeouts aislados antes de usar la muestra. Un piloto por fichero o un diff no sirven como línea base. Véanse las órdenes de los pilotos de #680 en [validación](../casos/mutation-testing/validation.md).

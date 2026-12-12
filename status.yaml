@@ -6045,3 +6045,17 @@ tasks:
       el origen usa publicCollectionWhere (privada → 404) y las candidatas
       filtran visibility = 'public'. Regresiones en
       collection-service.unit.test.ts.
+  T-2026-12-11-22232062:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #680"
+    status: In Progress
+    related: ["#680"]
+    notes: "Pilotos de islas y Chromium, revisión de estáticos de #677. Pendiente de revisión."
+  T-2026-12-11-22232006:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #677"
+    status: In Progress
+    related: ["#677"]
+    notes: "Comprobados los 38 mutantes estáticos, faltan campañas completas comparables. Pendiente de revisión."

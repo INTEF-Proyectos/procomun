@@ -340,3 +340,25 @@ CI=1 make test-mutation-db
 * El superviviente (`"reader"` → `""`) es equivalente: `reader` vale 0 y la clave desconocida también cae a 0.
 * Ocho `NoCoverage` con 0 tests por mutante es la señal de que el preload no se ha cargado: los tests ejecutan el `packages/db` original y no el del sandbox.
 * El rango de líneas de Stryker es `fichero:inicio-fin`. Con `validation.ts:474` no selecciona ningún mutante y la campaña acaba en «Ningún mutante válido».
+
+## 2026-12-11 · Pilotos de navegador y constantes (#680, #677)
+
+Base 86da783f. En un worktree desechable con dos procesos, se midieron ficheros concretos. Los tiempos incluyen la preparación del objetivo de Make. El máximo de memoria residente de /usr/bin/time -l es orientativo y no suma los picos simultáneos de procesos hijos. Había otras pruebas en la máquina.
+
+| Muestra | Antes | Después | Tiempo final | RSS máx. final |
+|---|---|---|---|---|
+| EmbedModal.tsx con renderToStaticMarkup | 9/24 (37,50 %) | 20/24 (83,33 %) | 6,28 s | 613 MiB |
+| browser.ts con Chromium real | 12/17 (70,59 %) | 16/17 (94,12 %) con pruebas unitarias e integración | 13,59 s | 729 MiB |
+| uploads/config.ts con estáticos | 190/247 (76,92 %) | 220/247 (89,07 %) | 50,72 s | 605 MiB |
+
+```sh
+export MUTATION_CONCURRENCY=2
+MUTATION_MUTATE=apps/frontend/src/islands/catalog/EmbedModal.tsx MUTATION_TEST_FILES=apps/frontend/src/islands/catalog/EmbedModal.unit.test.tsx make test-mutation-frontend
+MUTATION_MUTATE=apps/thumbnailer/src/browser.ts MUTATION_TEST_FILES=apps/thumbnailer/src/capture.integration.test.ts,apps/thumbnailer/src/browser.unit.test.ts make test-mutation-thumbnailer
+MUTATION_IGNORE_STATIC=false MUTATION_MUTATE=apps/api/src/uploads/config.ts MUTATION_TEST_FILES=apps/api/src/uploads/config.unit.test.ts make test-mutation-api
+```
+
+- El renderizado estático basta para dimensiones y atributos. Los cuatro supervivientes corresponden a estilos y clases. Para foco, eventos y geometría real se mantiene Playwright. No se ha necesitado añadir un emulador del DOM para esta muestra.
+- Chromium ejecutó siete pruebas reales en la primera medición (31,38 s, 693 MiB). Con las unitarias se detectaron 15/17. Comprobar el nombre del evento de desconexión elevó el resultado a 16/17. El cambio de expresión regular restante distingue una URL vacía, que no es válida para un WebSocket. Hay 16 mutantes estáticos omitidos. Los tiempos dependen del arranque y la caché. Mantener la prueba de navegador a demanda y verificar que no se omita por falta de Chromium.
+- En la configuración normal se ignoran los 38 mutantes de las listas estáticas. Con ellos activos pasaron de 8 a 38 detectados por aserciones, sin timeouts. Las pruebas verifican extensiones, MIME, tamaños, caducidad y valores de entorno. Quedan 12 supervivientes en rutas, normalización, límites y cabeceras, y 15 sin cobertura. No se extrapola esta muestra a toda la API.
+- Se comprobó el fallo introduciendo temporalmente cambios en dimensiones, tamaño de bloque, extensión vacía y evento de desconexión. Se retiraron los cambios antes de repetir las campañas.
