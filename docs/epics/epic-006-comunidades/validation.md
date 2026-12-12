@@ -81,3 +81,9 @@ Cada caso usa sus propios datos. El UID identifica a A y el correo del mismo JSO
 | RF-009, RF-013 por API directa | Sin sesión 401; quien la pidió no la publica con `PATCH …/status` ni con `…/approve` (403); un `curator` tampoco aprueba; pendiente invisible (404) para otros; privada: 403 en contenido y miembros para quien no es miembro; ninguna respuesta lleva correos | `apps/api/src/routes/communities.unit.test.ts`, `apps/api/src/routes/admin/communities.unit.test.ts` |
 | Migración | Mismas sentencias en `0040_communities.sql` y en `setup.ts`; se aplica dos veces; los `CHECK` rechazan modalidad, estado y rol inválidos y una invitación cerrada con correo | `packages/db/src/migrations.unit.test.ts` |
 | Diagnóstico | `communities:check` sale bien sin incumplimientos y falla listando solo IDs, alias y títulos | `apps/cli/src/commands/communities-check.unit.test.ts` |
+
+## Revisión de F1 — 2026-12-12
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| RF-024: ninguna vía de Better Auth bloquea cuentas sin pasar por `setUserBlocked` | `ban-user`, `unban-user`, `remove-user` y `update-user` devuelven 404. `update-user` cambiaba `banned` sin actualizar `isActive` ni pasar a `draft` la comunidad cuyo único administrador quedaba bloqueado | `apps/api/src/auth/user-blocking.integration.test.ts` |
