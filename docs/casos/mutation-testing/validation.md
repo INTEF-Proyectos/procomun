@@ -362,3 +362,28 @@ MUTATION_IGNORE_STATIC=false MUTATION_MUTATE=apps/api/src/uploads/config.ts MUTA
 - Chromium ejecutó siete pruebas reales en la primera medición (31,38 s, 693 MiB). Con las unitarias se detectaron 15/17. Comprobar el nombre del evento de desconexión elevó el resultado a 16/17. El cambio de expresión regular restante distingue una URL vacía, que no es válida para un WebSocket. Hay 16 mutantes estáticos omitidos. Los tiempos dependen del arranque y la caché. Mantener la prueba de navegador a demanda y verificar que no se omita por falta de Chromium.
 - En la configuración normal se ignoran los 38 mutantes de las listas estáticas. Con ellos activos pasaron de 8 a 38 detectados por aserciones, sin timeouts. Las pruebas verifican extensiones, MIME, tamaños, caducidad y valores de entorno. Quedan 12 supervivientes en rutas, normalización, límites y cabeceras, y 15 sin cobertura. No se extrapola esta muestra a toda la API.
 - Se comprobó el fallo introduciendo temporalmente cambios en dimensiones, tamaño de bloque, extensión vacía y evento de desconexión. Se retiraron los cambios antes de repetir las campañas.
+
+## 2026-12-12 · Segunda campaña completa (#677, sobre #713)
+
+Se ejecutó `MUTATION_CONCURRENCY=4 make test-mutation` en un worktree limpio de 4e5d2f6e, con Bun 1.4.6-canary.1, Node 26.15.0 y los mutantes estáticos omitidos. Los cinco componentes tardaron en total 1 h 10 min 53 s. No hubo errores de compilación ni de ejecución. Las columnas de puntuación incluyen los tiempos de espera salvo «Solo Killed». La primera medición está en el apartado 2.
+
+| Componente | Inicial | Segunda | Solo Killed | Killed | Supervivientes | Sin cobertura | Timeout | Ignorados | Duración |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| API | 71,69 % | 76,20 % | 75,55 % | 1381 | 306 | 129 | 12 | 724 | 6 min 31 s |
+| Base de datos | 50,06 % | 76,95 % | 76,57 % | 2644 | 468 | 328 | 13 | 438 | 28 min 44 s |
+| Frontend | 51,42 % | 52,73 % | 52,56 % | 2153 | 826 | 1110 | 7 | 224 | 6 min 45 s |
+| CLI | 65,61 % | 60,72 % | 60,51 % | 1725 | 673 | 447 | 6 | 464 | 26 min 46 s |
+| Miniaturas | 81,47 % | 81,66 % | 77,99 % | 404 | 90 | 5 | 19 | 83 | 2 min 7 s |
+
+La base de datos incluye ahora las pruebas de la API (#678). Sus mutantes sin cobertura bajaron de 1346 a 328. La CLI pasó de 2610 a 3315 mutantes y de 15 errores de ejecución a cero. El generador de demostración concentra 264 de los 673 supervivientes. El cambio de alcance impide atribuir los 4,89 puntos de descenso a una regresión concreta. En frontend quedan 1110 sin cobertura. Conviene repetir con el mismo alcance antes de fijar mínimos.
+
+Con `MUTATION_CONCURRENCY=1 make test-mutation-thumbnailer` se repitieron los mismos 19 timeouts por fichero, línea e identificador (16 en server.ts y 3 en capture.ts). La repetición duró 5 min. La menor concurrencia no eliminó estos casos. Se conserva el 77,99 % como referencia de detección por pruebas.
+
+### Verificación posterior de dos módulos
+
+Las pruebas nuevas se midieron aparte sobre el mismo código productivo. Sus resultados no se han sumado a la tabla.
+
+- `MUTATION_CONCURRENCY=2 MUTATION_MUTATE=apps/api/src/recommendations/collection-score.ts MUTATION_TEST_FILES=apps/api/src/recommendations/collection-score.unit.test.ts make test-mutation-api`. De 68 a 85 detectados de 89 (76,40 % a 95,51 %). Las pruebas fallaron al omitir el desempate por fecha y la suma de áreas y etapas. Los cuatro supervivientes no cambian la lista para entradas válidas. Las fechas nulas acaban en cero, las prioridades se deducen también de los recuentos no negativos y el relleno con el cupo completo añade cero elementos.
+- `MUTATION_CONCURRENCY=2 MUTATION_MUTATE=apps/cli/src/commands/user-list.ts MUTATION_TEST_FILES=apps/cli/src/commands/user-list.integration.test.ts make test-mutation-cli`. De 14 sin cobertura a 13 detectados de 14 (92,86 %). Se comprobó el fallo al mostrar todas las cuentas como inactivas. Queda sin cubrir el directorio por defecto porque la prueba usa una base temporal aislada.
+
+La campaña se inició antes de la integración de #713. El PR de seguimiento se basa en ecbb4c8d, el merge de #713 en main.

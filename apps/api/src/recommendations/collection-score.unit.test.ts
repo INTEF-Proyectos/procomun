@@ -131,3 +131,39 @@ describe("pickRelatedCollections (#610)", () => {
 		expect(result.related).toEqual([]);
 	});
 });
+
+test("a igualdad de visitas desempatan la fecha y después el slug", () => {
+	const candidates = [
+		candidate("z", {}, { updatedAt: null }),
+		candidate("b", {}, { updatedAt: "2026-01-02" }),
+		candidate("c", {}, { updatedAt: new Date("2026-02-01") }),
+		candidate("a", {}, { updatedAt: "2026-01-02" }),
+		candidate("d", {}, { updatedAt: "fecha desconocida" }),
+	];
+	for (const pool of [candidates, candidates.toReversed()]) {
+		expect(pickRelatedCollections(pool).related.map((c) => c.id)).toEqual([
+			"c",
+			"a",
+			"b",
+			"d",
+			"z",
+		]);
+	}
+});
+
+test("en el mismo escalón pesan las áreas y etapas, las palabras clave y la autoría antes de las visitas", () => {
+	const candidates = [
+		candidate("popular", { sharedKnowledgeAreas: 1 }, { viewCount: 100 }),
+		candidate("autor", { sharedKnowledgeAreas: 1, sameAuthor: true }),
+		candidate("clave", { sharedStages: 1, sharedKeywords: 1 }),
+		candidate("doble", { sharedKnowledgeAreas: 1, sharedStages: 1 }),
+	];
+	for (const pool of [candidates, candidates.toReversed()]) {
+		expect(pickRelatedCollections(pool).related.map((c) => c.id)).toEqual([
+			"doble",
+			"clave",
+			"autor",
+			"popular",
+		]);
+	}
+});
