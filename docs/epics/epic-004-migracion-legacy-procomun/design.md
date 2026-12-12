@@ -424,6 +424,17 @@ El JSON de recursos (ODE) y artículos (POST) trae el campo `visits`, un entero 
 - Alta: `importLegacyResourceWithElpx` guarda `resource_view_counts.legacy_view_count`, como ya hacía desde #421.
 - Reimportación: en un recurso ya importado, `setLegacyResourceViewCount` solo cambia `legacy_view_count` si el origen trae otro valor. No toca `view_count` (las visitas contadas aquí) ni `resources.updated_at`. Si el JSON no trae el campo, conserva el valor importado. Así se rellenan también los recursos importados antes de que el exportador diera las visitas.
 - Informe: `totals.legacyViewsUpdated` cuenta los ya importados cuyas visitas cambian (en seco, los que cambiarían), y cada registro omitido lleva `legacyViews` (`updated`, `would_update` o `unchanged`).
+## Sello de los certificados ya importados — 2026-12-03 (#662)
+
+Instrucciones de `import:legacy-procomun --mark-certified --source-dir <ruta>`:
+
+1. Ejecutar con `--dry-run --report-dir <ruta>` y abrir el informe `sello-certificados`.
+2. Revisar en el informe `sello-certificados` los registros `would_mark` antes de la ejecución real.
+3. Lo anterior a la migración 0037 que no dejó marca (cambiar solo etiquetas o quitar un adjunto) no se detecta. El criterio para esos candidatos está pendiente de acordar en #662.
+4. Ejecutar sin `--dry-run`. `marked` cuenta solo las filas que el `UPDATE` selló; lo editado entre el ensayo y la ejecución sale como `edited`. Repetir el comando no cambia los sellos existentes.
+
+Detalle en ADR-0049, adenda 2026-12-03.
+
 ## Orden de importación con las comunidades — 2026-12-09
 
 Las comunidades (#495, épica 006 F4) se importan las últimas, porque enlazan con todo lo anterior:

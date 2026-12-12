@@ -28,6 +28,8 @@ describe("EmbedModal", () => {
 		);
 		// Cualquier embed https cross-origin, no solo vídeo: Padlet, Canva… (#378).
 		expect(html).toContain("Contenido externo");
+		expect(html).toContain("aspect-ratio:16 / 9");
+		expect(html).toContain("width:100%;height:100%");
 	});
 
 	test("renderiza un visor de PDF sin sandbox y sin referrer", () => {
@@ -39,6 +41,8 @@ describe("EmbedModal", () => {
 		);
 		expect(html).toContain("https://example.com/doc.pdf");
 		expect(html).toContain("Documento PDF");
+		expect(html).toContain("height:70vh");
+		expect(html).toContain("width:100%;height:100%");
 		// El visor de PDF no lleva sandbox.
 		expect(html).not.toContain("sandbox");
 	});
