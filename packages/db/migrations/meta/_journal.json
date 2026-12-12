@@ -208,6 +208,13 @@
 		{
 			"idx": 29,
 			"version": "7",
+			"when": 1794900000000,
+			"tag": "0040_communities",
+			"breakpoints": true
+		},
+		{
+			"idx": 30,
+			"version": "7",
 			"when": 1795100000000,
 			"tag": "0042_legacy_area_reviews",
 			"breakpoints": true

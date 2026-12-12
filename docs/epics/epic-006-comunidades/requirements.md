@@ -120,3 +120,11 @@ Recuperar las comunidades del Procomún antiguo, sin funciones que no existían,
 ## Tercera revisión de #578 — 2026-11-18
 
 - RF-040: un usuario `admin` puede registrar una resolución manual autorizada para una relación del importador en `identity_conflict` cuando el UID legado ya está vinculado a una cuenta activa. La resolución guarda comunidad, tipo, UID, cuenta confirmada, quién la registra y cuándo, **sin correo**, y queda auditada en `activity_events`. En la siguiente ejecución el importador no abre el conflicto para esa relación, la aplica una sola vez a la cuenta confirmada por UID e ignora el correo del JSON. La comunidad no se publica sola: si estaba en `draft` por no tener administrador, sigue en `draft` hasta una publicación explícita (`design.md` R-7). Complementa RF-038.
+
+## Respuestas de #493 — 2026-12-09
+
+- RF-014 (cambia): en una comunidad pública el usuario también solicita el ingreso, y lo acepta un administrador de la comunidad o un `admin`. Es el mismo flujo de RF-015. Deja de ser provisional (Q-13).
+- RF-016 (cambia): invitan los miembros, los administradores de la comunidad y los `admin`. La invitación va por correo, caduca a los 14 días y siempre es como miembro (Q-4).
+- RF-024 (completa): una cuenta bloqueada deja de contar como administradora, igual que una dada de baja. Si era la única, la comunidad pasa a `draft` en la misma transacción del bloqueo (Q-8, opción B).
+- RF-041: quien pidió una comunidad rechazada la corrige y la reenvía; vuelve a `pending` (Q-6).
+- RF-005: las comunidades importadas no traen áreas de conocimiento, contexto educativo ni visitas (Q-12). En las nuevas, áreas y contexto son opcionales.

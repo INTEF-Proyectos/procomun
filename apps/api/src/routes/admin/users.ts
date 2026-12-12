@@ -169,7 +169,7 @@ userRoutes.patch("/:id", async (c) => {
 		return c.json({ error: "No puedes bloquear tu propia cuenta" }, 400);
 	}
 
-	await repo.updateUser(getDb().db, id, updates);
+	await repo.updateUser(getDb().db, id, updates, currentUser.id);
 
 	if (updates.role || updates.isActive !== undefined) {
 		await logActivity({
@@ -206,7 +206,7 @@ userRoutes.delete("/:id", async (c) => {
 		return c.json({ error: "Usuario no encontrado" }, 404);
 	}
 
-	await repo.softDeleteUser(getDb().db, id);
+	await repo.softDeleteUser(getDb().db, id, currentUser.id);
 
 	await logActivity({
 		userId: currentUser.id,
