@@ -6114,6 +6114,16 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+
+  T-2026-12-12-07191117:
+    date: 2026-12-12
+    agent: "qa-validacion"
+    task: "Integrar el main actualizado en comunidades F1 (#689)"
+    status: Done
+    related: ["#689", "#493"]
+    notes: >
+      Fusión automática con main en a18246fa. Se conserva el historial de
+      ambas ramas y la migración 0040_communities sigue a la 0039.
   T-2026-12-11-22232062:
     date: 2026-12-11
     agent: "qa-validacion"
