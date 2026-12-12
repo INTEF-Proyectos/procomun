@@ -130,7 +130,10 @@ body.nav-search-visible .public-nav-search {
 .public-nav-search-input {
 	flex: 1;
 	min-width: 0;
-	width: auto;
+	/* Sin ancho propio: el input aporta su tamaño intrínseco (size=20) al
+	   mínimo de la cabecera y, a 1280 px, empuja el menú de cuenta fuera del
+	   viewport con las fuentes del runner de CI (#692). */
+	width: 0;
 	padding: 0.5rem 0.75rem 0.5rem 2.75rem;
 	background: transparent;
 	border: none;
