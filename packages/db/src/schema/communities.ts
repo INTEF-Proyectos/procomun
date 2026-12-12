@@ -200,3 +200,81 @@ export const communityViewSessions = pgTable(
 		),
 	],
 );
+
+/**
+ * Resolución manual de una relación del importador en `identity_conflict`
+ * (#495, `design.md` R-7, migración 0041). Una sola vigente por relación. No
+ * guarda el correo del JSON, tampoco en la nota.
+ */
+export const communityLegacyResolutions = pgTable(
+	"community_legacy_resolutions",
+	{
+		id: text("id").primaryKey(),
+		communityId: text("community_id")
+			.notNull()
+			.references(() => communities.id, { onDelete: "cascade" }),
+		/** `member` o `admin`. */
+		kind: varchar("kind", { length: 20 }).notNull(),
+		/** `legacy-procomun:user:<uid>`. */
+		legacyId: text("legacy_id").notNull(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		resolvedBy: text("resolved_by").references(() => user.id, {
+			onDelete: "set null",
+		}),
+		resolvedAt: timestamp("resolved_at").notNull().defaultNow(),
+		note: text("note"),
+		revokedAt: timestamp("revoked_at"),
+		revokedBy: text("revoked_by").references(() => user.id, {
+			onDelete: "set null",
+		}),
+	},
+	(table) => [
+		uniqueIndex("community_legacy_resolutions_current_uidx")
+			.on(table.communityId, table.kind, table.legacyId)
+			.where(sql`${table.revokedAt} IS NULL`),
+	],
+);
+
+/**
+ * Cada relación del JSON del importador de comunidades (#495, `design.md`
+ * R-1): `pending` (no se pudo aplicar; `reason` dice por qué) o `applied` (se
+ * aplicó una vez y no se vuelve a aplicar). Solo IDs legacy e internos.
+ */
+export const communityLegacyRelations = pgTable(
+	"community_legacy_relations",
+	{
+		id: text("id").primaryKey(),
+		communityId: text("community_id")
+			.notNull()
+			.references(() => communities.id, { onDelete: "cascade" }),
+		/** `member`, `admin`, `ode` o `post`. */
+		kind: varchar("kind", { length: 20 }).notNull(),
+		/** `legacy-procomun:user:<uid>` o el ID de Drupal del ODE o artículo. */
+		legacyId: text("legacy_id").notNull(),
+		legacySearchId: text("legacy_search_id"),
+		status: varchar("status", { length: 20 }).notNull().default("pending"),
+		reason: varchar("reason", { length: 40 }),
+		/** Cuenta o recurso al que se aplicó. */
+		targetId: text("target_id"),
+		resolutionId: text("resolution_id").references(
+			() => communityLegacyResolutions.id,
+			{ onDelete: "set null" },
+		),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+		updatedAt: timestamp("updated_at").notNull().defaultNow(),
+		appliedAt: timestamp("applied_at"),
+	},
+	(table) => [
+		unique("community_legacy_relations_key").on(
+			table.communityId,
+			table.kind,
+			table.legacyId,
+		),
+		index("community_legacy_relations_status_reason_idx").on(
+			table.status,
+			table.reason,
+		),
+	],
+);

@@ -6008,6 +6008,21 @@ tasks:
       lógica y el bloqueo pasan a borrador en su transacción las comunidades
       sin administrador activo (Q-8 B). ADR-0050 aceptada con las respuestas
       de #493 y adenda de ADR-0008. Unirse, solicitudes e invitaciones en F3.
+  T-2026-12-09-16083690:
+    date: 2026-12-09
+    agent: "ingestas-y-migraciones + backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
+    task: "Comunidades F4: importador de comunidades del Procomún antiguo (#495)"
+    status: In Progress
+    related: ["#495", "#493", "#578", "#543", "ADR-0050"]
+    notes: >
+      Comando import:legacy-communities con --dry-run, --limit, --only y
+      --report-dir, y subcomandos resolve y revoke para los identity_conflict
+      (R-7). Migración 0041_community_legacy_relations con
+      community_legacy_relations y community_legacy_resolutions. Identidad por
+      UID sin guardar correos (R-5), relaciones pending/applied que no deshacen
+      lo decidido en la plataforma (R-1) y borrador sin administrador. Pruebas
+      con datos sintéticos de los cinco casos de #495. Va sobre la rama de F1
+      (#689).
   T-2026-12-10-16513608:
     date: 2026-12-10
     agent: "backend-api-servicios + qa-validacion"
