@@ -184,7 +184,13 @@ describe("bloquear y desbloquear cuentas desde la administración", () => {
 	});
 });
 test("las operaciones de cuenta duplicadas de Better Auth están deshabilitadas", async () => {
-	for (const action of ["ban-user", "unban-user", "remove-user"]) {
+	for (const action of [
+		"ban-user",
+		"unban-user",
+		"remove-user",
+		// Cambia `banned` sin pasar por setUserBlocked (revisión de #689).
+		"update-user",
+	]) {
 		const res = await auth.handler(
 			new Request(`${ORIGIN}/api/auth/admin/${action}`, {
 				method: "POST",

@@ -98,3 +98,9 @@ Todo con datos sintéticos: UIDs, correos `@ejemplo.es` y títulos inventados co
 | Los cinco casos de #495 | PGlite con el fixture sintético: la tabla «Resultado esperado» del diseño (328, 520, 607, 654 y 829); reimportación y `--dry-run` sin cambios; caso 607 con el administrador importado después; comando completo con `identity_conflict`, `resolve` rechazado a un `editor` (403) y aceptado a un `admin`, y aplicación al reimportar. Ni el informe ni la consola llevan correos ni nombres | `apps/cli/src/commands/import-legacy-communities.integration.test.ts` |
 | Migración | Mismas sentencias en `0041_community_legacy_relations.sql` y `COMMUNITY_LEGACY_SCHEMA`; se aplica dos veces; una relación por clave; una resolución vigente; nota con correo rechazada; la purga de la cuenta borra su resolución | `packages/db/src/migrations.unit.test.ts` |
 | Ayuda de la CLI | `import:legacy-communities`, `resolve` y `revoke` en la lista y en la ayuda | `apps/cli/src/index.unit.test.ts` |
+
+## Revisión de F1 — 2026-12-12
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| RF-024: ninguna vía de Better Auth bloquea cuentas sin pasar por `setUserBlocked` | `ban-user`, `unban-user`, `remove-user` y `update-user` devuelven 404. `update-user` cambiaba `banned` sin actualizar `isActive` ni pasar a `draft` la comunidad cuyo único administrador quedaba bloqueado | `apps/api/src/auth/user-blocking.integration.test.ts` |
