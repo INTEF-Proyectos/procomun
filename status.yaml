@@ -6045,6 +6045,13 @@ tasks:
       el origen usa publicCollectionWhere (privada → 404) y las candidatas
       filtran visibility = 'public'. Regresiones en
       collection-service.unit.test.ts.
+  T-2026-12-11-22211956:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #448"
+    status: In Progress
+    related: ["#448"]
+    notes: "Fase 3 del catálogo, informe y curación de materias importadas. Pendiente de revisión."
   T-2026-12-11-22232062:
     date: 2026-12-11
     agent: "qa-validacion"

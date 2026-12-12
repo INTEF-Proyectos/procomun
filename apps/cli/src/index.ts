@@ -15,6 +15,7 @@ export const CLI_COMMANDS = [
 	"elpx:thumbnails",
 	"thumbnails:prune",
 	"catalog:area-keywords",
+	"catalog:legacy-areas",
 	"import:legacy-keywords",
 ] as const;
 
@@ -43,6 +44,8 @@ const commandLoaders: Record<
 		(await import("./commands/elpx-thumbnails.ts")).elpxThumbnails,
 	"thumbnails:prune": async () =>
 		(await import("./commands/thumbnails-prune.ts")).thumbnailsPrune,
+	"catalog:legacy-areas": async () =>
+		(await import("./commands/catalog-area-keywords.ts")).migrateLegacyAreas,
 	"catalog:area-keywords": async () =>
 		(await import("./commands/catalog-area-keywords.ts")).catalogAreaKeywords,
 	"import:legacy-keywords": async () =>
@@ -111,6 +114,9 @@ export function printHelp(log: Pick<typeof console, "log"> = console) {
 	);
 	log.log(
 		"  thumbnails:prune [--dry-run]  Elimina miniaturas huérfanas de más de siete días",
+	);
+	log.log(
+		"  catalog:legacy-areas [--apply]  Clasifica las materias importadas y genera el informe de curación",
 	);
 	log.log(
 		"  catalog:area-keywords [--apply] [--include <id,id>] [--report-dir <ruta>]",

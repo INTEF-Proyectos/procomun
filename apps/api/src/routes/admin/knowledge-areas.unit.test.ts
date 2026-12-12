@@ -156,3 +156,47 @@ describe("Gestión de áreas de conocimiento (#448)", () => {
 		).toBe(404);
 	});
 });
+test("curación reservada a curator y administración", async () => {
+	const url = "/api/admin/knowledge-areas/curation";
+	expect((await send(author, "GET", url)).status).toBe(403);
+	expect((await send(author, "POST", url + "/r", {})).status).toBe(403);
+	expect((await send(curator, "GET", url)).status).toBe(200);
+	expect((await send(curator, "POST", url + "/r", { areas: [] })).status).toBe(
+		400,
+	);
+});
+test("resolver una revisión registra el cambio y no permite repetirlo", async () => {
+	const { getDb } = await import("../../db.ts");
+	const { resources, legacyAreaReviews } = await import("@procomun/db/schema");
+	const { eq } = await import("drizzle-orm");
+	const db = getDb().db;
+	const id = crypto.randomUUID();
+	await db.insert(resources).values({
+		id,
+		title: "Ejemplo",
+		description: "Descripción",
+		slug: id,
+		language: "es",
+		license: "cc-by",
+		resourceType: "documento",
+		importSource: "legacy-procomun",
+	});
+	await db.insert(legacyAreaReviews).values({
+		resourceId: id,
+		source: [],
+		areaIds: [],
+		reason: "Sin dato de origen",
+	});
+	const url = "/api/admin/knowledge-areas/curation/" + id;
+	expect(
+		(await send(curator, "POST", url, { areas: ["inventada"] })).status,
+	).toBe(400);
+	expect(
+		(await send(curator, "POST", url, { areas: ["quimica"] })).status,
+	).toBe(200);
+	expect((await send(curator, "POST", url, { areas: ["ingles"] })).status).toBe(
+		404,
+	);
+	const [row] = await db.select().from(resources).where(eq(resources.id, id));
+	expect(row?.contentChangedAt).toBeInstanceOf(Date);
+});

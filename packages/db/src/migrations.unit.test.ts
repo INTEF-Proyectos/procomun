@@ -1803,6 +1803,8 @@ describe("migración 0038_collection_visibility (#613)", () => {
 		const db = new PGlite();
 		try {
 			await db.exec(`
+				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				CREATE TABLE "user" (id TEXT PRIMARY KEY);
 				CREATE TABLE collections (id TEXT PRIMARY KEY, editorial_status VARCHAR(50) NOT NULL DEFAULT 'draft');
 				INSERT INTO collections (id, editorial_status) VALUES ('importada', 'published');
 				CREATE SCHEMA drizzle;

@@ -10,6 +10,7 @@ import type { AuthEnv } from "../../auth/middleware.ts";
 import { getCurrentUser } from "../../auth/roles.ts";
 import { ensureCurrentUser } from "../../auth/user-sync.ts";
 import { getDb } from "../../db.ts";
+import { onPublicContentChanged } from "../../resources/validation-seal.ts";
 import { parseJsonBodyOrNull } from "./guards.ts";
 
 /**
@@ -92,6 +93,55 @@ knowledgeAreaAdminRoutes.patch("/:id", async (c) => {
 		metadata: { areaId: id, updates: body },
 	});
 	return c.json(result.area);
+});
+
+knowledgeAreaAdminRoutes.get("/curation", async (c) => {
+	const offset = Number(c.req.query("offset") ?? 0);
+	if (!Number.isSafeInteger(offset) || offset < 0)
+		return c.json({ error: "Página no válida" }, 400);
+	const rows = await repo.pendingLegacyAreas(
+		getDb().db,
+		(c.req.query("q") ?? "").slice(0, 120),
+		offset,
+	);
+	return c.json({ data: rows.slice(0, 20), more: rows.length > 20 });
+});
+knowledgeAreaAdminRoutes.post("/curation/:id", async (c) => {
+	const body = await parseJsonBodyOrNull<Record<string, unknown>>(c);
+	const reason = typeof body?.reason === "string" ? body.reason.trim() : null;
+	if (
+		!Array.isArray(body?.areas) ||
+		(!body.areas.length && !reason) ||
+		(reason && reason.length > 500) ||
+		(body.reason != null && !reason)
+	)
+		return c.json(
+			{ error: "Selecciona áreas o indica un motivo de hasta 500 caracteres" },
+			400,
+		);
+	const user = getCurrentUser(c);
+	await ensureCurrentUser(user);
+	try {
+		const id = c.req.param("id");
+		const saved = await getDb().db.transaction(async (tx) => {
+			const result = await repo.reviewLegacyAreas(
+				tx,
+				id,
+				user.id,
+				body.areas,
+				reason,
+			);
+			if (result?.changed) await onPublicContentChanged(tx, id, user);
+			return result;
+		});
+		return saved
+			? c.json({ saved })
+			: c.json({ error: "Recurso no pendiente" }, 404);
+	} catch (e) {
+		if (e instanceof Error && "status" in e && e.status === 400)
+			return c.json({ error: e.message }, 400);
+		throw e;
+	}
 });
 
 export { knowledgeAreaAdminRoutes };

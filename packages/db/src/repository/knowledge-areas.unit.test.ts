@@ -7,11 +7,13 @@ import {
 	test,
 } from "bun:test";
 import { PGlite } from "@electric-sql/pglite";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import {
 	KNOWLEDGE_AREA_MESSAGES,
 	KNOWLEDGE_AREA_SEED,
 } from "../knowledge-areas.ts";
+import * as repo from "../repository.ts";
 import {
 	createResource,
 	ensureUser,
@@ -71,6 +73,52 @@ describe("repositorio de áreas de conocimiento (#448)", () => {
 		});
 	});
 
+	test("curación legacy conserva el origen, separa vacíos y respeta las revisiones", async () => {
+		const id = await newResource({
+			subjects: ["Ciencias Biológicas", "Lengua", "Quimica"],
+		});
+		const empty = await newResource();
+		await db.update(schema.resources).set({ importSource: "legacy-procomun" });
+		expect(await repo.migrateLegacyAreas(db, false)).toMatchObject({
+			processed: 2,
+			missing: 1,
+			pending: 2,
+			mapped: 2,
+		});
+		expect(await listResourceKnowledgeAreas(db, id)).toEqual([]);
+		await repo.migrateLegacyAreas(db, true);
+		const rows = await repo.pendingLegacyAreas(db, "", 0);
+		expect(rows.find((r) => r.resourceId === empty)?.reason).toBe(
+			"Sin dato de origen",
+		);
+		expect(rows.find((r) => r.resourceId === id)?.source).toContain("Lengua");
+		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
+			["biologia", "quimica"],
+		);
+		await repo.reviewLegacyAreas(db, id, userId, ["ingles"], null);
+		await repo.reviewLegacyAreas(db, empty, userId, [], "Falta contexto");
+		await repo.migrateLegacyAreas(db, true);
+		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
+			["ingles"],
+		);
+		expect(await repo.pendingLegacyAreas(db, "Falta", 0)).toHaveLength(1);
+		const [review] = await db
+			.select()
+			.from(schema.legacyAreaReviews)
+			.where(eq(schema.legacyAreaReviews.resourceId, id));
+		expect(review).toMatchObject({
+			reviewer: userId,
+			areaIds: ["ingles"],
+			reason: null,
+		});
+		expect(review?.reviewedAt).toBeInstanceOf(Date);
+		expect(
+			await db
+				.select()
+				.from(schema.resourceSubjects)
+				.where(eq(schema.resourceSubjects.resourceId, id)),
+		).toHaveLength(3);
+	});
 	test("siembra el catálogo inicial en el orden de los bloques", async () => {
 		const areas = await listKnowledgeAreas(db);
 		expect(areas).toHaveLength(KNOWLEDGE_AREA_SEED.length);

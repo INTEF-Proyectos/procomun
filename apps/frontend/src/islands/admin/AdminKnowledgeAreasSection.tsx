@@ -4,6 +4,9 @@ import type {
 	KnowledgeAreaRecord,
 } from "../../lib/api-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
+import { formAreaOptions } from "../../lib/knowledge-area-field.ts";
+import { url } from "../../lib/paths.ts";
+import { CatalogMultiSelect } from "../resources/CatalogMultiSelect.tsx";
 import { ModalFrame } from "../shared/ModalFrame.tsx";
 import { AdminTable, type Column } from "./AdminTable.tsx";
 import {
@@ -227,6 +230,7 @@ export function AdminKnowledgeAreasSection() {
 				</p>
 			</div>
 
+			<LegacyCuration catalog={catalog} />
 			<div className="admin-filter-bar">
 				<div className="admin-filter-bar-inner">
 					<div className="admin-filter-search">
@@ -396,5 +400,221 @@ export function AdminKnowledgeAreasSection() {
 				</ModalFrame>
 			) : null}
 		</>
+	);
+}
+
+type PendingArea = {
+	resourceId: string;
+	slug: string;
+	title: string;
+	reason: string;
+	source: string[];
+	areaIds: string[];
+};
+const endpoint = "/api/admin/knowledge-areas/curation";
+function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
+	const [query, setQuery] = useState<{ q: string; offset: number } | null>(
+		null,
+	);
+	const [page, setPage] = useState<{
+		data: PendingArea[];
+		more: boolean;
+	} | null>(null);
+	const [error, setError] = useState("");
+	const [busy, setBusy] = useState(false);
+	const [editing, setEditing] = useState<PendingArea | null>(null);
+	useEffect(() => {
+		if (!query) return;
+		const abort = new AbortController();
+		setPage(null);
+		setError("");
+		fetch(
+			endpoint +
+				"?" +
+				new URLSearchParams({ q: query.q, offset: String(query.offset) }),
+			{ signal: abort.signal },
+		)
+			.then(async (res) => {
+				if (!res.ok) throw Error();
+				const result = await res.json();
+				if (!abort.signal.aborted) setPage(result);
+			})
+			.catch(() => {
+				if (!abort.signal.aborted)
+					setError("No se pudieron cargar los recursos pendientes.");
+			});
+		return () => abort.abort();
+	}, [query]);
+	async function save(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		if (!editing || !query) return;
+		const reason =
+			String(new FormData(event.currentTarget).get("reason") ?? "").trim() ||
+			null;
+		setBusy(true);
+		setError("");
+		try {
+			const res = await fetch(
+				endpoint + "/" + encodeURIComponent(editing.resourceId),
+				{
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ areas: editing.areaIds, reason }),
+				},
+			);
+			if (!res.ok) {
+				setError((await res.json()).error);
+				return;
+			}
+			setEditing(null);
+			setQuery({
+				...query,
+				offset:
+					page?.data.length === 1 && !reason
+						? Math.max(0, query.offset - 20)
+						: query.offset,
+			});
+		} catch {
+			setError("No se pudo guardar la revisión.");
+		} finally {
+			setBusy(false);
+		}
+	}
+	if (!query)
+		return (
+			<button
+				type="button"
+				className="admin-form-btn admin-form-btn--primary"
+				onClick={() => setQuery({ q: "", offset: 0 })}
+			>
+				Revisar recursos importados
+			</button>
+		);
+	const options = formAreaOptions(catalog.areas, editing?.areaIds ?? []);
+	return (
+		<section className="area-curation" aria-label="Curación de áreas">
+			<h2>Recursos pendientes de clasificación</h2>
+			{error && <p role="alert">{error}</p>}
+			{editing ? (
+				<form className="admin-filter-bar" onSubmit={save}>
+					<h3>{editing.title}</h3>
+					<p>Origen: {editing.source.join(", ") || "Sin dato de origen"}</p>
+					<p>{editing.reason}</p>
+					<CatalogMultiSelect
+						id="review-areas"
+						legend="Áreas asignadas"
+						searchLabel="Buscar un área"
+						options={options}
+						groups={catalog.blocks}
+						selected={options.filter((a) => editing.areaIds.includes(a.id))}
+						max={3}
+						maxMessage="Selecciona como máximo tres áreas"
+						markInactive
+						onChange={(areaIds) => setEditing({ ...editing, areaIds })}
+					/>
+					<label className="admin-form-field">
+						Motivo para dejar pendiente (en blanco para resolver){" "}
+						<input name="reason" maxLength={500} />
+					</label>
+					<button
+						className="admin-form-btn admin-form-btn--primary"
+						type="submit"
+						disabled={busy}
+					>
+						Guardar revisión
+					</button>
+					<button
+						className="admin-form-btn"
+						type="button"
+						disabled={busy}
+						onClick={() => {
+							setEditing(null);
+							setError("");
+						}}
+					>
+						Cancelar
+					</button>
+				</form>
+			) : (
+				<>
+					<form
+						className="admin-filter-bar"
+						onSubmit={(e) => {
+							e.preventDefault();
+							setQuery({
+								q: String(new FormData(e.currentTarget).get("q") ?? ""),
+								offset: 0,
+							});
+						}}
+					>
+						<label className="admin-form-field">
+							Filtrar por título o motivo{" "}
+							<input name="q" defaultValue={query.q} maxLength={120} />
+						</label>
+						<button
+							className="admin-form-btn admin-form-btn--primary"
+							type="submit"
+						>
+							Filtrar
+						</button>
+						<button
+							className="admin-form-btn"
+							type="button"
+							onClick={() => setQuery(null)}
+						>
+							Cerrar listado
+						</button>
+					</form>
+					{!page && !error && <p role="status">Cargando…</p>}
+					{page?.data.length === 0 && (
+						<p role="status">No hay recursos pendientes para este filtro.</p>
+					)}
+					{page?.data.map((row) => (
+						<article key={row.resourceId} className="admin-filter-bar">
+							<h3>
+								<a href={url("recurso?slug=" + encodeURIComponent(row.slug))}>
+									{row.title}
+								</a>
+							</h3>
+							<p>Origen: {row.source.join(", ") || "Sin dato de origen"}</p>
+							<p>
+								Áreas:{" "}
+								{catalog.areas
+									.filter((a) => row.areaIds.includes(a.id))
+									.map((a) => a.label)
+									.join(", ") || "Sin asignar"}
+							</p>
+							<p>{row.reason}</p>
+							<button
+								className="admin-form-btn"
+								type="button"
+								aria-label={"Revisar " + row.title}
+								onClick={() => setEditing(row)}
+							>
+								Revisar
+							</button>
+						</article>
+					))}
+					{query.offset > 0 && (
+						<button
+							className="admin-form-btn"
+							type="button"
+							onClick={() => setQuery({ ...query, offset: query.offset - 20 })}
+						>
+							Anterior
+						</button>
+					)}
+					{page?.more && (
+						<button
+							className="admin-form-btn"
+							type="button"
+							onClick={() => setQuery({ ...query, offset: query.offset + 20 })}
+						>
+							Siguiente
+						</button>
+					)}
+				</>
+			)}
+		</section>
 	);
 }

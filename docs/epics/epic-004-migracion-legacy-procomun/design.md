@@ -435,3 +435,11 @@ Instrucciones de `import:legacy-procomun --mark-certified --source-dir <ruta>`:
 4. Ejecutar sin `--dry-run`. `marked` cuenta solo las filas que el `UPDATE` selló; lo editado entre el ensayo y la ejecución sale como `edited`. Repetir el comando no cambia los sellos existentes.
 
 Detalle en ADR-0049, adenda 2026-12-03.
+
+## 2026-12-11 · Curación de áreas (#448, ADR-0045)
+
+Tras importar recursos, ejecutar `bun apps/cli/src/index.ts catalog:legacy-areas`. El informe JSON cuenta recursos nuevos procesados, sin origen, pendientes, asociaciones propuestas y recursos ya procesados. Añadir `--apply` tras revisarlo. Lee lotes de 200 y confirma por recurso. Una interrupción permite continuar con la misma orden.
+
+La migración 0042 conserva una copia de las materias de resource_subjects y registra la última revisión. Los límites de la importación original siguen vigentes, incluido el máximo de 255 caracteres por materia. Se reconocen las denominaciones de la semilla por su id estable y las equivalencias de #448. Una categoría creada después no entra en el cruce automáticamente. Se respetan las selecciones existentes. Si hay más de tres equivalencias se deja la elección al equipo editorial. No se asignan familias profesionales.
+
+En Administración → Áreas de conocimiento → Revisar recursos importados se filtra por título o motivo. Guardar con motivo mantiene el recurso pendiente. Sin motivo se exige al menos un área. La ruta de escritura registra la cuenta de sesión y aplica la regla del sello cuando cambia la selección. Los pendientes se consultan en páginas de 20. No se ofrecen datos del revisor en la ficha pública.

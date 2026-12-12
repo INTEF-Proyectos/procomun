@@ -11,6 +11,7 @@ describe("CLI dispatcher", () => {
 		expect(CLI_COMMANDS).toContain("import:legacy-users");
 		expect(CLI_COMMANDS).toContain("import:legacy-itineraries");
 		expect(CLI_COMMANDS).toContain("catalog:area-keywords");
+		expect(CLI_COMMANDS).toContain("catalog:legacy-areas");
 		expect(CLI_COMMANDS).toContain("import:legacy-keywords");
 	});
 
