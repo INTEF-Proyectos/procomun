@@ -113,3 +113,16 @@ Decidido en #420 (propuesta del 2026-11-03, aprobada por @jacoboAlcantara): sell
 - [x] Distintivo «Validado» en las tarjetas de la página de una colección.
 - [x] El servidor tus se rehace si cambia `UPLOAD_STORAGE_DIR`; los tests ya no dependen del orden de los ficheros.
 - [x] Nota: las menciones a la migración 0026 de este fichero y de `status.yaml` corresponden a la `0037_resource_validation_seal` actual.
+
+## Actualización 2026-12-03 — `--mark-certified` sin falsos positivos (#662)
+
+- [x] La elegibilidad se comprueba en el propio `UPDATE`; `marked` cuenta solo filas actualizadas.
+- [x] Prueba de regresión: edición entre la lectura y la escritura, sin sello y con `edited` en el informe.
+- [x] Repetir conserva los sellos y `--dry-run` no escribe (pruebas existentes y nueva del ensayo seguido de edición).
+- [ ] Acordar el criterio para los candidatos anteriores a la 0037 cuyo historial no confirma que sigan intactos (#662). Se descartó un indicio por fecha de enlace de etiquetas: el importador no enlaza etiquetas y las enlaza después la pasada masiva `migrateKeywordsToTags`, así que saltaría en casi todos.
+- [x] Adenda 2026-12-03 en ADR-0049.
+
+## Actualización 2026-12-10 — revisión de #666
+
+- [x] Las etiquetas libres, el borrado de adjuntos y la restauración de versión anotan `content_changed_at` en la misma transacción que el cambio; `--mark-certified` ya no sella lo que un curator ajeno acababa de guardar.
+- [x] La pasada masiva `migrateKeywordsToTags` conserva `content_changed_at`: enlazar las palabras clave ya importadas no es una edición y no impide recuperar el sello legacy. Regresión en `legacy-certified.unit.test.ts`.
