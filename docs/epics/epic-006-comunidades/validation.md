@@ -82,6 +82,19 @@ Cada caso usa sus propios datos. El UID identifica a A y el correo del mismo JSO
 | Migración | Mismas sentencias en `0040_communities.sql` y en `setup.ts`; se aplica dos veces; los `CHECK` rechazan modalidad, estado y rol inválidos y una invitación cerrada con correo | `packages/db/src/migrations.unit.test.ts` |
 | Diagnóstico | `communities:check` sale bien sin incumplimientos y falla listando solo IDs, alias y títulos | `apps/cli/src/commands/communities-check.unit.test.ts` |
 
+## Validación de F3 — 2026-12-09
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| Permisos de F3 por actor | `canDecideJoinRequest`, `canInviteToCommunity`, `canViewCommunityInvitations` y `canRevokeCommunityInvitation` con anónimo, sin pertenencia, `curator`, miembro, administrador de la comunidad, quien invitó y `admin`; correo normalizado; mensaje opcional; alias reservados | `packages/db/src/community-access.unit.test.ts` |
+| RF-014, RF-015, R-3 (solicitudes) | PGlite: pública y privada crean una solicitud y no una membresía; 409 si ya es miembro o ya la pidió; 404 si no está publicada; 409 con la cuenta inactiva; **aceptada**, **rechazada** y **retirada** no dejan la fila ni el mensaje, tampoco en `activity_events`; aceptar con la cuenta dada de baja da 409; «Mis comunidades» lista las pendientes; la bandeja no lleva correos | `packages/db/src/repository/community-join-requests.unit.test.ts` |
+| RF-016, R-3 (invitaciones) | PGlite: correo normalizado, solo el SHA-256 del token, 14 días; **aceptada**, **rechazada**, **caducada** (al usarla y con el barrido) y **revocada** quedan sin correo ni `token_hash`; 409 con otra pendiente al mismo correo; una caducada no impide invitar de nuevo; quien ya es miembro la acepta sin duplicar | `packages/db/src/repository/community-invitations.unit.test.ts` |
+| RF-039, R-6 | PGlite y API: (1) correo sin verificar: no la lista y aceptar por el enlace y por la API da el 404 genérico, sin membresía; (2) cuenta verificada: lista, ve, acepta y rechaza por las dos vías; (3) otro correo: 404; (4) cuenta dada de baja o bloqueada: no; (5) la respuesta al invitar es idéntica con cuenta, sin cuenta y siendo ya miembro. Además, perder la verificación entre listar y aceptar da 404 | `packages/db/src/repository/community-invitations.unit.test.ts`, `apps/api/src/routes/community-membership.unit.test.ts` |
+| Llamadas directas a la API | Sin sesión 401; un miembro, un `curator` sin pertenencia y quien pidió el ingreso no ven ni aceptan ni rechazan solicitudes (403); una solicitud de otra comunidad no se acepta desde la mía (404); invitar sin ser miembro 403; solo quien gestiona ve las invitaciones con correo; otro miembro no revoca la invitación ajena | `apps/api/src/routes/community-membership.unit.test.ts` |
+| Límite de solicitudes de creación | La cuarta pendiente da 409, también al reenviar una rechazada; no afecta a otra cuenta | `packages/db/src/repository/communities.unit.test.ts` |
+| Correo de invitación | Enlace con el token en el fragmento; el registro del transporte lo tacha; sin transporte no se envía | `apps/api/src/email/community-invitation.unit.test.ts` |
+| Caducidad programada | `communities:expire-invitations` cierra solo las vencidas, sin correo ni hash, e imprime solo el recuento | `apps/cli/src/commands/communities-expire-invitations.unit.test.ts` |
+
 ## Revisión de F1 — 2026-12-12
 
 | Requisito | Prueba | Fichero |

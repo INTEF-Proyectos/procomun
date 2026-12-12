@@ -1,16 +1,23 @@
 import { describe, expect, test } from "bun:test";
 import {
+	COMMUNITY_JOIN_MESSAGE_MAX_LENGTH,
 	type CommunityAccessTarget,
 	type CommunityMembershipRole,
+	canDecideJoinRequest,
+	canInviteToCommunity,
 	canLinkCommunityResource,
 	canManageCommunity,
 	canReviewCommunityRequest,
+	canRevokeCommunityInvitation,
 	canUnlinkCommunityResource,
 	canViewCommunity,
 	canViewCommunityContent,
+	canViewCommunityInvitations,
 	canViewCommunityMembers,
 	communityStatusChangeError,
+	normalizeInvitationEmail,
 	validateCommunityInput,
+	validateJoinRequestMessage,
 } from "./community-access.ts";
 
 const admin = { id: "admin", role: "admin" };
@@ -276,5 +283,126 @@ describe("validateCommunityInput (#493)", () => {
 				"create",
 			).valid,
 		).toBe(true);
+	});
+});
+
+describe("solicitudes de ingreso e invitaciones (#493, F3)", () => {
+	const member = { id: "member", role: "reader" };
+	const communityAdmin = { id: "cadmin", role: "reader" };
+	const inviter = { id: "inviter", role: "reader" };
+
+	test("canDecideJoinRequest: administradores de la comunidad y admin, nadie más", () => {
+		const target = community("published", "private");
+		expect(canDecideJoinRequest(null, target, null)).toBe(false);
+		expect(canDecideJoinRequest(other, target, null)).toBe(false);
+		expect(canDecideJoinRequest(curator, target, null)).toBe(false);
+		expect(canDecideJoinRequest(member, target, "member")).toBe(false);
+		expect(canDecideJoinRequest(communityAdmin, target, "admin")).toBe(true);
+		expect(canDecideJoinRequest(admin, target, null)).toBe(true);
+		// Una solicitud de creación no tiene solicitudes de ingreso.
+		expect(canDecideJoinRequest(admin, community("pending"), null)).toBe(false);
+	});
+
+	test("canInviteToCommunity: miembros en una publicada; administradores y admin también en borrador (Q-4)", () => {
+		for (const visibility of VISIBILITIES) {
+			const published = community("published", visibility);
+			expect(canInviteToCommunity(null, published, null)).toBe(false);
+			expect(canInviteToCommunity(other, published, null)).toBe(false);
+			expect(canInviteToCommunity(curator, published, null)).toBe(false);
+			expect(canInviteToCommunity(member, published, "member")).toBe(true);
+			expect(canInviteToCommunity(communityAdmin, published, "admin")).toBe(
+				true,
+			);
+			expect(canInviteToCommunity(admin, published, null)).toBe(true);
+		}
+		const draft = community("draft");
+		expect(canInviteToCommunity(member, draft, "member")).toBe(false);
+		expect(canInviteToCommunity(communityAdmin, draft, "admin")).toBe(true);
+		expect(canInviteToCommunity(admin, draft, null)).toBe(true);
+		for (const status of ["pending", "rejected"] as const) {
+			expect(canInviteToCommunity(admin, community(status), null)).toBe(false);
+			expect(canInviteToCommunity(creator, community(status), null)).toBe(
+				false,
+			);
+		}
+	});
+
+	test("canViewCommunityInvitations: solo quien gestiona ve las pendientes con el correo", () => {
+		const target = community("published");
+		expect(canViewCommunityInvitations(null, target, null)).toBe(false);
+		expect(canViewCommunityInvitations(member, target, "member")).toBe(false);
+		expect(canViewCommunityInvitations(curator, target, null)).toBe(false);
+		expect(canViewCommunityInvitations(communityAdmin, target, "admin")).toBe(
+			true,
+		);
+		expect(canViewCommunityInvitations(admin, target, null)).toBe(true);
+	});
+
+	test("canRevokeCommunityInvitation: quien invitó o quien gestiona", () => {
+		const target = community("published");
+		const invitation = { invitedBy: inviter.id };
+		expect(canRevokeCommunityInvitation(null, target, null, invitation)).toBe(
+			false,
+		);
+		expect(
+			canRevokeCommunityInvitation(inviter, target, "member", invitation),
+		).toBe(true);
+		expect(
+			canRevokeCommunityInvitation(member, target, "member", invitation),
+		).toBe(false);
+		expect(
+			canRevokeCommunityInvitation(curator, target, null, invitation),
+		).toBe(false);
+		expect(
+			canRevokeCommunityInvitation(communityAdmin, target, "admin", invitation),
+		).toBe(true);
+		expect(canRevokeCommunityInvitation(admin, target, null, invitation)).toBe(
+			true,
+		);
+	});
+
+	test("normalizeInvitationEmail recorta, pasa a minúsculas y rechaza lo que no es un correo", () => {
+		expect(normalizeInvitationEmail("  Ana.Perez@Ejemplo.ES ")).toBe(
+			"ana.perez@ejemplo.es",
+		);
+		expect(normalizeInvitationEmail("sin-arroba")).toBeNull();
+		expect(normalizeInvitationEmail("dos@@ejemplo.es")).toBeNull();
+		expect(normalizeInvitationEmail("con espacio@ejemplo.es")).toBeNull();
+		expect(
+			normalizeInvitationEmail(`${"a".repeat(250)}@ejemplo.es`),
+		).toBeNull();
+		expect(normalizeInvitationEmail(42)).toBeNull();
+	});
+
+	test("validateJoinRequestMessage: opcional y corto", () => {
+		expect(validateJoinRequestMessage(undefined)).toEqual({
+			ok: true,
+			message: null,
+		});
+		expect(validateJoinRequestMessage("  ")).toEqual({
+			ok: true,
+			message: null,
+		});
+		expect(validateJoinRequestMessage(" Hola ")).toEqual({
+			ok: true,
+			message: "Hola",
+		});
+		expect(
+			validateJoinRequestMessage(
+				"a".repeat(COMMUNITY_JOIN_MESSAGE_MAX_LENGTH + 1),
+			).ok,
+		).toBe(false);
+		expect(validateJoinRequestMessage(12).ok).toBe(false);
+	});
+
+	test("los alias que usan las rutas (mine, invitations) no se aceptan", () => {
+		for (const slug of ["mine", "invitations"]) {
+			expect(
+				validateCommunityInput(
+					{ title: "T", description: "D", visibility: "public", slug },
+					"create",
+				).errors,
+			).toEqual([{ field: "slug", message: expect.any(String) }]);
+		}
 	});
 });

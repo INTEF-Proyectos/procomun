@@ -528,3 +528,50 @@ Los errores usan el formato de la API: `{ error }`, con `details` en los 400 de 
 **Otros cambios.** `thumbnails:prune` conserva las portadas de las comunidades, igual que las de las colecciones.
 
 **Queda para F3.** Unirse por solicitud (Q-13), las solicitudes de ingreso, las invitaciones y el límite de solicitudes de creación pendientes por usuario. Las tablas ya existen.
+
+## Implementación de F3 — 2026-12-09
+
+Solicitudes de ingreso e invitaciones. Prevalece sobre lo anterior donde lo contradiga; el texto previo se conserva. Sin migración nueva: las tablas `community_join_requests` y `community_invitations` son las de `0040_communities`.
+
+### Rutas
+
+Todas en `/api/v1/communities` y con sesión obligatoria (401 sin ella). Están en `apps/api/src/routes/community-membership.ts`, montado antes de `communities.ts`.
+
+| Ruta | Quién | Qué hace |
+|---|---|---|
+| `POST /:slug/membership` `{ message? }` | Cuenta activa que no es miembro | Solicitud de ingreso a una publicada, pública o privada (Q-13). 201 `{ requestId, status: "pending" }`; 409 si ya es miembro o ya la pidió; 404 si no está publicada; 400 si el mensaje pasa de 1000 caracteres |
+| `DELETE /:slug/membership` | Quien la pidió | Retira su solicitud. 404 si no hay |
+| `GET /:slug/join-requests` | Administradores de la comunidad y `admin` | Pendientes con nombre, imagen y mensaje, sin correo. 403 al resto |
+| `POST /:slug/join-requests/:requestId/accept` | Igual | Crea la membresía como `member` y borra la solicitud en la misma transacción |
+| `POST /:slug/join-requests/:requestId/reject` | Igual | Borra la solicitud |
+| `POST /:slug/invitations` `{ email }` | Miembros (publicada), administradores y `admin` (también en borrador) | 201 `{ id, status, expiresAt }`, igual exista o no una cuenta con ese correo. 409 si ya hay una pendiente para ese correo en la comunidad |
+| `GET /:slug/invitations` | Administradores de la comunidad y `admin` | Pendientes con su correo. Es la única respuesta con correos |
+| `DELETE /:slug/invitations/:invitationId` | Quien invitó, administradores y `admin` | Revoca una pendiente |
+| `GET /mine/invitations` | La cuenta | Invitaciones que puede responder (R-6), sin correos |
+| `POST /invitations/by-token` `{ token }` | La cuenta | Datos de la invitación del enlace (comunidad y caducidad), si R-6 la deja verla |
+| `POST /invitations/by-token/accept` y `/decline` `{ token }` | La cuenta | Aceptar o rechazar por el enlace |
+| `POST /invitations/:invitationId/accept` y `/decline` | La cuenta | Aceptar o rechazar desde «Mis comunidades» |
+
+`GET /:slug` añade al bloque `viewer` `pendingJoinRequest`, `canInvite` y `canDecideJoinRequests`. `GET /mine` añade `joinRequests`, las solicitudes de ingreso pendientes de la cuenta.
+
+### Reglas aplicadas
+
+- **R-3, solicitudes.** Aceptar, rechazar y retirar bloquean la fila de la comunidad y borran la solicitud con su mensaje en la misma transacción. Aceptar crea la membresía ahí mismo; si la cuenta ya no está activa responde 409 y no toca nada. Los eventos `community_join_requested`, `community_join_request_accepted`, `community_join_request_rejected` y `community_join_request_withdrawn` no llevan el mensaje.
+- **R-3, invitaciones.** El token son 32 bytes aleatorios en base64url; solo se guarda su SHA-256. Aceptar, rechazar, revocar y caducar dejan la fila con estado y `decided_at`, sin correo ni hash. Eventos `community_invitation_sent`, `…_accepted`, `…_declined` y `…_revoked`, con el ID de la invitación y sin correo.
+- **Caducidad.** Perezosa: al listar, ver, responder, revocar o crear se cierran las vencidas del ámbito. `expireCommunityInvitations` las cierra todas y la usa `communities:expire-invitations`, pensado para un cron diario. Una caducada no impide invitar de nuevo al mismo correo.
+- **R-6.** `eligibleInvitations` (en `packages/db/src/repository/community-invitations.ts`) es la única consulta que decide qué invitaciones ve y responde una cuenta: pendiente, sin caducar, `lower(trim(user.email))` igual al correo guardado, `email_verified = true`, `is_active = true` y sin `deleted_at`. La usan las dos vías. Responder la repite dentro de la transacción, con la comunidad bloqueada, y cierra la fila solo si sigue `pending`. Todo lo que no cumple devuelve el mismo `404 { error: "Invitación no encontrada" }` que un token inexistente.
+- **Sin enumeración de cuentas.** Invitar no mira si el correo tiene cuenta ni si ya es miembro; la respuesta tiene siempre el mismo código y los mismos campos, y el correo se envía sin esperar al SMTP (`sendWithoutWaiting`). Si quien acepta ya era miembro, se cierra la invitación sin duplicar la membresía.
+- **Límite de solicitudes de creación.** Tres pendientes por cuenta (`COMMUNITY_PENDING_REQUESTS_LIMIT`); la cuarta da 409. Cuenta también al reenviar una rechazada. La fila de la cuenta se bloquea para que dos peticiones simultáneas no pasen a la vez.
+
+### Desviaciones
+
+- **Enlace del correo.** `FRONTEND_URL/comunidades/invitacion#token=<token>`, con el token en el fragmento y no en la ruta, como la recuperación de contraseña (#551): así no llega a los registros de nginx. La pantalla lo manda a la API en el cuerpo de un POST (`/invitations/by-token…`), no en la URL. Si no hay transporte de correo, la invitación se crea igual y se responde desde «Mis comunidades».
+- **Alias reservados.** `mine` e `invitations` ya no se aceptan como alias de una comunidad, para que no los tapen `/mine`, `/mine/invitations` e `/invitations/…`.
+- **Rutas de la cuenta.** «Mis invitaciones» es `GET /mine/invitations`, junto al `GET /mine` de F1, en lugar del `…/me/invitations` del diseño.
+- **Invitar a un borrador.** Los administradores y el `admin` pueden invitar mientras la comunidad está en `draft`; los miembros, solo cuando está publicada.
+
+### Riesgos y deuda
+
+- No hay límite de invitaciones por persona ni por día. Un miembro podría mandar muchas; queda en `activity_events` quién las envía. Si hace falta, se limita como las solicitudes de creación.
+- La pantalla del enlace, «Mis comunidades» y la bandeja de solicitudes son de F2.
+- La página del enlace puede ofrecer reenviar la verificación del correo (R-6); también es de F2.

@@ -4,12 +4,14 @@
  * comprueba en el servidor los permisos de comunidad (`community-access`).
  * Lo que alguien no puede ver responde 404, no 403, para no revelar que existe.
  *
- * Unirse, solicitar el ingreso e invitar llegan en F3.
+ * Solicitar el ingreso e invitar (F3) están en `community-membership.ts`.
  */
 import {
 	COMMUNITY_MEMBER_ROLES,
 	type CommunityMembershipRole,
 	type CommunityVisibility,
+	canDecideJoinRequest,
+	canInviteToCommunity,
 	canLinkCommunityResource,
 	canManageCommunity,
 	canUnlinkCommunityResource,
@@ -31,7 +33,7 @@ import {
 
 const communityRoutes = new Hono<AuthEnv>();
 
-const NOT_FOUND = "Comunidad no encontrada";
+export const NOT_FOUND = "Comunidad no encontrada";
 
 type Viewer = { id: string; role?: string | null } | null;
 
@@ -75,7 +77,7 @@ async function loadCommunityFrom(db: DrizzleDB, c: Context<AuthEnv>) {
 	};
 }
 
-async function loadCommunity(c: Context<AuthEnv>) {
+export async function loadCommunity(c: Context<AuthEnv>) {
 	return loadCommunityFrom(getDb().db, c);
 }
 
@@ -106,7 +108,7 @@ function communityFields(body: Record<string, unknown>) {
 	};
 }
 
-async function jsonBody(c: Context) {
+export async function jsonBody(c: Context) {
 	const body = await c.req.json().catch(() => null);
 	return body && typeof body === "object" && !Array.isArray(body)
 		? (body as Record<string, unknown>)
@@ -184,6 +186,14 @@ communityRoutes.get("/:slug", async (c) => {
 	const { community, viewer, role } = loaded;
 	const isRequester = !!viewer && community.createdBy === viewer.id;
 	const canManage = canManageCommunity(viewer, community, role);
+	const pendingJoinRequest =
+		!!viewer &&
+		!role &&
+		!!(await repo.getPendingCommunityJoinRequest(
+			getDb().db,
+			community.id,
+			viewer.id,
+		));
 	const {
 		reviewedBy,
 		reviewedAt,
@@ -205,6 +215,11 @@ communityRoutes.get("/:slug", async (c) => {
 			canEditRequest:
 				isRequester &&
 				(community.status === "pending" || community.status === "rejected"),
+			// F3: botón «Solicitar ingreso» o «Retirar solicitud», invitar y
+			// la bandeja de solicitudes.
+			pendingJoinRequest,
+			canInvite: canInviteToCommunity(viewer, community, role),
+			canDecideJoinRequests: canDecideJoinRequest(viewer, community, role),
 		},
 	});
 });

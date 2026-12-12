@@ -233,6 +233,27 @@ describe("repositorio de comunidades (#493)", () => {
 		expect(notOwner.status).toBe(409);
 	});
 
+	test("como mucho tres solicitudes de creación pendientes por cuenta: la cuarta da 409, también al reenviar (F3)", async () => {
+		const first = await request();
+		await request();
+		await request();
+		const fourth = await request().catch((e) => e);
+		expect(fourth.status).toBe(409);
+		expect(fourth.message).toMatch(/3 solicitudes/);
+		// Otra cuenta no se ve afectada.
+		await request({ createdBy: "otra" });
+		// Al aprobar una queda hueco; una rechazada no cuenta hasta reenviarla.
+		await approveCommunity(db, first.id, "admin");
+		const extra = await request();
+		await rejectCommunity(db, extra.id, "admin", "Repetida");
+		await request();
+		const resubmitted = await resubmitCommunity(db, extra.id, "creadora").catch(
+			(e) => e,
+		);
+		expect(resubmitted.status).toBe(409);
+		expect((await getCommunityById(db, extra.id))?.status).toBe("rejected");
+	});
+
 	test("publicar un borrador exige un administrador activo; despublicar no", async () => {
 		const id = await publishedCommunity();
 		await setCommunityStatus(db, id, "draft", "creadora");

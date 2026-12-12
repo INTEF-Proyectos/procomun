@@ -10,6 +10,7 @@ import { adminRoutes } from "../routes/admin/index.ts";
 import { apiResourceRoutes } from "../routes/api-resources.ts";
 import { apiTokenRoutes } from "../routes/api-tokens.ts";
 import { communityRoutes } from "../routes/communities.ts";
+import { communityMembershipRoutes } from "../routes/community-membership.ts";
 import { devRoutes } from "../routes/dev.ts";
 import { elpxContentRoutes } from "../routes/elpx-content.ts";
 import { exelearningEditorRoutes } from "../routes/exelearning-editor.ts";
@@ -44,6 +45,8 @@ export function registerRoutes(app: Hono<AuthEnv>) {
 	app.route("/api/v1/keywords", keywordRoutes);
 	app.route("/api/v1/knowledge-areas", knowledgeAreaRoutes);
 	app.route("/api/v1", socialRoutes);
+	// F3 (#493): solicitudes de ingreso e invitaciones.
+	app.route("/api/v1/communities", communityMembershipRoutes);
 	app.route("/api/v1/communities", communityRoutes);
 	app.route("/api/v1/elpx", elpxContentRoutes);
 	app.route("/api/v1/thumbnails", thumbnailRoutes);
