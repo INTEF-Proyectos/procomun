@@ -111,13 +111,25 @@ bun run --filter '@procomun/cli' cli -- thumbnails:prune --dry-run
 La simulación devuelve un informe JSON con los archivos candidatos y su tamaño
 en bytes. Solo se consideran miniaturas del almacén con más de siete días desde
 su última modificación. Se conservan las referencias de proyectos históricos,
-recursos dados de baja y portadas de colecciones.
+recursos dados de baja y portadas de colecciones y comunidades.
 
 Para aplicar la limpieza, detén primero los procesos que puedan escribir
 miniaturas o cambiar sus referencias, incluidos la API, el generador y los
 importadores. Así se evita que aparezca una referencia entre la consulta y el
 borrado. Repite el comando sin `--dry-run` y guarda su informe. El tamaño
 refleja la suma de los archivos eliminados.
+
+### Comprobación de las comunidades
+
+Toda comunidad publicada debe tener al menos un administrador con la cuenta
+activa (#493, ADR-0050). La aplicación lo garantiza en cada cambio; este
+comando detecta lo que se haya escrito directamente en la base. Devuelve un
+informe JSON con el ID, el alias y el título de cada comunidad incumplidora
+y sale con error si encuentra alguna.
+
+```sh
+bun run --filter '@procomun/cli' cli -- communities:check
+```
 
 ### Variables importantes
 

@@ -9,19 +9,19 @@ Fuente: #493 y #495. Diseño en `design.md`; modelo en [ADR-0050](../../negocio/
 - [x] Revisar lo que ya existe: colecciones, etiquetas, áreas, categorización, visitas, importadores legacy, roles.
 - [x] `requirements.md`, `design.md`, `tasks.md` y `validation.md` de la épica.
 - [x] ADR-0050 «Modelo de comunidades» con las alternativas evaluadas.
-- [ ] Resolver las preguntas abiertas Q-1 a Q-12 del diseño con INTEF y pasar la ADR-0050 a «Aceptado».
+- [x] Resolver las preguntas abiertas Q-1 a Q-12 del diseño con INTEF y pasar la ADR-0050 a «Aceptado» (2026-12-09).
 
 ## F1 — Modelo de datos y API (#493)
 Depende de F0 (al menos Q-1, Q-2 y Q-3).
-- [ ] Migración con el siguiente número libre al implementar (hoy la 0023; revisar los PR abiertos): `communities`, `community_members`, `community_join_requests`, `community_invitations`, `community_resources`, `community_tags`, `community_knowledge_areas`, `community_educational_areas`, `community_view_counts`, `community_view_sessions`, `community_legacy_relations`. Esquema Drizzle, `createTables` y test de migraciones.
-- [ ] Repositorio de comunidades con transacciones y bloqueo de fila en altas, bajas, cambios de rol y de estado.
-- [ ] Permisos: `canViewCommunity`, `canViewCommunityContent`, `canManageCommunity`, `canReviewCommunityRequest`. Tests con cada actor, modalidad y estado.
-- [ ] Invariante «publicada ⇒ al menos un administrador»: rechazar las acciones que la rompen y pasar a `draft` al borrar la cuenta del último administrador. Comando de diagnóstico `communities:check`.
-- [ ] Rutas públicas `/api/v1/communities…` y de gestión `/api/admin/communities…` del diseño. Tests de llamadas directas que intentan saltarse la aprobación o ver contenido privado.
-- [ ] Búsqueda del listado: `search_vector`, índice GIN parcial, filtros por etiquetas, administrador, fecha y modalidad.
-- [ ] Visitas con el mecanismo de ADR-0044.
-- [ ] Eventos en `activity_events`.
-- [ ] Adenda fechada en ADR-0008 con los permisos de comunidad.
+- [x] Migración con el siguiente número libre al implementar (hoy la 0023; revisar los PR abiertos): `communities`, `community_members`, `community_join_requests`, `community_invitations`, `community_resources`, `community_tags`, `community_knowledge_areas`, `community_educational_areas`, `community_view_counts`, `community_view_sessions`, `community_legacy_relations`. Esquema Drizzle, `createTables` y test de migraciones.
+- [x] Repositorio de comunidades con transacciones y bloqueo de fila en altas, bajas, cambios de rol y de estado.
+- [x] Permisos: `canViewCommunity`, `canViewCommunityContent`, `canManageCommunity`, `canReviewCommunityRequest`. Tests con cada actor, modalidad y estado.
+- [x] Invariante «publicada ⇒ al menos un administrador»: rechazar las acciones que la rompen y pasar a `draft` al borrar la cuenta del último administrador. Comando de diagnóstico `communities:check`.
+- [x] Rutas públicas `/api/v1/communities…` y de gestión `/api/admin/communities…` del diseño. Tests de llamadas directas que intentan saltarse la aprobación o ver contenido privado.
+- [x] Búsqueda del listado: `search_vector`, índice GIN parcial, filtros por etiquetas, administrador, fecha y modalidad.
+- [x] Visitas con el mecanismo de ADR-0044.
+- [x] Eventos en `activity_events`.
+- [x] Adenda fechada en ADR-0008 con los permisos de comunidad.
 
 ## F2 — Interfaz pública y de gestión (#493)
 Depende de F1.
@@ -66,7 +66,7 @@ Depende de F1, de #488 (usuarios), #517 (artículos) y de Q-11 (correspondencia 
 - [x] Regla común con #577: el público ve el recuento y quién administra, invitaciones a 14 días y borrado del correo y de la solicitud en cualquier cierre (`design.md` R-3). Propuesta pendiente de validar con negocio y la responsable legal.
 - [x] Incorporación directa a las públicas marcada como provisional en requisitos, ADR-0050 y validación (`design.md` R-4).
 - [ ] Resolver Q-8, Q-13 y Q-14 con negocio (y Q-14 con la responsable legal).
-- [ ] F1: envolver `softDeleteUser` en una transacción que también pase a `draft` las comunidades sin administrador, con sus pruebas.
+- [x] F1: envolver `softDeleteUser` en una transacción que también pase a `draft` las comunidades sin administrador, con sus pruebas.
 - [ ] F3: borrado del correo y del token en cada estado de cierre de las invitaciones, y de la solicitud al cerrarse, con sus pruebas.
 - [ ] F4: `community_legacy_relations` con estado `pending`/`applied` y pruebas de reimportación de R-1.
 
@@ -86,3 +86,26 @@ Depende de F1, de #488 (usuarios), #517 (artículos) y de Q-11 (correspondencia 
 
 - [x] La tarea vigente de F4 resuelve por UID (R-5, RF-038). Si el correo apunta a otra cuenta, la relación queda en `identity_conflict` sin conceder membresía ni administración automáticamente.
 - [ ] F4: ejecutar los escenarios independientes de revocación e invalidación de R-7 en `validation.md`.
+
+## F1 entregada — 2026-12-09
+
+Estado de la épica: **F1 en revisión**. F2, F3 y F4 pendientes.
+
+- [x] Migración `0040_communities` con su copia en `setup.ts` y la prueba de que coinciden. Los cambios respecto al modelo propuesto están en «Implementación de F1» de `design.md`: contexto educativo en JSONB, visitas como las colecciones, búsqueda sin FTS y borrado físico. `community_legacy_relations` pasa a F4.
+- [x] `packages/db/src/community-access.ts`, `repository/communities.ts` y `repository/community-members.ts`, con sus pruebas.
+- [x] La baja lógica y el bloqueo pasan a borrador, en su misma transacción, las comunidades que se quedan sin administrador activo (Q-8, opción B).
+- [x] Rutas en `/api/v1/communities` para cualquier cuenta y en `/api/admin/communities` solo para `admin`.
+- [x] `communities:check` en el CLI y en el README.
+- [x] `thumbnails:prune` conserva las portadas de las comunidades.
+- [x] ADR-0050 aceptada con las respuestas de #493 y adenda en ADR-0008.
+
+Pendiente, y cambia por las respuestas de #493:
+
+- [ ] F3: unirse a una pública también es por solicitud (Q-13). Lo resuelve el mismo `POST …/membership` de las privadas.
+- [ ] F3: los miembros también invitan (Q-4).
+- [ ] F2: «Está en las comunidades…» en la ficha del recurso, solo con las públicas (Q-1).
+- [ ] F4: IDs `[idDrupal: idElasticSearch]` de recursos, artículos e itinerarios (Q-11); solo `labelsStr` de `metadata`; imagen por ruta relativa.
+- [ ] Q-14 con la responsable legal; Q-15 y Q-16.
+
+Deuda: si crece el número de comunidades, FTS con `search_vector` en el listado.
+

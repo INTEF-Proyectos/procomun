@@ -12,6 +12,7 @@ describe("CLI dispatcher", () => {
 		expect(CLI_COMMANDS).toContain("import:legacy-itineraries");
 		expect(CLI_COMMANDS).toContain("catalog:area-keywords");
 		expect(CLI_COMMANDS).toContain("import:legacy-keywords");
+		expect(CLI_COMMANDS).toContain("communities:check");
 	});
 
 	test("devuelve null para comandos desconocidos", async () => {
