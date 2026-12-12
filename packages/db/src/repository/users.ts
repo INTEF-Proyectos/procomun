@@ -3,6 +3,10 @@ import { account, lowerEmail, session, user } from "../schema/auth.ts";
 import { userProfile } from "../schema/user-profile.ts";
 import type { ProfileUpdate } from "../user-profile.ts";
 import {
+	draftCommunitiesWithoutActiveAdmin,
+	lockCommunityAdminGuard,
+} from "./community-members.ts";
+import {
 	andWhere,
 	buildSearchTerm,
 	type DrizzleDB,
@@ -127,6 +131,7 @@ export async function updateUser(
 		role: string;
 		isActive: boolean;
 	}>,
+	actorId?: string,
 ) {
 	const { isActive, bio, ...rest } = data;
 	if (bio !== undefined) await saveUserAbout(db, id, bio);
@@ -136,7 +141,8 @@ export async function updateUser(
 			.set({ ...rest, updatedAt: new Date() })
 			.where(eq(user.id, id));
 	}
-	if (isActive !== undefined) await setUserBlocked(db, id, !isActive);
+	if (isActive !== undefined)
+		await setUserBlocked(db, id, !isActive, undefined, actorId);
 }
 
 /**
@@ -162,26 +168,36 @@ export const ADMIN_BLOCKED_REASON = "Bloqueada por la administración";
  * de la plataforma (administración, tokens de API) y `banned` el que aplica
  * better-auth al iniciar sesión; se cambian siempre juntos. Al bloquear se
  * cierran sus sesiones. Una cuenta dada de baja no se desbloquea.
+ *
+ * #493 (Q-8, opción B): una cuenta bloqueada deja de contar como
+ * administradora de sus comunidades. En la misma transacción, las publicadas
+ * que se quedan sin administrador activo pasan a borrador. Desbloquear no las
+ * vuelve a publicar. `actorId` es quien bloquea, para el registro de actividad.
  */
 export async function setUserBlocked(
 	db: DrizzleDB,
 	id: string,
 	blocked: boolean,
 	reason: string = ADMIN_BLOCKED_REASON,
+	actorId: string = id,
 ) {
 	const now = new Date();
 	if (blocked) {
-		await db
-			.update(user)
-			.set({
-				isActive: false,
-				banned: true,
-				banReason: reason,
-				banExpires: null,
-				updatedAt: now,
-			})
-			.where(eq(user.id, id));
-		await db.delete(session).where(eq(session.userId, id));
+		await db.transaction(async (tx: DrizzleDB) => {
+			await lockCommunityAdminGuard(tx);
+			await tx
+				.update(user)
+				.set({
+					isActive: false,
+					banned: true,
+					banReason: reason,
+					banExpires: null,
+					updatedAt: now,
+				})
+				.where(eq(user.id, id));
+			await tx.delete(session).where(eq(session.userId, id));
+			await draftCommunitiesWithoutActiveAdmin(tx, id, actorId);
+		});
 		return;
 	}
 	await db
@@ -241,17 +257,31 @@ export async function createUserWithCredentials(
  * Baja lógica de un usuario (DEF-020): lo marca como eliminado para que deje de
  * aparecer en el listado de administración, lo desactiva y lo banea para impedir
  * el inicio de sesión, conservando la trazabilidad y la integridad referencial.
+ *
+ * #493 (R-2): todo va en una transacción que también pasa a borrador las
+ * comunidades publicadas que se quedan sin administrador activo. Si algo
+ * falla, no se aplica ni la baja ni el cambio de estado. La membresía se
+ * conserva hasta la purga. `actorId` es quien da de baja.
  */
-export async function softDeleteUser(db: DrizzleDB, id: string) {
+export async function softDeleteUser(
+	db: DrizzleDB,
+	id: string,
+	actorId: string = id,
+) {
 	const now = new Date();
-	await db
-		.update(user)
-		.set({ deletedAt: now, isActive: false, banned: true, updatedAt: now })
-		.where(eq(user.id, id));
+	await db.transaction(async (tx: DrizzleDB) => {
+		await lockCommunityAdminGuard(tx);
+		await tx
+			.update(user)
+			.set({ deletedAt: now, isActive: false, banned: true, updatedAt: now })
+			.where(eq(user.id, id));
 
-	// Revoca las sesiones activas para que la baja surta efecto de inmediato.
-	// (Better Auth solo aplica `banned` en nuevos inicios de sesión; el middleware
-	// de sesión confía en la cookie existente, así que hay que borrar las sesiones,
-	// igual que hace el endpoint ban-user de Better Auth con deleteUserSessions.)
-	await db.delete(session).where(eq(session.userId, id));
+		// Revoca las sesiones activas para que la baja surta efecto de inmediato.
+		// (Better Auth solo aplica `banned` en nuevos inicios de sesión; el
+		// middleware de sesión confía en la cookie existente, así que hay que
+		// borrar las sesiones, igual que hace el endpoint ban-user de Better Auth
+		// con deleteUserSessions.)
+		await tx.delete(session).where(eq(session.userId, id));
+		await draftCommunitiesWithoutActiveAdmin(tx, id, actorId);
+	});
 }

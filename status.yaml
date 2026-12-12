@@ -5995,6 +5995,19 @@ tasks:
       admin.unit.test.ts: 7 Killed, 1 Survived equivalente, 0 NoCoverage. Sin el
       preload, 8 NoCoverage. Anotado en validation.md §14 y la sintaxis de rango
       de líneas en la guía de operaciones.
+  T-2026-12-09-14285989:
+    date: 2026-12-09
+    agent: "arquitectura-solucion + backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
+    task: "Comunidades F1: modelo de datos, permisos y API (#493)"
+    status: In Progress
+    related: ["#493", "#495", "#578", "ADR-0050", "ADR-0008", "ADR-0044"]
+    notes: >
+      Migración 0040_communities, permisos en community-access.ts, repositorio
+      con transacciones y bloqueo de fila, rutas en /api/v1/communities y
+      /api/admin/communities, visitas, eventos y communities:check. La baja
+      lógica y el bloqueo pasan a borrador en su transacción las comunidades
+      sin administrador activo (Q-8 B). ADR-0050 aceptada con las respuestas
+      de #493 y adenda de ADR-0008. Unirse, solicitudes e invitaciones en F3.
   T-2026-12-10-16513608:
     date: 2026-12-10
     agent: "backend-api-servicios + qa-validacion"
@@ -6007,6 +6020,24 @@ tasks:
       comprueba si la cuenta tiene recursos publicados. Regresión en
       public-authors.integration.test.ts: la ficha conserva el campo y el
       listado no lo calcula.
+  T-2026-12-10-19115555:
+    date: 2026-12-10
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Comunidades: publicar y bloquear al único administrador a la vez (#689, revisión)"
+    status: Done
+    related: ["#493", "#689"]
+    notes: >
+      Aprobar una solicitud y publicar un borrador comprobaban que el
+      administrador estaba activo, pero el bloqueo de la cuenta podía
+      confirmarse en medio: no veía aún la comunidad como publicada y esta
+      quedaba sin administrador activo. Ahora aprobar, publicar, bloquear y
+      dar de baja toman primero un bloqueo consultivo de transacción
+      (lockCommunityAdminGuard), antes del de fila de la comunidad, así que no
+      hay ciclos. Regresión con PostgreSQL real en
+      community-admin-race.integration.test.ts (se salta sin
+      TEST_DATABASE_URL; PGlite serializa las transacciones y no puede
+      reproducir la carrera). No corre en CI: ci.yml no tiene servicio de
+      PostgreSQL.
 
   T-2026-12-10-20183341:
     date: 2026-12-10
@@ -6045,6 +6076,33 @@ tasks:
       el origen usa publicCollectionWhere (privada → 404) y las candidatas
       filtran visibility = 'public'. Regresiones en
       collection-service.unit.test.ts.
+
+  T-2026-12-10-20215907:
+    date: 2026-12-10
+    agent: "qa-validacion"
+    task: "Integrar main en la rama de comunidades F1 (#689)"
+    status: Done
+    related: ["#689", "#493"]
+    notes: >
+      Se incorpora main a la rama conservando la migraci?n 0040_communities
+      despu?s de la 0039 y el historial de ambas ramas.
+  T-2026-12-11-21365642:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #689"
+    status: In Progress
+    related: ["#689"]
+    notes: "Lectura coherente de miembros y operaciones de cuenta centralizadas. Pendiente de revisión."
+
+  T-2026-12-12-07191117:
+    date: 2026-12-12
+    agent: "qa-validacion"
+    task: "Integrar el main actualizado en comunidades F1 (#689)"
+    status: Done
+    related: ["#689", "#493"]
+    notes: >
+      Fusión automática con main en a18246fa. Se conserva el historial de
+      ambas ramas y la migración 0040_communities sigue a la 0039.
   T-2026-12-11-22232062:
     date: 2026-12-11
     agent: "qa-validacion"

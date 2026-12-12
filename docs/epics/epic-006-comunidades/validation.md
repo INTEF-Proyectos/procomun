@@ -70,3 +70,20 @@ Cada caso usa sus propios datos. El UID identifica a A y el correo del mismo JSO
 | Relación pendiente en `identity_conflict`, con resolución vigente registrada y aún sin aplicar | Revocar la resolución | Sigue en `identity_conflict`. A y B siguen sin el rol |
 | Relación `applied`, con el rol ya concedido a A por la resolución | Revocar la resolución | A conserva el rol y B sigue sin él. La relación sigue en `applied`, sin segunda aplicación ni nuevo conflicto |
 | Relación pendiente, con resolución vigente aún sin aplicar | Cambiar la cuenta vinculada al UID o dar de baja a A (una prueba por cada acción) | La resolución previa queda invalidada. La relación queda pendiente en `identity_conflict` sin conceder el rol |
+
+## Validación de F1 — 2026-12-09
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| Permisos de cada actor, estado y modalidad (RF-007, RF-009, RF-019, Q-2, Q-3) | Unitarias de `canViewCommunity`, `canViewCommunityContent`, `canViewCommunityMembers`, `canManageCommunity`, `canLinkCommunityResource` y `canUnlinkCommunityResource` | `packages/db/src/community-access.unit.test.ts` |
+| RF-002 a RF-004, RF-010 a RF-013, RF-020 a RF-022, RF-026, RF-041 | PGlite: solicitud en `pending` sin miembros; alias repetido 409; catálogos inválidos 400 sin escribir nada; aprobar hace administrador a quien la pidió; no se aprueba con su cuenta inactiva; rechazo con motivo y reenvío; listado solo con publicadas, recuentos y administradores activos sin correos; filtros; enlaces solo de publicados; visitas | `packages/db/src/repository/communities.unit.test.ts` |
+| RF-017, RF-018, RF-024 (R-2, Q-8 B) | PGlite: el último administrador activo no se degrada, no se expulsa ni se va; un administrador bloqueado no cuenta; la baja lógica y el bloqueo del único administrador pasan a `draft` y conservan la membresía; con otro administrador sigue publicada; un fallo forzado deja la cuenta sin dar de baja; desbloquear no vuelve a publicar; `communities:check` | `packages/db/src/repository/community-members.unit.test.ts` |
+| RF-009, RF-013 por API directa | Sin sesión 401; quien la pidió no la publica con `PATCH …/status` ni con `…/approve` (403); un `curator` tampoco aprueba; pendiente invisible (404) para otros; privada: 403 en contenido y miembros para quien no es miembro; ninguna respuesta lleva correos | `apps/api/src/routes/communities.unit.test.ts`, `apps/api/src/routes/admin/communities.unit.test.ts` |
+| Migración | Mismas sentencias en `0040_communities.sql` y en `setup.ts`; se aplica dos veces; los `CHECK` rechazan modalidad, estado y rol inválidos y una invitación cerrada con correo | `packages/db/src/migrations.unit.test.ts` |
+| Diagnóstico | `communities:check` sale bien sin incumplimientos y falla listando solo IDs, alias y títulos | `apps/cli/src/commands/communities-check.unit.test.ts` |
+
+## Revisión de F1 — 2026-12-12
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| RF-024: ninguna vía de Better Auth bloquea cuentas sin pasar por `setUserBlocked` | `ban-user`, `unban-user`, `remove-user` y `update-user` devuelven 404. `update-user` cambiaba `banned` sin actualizar `isActive` ni pasar a `draft` la comunidad cuyo único administrador quedaba bloqueado | `apps/api/src/auth/user-blocking.integration.test.ts` |

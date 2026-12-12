@@ -1,7 +1,12 @@
 import { lstat, readdir, unlink } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import type { DrizzleDB } from "@procomun/db/repository";
-import { collections, elpxProjects, resources } from "@procomun/db/schema";
+import {
+	collections,
+	communities,
+	elpxProjects,
+	resources,
+} from "@procomun/db/schema";
 import { isNotNull } from "drizzle-orm";
 import {
 	THUMBNAIL_FILE_RE,
@@ -49,6 +54,12 @@ export async function pruneThumbnails(
 				.select({ reference: collections.coverImageUrl })
 				.from(collections)
 				.where(isNotNull(collections.coverImageUrl)),
+		)
+		.union(
+			db
+				.select({ reference: communities.coverImageUrl })
+				.from(communities)
+				.where(isNotNull(communities.coverImageUrl)),
 		);
 	// Una base sin ninguna referencia no es la del despliegue: borraría todo.
 	if (!rows.length)
