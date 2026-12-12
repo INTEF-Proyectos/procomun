@@ -216,3 +216,27 @@ La vista previa de una versión histórica sigue la regla de la adenda anterior.
 **Sustituye** a lo que decían la adenda de #432 («Crear colecciones (`POST /`, `roles.create: "curator"`). Borrar (`DELETE /:id`, `roles.remove: "curator"`)») y la nota de que el `reader` no entra en `/collections`.
 
 **Implementación y validación.** Ver `docs/epics/epic-003/features/feature-colecciones-privadas/`.
+
+## Adenda 2026-12-09 — permisos de comunidad (#493, ADR-0050)
+
+**Contexto.** Las comunidades (#493) tienen sus propios roles: `admin` y `member` de cada comunidad. #493 pide no tocar los roles globales para resolverlo.
+
+**Decisión.** Los permisos de comunidad se deciden por pertenencia, no por rol global. `reader`, `author`, `editor` y `curator` no dan ningún permiso sobre comunidades. Solo el `admin` de la plataforma actúa sobre cualquiera. Ser administrador de una comunidad no da permisos sobre recursos ni colecciones.
+
+| Función | Devuelve `true` |
+|---|---|
+| `canViewCommunity` | La comunidad está publicada. Si no lo está: el `admin`, sus administradores en `draft`, y en `pending` o `rejected` quien la pidió |
+| `canViewCommunityContent` | Puede verla y además es pública y publicada, o es miembro, o es el `admin` |
+| `canViewCommunityMembers` | Puede verla y es miembro o `admin` (Q-3), también en las públicas |
+| `canManageCommunity` | El `admin`, o un administrador de la comunidad si está en `draft` o `published` |
+| `canReviewCommunityRequest` | El `admin` |
+| `canLinkCommunityResource` | El recurso está publicado y quien enlaza gestiona la comunidad, o es miembro, la comunidad está publicada y el recurso es suyo (Q-2) |
+| `canUnlinkCommunityResource` | Gestiona la comunidad, o es miembro y añadió él el enlace |
+
+Lo que alguien no puede ver responde 404, no 403. Una vez visible la comunidad, el contenido o la lista de miembros que no le corresponden responden 403.
+
+Una cuenta bloqueada o dada de baja no actúa, porque pierde sus sesiones, y deja de contar como administradora (Q-8, opción B).
+
+**Implementación.** `packages/db/src/community-access.ts`, compartido por la API y la interfaz. Las rutas `apps/api/src/routes/communities.ts` y `apps/api/src/routes/admin/communities.ts` llaman a estas funciones antes de cada acción. `/api/admin/communities` exige además `requireRole("admin")`.
+
+**Validación.** `packages/db/src/community-access.unit.test.ts` prueba cada actor con cada estado y modalidad. `apps/api/src/routes/communities.unit.test.ts` y `apps/api/src/routes/admin/communities.unit.test.ts` prueban las llamadas directas a la API que intentan saltarse la aprobación o ver contenido privado.

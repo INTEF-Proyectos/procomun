@@ -16,6 +16,7 @@ export const CLI_COMMANDS = [
 	"thumbnails:prune",
 	"catalog:area-keywords",
 	"import:legacy-keywords",
+	"communities:check",
 ] as const;
 
 const commandLoaders: Record<
@@ -47,6 +48,8 @@ const commandLoaders: Record<
 		(await import("./commands/catalog-area-keywords.ts")).catalogAreaKeywords,
 	"import:legacy-keywords": async () =>
 		(await import("./commands/import-legacy-keywords.ts")).importLegacyKeywords,
+	"communities:check": async () =>
+		(await import("./commands/communities-check.ts")).communitiesCheck,
 };
 
 export function printHelp(log: Pick<typeof console, "log"> = console) {
@@ -121,6 +124,9 @@ export function printHelp(log: Pick<typeof console, "log"> = console) {
 	log.log("  import:legacy-keywords [--dry-run] [--report-dir <ruta>]");
 	log.log(
 		"                    Asigna palabras del catálogo a las etiquetas de origen, ver ADR-0042",
+	);
+	log.log(
+		"  communities:check  Lista las comunidades publicadas sin administrador activo y falla si hay alguna (#493)",
 	);
 }
 
