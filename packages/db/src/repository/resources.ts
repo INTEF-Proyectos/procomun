@@ -596,21 +596,23 @@ export async function updateResource(
 		educationalAreas?.map((area) => area.categoryId),
 	);
 	const { keywordIds } = data as { keywordIds?: unknown };
-	if (keywordIds !== undefined) {
-		await setResourceCatalogKeywords(db, id, keywordIds);
-	}
 
 	// Evita un UPDATE vacío si el cuerpo solo traía claves sensibles filtradas.
 	if (
 		Object.keys(safe).length === 0 &&
 		!educationalAreas &&
 		!knowledgeAreaIds &&
-		!professionalFamilyIds
+		!professionalFamilyIds &&
+		keywordIds === undefined
 	) {
 		return;
 	}
 
 	await db.transaction(async (tx: DrizzleDB) => {
+		const now = new Date();
+		// Revisión de #666: `content_changed_at` se anota en la misma escritura
+		// que los metadatos. `--mark-certified` nunca ve el cambio guardado sin
+		// la marca, así que no sella lo que acaba de editar un curator ajeno.
 		await tx
 			.update(resources)
 			.set({
@@ -618,9 +620,13 @@ export async function updateResource(
 				...("otherAuthors" in safe
 					? { otherAuthors: emptyToNull(safe.otherAuthors) }
 					: {}),
-				updatedAt: new Date(),
+				updatedAt: now,
+				contentChangedAt: now,
 			})
 			.where(and(eq(resources.id, id), isNull(resources.deletedAt)));
+		if (keywordIds !== undefined) {
+			await setResourceCatalogKeywords(tx, id, keywordIds);
+		}
 		if (educationalAreas) {
 			await replaceResourceEducationalAreas(tx, id, educationalAreas);
 		}
@@ -785,5 +791,13 @@ export async function createMediaItem(
 }
 
 export async function deleteMediaItem(db: DrizzleDB, id: string) {
-	await db.delete(mediaItems).where(eq(mediaItems.id, id));
+	// Revisión de #666: la marca de cambio va en la misma transacción que el
+	// borrado, para que `--mark-certified` no vea el adjunto borrado sin ella.
+	await db.transaction(async (tx: DrizzleDB) => {
+		const [item] = await tx
+			.delete(mediaItems)
+			.where(eq(mediaItems.id, id))
+			.returning({ resourceId: mediaItems.resourceId });
+		if (item) await markResourceContentChanged(tx, item.resourceId);
+	});
 }

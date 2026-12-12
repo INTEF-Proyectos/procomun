@@ -137,6 +137,7 @@ describe("adaptBrowser (#470)", () => {
 			"browser.close",
 			"on",
 		]);
+		expect(calls).toContainEqual(["on", "disconnected"]);
 		expect(listeners).toHaveLength(1);
 	});
 });

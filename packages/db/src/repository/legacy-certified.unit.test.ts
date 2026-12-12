@@ -3,11 +3,15 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import {
+	createMediaItem,
+	deleteMediaItem,
 	ensureUser,
 	importLegacyResourceWithElpx,
 	markLegacyResourceCertified,
 	markResourceContentChanged,
+	migrateKeywordsToTags,
 	revokeResourceValidation,
+	setResourceTagsByLabels,
 	unpublishUnreviewedLegacyResource,
 	updateEditorialStatus,
 	updateResource,
@@ -280,6 +284,181 @@ describe("sello de los importados con certified (#420)", () => {
 			);
 
 			expect(result).toEqual({ outcome: "edited", resourceId: id });
+		});
+
+		// #662: la elegibilidad se comprueba en el propio UPDATE. Una edición
+		// entre la lectura y la escritura deja el recurso sin sello.
+		test("no sella uno editado entre la lectura y la escritura", async () => {
+			const id = await imported("r1");
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"r1",
+				{
+					dryRun: false,
+					beforeWrite: async () => {
+						await updateResource(db, id, { title: "Editado a la vez" });
+						await markResourceContentChanged(db, id);
+					},
+				},
+			);
+
+			expect(result).toEqual({ outcome: "edited", resourceId: id });
+			expect((await row(id))?.validatedAt).toBeNull();
+		});
+
+		// Revisión de #666: la marca de cambio se guarda en la misma transacción
+		// que los metadatos. Antes quedaba un hueco en el que un curator ajeno
+		// (que conserva el sello al editar) dejaba sellado lo que acababa de
+		// cambiar.
+		test("no sella uno cuyos metadatos guardó un curator ajeno antes de anotar el cambio", async () => {
+			const id = await imported("r4");
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"r4",
+				{
+					dryRun: false,
+					// Solo el guardado de metadatos: la marca de la ruta aún no ha llegado.
+					beforeWrite: async () => {
+						await updateResource(db, id, { title: "Editado por un curator" });
+					},
+				},
+			);
+			// La ruta termina: anota el cambio y, como es un curator ajeno, no quita el sello.
+			await markResourceContentChanged(db, id);
+			await revokeResourceValidation(db, id, { createdBy: "curator-ajeno" });
+
+			expect(result).toEqual({ outcome: "edited", resourceId: id });
+			expect((await row(id))?.validatedAt).toBeNull();
+		});
+
+		// Revisión de #666 (segunda ronda): las etiquetas libres y el borrado de
+		// adjuntos tenían el mismo hueco que los metadatos.
+		test("no sella uno cuyas etiquetas guardó un curator ajeno antes de anotar el cambio", async () => {
+			const id = await imported("r6");
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"r6",
+				{
+					dryRun: false,
+					beforeWrite: async () => {
+						await setResourceTagsByLabels(db, id, ["etiqueta nueva"]);
+					},
+				},
+			);
+			await revokeResourceValidation(db, id, { createdBy: "curator-ajeno" });
+
+			expect(result).toEqual({ outcome: "edited", resourceId: id });
+			expect((await row(id))?.validatedAt).toBeNull();
+		});
+
+		test("no sella uno cuyo adjunto borró un curator ajeno antes de anotar el cambio", async () => {
+			const id = await imported("r7");
+			const { id: mediaId } = await createMediaItem(db, {
+				resourceId: id,
+				type: "file",
+				url: "/api/v1/uploads/m/content",
+			});
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"r7",
+				{
+					dryRun: false,
+					beforeWrite: async () => {
+						await deleteMediaItem(db, mediaId);
+					},
+				},
+			);
+			await revokeResourceValidation(db, id, { createdBy: "curator-ajeno" });
+
+			expect(result).toEqual({ outcome: "edited", resourceId: id });
+			expect((await row(id))?.validatedAt).toBeNull();
+		});
+
+		test("guardar los metadatos anota el cambio en la misma escritura", async () => {
+			const id = await imported("r5");
+
+			await updateResource(db, id, { title: "Nuevo título" });
+
+			expect((await row(id))?.contentChangedAt).toBeInstanceOf(Date);
+		});
+
+		// Revisión de #666 (tercera ronda): la pasada masiva de etiquetas no es
+		// una edición manual; si anotara el cambio, no se podría recuperar el
+		// sello legacy de lo que solo tenía las palabras clave importadas.
+		test("la pasada masiva de etiquetas no impide recuperar el sello legacy", async () => {
+			const input = legacyInput("r8");
+			const { resourceId: id } = await importLegacyResourceWithElpx(db, {
+				...input,
+				resource: { ...input.resource, keywords: "mates, ciencia" },
+			});
+
+			await migrateKeywordsToTags(db);
+			expect((await row(id))?.contentChangedAt).toBeNull();
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"r8",
+				{ dryRun: false },
+			);
+
+			expect(result).toEqual({ outcome: "marked", resourceId: id });
+			expect((await row(id))?.validationSource).toBe("legacy");
+		});
+
+		test("no cuenta como marcado uno que otro proceso selló antes", async () => {
+			const id = await imported("r2");
+			let firstSeal: Date | null | undefined;
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"r2",
+				{
+					dryRun: false,
+					beforeWrite: async () => {
+						await markLegacyResourceCertified(db, "legacy-procomun", "r2", {
+							dryRun: false,
+						});
+						firstSeal = (await row(id))?.validatedAt;
+					},
+				},
+			);
+
+			expect(result).toEqual({ outcome: "already_validated", resourceId: id });
+			expect((await row(id))?.validatedAt?.getTime()).toBe(
+				firstSeal?.getTime(),
+			);
+		});
+
+		test("no sella uno que pasó a borrador entre la lectura y la escritura", async () => {
+			const id = await imported("r3");
+
+			const result = await markLegacyResourceCertified(
+				db,
+				"legacy-procomun",
+				"r3",
+				{
+					dryRun: false,
+					beforeWrite: async () => {
+						await db
+							.update(schema.resources)
+							.set({ editorialStatus: "draft" })
+							.where(eq(schema.resources.id, id));
+					},
+				},
+			);
+
+			expect(result).toEqual({ outcome: "not_published", resourceId: id });
+			expect((await row(id))?.validatedAt).toBeNull();
 		});
 
 		test("--fix-published quita el sello al pasar a borrador", async () => {
