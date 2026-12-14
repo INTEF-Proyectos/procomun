@@ -545,10 +545,7 @@ export async function importLegacyCommunity(
 		try {
 			return await importLegacyCommunityOnce(db, community, options);
 		} catch (error) {
-			if (
-				!(error instanceof ConcurrentLegacyCommunityImport) ||
-				attempt >= 2
-			) {
+			if (!(error instanceof ConcurrentLegacyCommunityImport) || attempt >= 2) {
 				throw error;
 			}
 		}
