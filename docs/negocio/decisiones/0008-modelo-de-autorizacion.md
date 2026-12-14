@@ -240,3 +240,16 @@ Una cuenta bloqueada o dada de baja no actúa, porque pierde sus sesiones, y dej
 **Implementación.** `packages/db/src/community-access.ts`, compartido por la API y la interfaz. Las rutas `apps/api/src/routes/communities.ts` y `apps/api/src/routes/admin/communities.ts` llaman a estas funciones antes de cada acción. `/api/admin/communities` exige además `requireRole("admin")`.
 
 **Validación.** `packages/db/src/community-access.unit.test.ts` prueba cada actor con cada estado y modalidad. `apps/api/src/routes/communities.unit.test.ts` y `apps/api/src/routes/admin/communities.unit.test.ts` prueban las llamadas directas a la API que intentan saltarse la aprobación o ver contenido privado.
+
+### Ampliación 2026-12-09 — solicitudes de ingreso e invitaciones (#493, F3)
+
+Mismo criterio: pertenencia, no rol global. Un `curator` sin pertenencia no decide nada.
+
+| Función | Devuelve `true` |
+|---|---|
+| `canDecideJoinRequest` | Gestiona la comunidad (`canManageCommunity`) y está en `draft` o `published`. Un miembro no |
+| `canInviteToCommunity` | Lo anterior, o es miembro y la comunidad está publicada (Q-4) |
+| `canViewCommunityInvitations` | Igual que `canDecideJoinRequest`. Es lo único que muestra correos: los de las invitaciones pendientes |
+| `canRevokeCommunityInvitation` | Gestiona la comunidad, o envió esa invitación |
+
+Responder a una invitación no depende de una función de permisos sino de R-6: la cuenta está activa y su correo coincide y está verificado. Lo comprueba una sola consulta del repositorio (`community-invitations.ts`), compartida por el enlace y por «Mis comunidades».
