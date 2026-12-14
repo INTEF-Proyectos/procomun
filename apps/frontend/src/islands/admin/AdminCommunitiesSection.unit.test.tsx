@@ -1,0 +1,98 @@
+import { describe, expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { ReviewCommunity } from "../../lib/community-api.ts";
+import { ROLE_LEVELS } from "../../lib/shared-utils.ts";
+import {
+	AdminCommunitiesSection,
+	communityColumns,
+	RejectForm,
+} from "./AdminCommunitiesSection.tsx";
+import { AdminTable } from "./AdminTable.tsx";
+import { SECTION_MIN_ROLE } from "./admin-sections.ts";
+
+const noop = () => {};
+const actions = {
+	busy: false,
+	onApprove: noop,
+	onStartReject: noop,
+	onStartAssign: noop,
+	onDelete: noop,
+};
+
+const community: ReviewCommunity = {
+	id: "c1",
+	slug: "docentes-fp",
+	title: "Docentes de FP",
+	description: "Compartimos recursos.",
+	coverImageUrl: null,
+	visibility: "private",
+	status: "pending",
+	createdAt: "2026-11-01T00:00:00.000Z",
+	publishedAt: null,
+	memberCount: 0,
+	resourceCount: 0,
+	admins: [],
+	createdBy: "u1",
+	createdByName: "Bea Solicitante",
+	rejectionReason: null,
+};
+
+function renderQueue(queue: "pending" | "without-admin", row = community) {
+	return renderToStaticMarkup(
+		<AdminTable
+			columns={communityColumns(queue, actions)}
+			data={[row]}
+			getKey={(item) => item.id}
+		/>,
+	);
+}
+
+describe("panel de comunidades (#493 F2)", () => {
+	test("solo el admin de la plataforma entra en la sección", () => {
+		expect(SECTION_MIN_ROLE.communities).toBe(ROLE_LEVELS.admin);
+	});
+
+	test("la cola de solicitudes permite aprobar, rechazar y borrar", () => {
+		const html = renderQueue("pending");
+		expect(html).toContain("Bea Solicitante");
+		expect(html).toContain('href="/comunidades/docentes-fp"');
+		expect(html).toContain('aria-label="Aprobar «Docentes de FP»"');
+		expect(html).toContain('aria-label="Rechazar «Docentes de FP»"');
+		expect(html).toContain('aria-label="Borrar «Docentes de FP»"');
+		// La modalidad se lee como texto.
+		expect(html).toContain("Privada");
+		expect(html).not.toContain("Asignar administrador");
+	});
+
+	test("la lista «Sin administrador» permite asignar y borrar", () => {
+		const html = renderQueue("without-admin", {
+			...community,
+			status: "draft",
+		});
+		expect(html).toContain(
+			'aria-label="Asignar administrador a «Docentes de FP»"',
+		);
+		expect(html).toContain("Borrador");
+		expect(html).not.toContain("Aprobar");
+	});
+
+	test("rechazar exige un motivo, con etiqueta propia", () => {
+		const html = renderToStaticMarkup(
+			<RejectForm
+				community={community}
+				busy={false}
+				onCancel={noop}
+				onReject={noop}
+			/>,
+		);
+		expect(html).toContain('for="community-reject-c1"');
+		expect(html).toContain("Motivo del rechazo de «Docentes de FP» *");
+		expect(html).toMatch(/<textarea[^>]*required=""/);
+	});
+
+	test("arranca en la cola de solicitudes", () => {
+		const html = renderToStaticMarkup(<AdminCommunitiesSection />);
+		expect(html).toContain('<h1 id="admin-communities-title">Comunidades</h1>');
+		expect(html).toMatch(/aria-pressed="true"[^>]*>Solicitudes de comunidad/);
+	});
+});
