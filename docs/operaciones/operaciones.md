@@ -194,14 +194,19 @@ WHERE p.thumbnail_file = '<fichero>';
 
 ## Mantenimiento automático de recursos y cuentas (2026-12-14, #664)
 
-Una pasada diaria de madrugada, después de las invitaciones de comunidades:
+Dos formas de ejecutarlo, con la misma lógica y el mismo bloqueo en base de datos:
+
+- **Programador diario en la API** (recomendado): con `MAINTENANCE_SCHEDULER_ENABLED=true`, la API ejecuta la pasada a la hora configurada (`MAINTENANCE_SCHEDULER_HOUR_UTC`, por defecto 02:00 UTC). Varias réplicas pueden tenerlo activo: el índice único parcial de `maintenance_runs` garantiza una sola pasada destructiva a la vez. Un fallo se reintenta tras `MAINTENANCE_SCHEDULER_RETRY_MINUTES` (30) hasta `MAINTENANCE_SCHEDULER_MAX_RETRIES` (3). Está **apagado por defecto**: no se activa en el despliegue sin una decisión explícita.
+- **Cron externo o a mano**:
 
 ```cron
 15 3 * * *  cd /ruta/a/procomun && bun run cli maintenance:run >> /var/log/procomun-maintenance.log 2>&1
 ```
 
-- Retira los recursos publicados sin visitas en 12 meses (aviso al titular), elimina los borradores vencidos y purga los registros de baja fuera de retención.
+- Retira los recursos publicados sin visitas en 12 meses (aviso al titular), purga físicamente los borradores vencidos y los registros de baja fuera de retención.
+- La eliminación de un recurso borra todos sus datos asociados (versiones, ficheros, valoraciones, favoritos, etiquetas, colecciones y comunidades) y conserva solo una línea de auditoría con identificador, motivo y fecha. Los ficheros compartidos (miniaturas por hash, extracciones reutilizadas) no se borran mientras otra fila los referencie. El borrado de base y el de ficheros se recupera en la pasada siguiente si falla a medias (`maintenance_resource_purges`).
 - La baja de cuentas inactivas solo se ejecuta si un administrador la activa en el panel (por defecto está desactivada). Cuando se activa, avisa por correo 30 días antes y solo da de baja al vencer, tras revalidar la cuenta.
+- Los datos personales de cualquier cuenta con baja lógica se suprimen 30 días después de la baja (ADR-0051), la haya hecho quien la haya hecho.
 - `bun run cli maintenance:run --dry-run` cuenta candidatos sin cambiar nada ni enviar correos.
 - La puesta en producción de referencia se configura en el panel (`maintenance_launch_date`) o con `PRODUCTION_LAUNCH_DATE`. Sin ella no se retira nada por inactividad.
-- Cada pasada deja un registro en `maintenance_runs` con recuentos, sin nombres ni correos. Una sola pasada a la vez; una caída se marca abandonada a las 6 horas.
+- Cada pasada deja un registro en `maintenance_runs` con recuentos, sin nombres ni correos. Una sola pasada a la vez; una caída se marca abandonada a las 6 horas sin latido, y una pasada abandonada ya no puede seguir purgando ni dando de baja.

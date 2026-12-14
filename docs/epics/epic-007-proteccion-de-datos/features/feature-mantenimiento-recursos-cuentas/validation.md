@@ -44,3 +44,28 @@ Ninguna prueba toca datos reales: se usa PGlite en memoria y un transporte de co
 | Un acceso tardío no repuebla `last_login_at` de una baja | `packages/db/src/repository/maintenance-race.integration.test.ts` (PostgreSQL 17) |
 
 Nota (2026-12-14): la prueba de «aviso único e idempotente» cubre la secuencia normal (una pasada, sin fallos). No cubre exactly-once: con SMTP, si se pierde la marca después de entregar, el aviso se reenvía (entrega al menos una vez; ver `design.md`).
+
+## Segunda entrega: purga física, datos de cuenta, concurrencia y programador (2026-12-14)
+
+| Caso | Prueba |
+| --- | --- |
+| Borrado completo del recurso y de sus versiones, ficheros, valoraciones, favoritos, etiquetas, colecciones y comunidades | `packages/db/src/repository/resource-purge.unit.test.ts` (PGlite) |
+| Se conservan los recursos, colecciones, comunidades y etiquetas no relacionados; el contador de la etiqueta se recalcula | `resource-purge.unit.test.ts` |
+| No se purga si se republicó, si no hay aviso o si no venció el plazo | `resource-purge.unit.test.ts` y `maintenance.unit.test.ts` |
+| El diario de purga pendiente se completa y se puede reintentar tras un fallo | `resource-purge.unit.test.ts`, `apps/api/src/maintenance/service.unit.test.ts` |
+| Un fallo de almacenamiento deja la purga pendiente y la pasada siguiente la reanuda | `apps/api/src/maintenance/service.unit.test.ts` |
+| La simulación no purga ni deja diario | `apps/api/src/maintenance/service.unit.test.ts` |
+| Una miniatura compartida no se borra hasta la última referencia | `apps/api/src/maintenance/storage.unit.test.ts` |
+| No se borra una extracción aún referenciada por otro proyecto | `storage.unit.test.ts` |
+| Un fallo parcial de ficheros se reintenta y es idempotente | `storage.unit.test.ts` |
+| Se suprimen los datos personales de la cuenta y la propiedad pasa a la cuenta de sistema | `packages/db/src/repository/users.unit.test.ts` |
+| La purga de datos personales espera 30 días y es idempotente | `users.unit.test.ts` |
+| Una primera visita sin fila de contador cancela la retirada | `packages/db/src/repository/maintenance-race.integration.test.ts` (PostgreSQL 17) |
+| Una pasada viva más de 6 h no se marca abandonada | `maintenance-race.integration.test.ts` (PostgreSQL 17) |
+| Una pasada abandonada no sigue purgando ni dando de baja | `maintenance-race.integration.test.ts` (PostgreSQL 17) |
+| La purga no borra un recurso republicado mientras espera el bloqueo | `maintenance-race.integration.test.ts` (PostgreSQL 17) |
+| No se envía el aviso de retirada si se republicó antes del bloqueo | `maintenance-race.integration.test.ts` (PostgreSQL 17) |
+| No se envía el aviso de baja si la cuenta vuelve a entrar antes del bloqueo | `maintenance-race.integration.test.ts` (PostgreSQL 17) |
+| Programador: apagado por defecto, franja diaria, reintentos con límite, sin solaparse y con apagado seguro | `apps/api/src/maintenance/scheduler.unit.test.ts` |
+
+Las pruebas de concurrencia necesitan `TEST_DATABASE_URL` (PostgreSQL 17); sin ella se saltan. Ninguna toca datos reales.

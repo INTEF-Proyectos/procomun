@@ -142,7 +142,9 @@ bun run --filter '@procomun/cli' cli -- communities:expire-invitations
 
 ### Mantenimiento automático de recursos y cuentas
 
-Retira los recursos publicados sin visitas válidas en 12 meses (aviso al titular), elimina los borradores vencidos y purga los registros de baja fuera de retención. La baja de cuentas inactivas sigue apagada hasta que un administrador la active en el panel; cuando lo está, avisa por correo 30 días antes. Conviene ejecutarlo a diario desde el cron (ver `docs/operaciones/operaciones.md`).
+Retira los recursos publicados sin visitas válidas en 12 meses (aviso al titular), purga físicamente los borradores vencidos y los registros de baja fuera de retención, y suprime los datos personales de las cuentas con baja lógica pasados 30 días. La baja de cuentas inactivas sigue apagada hasta que un administrador la active en el panel; cuando lo está, avisa por correo 30 días antes.
+
+Se puede ejecutar a diario con el programador de la API (`MAINTENANCE_SCHEDULER_ENABLED=true`, apagado por defecto) o desde el cron con el CLI (ver `docs/operaciones/operaciones.md`).
 
 ```sh
 bun run --filter '@procomun/cli' cli -- maintenance:run --dry-run

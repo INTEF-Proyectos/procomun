@@ -6278,3 +6278,21 @@ tasks:
     status: In Progress
     related: ["ADR-0056"]
     notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
+  T-2026-12-14-15530060:
+    date: 2026-12-14
+    agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion + devops-sre"
+    task: "Mantenimiento #664: purga física, datos de cuenta, concurrencia y programador"
+    status: In Progress
+    related: ["#664", "#737", "ADR-0051", "ADR-0044"]
+    notes: >
+      Segunda entrega del mantenimiento. La eliminación de recursos ya es física:
+      borra versiones, ficheros, valoraciones, favoritos, etiquetas, colecciones y
+      comunidades, conserva solo el registro mínimo (id, motivo y fecha) y
+      recalcula contadores. Diario maintenance_resource_purges (0048) para
+      recuperar fallos parciales; los ficheros compartidos no se borran mientras
+      otra fila los referencie. La baja de cuentas suprime a los 30 días todos los
+      datos personales inventariados (no solo las bajas del mantenimiento) y
+      conserva la propiedad en una cuenta de sistema. Carreras cerradas:
+      primera visita sin contador, pasada viva más de 6 h y pasada abandonada,
+      aviso tras republicación o acceso, y verificación de propiedad. Programador
+      diario en la API, apagado por defecto. Sin purgas reales de producción.

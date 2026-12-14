@@ -88,3 +88,43 @@ Comportamiento real:
 - También se envía el correo si el recurso se republica o la cuenta vuelve a entrar entre la selección y el envío. En el recurso, la marca no se pone (la republicación borra las marcas); en la cuenta, la baja posterior revalida y no se ejecuta.
 - Lo que mitiga el sistema: la marca va después del envío, el aviso único por recurso y por cuenta (fila única y condición `notified_at IS NULL`), el reenvío va al mismo destinatario y ninguna acción destructiva depende de la entrega: la eliminación exige la marca y la baja de cuenta se revalida bajo bloqueo.
 - Lo que no mitiga: el duplicado en el buzón. Para exactly-once haría falta un transporte con idempotencia o un buzón de salida con identificador estable de mensaje, fuera del alcance de esta entrega.
+
+## Purga física, datos de cuenta, concurrencia y programación (2026-12-14, segunda entrega)
+
+Esta sección sustituye lo que las anteriores dejaban como pendiente.
+
+### Purga física de recursos (decisión aceptada en #664)
+
+- **Qué se borra.** El recurso entero y todo lo que cuelga de él: versiones, proyectos elpx y sus extracciones, sesiones de subida y sus ficheros, miniaturas, valoraciones, favoritos, etiquetas (`resource_tags`), presencia en colecciones y comunidades, visitas, descargas, denuncias y eventos de actividad. Las claves ajenas se recorrieron en una base PostgreSQL 17 real: la única con `RESTRICT` es `resource_versions.elpx_project_id`, así que las versiones se borran antes que los proyectos elpx.
+- **Qué queda.** Una fila de `maintenance_resource_purges` con identificador del recurso, motivo y fecha (y las fechas de la purga de ficheros). Sin nombres, correos ni contenido. Es el registro mínimo aprobado.
+- **Ficheros.** La transacción de base de datos guarda en el diario las referencias de almacenamiento (ids de subida, rutas de extracción y miniaturas) y borra los datos. Después, la API retira los ficheros y cierra el diario. Si el proceso cae entre medias, la pasada siguiente reanuda lo pendiente: `unlink`/`rm` de lo que ya no está no falla.
+- **Almacenamiento compartido.** Antes de borrar una miniatura se comprueba que no la referencien otros recursos, proyectos elpx, colecciones o comunidades; las extracciones se comprueban contra el resto de proyectos. Las miniaturas se guardan por hash de contenido y pueden ser compartidas.
+- **Contadores.** Los `tags.usage_count` de las etiquetas del recurso se recalculan en la misma transacción.
+- **Revalidación.** Bajo `SELECT … FOR UPDATE` del recurso se vuelven a comprobar estado, retirada, aviso y plazo justo antes del borrado irreversible; una republicación concurrente espera al bloqueo y, si llega antes, cancela la purga.
+- **Resto de flujos.** La baja lógica de la administración y de la API se mantiene; solo el mantenimiento purga físicamente.
+
+### Inventario de datos personales tras la baja (ADR-0051)
+
+Se suprime en la baja (ya implementado): correo, nombre, imagen, último acceso, credenciales, sesiones (con IP y agente de usuario), perfil importado, tokens de API, valoraciones, favoritos, puntuaciones de colecciones, actividad, descargas asociadas, membresías y solicitudes de comunidad, invitaciones pendientes dirigidas a su correo (se revocan y se borran correo y token) y tokens de verificación ligados a su correo. La propiedad de recursos y colecciones conservados pasa a la cuenta de sistema (`SYSTEM_ACCOUNT_USER_ID`), y las referencias opcionales (curator asignado, sello, versiones, denuncias, comunidades, etiquetas, áreas) quedan sin vínculo.
+
+Se conserva por integridad o por mandato legal, sin datos identificativos directos: la fila lápida de `user` (id interno, rol, idioma, fechas, estado), el registro de `account_removals` (id interno, fechas, origen, expediente y elección, 3 años) y los registros de auditoría de la API (`api_access_logs`, con IP y agente de usuario) mientras la política institucional fije su retención.
+
+Pendiente de decisión institucional: plazo de retención de `api_access_logs` (IP y agente de usuario con finalidad de auditoría ENS) y qué hacer con los avisos de recursos cuyo titular ya no tiene correo entregable.
+
+También se purgan los datos personales de cualquier cuenta con baja lógica a los 30 días (retención de ADR-0051), no solo las dadas de baja por el mantenimiento, y se purgan físicamente sus recursos no publicados («se borra siempre todo lo que no está publicado», ADR-0051).
+
+### Concurrencia
+
+- **Primera visita sin fila de contador.** `recordResourceView` bloquea la fila del recurso (`FOR SHARE`) antes de tocar el contador. La retirada bloquea el recurso (`FOR UPDATE`) y después el contador: mismo orden, así que una primera visita a medio confirmar también cancela la retirada. Probado en PostgreSQL 17 con una puerta en el `INSERT` del contador.
+- **Pasada viva más de 6 h.** El latido se renueva por elemento destructivo, y cada transacción destructiva vuelve a comprobar que la pasada sigue siendo la dueña (`maintenance_runs` bajo bloqueo). Una pasada abandonada ya no purga ni da de baja. Residual: un elemento concreto ya empezado antes de la marca de abandono puede terminar; no se empieza ninguno nuevo.
+- **Aviso de retirada tras republicar.** El correo se envía dentro de la transacción que bloquea el recurso y revalida que sigue retirado y sin aviso; una republicación concurrente espera y, si llega antes, no se envía.
+- **Aviso a cuenta no elegible.** Igual, con la fila de la cuenta bloqueada y la elegibilidad revalidada dentro de la transacción.
+- **Verificación de propiedad antes de acciones irreversibles.** La purga de recursos y la baja de cuentas reciben el identificador de la pasada y abortan con `MaintenanceLeaseLostError` si ya no es la dueña.
+
+### Avisos
+
+La entrega sigue siendo **al menos una vez** (SMTP no da idempotencia). Un titular sin correo entregable (cuenta dada de baja, correo lápida) se cuenta como no entregable y no se elimina su recurso: no se borra lo que su titular no puede saber que va a perderse. Los avisos se pagan por cursor, sin repetir filas dentro de una pasada. El plazo de 90 días se cuenta desde la retirada o desde el aviso, el que sea posterior.
+
+### Programación automática
+
+`MAINTENANCE_SCHEDULER_ENABLED=true` arranca el programador diario en la API (`maintenance/scheduler.ts`), con hora UTC, reintentos y simulación configurables. Está apagado por defecto. Varias réplicas se coordinan por el bloqueo de `maintenance_runs`; el programador no arranca en `NODE_ENV=test`. El CLI `maintenance:run` sigue disponible para cron o ejecución manual.
