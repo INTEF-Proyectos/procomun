@@ -6162,3 +6162,10 @@ tasks:
       catálogo Paraglide propio de la API (asunto y cuerpo en es, en, ca, gl,
       eu, con español de respaldo). La recuperación conserva la misma
       respuesta y el envío sin esperar al SMTP. Pendiente de revisión y mezcla.
+  T-2026-12-14-08555236:
+    date: 2026-12-14
+    agent: "devops-sre"
+    task: "Actualizaciones nativas de Bun sin pull_request_target"
+    status: In Progress
+    related: ["ADR-0056"]
+    notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
