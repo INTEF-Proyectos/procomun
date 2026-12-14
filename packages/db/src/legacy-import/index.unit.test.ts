@@ -17,4 +17,9 @@ describe("legacy-import barrel", () => {
 			"function",
 		);
 	});
+
+	it("re-exports the community mapper (#495)", () => {
+		expect(typeof legacyImport.mapLegacyCommunity).toBe("function");
+		expect(typeof legacyImport.parseLegacyCommunityContent).toBe("function");
+	});
 });

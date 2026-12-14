@@ -1,0 +1,162 @@
+[
+	{
+		"id": 328,
+		"label": "Profesorado sintético de Religión",
+		"type": "community_private",
+		"published": 1,
+		"description": "Punto de encuentro &amp; difusión del conocimiento educativo.\n",
+		"idElasticSearch": "1600000000328",
+		"miembros": "-",
+		"admins": {
+			"81001": "docente.81001@ejemplo.es"
+		},
+		"odes": "[71001: es_sintetico_ode_1], [71002: es_sintetico_ode_2], [71003: es_sintetico_ode_3]",
+		"posts": "-",
+		"urlDrupal": ["/comunidades/328"],
+		"metadata": {
+			"id": "1600000000328",
+			"idDrupal": "328",
+			"type": "COMMUNITY",
+			"published": 0,
+			"communityDate": "2021-11-25T12:12:41Z",
+			"labelsStr": [],
+			"certified": "0"
+		}
+	},
+	{
+		"id": 520,
+		"label": "Comunidad sintética en el extranjero",
+		"type": "community",
+		"published": 0,
+		"description": "<p>Español como lengua extranjera</p>\r\n",
+		"idElasticSearch": "1600000000520",
+		"miembros": {
+			"81002": "docente.81002@ejemplo.es"
+		},
+		"admins": {
+			"81002": "docente.81002@ejemplo.es"
+		},
+		"odes": "-",
+		"posts": "-",
+		"urlDrupal": ["/comunidades/520"],
+		"metadata": {
+			"id": "1600000000520",
+			"idDrupal": "520",
+			"type": "COMMUNITY",
+			"published": 0,
+			"communityDate": "2021-11-25T12:12:41Z",
+			"labelsStr": ["ELE", "español"],
+			"certified": "0"
+		}
+	},
+	{
+		"id": 607,
+		"label": "Concurso sintético de buenas prácticas",
+		"type": "community",
+		"published": 1,
+		"description": "<p>Concurso de <strong>buenas prácticas</strong> con videojuegos en el aula «BWG».</p>\r\n<p>Bases: ver web</p>",
+		"idElasticSearch": "1600000000607",
+		"miembros": {
+			"82001": "docente.82001@ejemplo.es",
+			"82002": "docente.82002@ejemplo.es",
+			"82003": "docente.82003@ejemplo.es",
+			"82004": "docente.82004@ejemplo.es",
+			"82005": "docente.82005@ejemplo.es",
+			"82006": "docente.82006@ejemplo.es",
+			"82007": "docente.82007@ejemplo.es",
+			"82008": "docente.82008@ejemplo.es",
+			"82009": "docente.82009@ejemplo.es",
+			"82010": "docente.82010@ejemplo.es",
+			"82011": "docente.82011@ejemplo.es",
+			"82012": "docente.82012@ejemplo.es",
+			"82013": "docente.82013@ejemplo.es",
+			"82014": "docente.82014@ejemplo.es",
+			"82015": "docente.82015@ejemplo.es",
+			"82016": "docente.82016@ejemplo.es",
+			"82017": "docente.82017@ejemplo.es",
+			"82018": "docente.82018@ejemplo.es",
+			"82019": "docente.82019@ejemplo.es",
+			"82020": "docente.82020@ejemplo.es",
+			"82021": "docente.82021@ejemplo.es",
+			"82022": "docente.82022@ejemplo.es",
+			"82023": "docente.82023@ejemplo.es",
+			"82024": "docente.82024@ejemplo.es",
+			"82025": "docente.82025@ejemplo.es"
+		},
+		"admins": {
+			"82100": "docente.82100@ejemplo.es"
+		},
+		"odes": "-",
+		"posts": "[72001: 1700000000001], [72002: 1700000000002], [72003: 1700000000003], [72004: 1700000000004], [72005: 1700000000005]",
+		"urlDrupal": ["/comunidades/607"],
+		"metadata": {
+			"id": "1600000000607",
+			"idDrupal": "607",
+			"type": "COMMUNITY",
+			"published": 0,
+			"communityDate": "2021-11-25T12:12:41Z",
+			"labelsStr": ["concurso", "videojuegos", "\"educación\""],
+			"certified": "0",
+			"communityAdminSupsStr": [
+				"supervisor.0@ejemplo.es",
+				"supervisor.1@ejemplo.es",
+				"supervisor.2@ejemplo.es"
+			],
+			"publicatorStr": "Nombre Inventado"
+		}
+	},
+	{
+		"id": 654,
+		"label": "Comunidad sintética de salud",
+		"type": "community",
+		"published": 1,
+		"description": "<p>Salut i malalties rares</p>",
+		"idElasticSearch": "1600000000654",
+		"miembros": {
+			"83001": "docente.83001@ejemplo.es",
+			"83002": "docente.83002@ejemplo.es",
+			"83003": "docente.83003@ejemplo.es"
+		},
+		"admins": {
+			"83001": "docente.83001@ejemplo.es"
+		},
+		"odes": "-",
+		"posts": "-",
+		"urlDrupal": ["/comunidades/654"],
+		"metadata": {
+			"id": "1600000000654",
+			"idDrupal": "654",
+			"type": "COMMUNITY",
+			"published": 0,
+			"communityDate": "2021-11-25T12:12:41Z",
+			"labelsStr": ["salut", "medicina"],
+			"certified": "0"
+		}
+	},
+	{
+		"id": 829,
+		"label": "Comunidad sintética de música",
+		"type": "community",
+		"published": 0,
+		"description": "<p>Comunidad de prueba</p>\r\n",
+		"idElasticSearch": "SinteticoES829",
+		"miembros": {
+			"84001": "docente.84001@ejemplo.es"
+		},
+		"admins": {
+			"84001": "docente.84001@ejemplo.es"
+		},
+		"odes": "-",
+		"posts": "[74001: SinteticoNoExportado01]",
+		"urlDrupal": ["/comunidades/829"],
+		"metadata": {
+			"id": "SinteticoES829",
+			"idDrupal": "829",
+			"type": "COMMUNITY",
+			"published": false,
+			"communityDate": "2021-11-25T12:12:41Z",
+			"labelsStr": ["Beethoven"],
+			"certified": "0"
+		}
+	}
+]
