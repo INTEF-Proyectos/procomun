@@ -224,6 +224,22 @@ describe("repositorio real", () => {
 		expect(errors).toEqual([]);
 		expect(yaml).toContain('package-ecosystem: "bun"');
 		expect(yaml).toContain("open-pull-requests-limit: 0");
+		const { updates } = Bun.YAML.parse(yaml) as {
+			updates: Array<{
+				"package-ecosystem": string;
+				directory: string;
+				schedule: { interval: string };
+			}>;
+		};
+		for (const directory of ["/", "/tools/mutation"]) {
+			expect(updates).toContainEqual(
+				expect.objectContaining({
+					"package-ecosystem": "bun",
+					directory,
+					schedule: expect.objectContaining({ interval: "daily" }),
+				}),
+			);
+		}
 	});
 
 	test("el monorepo conserva workspaces separados y un único bun.lock", () => {
