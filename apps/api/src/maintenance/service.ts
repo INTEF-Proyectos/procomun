@@ -120,12 +120,14 @@ function limitFor(context: Context): number {
  */
 async function withdrawInactiveResources(context: Context): Promise<void> {
 	const { db, now, launchDate, counts } = context;
+	let offset = 0;
 	while (true) {
 		if (!(await leaseAlive(context))) return;
 		const rows = await repo.listInactivePublishedResources(db, {
 			now,
 			launchDate,
 			limit: limitFor(context),
+			offset,
 		});
 		if (rows.length === 0) return;
 		for (const row of rows) {
@@ -141,7 +143,13 @@ async function withdrawInactiveResources(context: Context): Promise<void> {
 			if (withdrawn) counts.withdrawn += 1;
 			else counts.skipped += 1;
 		}
-		if (context.dryRun || rows.length < context.batchSize) return;
+		if (context.dryRun) {
+			// En simulación nada se muta: se avanza la página para contar todo.
+			offset += rows.length;
+			if (rows.length < limitFor(context)) return;
+			continue;
+		}
+		if (rows.length < context.batchSize) return;
 	}
 }
 
@@ -152,9 +160,14 @@ async function withdrawInactiveResources(context: Context): Promise<void> {
  */
 async function sendWithdrawalNotices(context: Context): Promise<void> {
 	const { db, email, now, env, counts } = context;
+	let offset = 0;
 	while (true) {
 		if (!(await leaseAlive(context))) return;
-		const rows = await repo.listPendingWithdrawalNotices(db, limitFor(context));
+		const rows = await repo.listPendingWithdrawalNotices(
+			db,
+			limitFor(context),
+			offset,
+		);
 		if (rows.length === 0) return;
 		let notified = 0;
 		for (const row of rows) {
@@ -183,8 +196,12 @@ async function sendWithdrawalNotices(context: Context): Promise<void> {
 				logEmailError("retirada de recurso", error);
 			}
 		}
-		if (context.dryRun || rows.length < context.batchSize || notified === 0)
-			return;
+		if (context.dryRun) {
+			offset += rows.length;
+			if (rows.length < limitFor(context)) return;
+			continue;
+		}
+		if (rows.length < context.batchSize || notified === 0) return;
 	}
 }
 
@@ -212,11 +229,13 @@ async function deleteExpiredDrafts(context: Context): Promise<void> {
 		},
 	];
 	for (const step of steps) {
+		let offset = 0;
 		while (true) {
 			if (!(await leaseAlive(context))) return;
 			const rows = await step.list(db, {
 				now,
 				limit: limitFor(context),
+				offset,
 			});
 			if (rows.length === 0) break;
 			for (const row of rows) {
@@ -236,7 +255,12 @@ async function deleteExpiredDrafts(context: Context): Promise<void> {
 					counts.skipped += 1;
 				}
 			}
-			if (context.dryRun || rows.length < context.batchSize) break;
+			if (context.dryRun) {
+				offset += rows.length;
+				if (rows.length < limitFor(context)) break;
+				continue;
+			}
+			if (rows.length < context.batchSize) break;
 		}
 	}
 }
@@ -269,12 +293,14 @@ function logEmailError(step: string, error: unknown): void {
  */
 async function sendAccountRemovalNotices(context: Context): Promise<void> {
 	const { db, email, now, launchDate, env, counts } = context;
+	let offset = 0;
 	while (true) {
 		if (!(await leaseAlive(context))) return;
 		const rows = await repo.listAccountRemovalNoticeCandidates(db, {
 			now,
 			launchDate,
 			limit: limitFor(context),
+			offset,
 		});
 		if (rows.length === 0) return;
 		let noticed = 0;
@@ -308,19 +334,25 @@ async function sendAccountRemovalNotices(context: Context): Promise<void> {
 				logEmailError("aviso de baja de cuenta", error);
 			}
 		}
-		if (context.dryRun || rows.length < context.batchSize || noticed === 0)
-			return;
+		if (context.dryRun) {
+			offset += rows.length;
+			if (rows.length < limitFor(context)) return;
+			continue;
+		}
+		if (rows.length < context.batchSize || noticed === 0) return;
 	}
 }
 
 /** Bajas anunciadas cuyo plazo venció: se revalida todo antes de ejecutar. */
 async function removeDueAccounts(context: Context): Promise<void> {
 	const { db, now, launchDate, counts } = context;
+	let offset = 0;
 	while (true) {
 		if (!(await leaseAlive(context))) return;
 		const userIds = await repo.listDueAccountRemovals(db, {
 			now,
 			limit: limitFor(context),
+			offset,
 		});
 		if (userIds.length === 0) return;
 		let resolved = 0;
@@ -344,8 +376,12 @@ async function removeDueAccounts(context: Context): Promise<void> {
 				counts.skipped += 1;
 			}
 		}
-		if (context.dryRun || userIds.length < context.batchSize || resolved === 0)
-			return;
+		if (context.dryRun) {
+			offset += userIds.length;
+			if (userIds.length < limitFor(context)) return;
+			continue;
+		}
+		if (userIds.length < context.batchSize || resolved === 0) return;
 	}
 }
 

@@ -315,6 +315,34 @@ describe("ejecución del mantenimiento (#664)", () => {
 		expect(email.messages).toHaveLength(0);
 	});
 
+	test("la simulación con más de 10.000 candidatos no se corta", async () => {
+		await client.exec(`
+			INSERT INTO resources (id, slug, title, description, license, resource_type, editorial_status)
+			SELECT 'masiva-pub-' || i, 'masiva-pub-' || i, 'T' || i, 'D', 'cc-by', 'documento', 'published'
+			FROM generate_series(1, 10050) AS i;
+			INSERT INTO resources (id, slug, title, description, license, resource_type, editorial_status, created_at)
+			SELECT 'masiva-borrador-' || i, 'masiva-borrador-' || i, 'T' || i, 'D', 'cc-by', 'documento', 'draft', '2024-01-01T00:00:00Z'::timestamp
+			FROM generate_series(1, 10050) AS i;
+		`);
+		const report = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			dryRun: true,
+			settings: { launchDate: LAUNCH, accountRemovalEnabled: false },
+		});
+		expect(report.counts.withdrawn).toBe(10050);
+		expect(report.counts.neverPublishedDraftsDeleted).toBe(10050);
+		expect(email.messages).toHaveLength(0);
+		// La simulación no muta: siguen los 10.050 borradores.
+		expect(
+			await db
+				.select({ id: schema.resources.id })
+				.from(schema.resources)
+				.where(eq(schema.resources.editorialStatus, "draft")),
+		).toHaveLength(10050);
+	}, 120_000);
+
 	test("dos pasadas a la vez: la segunda no hace nada", async () => {
 		const runId = await repo.startMaintenanceRun(db, {
 			now: NOW,

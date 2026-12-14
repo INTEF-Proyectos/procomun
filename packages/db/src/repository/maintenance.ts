@@ -163,6 +163,8 @@ export async function listInactivePublishedResources(
 		now: Date;
 		launchDate: Date | null;
 		limit: number;
+		/** Solo en simulación: avanza la página sin mutar nada. */
+		offset?: number;
 		inactivityMonths?: number;
 	},
 ): Promise<MaintenanceResourceRow[]> {
@@ -193,7 +195,8 @@ export async function listInactivePublishedResources(
 			),
 		)
 		.orderBy(asc(resources.id))
-		.limit(input.limit);
+		.limit(input.limit)
+		.offset(input.offset ?? 0);
 }
 
 export type WithdrawalResult = {
@@ -304,6 +307,7 @@ export type MaintenanceNoticeRow = {
 export async function listPendingWithdrawalNotices(
 	db: DrizzleDB,
 	limit: number,
+	offset = 0,
 ): Promise<MaintenanceNoticeRow[]> {
 	const rows = await db
 		.select({
@@ -326,7 +330,8 @@ export async function listPendingWithdrawalNotices(
 			),
 		)
 		.orderBy(asc(resources.autoWithdrawnAt), asc(resources.id))
-		.limit(limit);
+		.limit(limit)
+		.offset(offset);
 	return rows.map((row) => ({
 		...row,
 		autoWithdrawnAt: row.autoWithdrawnAt as Date,
@@ -368,7 +373,7 @@ export type DraftDeletionRow = {
  */
 export async function listAutoWithdrawnDraftsForDeletion(
 	db: DrizzleDB,
-	input: { now: Date; limit: number; graceDays?: number },
+	input: { now: Date; limit: number; offset?: number; graceDays?: number },
 ): Promise<DraftDeletionRow[]> {
 	const cutoff = addDays(
 		input.now,
@@ -390,13 +395,14 @@ export async function listAutoWithdrawnDraftsForDeletion(
 			),
 		)
 		.orderBy(asc(resources.autoWithdrawnAt), asc(resources.id))
-		.limit(input.limit);
+		.limit(input.limit)
+		.offset(input.offset ?? 0);
 }
 
 /** Regla 3: borradores que nunca se publicaron y cumplen 90 días desde su alta. */
 export async function listNeverPublishedDraftsForDeletion(
 	db: DrizzleDB,
-	input: { now: Date; limit: number; graceDays?: number },
+	input: { now: Date; limit: number; offset?: number; graceDays?: number },
 ): Promise<DraftDeletionRow[]> {
 	const cutoff = addDays(
 		input.now,
@@ -415,7 +421,8 @@ export async function listNeverPublishedDraftsForDeletion(
 			),
 		)
 		.orderBy(asc(resources.createdAt), asc(resources.id))
-		.limit(input.limit);
+		.limit(input.limit)
+		.offset(input.offset ?? 0);
 }
 
 /**
@@ -490,6 +497,8 @@ export async function listAccountRemovalNoticeCandidates(
 		now: Date;
 		launchDate: Date | null;
 		limit: number;
+		/** Solo en simulación: avanza la página sin mutar nada. */
+		offset?: number;
 		inactivityMonths?: number;
 	},
 ): Promise<AccountNoticeCandidate[]> {
@@ -554,7 +563,7 @@ export async function getAccountRemovalNotice(db: DrizzleDB, userId: string) {
 /** Avisos cuyo plazo de 30 días ya venció. */
 export async function listDueAccountRemovals(
 	db: DrizzleDB,
-	input: { now: Date; limit: number },
+	input: { now: Date; limit: number; offset?: number },
 ): Promise<string[]> {
 	const rows = await db
 		.select({ userId: maintenanceAccountNotices.userId })
@@ -569,7 +578,8 @@ export async function listDueAccountRemovals(
 			asc(maintenanceAccountNotices.removeAfter),
 			asc(maintenanceAccountNotices.userId),
 		)
-		.limit(input.limit);
+		.limit(input.limit)
+		.offset(input.offset ?? 0);
 	return rows.map((row) => row.userId);
 }
 
