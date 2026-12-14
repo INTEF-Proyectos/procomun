@@ -276,6 +276,65 @@ describe("POST /api/admin/resources/bulk-status (#718)", () => {
 			(await bulkStatus(app, { ids: "x", status: "published" })).status,
 		).toBe(400);
 	});
+
+	// Regresión del merge con #496: el lote comparte el helper individual, así
+	// que también exige motivo al archivar y acota el motivo opcional.
+	test("archivar un publicado exige motivo y con él archiva", async () => {
+		const curator = await sessionUser("curator");
+		const published = await createResource(curator.id, {
+			editorialStatus: "published",
+		});
+		const app = appFor(curator);
+
+		const withoutReason = await bulkStatus(app, {
+			ids: [published.id],
+			status: "archived",
+		});
+		const bodyWithout = (await withoutReason.json()) as {
+			results: { ok: boolean; error?: string }[];
+			failed: number;
+		};
+		expect(bodyWithout.failed).toBe(1);
+		expect(bodyWithout.results[0]?.ok).toBe(false);
+		expect(bodyWithout.results[0]?.error).toBe("Validación fallida");
+		expect(await storedStatus(published.id)).toBe("published");
+
+		const withReason = await bulkStatus(app, {
+			ids: [published.id],
+			status: "archived",
+			reason: "Retirado por revisión editorial",
+		});
+		const bodyWith = (await withReason.json()) as { succeeded: number };
+		expect(bodyWith.succeeded).toBe(1);
+		expect(await storedStatus(published.id)).toBe("archived");
+	});
+
+	test("el motivo opcional de retirar de revisión se acota a 5000 caracteres", async () => {
+		const curator = await sessionUser("curator");
+		const inReview = await createResource(curator.id, {
+			editorialStatus: "review",
+		});
+		const app = appFor(curator);
+
+		const tooLong = await bulkStatus(app, {
+			ids: [inReview.id],
+			status: "draft",
+			reason: "x".repeat(5001),
+		});
+		const bodyTooLong = (await tooLong.json()) as {
+			results: { ok: boolean }[];
+		};
+		expect(bodyTooLong.results[0]?.ok).toBe(false);
+		expect(await storedStatus(inReview.id)).toBe("review");
+
+		const ok = await bulkStatus(app, {
+			ids: [inReview.id],
+			status: "draft",
+			reason: "x".repeat(5000),
+		});
+		expect(((await ok.json()) as { succeeded: number }).succeeded).toBe(1);
+		expect(await storedStatus(inReview.id)).toBe("draft");
+	});
 });
 
 describe("POST /api/admin/resources/bulk-delete (#718)", () => {
