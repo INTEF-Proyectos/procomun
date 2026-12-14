@@ -279,7 +279,9 @@ describe("HttpApiClient", () => {
 			ok: false,
 			error: "Bad credentials",
 		});
-		await expect(client.signInOidc()).resolves.toMatchObject({
+		await expect(
+			client.signInOidc("/comunidades/invitacion"),
+		).resolves.toMatchObject({
 			ok: true,
 			redirectUrl: "/admin",
 		});
@@ -304,6 +306,11 @@ describe("HttpApiClient", () => {
 		// apps/api/src/auth/oidc-sign-in.integration.test.ts (#527).
 		expect(getCall(calls, 5).url).toBe("/api/auth/sign-in/social");
 		expect(bodyAsJson(getCall(calls, 5))).toEqual({
+			provider: "oidc",
+			callbackURL: "/comunidades/invitacion",
+		});
+		// Sin destino (o con uno externo) se mantiene la vuelta de siempre.
+		expect(bodyAsJson(getCall(calls, 6))).toEqual({
 			provider: "oidc",
 			callbackURL: "/admin",
 		});

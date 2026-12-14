@@ -8,10 +8,10 @@
 		"test": "bun test"
 	},
 	"dependencies": {
-		"@electric-sql/pglite": "0.6.2",
+		"@electric-sql/pglite": "0.6.3",
 		"@procomun/db": "workspace:*",
 		"better-auth": "1.7.30",
 		"hono": "4.13.23",
-		"postgres": "4.2.0"
+		"postgres": "4.3.0"
 	}
 }
