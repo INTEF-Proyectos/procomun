@@ -479,3 +479,9 @@ ADR-0055:
     muertes en ambos; sin preload ni inPlace, 0 %). Se descarta porque muta
     los ficheros reales durante toda la campaña: un kill -9 o una edición
     simultánea dejan código mutado en el repositorio.
+ADR-0056:
+  title: "Actualizar bun.lock con Dependabot"
+  status: Propuesto
+  date: 2026-12-14
+  file: 0056-dependabot-bun-nativo.md
+  notes: "Actualiza la ADR-0040 y retira la sincronización privilegiada."

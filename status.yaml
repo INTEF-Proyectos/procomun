@@ -65,6 +65,14 @@ blocking_adrs:
     notes: "Todavía no documentada. ADR pendiente de formalización."
 
 tasks:
+  T-2026-12-14-09193255:
+    date: 2026-12-14
+    agent: "qa-validacion"
+    task: "Integrar main en la PR #692"
+    status: Done
+    related: ["#493", "#692", "#734"]
+    notes: "Integrado main conservando los cambios de F2 y las entradas de seguimiento de ambas ramas. El reintento con el alias nuevo sigue en #734."
+
 
   T-2026-10-21-07530473:
     date: 2026-10-21
@@ -6171,3 +6179,10 @@ tasks:
     status: In Progress
     related: ["#692"]
     notes: "Navegación móvil, contenido propio en la ficha y gestión paginada. Pendiente de revisión."
+  T-2026-12-14-08555236:
+    date: 2026-12-14
+    agent: "devops-sre"
+    task: "Actualizaciones nativas de Bun sin pull_request_target"
+    status: In Progress
+    related: ["ADR-0056"]
+    notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
