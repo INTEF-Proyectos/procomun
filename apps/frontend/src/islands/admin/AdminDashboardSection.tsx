@@ -233,40 +233,56 @@ function BadgeSettingsSection() {
 		badge_destacado_min_avg: "4.0",
 		badge_destacado_min_favorites: "3",
 	});
-	const [loaded, setLoaded] = useState(false);
+	// Sin una carga correcta no se puede guardar: si falla el GET, el formulario
+	// tendría los valores por defecto y guardarlos sobrescribiría los umbrales
+	// reales (#749).
+	const [loadState, setLoadState] = useState<"loading" | "ready" | "error">(
+		"loading",
+	);
+	const [reloadToken, setReloadToken] = useState(0);
 	const [saving, setSaving] = useState(false);
-	const [message, setMessage] = useState("");
+	const [message, setMessage] = useState<{
+		kind: "success" | "error";
+		text: string;
+	} | null>(null);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reloadToken fuerza a reintentar la carga.
 	useEffect(() => {
+		let cancelled = false;
+		setLoadState("loading");
 		void (async () => {
 			try {
 				const api = await getApiClient();
 				const all = await api.getSettings();
+				if (cancelled) return;
 				setSettings((prev) => ({ ...prev, ...all }));
+				setLoadState("ready");
 			} catch {
-				/* use defaults */
-			} finally {
-				setLoaded(true);
+				if (!cancelled) setLoadState("error");
 			}
 		})();
-	}, []);
+		return () => {
+			cancelled = true;
+		};
+	}, [reloadToken]);
 
 	async function handleSave() {
+		if (loadState !== "ready") return;
 		setSaving(true);
-		setMessage("");
+		setMessage(null);
 		try {
 			const api = await getApiClient();
 			await api.updateSettings(settings);
-			setMessage("Configuracion guardada");
-			setTimeout(() => setMessage(""), 3000);
+			setMessage({ kind: "success", text: "Configuracion guardada" });
+			setTimeout(() => setMessage(null), 3000);
 		} catch {
-			setMessage("Error al guardar");
+			setMessage({ kind: "error", text: "Error al guardar" });
 		} finally {
 			setSaving(false);
 		}
 	}
 
-	if (!loaded) return null;
+	const ready = loadState === "ready";
 
 	return (
 		<div style={{ marginTop: "2rem" }}>
@@ -295,6 +311,21 @@ function BadgeSettingsSection() {
 					tarjetas de recursos
 				</p>
 			</div>
+			{loadState === "error" && (
+				<p
+					role="alert"
+					style={{ margin: "0 0 1rem", color: "var(--color-error)" }}
+				>
+					No se pudo cargar la configuración de badges.{" "}
+					<button
+						type="button"
+						className="admin-dev-btn"
+						onClick={() => setReloadToken((token) => token + 1)}
+					>
+						Reintentar
+					</button>
+				</p>
+			)}
 			<div
 				className="admin-dev-tools"
 				style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}
@@ -313,6 +344,7 @@ function BadgeSettingsSection() {
 						onChange={(e) =>
 							setSettings({ ...settings, badge_novedad_days: e.target.value })
 						}
+						disabled={!ready}
 						min="1"
 						max="365"
 						style={{ width: "100%" }}
@@ -335,6 +367,7 @@ function BadgeSettingsSection() {
 								badge_destacado_min_ratings: e.target.value,
 							})
 						}
+						disabled={!ready}
 						min="1"
 						max="100"
 						style={{ width: "100%" }}
@@ -355,6 +388,7 @@ function BadgeSettingsSection() {
 								badge_destacado_min_avg: e.target.value,
 							})
 						}
+						disabled={!ready}
 						min="1"
 						max="5"
 						step="0.1"
@@ -378,6 +412,7 @@ function BadgeSettingsSection() {
 								badge_destacado_min_favorites: e.target.value,
 							})
 						}
+						disabled={!ready}
 						min="1"
 						max="100"
 						style={{ width: "100%" }}
@@ -396,14 +431,23 @@ function BadgeSettingsSection() {
 					type="button"
 					className="admin-dev-btn admin-dev-btn--primary"
 					onClick={handleSave}
-					disabled={saving}
+					disabled={saving || !ready}
 				>
 					<span className="material-symbols-outlined">save</span>
 					{saving ? "Guardando..." : "Guardar cambios"}
 				</button>
 				{message && (
-					<span style={{ fontSize: "0.875rem", color: "var(--color-primary)" }}>
-						{message}
+					<span
+						role={message.kind === "error" ? "alert" : "status"}
+						style={{
+							fontSize: "0.875rem",
+							color:
+								message.kind === "error"
+									? "var(--color-error)"
+									: "var(--color-primary)",
+						}}
+					>
+						{message.text}
 					</span>
 				)}
 			</div>

@@ -1406,6 +1406,10 @@ export class HttpApiClient implements ApiClient {
 
 	async getSettings(): Promise<Record<string, string>> {
 		const res = await fetch("/api/admin/settings", { credentials: "include" });
+		if (!res.ok) {
+			const err = await res.json().catch(() => ({}));
+			throw new Error(err.error || "Error al cargar los ajustes");
+		}
 		return res.json();
 	}
 
@@ -1418,6 +1422,10 @@ export class HttpApiClient implements ApiClient {
 			credentials: "include",
 			body: JSON.stringify(settings),
 		});
+		if (!res.ok) {
+			const err = await res.json().catch(() => ({}));
+			throw new Error(err.error || "Error al guardar los ajustes");
+		}
 		return res.json();
 	}
 
