@@ -677,13 +677,46 @@ export async function pendingLegacyAreas(
 		.limit(21)
 		.offset(offset);
 }
+/** Misma selección de áreas, sin importar el orden en que llegue. */
+export function sameKnowledgeAreaIds(
+	first: readonly string[],
+	second: readonly string[],
+): boolean {
+	return (
+		first.length === second.length &&
+		first.every((areaId) => second.includes(areaId))
+	);
+}
+
+/** Error que la ruta de curación devuelve como 409 con las áreas vigentes. */
+function reviewConflict(message: string, areas: string[]): Error {
+	return Object.assign(new Error(message), { status: 409, areas });
+}
+
+export interface LegacyAreaReviewInput {
+	reviewer: string;
+	/**
+	 * Áreas que el formulario tenía al abrirse. Obligatorio cuando `areas`
+	 * cambia la clasificación: es la base para detectar una revisión pisada.
+	 */
+	expectedAreas?: unknown;
+	/** `undefined` deja las áreas actuales: guardar solo el motivo no las toca. */
+	areas?: unknown;
+	reason: string | null;
+}
+
+/**
+ * Guarda una revisión de curación (#448). Distingue un motivo de un cambio
+ * explícito de áreas: sin `areas` conserva la clasificación vigente, y un
+ * cambio solo se aplica si `expectedAreas` coincide con la base actual. Si
+ * otra sesión la cambió antes, lanza un error con `status: 409` y las áreas
+ * vigentes para que el formulario pueda recargar la revisión.
+ */
 export async function reviewLegacyAreas(
 	db: DrizzleDB,
 	id: string,
-	reviewer: string,
-	areas: unknown,
-	reason: string | null,
-) {
+	input: LegacyAreaReviewInput,
+): Promise<{ changed: boolean } | null> {
 	return db.transaction(async (tx: DrizzleDB) => {
 		const [resource] = await tx
 			.select({ id: resources.id })
@@ -695,19 +728,48 @@ export async function reviewLegacyAreas(
 			.from(reviews)
 			.where(and(eq(reviews.resourceId, id), isNotNull(reviews.reason)));
 		if (!resource || !pending) return null;
+
 		const current = await currentResourceAreaIds(tx, id);
-		const areaIds = await assertResourceKnowledgeAreaIds(tx, id, areas);
-		if (!areaIds.length && !reason)
+		let areaIds = current;
+		let changed = false;
+		if (input.areas !== undefined) {
+			const requested = await assertResourceKnowledgeAreaIds(
+				tx,
+				id,
+				input.areas,
+			);
+			// Enviar la misma selección no es una modificación: no hay conflicto.
+			changed = !sameKnowledgeAreaIds(requested, current);
+			if (changed) {
+				if (input.expectedAreas === undefined) {
+					throw badRequest(
+						KNOWLEDGE_AREA_MESSAGES.reviewReloadRequired,
+						KNOWLEDGE_AREA_FIELD,
+					);
+				}
+				const expected = validateKnowledgeAreaSelection(input.expectedAreas);
+				if (!expected.ok) {
+					throw badRequest(expected.message, KNOWLEDGE_AREA_FIELD);
+				}
+				if (!sameKnowledgeAreaIds(expected.ids, current)) {
+					throw reviewConflict(KNOWLEDGE_AREA_MESSAGES.reviewChanged, current);
+				}
+				await writeResourceKnowledgeAreas(tx, id, requested);
+				areaIds = requested;
+			}
+		}
+		if (!areaIds.length && !input.reason) {
 			throw badRequest("Selecciona al menos un área", KNOWLEDGE_AREA_FIELD);
-		await writeResourceKnowledgeAreas(tx, id, areaIds);
+		}
 		await tx
 			.update(reviews)
-			.set({ reviewer, reviewedAt: new Date(), areaIds, reason })
+			.set({
+				reviewer: input.reviewer,
+				reviewedAt: new Date(),
+				areaIds,
+				reason: input.reason,
+			})
 			.where(eq(reviews.resourceId, id));
-		return {
-			changed:
-				current.length !== areaIds.length ||
-				current.some((a) => !areaIds.includes(a)),
-		};
+		return { changed };
 	});
 }

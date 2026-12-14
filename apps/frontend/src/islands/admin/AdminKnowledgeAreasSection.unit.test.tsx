@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AdminKnowledgeAreasSection } from "./AdminKnowledgeAreasSection.tsx";
+import {
+	AdminKnowledgeAreasSection,
+	CurationConflictNotice,
+} from "./AdminKnowledgeAreasSection.tsx";
 import { AdminSidebar } from "./AdminSidebar.tsx";
 
 describe("AdminKnowledgeAreasSection (#448)", () => {
@@ -35,5 +38,18 @@ describe("AdminKnowledgeAreasSection (#448)", () => {
 			/>,
 		);
 		expect(author).not.toContain("Áreas de conocimiento");
+	});
+
+	test("un conflicto de revisión ofrece recargarla", () => {
+		const html = renderToStaticMarkup(
+			<CurationConflictNotice onReload={() => {}} busy={false} />,
+		);
+		expect(html).toContain('role="alert"');
+		expect(html).toContain("Recargar revisión");
+		expect(html).not.toContain("disabled");
+		const busy = renderToStaticMarkup(
+			<CurationConflictNotice onReload={() => {}} busy />,
+		);
+		expect(busy).toContain("disabled");
 	});
 });

@@ -206,3 +206,10 @@ Verde:
 ## 2026-12-11 · #448
 
 En PostgreSQL 17 aislado, Ciencias Biológicas y Lengua generaron una asociación a Biología y una revisión pendiente. La simulación no escribió filas. Una segunda aplicación omitió el recurso. PGlite cubre también la ausencia de origen, los permisos, el rechazo de ids desconocidos, la marca de edición y el respeto de revisiones manuales. En Chromium se probó la selección y el envío de dos áreas con respuestas HTTP simuladas.
+
+## 2026-12-14 · Revisión de la PR #712: conflicto de curación y materias históricas (#448)
+
+- `bun test packages/db/src/repository/knowledge-areas.unit.test.ts apps/api/src/routes/admin/knowledge-areas.unit.test.ts apps/frontend/src/islands/admin/knowledge-area-admin.unit.test.ts apps/frontend/src/islands/admin/AdminKnowledgeAreasSection.unit.test.tsx apps/frontend/src/islands/catalog/CatalogIslands.unit.test.tsx` → 76 pass, 0 fail.
+- Dos sesiones de curator: guardar solo el motivo conserva las áreas vigentes (Inglés); un cambio de áreas con la base desactualizada responde 409 con las áreas actuales y no escribe; el formulario ofrece recargar la revisión.
+- La ficha pública ya no presenta las materias de origen como clasificación: solo áreas del catálogo nuevo. El origen sigue disponible en la cola de curación.
+- `bun run check-types` ✅ (0 errores). `bun run lint` ✅ (sale 0; los avisos son de ficheros que no toca este cambio).

@@ -109,11 +109,14 @@ knowledgeAreaAdminRoutes.get("/curation", async (c) => {
 knowledgeAreaAdminRoutes.post("/curation/:id", async (c) => {
 	const body = await parseJsonBodyOrNull<Record<string, unknown>>(c);
 	const reason = typeof body?.reason === "string" ? body.reason.trim() : null;
+	const areas = body?.areas;
+	const expectedAreas = body?.expectedAreas;
 	if (
-		!Array.isArray(body?.areas) ||
-		(!body.areas.length && !reason) ||
+		(areas !== undefined && !Array.isArray(areas)) ||
+		(expectedAreas !== undefined && !Array.isArray(expectedAreas)) ||
+		(Array.isArray(areas) && !areas.length && !reason) ||
 		(reason && reason.length > 500) ||
-		(body.reason != null && !reason)
+		(body?.reason != null && !reason)
 	)
 		return c.json(
 			{ error: "Selecciona áreas o indica un motivo de hasta 500 caracteres" },
@@ -124,13 +127,12 @@ knowledgeAreaAdminRoutes.post("/curation/:id", async (c) => {
 	try {
 		const id = c.req.param("id");
 		const saved = await getDb().db.transaction(async (tx) => {
-			const result = await repo.reviewLegacyAreas(
-				tx,
-				id,
-				user.id,
-				body.areas,
+			const result = await repo.reviewLegacyAreas(tx, id, {
+				reviewer: user.id,
+				areas,
+				expectedAreas,
 				reason,
-			);
+			});
 			if (result?.changed) await onPublicContentChanged(tx, id, user);
 			return result;
 		});
@@ -138,6 +140,14 @@ knowledgeAreaAdminRoutes.post("/curation/:id", async (c) => {
 			? c.json({ saved })
 			: c.json({ error: "Recurso no pendiente" }, 404);
 	} catch (e) {
+		if (e instanceof Error && "status" in e && e.status === 409)
+			return c.json(
+				{
+					error: e.message,
+					areas: (e as Error & { areas?: string[] }).areas ?? [],
+				},
+				409,
+			);
 		if (e instanceof Error && "status" in e && e.status === 400)
 			return c.json({ error: e.message }, 400);
 		throw e;

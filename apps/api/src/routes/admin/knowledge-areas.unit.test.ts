@@ -34,6 +34,11 @@ const curator = appAs({
 	role: "curator",
 	email: "curator-areas@test.com",
 });
+const secondCurator = appAs({
+	id: "curator-areas-2",
+	role: "curator",
+	email: "curator-areas-2@test.com",
+});
 
 describe("Gestión de áreas de conocimiento (#448)", () => {
 	test("un author no puede consultar ni gestionar el catálogo", async () => {
@@ -192,11 +197,93 @@ test("resolver una revisión registra el cambio y no permite repetirlo", async (
 		(await send(curator, "POST", url, { areas: ["inventada"] })).status,
 	).toBe(400);
 	expect(
-		(await send(curator, "POST", url, { areas: ["quimica"] })).status,
+		(
+			await send(curator, "POST", url, {
+				areas: ["quimica"],
+				expectedAreas: [],
+			})
+		).status,
 	).toBe(200);
 	expect((await send(curator, "POST", url, { areas: ["ingles"] })).status).toBe(
 		404,
 	);
 	const [row] = await db.select().from(resources).where(eq(resources.id, id));
 	expect(row?.contentChangedAt).toBeInstanceOf(Date);
+});
+
+test("dos sesiones de curator: el motivo no pisa las áreas y el cambio desactualizado da 409", async () => {
+	const { getDb } = await import("../../db.ts");
+	const { resources, legacyAreaReviews, resourceKnowledgeAreas } = await import(
+		"@procomun/db/schema"
+	);
+	const { eq } = await import("drizzle-orm");
+	const db = getDb().db;
+	const id = crypto.randomUUID();
+	const marker = crypto.randomUUID().slice(0, 8);
+	await db.insert(resources).values({
+		id,
+		title: `Curación ${marker}`,
+		description: "Descripción",
+		slug: id,
+		language: "es",
+		license: "cc-by",
+		resourceType: "documento",
+		importSource: "legacy-procomun",
+	});
+	await db.insert(legacyAreaReviews).values({
+		resourceId: id,
+		source: ["Química histórica"],
+		areaIds: [],
+		reason: "Sin dato de origen",
+	});
+	const url = "/api/admin/knowledge-areas/curation/" + id;
+	const assigned = async () =>
+		(
+			await db
+				.select()
+				.from(resourceKnowledgeAreas)
+				.where(eq(resourceKnowledgeAreas.resourceId, id))
+		)
+			.map((item) => item.areaId)
+			.sort();
+
+	// La segunda sesión asigna Inglés y deja el recurso pendiente.
+	expect(
+		(
+			await send(secondCurator, "POST", url, {
+				areas: ["ingles"],
+				expectedAreas: [],
+				reason: "Pendiente",
+			})
+		).status,
+	).toBe(200);
+
+	// La primera guarda solo un motivo desde la ficha que abrió con otras áreas.
+	expect(
+		(await send(curator, "POST", url, { reason: "Solo motivo" })).status,
+	).toBe(200);
+	expect(await assigned()).toEqual(["ingles"]);
+
+	// Si intenta cambiar las áreas con la base desactualizada, 409 y no escribe.
+	const conflict = await send(curator, "POST", url, {
+		areas: ["quimica"],
+		expectedAreas: [],
+		reason: "Pendiente",
+	});
+	expect(conflict.status).toBe(409);
+	expect(await conflict.json()).toMatchObject({ areas: ["ingles"] });
+	expect(await assigned()).toEqual(["ingles"]);
+
+	// La recarga de la revisión devuelve las áreas vigentes al formulario.
+	const listed = await send(
+		curator,
+		"GET",
+		"/api/admin/knowledge-areas/curation?q=" + marker,
+	);
+	const pending = (await listed.json()) as {
+		data: Array<{ resourceId: string; areaIds: string[] }>;
+	};
+	expect(pending.data.find((item) => item.resourceId === id)?.areaIds).toEqual([
+		"ingles",
+	]);
 });

@@ -95,8 +95,17 @@ describe("repositorio de áreas de conocimiento (#448)", () => {
 		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
 			["biologia", "quimica"],
 		);
-		await repo.reviewLegacyAreas(db, id, userId, ["ingles"], null);
-		await repo.reviewLegacyAreas(db, empty, userId, [], "Falta contexto");
+		await repo.reviewLegacyAreas(db, id, {
+			reviewer: userId,
+			areas: ["ingles"],
+			expectedAreas: ["biologia", "quimica"],
+			reason: null,
+		});
+		await repo.reviewLegacyAreas(db, empty, {
+			reviewer: userId,
+			areas: [],
+			reason: "Falta contexto",
+		});
 		await repo.migrateLegacyAreas(db, true);
 		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
 			["ingles"],
@@ -118,6 +127,106 @@ describe("repositorio de áreas de conocimiento (#448)", () => {
 				.from(schema.resourceSubjects)
 				.where(eq(schema.resourceSubjects.resourceId, id)),
 		).toHaveLength(3);
+	});
+
+	test("dos sesiones de curator: el motivo no pisa las áreas y un cambio desactualizado da conflicto", async () => {
+		const id = await newResource({
+			subjects: ["Química", "Materia sin equivalencia"],
+		});
+		await db
+			.update(schema.resources)
+			.set({ importSource: "legacy-procomun" })
+			.where(eq(schema.resources.id, id));
+		await repo.migrateLegacyAreas(db, true);
+
+		// La migración asigna Química y deja pendiente la materia sin equivalencia.
+		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
+			["quimica"],
+		);
+		const opened = (await repo.pendingLegacyAreas(db, "", 0)).find(
+			(row) => row.resourceId === id,
+		);
+		expect(opened?.source).toContain("Materia sin equivalencia");
+		expect(opened?.areaIds).toEqual(["quimica"]);
+
+		// La segunda sesión guarda Inglés y deja el recurso pendiente.
+		await repo.reviewLegacyAreas(db, id, {
+			reviewer: userId,
+			areas: ["ingles"],
+			expectedAreas: ["quimica"],
+			reason: "Pendiente",
+		});
+		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
+			["ingles"],
+		);
+
+		// La primera guarda solo un motivo con la selección que tenía al abrirse:
+		// no toca la clasificación vigente.
+		await repo.reviewLegacyAreas(db, id, {
+			reviewer: userId,
+			reason: "Solo motivo",
+		});
+		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
+			["ingles"],
+		);
+		const [review] = await db
+			.select()
+			.from(schema.legacyAreaReviews)
+			.where(eq(schema.legacyAreaReviews.resourceId, id));
+		expect(review).toMatchObject({
+			areaIds: ["ingles"],
+			reason: "Solo motivo",
+		});
+
+		// Si intenta cambiar las áreas con datos desactualizados, no se escribe.
+		await expect(
+			repo.reviewLegacyAreas(db, id, {
+				reviewer: userId,
+				areas: ["quimica"],
+				expectedAreas: ["quimica"],
+				reason: "Pendiente",
+			}),
+		).rejects.toMatchObject({ status: 409, areas: ["ingles"] });
+		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
+			["ingles"],
+		);
+
+		// Sin base tampoco se permite un cambio: el servidor no puede saber si es vigente.
+		await expect(
+			repo.reviewLegacyAreas(db, id, {
+				reviewer: userId,
+				areas: ["quimica"],
+				reason: "Pendiente",
+			}),
+		).rejects.toMatchObject({ status: 400 });
+
+		// Con la base vigente el cambio se aplica.
+		await repo.reviewLegacyAreas(db, id, {
+			reviewer: userId,
+			areas: ["matematicas"],
+			expectedAreas: ["ingles"],
+			reason: "Pendiente",
+		});
+		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
+			["matematicas"],
+		);
+	});
+
+	test("una materia sin equivalencia sigue en la cola de curación", async () => {
+		const id = await newResource({ subjects: ["Materia histórica"] });
+		await db
+			.update(schema.resources)
+			.set({ importSource: "legacy-procomun" })
+			.where(eq(schema.resources.id, id));
+		await repo.migrateLegacyAreas(db, true);
+
+		// No se inventa un área nueva, pero el origen se conserva para revisarlo.
+		expect(await listResourceKnowledgeAreas(db, id)).toEqual([]);
+		const pending = (
+			await repo.pendingLegacyAreas(db, "Materia histórica", 0)
+		).find((row) => row.resourceId === id);
+		expect(pending?.source).toEqual(["Materia histórica"]);
+		expect(pending?.reason).toContain("Materia histórica");
 	});
 	test("siembra el catálogo inicial en el orden de los bloques", async () => {
 		const areas = await listKnowledgeAreas(db);

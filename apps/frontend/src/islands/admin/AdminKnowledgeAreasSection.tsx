@@ -10,6 +10,7 @@ import { CatalogMultiSelect } from "../resources/CatalogMultiSelect.tsx";
 import { ModalFrame } from "../shared/ModalFrame.tsx";
 import { AdminTable, type Column } from "./AdminTable.tsx";
 import {
+	curationReviewPayload,
 	filterKnowledgeAreas,
 	type KnowledgeAreaStatusFilter,
 	knowledgeAreaErrorMessage,
@@ -412,6 +413,33 @@ type PendingArea = {
 	areaIds: string[];
 };
 const endpoint = "/api/admin/knowledge-areas/curation";
+
+/** Aviso con la acción que desbloquea una revisión pisada por otra sesión. */
+export function CurationConflictNotice({
+	onReload,
+	busy,
+}: {
+	onReload: () => void;
+	busy: boolean;
+}) {
+	return (
+		<div className="admin-form-error" role="alert">
+			<p>
+				Otra sesión ha cambiado las áreas de esta revisión. Recárgala para ver
+				la clasificación vigente antes de guardar.
+			</p>
+			<button
+				type="button"
+				className="admin-form-btn"
+				onClick={onReload}
+				disabled={busy}
+			>
+				Recargar revisión
+			</button>
+		</div>
+	);
+}
+
 function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
 	const [query, setQuery] = useState<{ q: string; offset: number } | null>(
 		null,
@@ -423,6 +451,9 @@ function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [editing, setEditing] = useState<PendingArea | null>(null);
+	// Áreas que había al abrir la revisión: base para distinguir un cambio real.
+	const [openedAreaIds, setOpenedAreaIds] = useState<string[]>([]);
+	const [conflict, setConflict] = useState(false);
 	useEffect(() => {
 		if (!query) return;
 		const abort = new AbortController();
@@ -459,14 +490,22 @@ function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
 				{
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ areas: editing.areaIds, reason }),
+					body: JSON.stringify(
+						curationReviewPayload(editing.areaIds, openedAreaIds, reason),
+					),
 				},
 			);
 			if (!res.ok) {
-				setError((await res.json()).error);
+				const data = await res.json().catch(() => ({}));
+				setConflict(res.status === 409);
+				setError(
+					knowledgeAreaErrorMessage(data, "No se pudo guardar la revisión."),
+				);
 				return;
 			}
 			setEditing(null);
+			setOpenedAreaIds([]);
+			setConflict(false);
 			setQuery({
 				...query,
 				offset:
@@ -476,6 +515,44 @@ function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
 			});
 		} catch {
 			setError("No se pudo guardar la revisión.");
+		} finally {
+			setBusy(false);
+		}
+	}
+	function openReview(row: PendingArea) {
+		setEditing(row);
+		setOpenedAreaIds(row.areaIds);
+		setConflict(false);
+		setError("");
+	}
+	async function reloadReview() {
+		if (!editing || !query) return;
+		setBusy(true);
+		setError("");
+		try {
+			const res = await fetch(
+				endpoint +
+					"?" +
+					new URLSearchParams({ q: query.q, offset: String(query.offset) }),
+			);
+			if (!res.ok) throw new Error();
+			const result: { data: PendingArea[]; more: boolean } = await res.json();
+			setPage(result);
+			const fresh = result.data.find(
+				(row) => row.resourceId === editing.resourceId,
+			);
+			if (!fresh) {
+				setEditing(null);
+				setOpenedAreaIds([]);
+				setConflict(false);
+				setError("La revisión ya no está pendiente.");
+				return;
+			}
+			setEditing(fresh);
+			setOpenedAreaIds(fresh.areaIds);
+			setConflict(false);
+		} catch {
+			setError("No se pudo recargar la revisión.");
 		} finally {
 			setBusy(false);
 		}
@@ -494,7 +571,7 @@ function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
 	return (
 		<section className="area-curation" aria-label="Curación de áreas">
 			<h2>Recursos pendientes de clasificación</h2>
-			{error && <p role="alert">{error}</p>}
+			{error && !editing && <p role="alert">{error}</p>}
 			{editing ? (
 				<form className="admin-filter-bar" onSubmit={save}>
 					<h3>{editing.title}</h3>
@@ -516,6 +593,14 @@ function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
 						Motivo para dejar pendiente (en blanco para resolver){" "}
 						<input name="reason" maxLength={500} />
 					</label>
+					{conflict ? (
+						<CurationConflictNotice
+							onReload={() => void reloadReview()}
+							busy={busy}
+						/>
+					) : error ? (
+						<p role="alert">{error}</p>
+					) : null}
 					<button
 						className="admin-form-btn admin-form-btn--primary"
 						type="submit"
@@ -529,6 +614,8 @@ function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
 						disabled={busy}
 						onClick={() => {
 							setEditing(null);
+							setOpenedAreaIds([]);
+							setConflict(false);
 							setError("");
 						}}
 					>
@@ -589,7 +676,7 @@ function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
 								className="admin-form-btn"
 								type="button"
 								aria-label={"Revisar " + row.title}
-								onClick={() => setEditing(row)}
+								onClick={() => openReview(row)}
 							>
 								Revisar
 							</button>
