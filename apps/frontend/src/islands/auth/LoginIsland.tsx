@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import "../../lib/paraglide-client.ts";
+import { safeReturnPath } from "../../lib/communities.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
 import * as m from "../../paraglide/messages.js";
@@ -51,7 +52,12 @@ export function LoginIsland() {
 			const result = await api.signIn(email, password);
 
 			if (result.ok) {
-				window.location.href = url("perfil");
+				// #493 F2: vuelve a la página que pidió iniciar sesión (p. ej. el
+				// enlace de una invitación), solo si es una ruta de la plataforma.
+				const back = safeReturnPath(
+					new URLSearchParams(window.location.search).get("volver"),
+				);
+				window.location.href = back ? url(back) : url("perfil");
 				return;
 			}
 
@@ -73,7 +79,12 @@ export function LoginIsland() {
 
 		try {
 			const api = await getApiClient();
-			const result = await api.signInOidc();
+			// Igual que el acceso con contraseña: vuelve a la página que pidió
+			// iniciar sesión (una invitación, por ejemplo) si es interna.
+			const back = safeReturnPath(
+				new URLSearchParams(window.location.search).get("volver"),
+			);
+			const result = await api.signInOidc(back ? url(back) : undefined);
 
 			if (result.ok && result.redirectUrl) {
 				window.location.href = result.redirectUrl;

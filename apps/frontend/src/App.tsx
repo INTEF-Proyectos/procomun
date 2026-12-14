@@ -14,6 +14,16 @@ const AdminPage = lazy(() => import("./pages/AdminPage.tsx"));
 const RecursoPage = lazy(() => import("./pages/RecursoPage.tsx"));
 const AyudaPage = lazy(() => import("./pages/AyudaPage.tsx"));
 const ColeccionesPage = lazy(() => import("./pages/ColeccionesPage.tsx"));
+// #493 F2: comunidades.
+const ComunidadesPage = lazy(() => import("./pages/ComunidadesPage.tsx"));
+const ComunidadPage = lazy(() => import("./pages/ComunidadPage.tsx"));
+const NuevaComunidadPage = lazy(() => import("./pages/NuevaComunidadPage.tsx"));
+const GestionarComunidadPage = lazy(
+	() => import("./pages/GestionarComunidadPage.tsx"),
+);
+const InvitacionComunidadPage = lazy(
+	() => import("./pages/InvitacionComunidadPage.tsx"),
+);
 const TagPage = lazy(() => import("./pages/TagPage.tsx"));
 const AutorPage = lazy(() => import("./pages/AutorPage.tsx"));
 const EditarPage = lazy(() => import("./pages/EditarPage.tsx"));
@@ -53,6 +63,17 @@ function AppRoutes() {
 			<Route path="recurso" element={<RecursoPage />} />
 			<Route path="ayuda" element={<AyudaPage />} />
 			<Route path="colecciones" element={<ColeccionesPage />} />
+			<Route path="comunidades" element={<ComunidadesPage />} />
+			<Route path="comunidades/nueva" element={<NuevaComunidadPage />} />
+			<Route
+				path="comunidades/invitacion"
+				element={<InvitacionComunidadPage />}
+			/>
+			<Route path="comunidades/:slug" element={<ComunidadPage />} />
+			<Route
+				path="comunidades/:slug/gestionar"
+				element={<GestionarComunidadPage />}
+			/>
 			<Route path="tags/:slug" element={<TagPage />} />
 			<Route path="autor/:id" element={<AutorPage />} />
 			<Route path="editar" element={<EditarPage />} />

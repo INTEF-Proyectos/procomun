@@ -3,7 +3,7 @@
 # Docs GitHub (agosto 2026): package-ecosystem "bun" es GA (>=v1.1.39) y
 # actualiza bun.lock. El ecosistema "bun" NO soporta security updates;
 # "npm" sí. open-pull-requests-limit: 0 desactiva version updates de npm
-# para no duplicar PRs ni volver a desincronizar bun.lock.
+# para no duplicar PRs. Revisar bun.lock en las PR de seguridad de npm (ADR-0056).
 # https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories
 # https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
 
@@ -20,9 +20,9 @@ updates:
   - package-ecosystem: "bun"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "daily"
     # Cada PR de Dependabot lanza CI + E2E (unos 9 minutos). Agrupar los
-    # minor y patch en una sola PR semanal evita pagar eso por cada paquete.
+    # minor y patch en una sola PR por revisión evita pagar eso por cada paquete.
     # Los major siguen yendo sueltos para poder revisarlos uno a uno.
     groups:
       react:
@@ -40,12 +40,12 @@ updates:
         update-types: ["minor", "patch"]
 
   # Entorno aislado de StrykerJS (ADR-0053): su propio package.json y bun.lock,
-  # fuera de los workspaces. Una PR semanal agrupada para todo el entorno:
+  # fuera de los workspaces. Una PR agrupada para todo el entorno:
   # core, runner y métricas deben subir juntos.
   - package-ecosystem: "bun"
     directory: "/tools/mutation"
     schedule:
-      interval: "weekly"
+      interval: "daily"
     groups:
       mutation-tools:
         patterns: ["*"]
