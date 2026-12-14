@@ -40,6 +40,18 @@ import { closeCliDb } from "./import-legacy-users.ts";
 const TAG = "[import:legacy-communities]";
 const LEGACY_USER_ID_PREFIX = "legacy-procomun:user:";
 
+const EMAIL_LIKE = /[^\s@]+@[^\s@]+/;
+
+/**
+ * Un campo de identificador no debe llevar un correo a la consola ni al
+ * informe (#543). Los IDs válidos (numéricos, UID, idElasticSearch) se
+ * conservan; uno con forma de correo se redacta.
+ */
+function diagnosticId(value: string | null | undefined): string | null {
+	if (!value) return null;
+	return EMAIL_LIKE.test(value) ? "[omitido]" : value;
+}
+
 const USAGE = [
 	"Uso: import:legacy-communities --source-file <comunidades.json> [--dry-run] [--limit <n>] [--only <id>] [--report-dir <ruta>]",
 	"     import:legacy-communities resolve --community <id> --kind <admin|member> --uid <uid> --user <cuenta> --by <admin> [--note <texto>]",
@@ -401,7 +413,10 @@ export async function runImportLegacyCommunities(
 
 	for (const { legacy, index } of selected) {
 		const communityLegacyId = sourceId(legacy);
-		const idField = communityLegacyId ? { communityLegacyId } : {};
+		const reportedLegacyId = diagnosticId(communityLegacyId);
+		const idField = reportedLegacyId
+			? { communityLegacyId: reportedLegacyId }
+			: {};
 		if (!legacy || typeof legacy !== "object" || Array.isArray(legacy)) {
 			totals.blocked++;
 			records.push({
@@ -425,7 +440,7 @@ export async function runImportLegacyCommunities(
 					errors: blockingErrors,
 				});
 				console.warn(
-					`[bloqueada] registro ${index}${communityLegacyId ? ` (${communityLegacyId})` : ""}: ${blockingErrors.join("; ")}`,
+					`[bloqueada] registro ${index}${reportedLegacyId ? ` (${reportedLegacyId})` : ""}: ${blockingErrors.join("; ")}`,
 				);
 				continue;
 			}
@@ -459,15 +474,22 @@ export async function runImportLegacyCommunities(
 				visibility: mapped.visibility,
 				sourcePublished: mapped.published,
 				relations: result.relations,
-				pending: result.pending,
+				// El informe tampoco repite correos que vengan en un ID (#543).
+				pending: result.pending.map((item) => ({
+					...item,
+					legacyId: diagnosticId(item.legacyId) ?? item.legacyId,
+					legacySearchId: diagnosticId(item.legacySearchId),
+				})),
 				appliedByResolution: result.appliedByResolution,
 				notices: result.notices,
 				...(result.tagIssues ? { tagIssues: result.tagIssues } : {}),
 				warnings,
 			});
 			for (const pending of result.pending) {
+				const legacyId = diagnosticId(pending.legacyId) ?? "[omitido]";
+				const searchId = diagnosticId(pending.legacySearchId);
 				console.warn(
-					`[relación pendiente] comunidad ${mapped.externalId}: ${pending.kind} ${pending.legacyId}${pending.legacySearchId ? ` (${pending.legacySearchId})` : ""}: ${pending.reason}`,
+					`[relación pendiente] comunidad ${mapped.externalId}: ${pending.kind} ${legacyId}${searchId ? ` (${searchId})` : ""}: ${pending.reason}`,
 				);
 			}
 			for (const notice of result.notices) {
@@ -482,7 +504,7 @@ export async function runImportLegacyCommunities(
 			totals.errored++;
 			records.push({ outcome: "error", index, ...idField, ...summary });
 			console.error(
-				`[error] registro ${index}${communityLegacyId ? ` (${communityLegacyId})` : ""}: ${formatImportError(summary)}`,
+				`[error] registro ${index}${reportedLegacyId ? ` (${reportedLegacyId})` : ""}: ${formatImportError(summary)}`,
 			);
 		}
 	}

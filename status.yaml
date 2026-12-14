@@ -6171,3 +6171,18 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+  T-2026-12-14-07554184:
+    date: 2026-12-14
+    agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
+    task: "Revisión #693: carreras del importador de comunidades"
+    status: In Progress
+    related: ["#693", "#495", R-2, R-7]
+    notes: >
+      Tres puntos de la revisión de F4. Publicar toma el mismo cerrojo que la
+      baja y el bloqueo y revalida al administrador dentro de la transacción.
+      Las resoluciones se revalidan con FOR SHARE en la transacción de escritura:
+      una revocación confirmada antes no se aplica. Los IDs con forma de correo
+      se redactan como [omitido] en consola e informe. Regresiones con
+      PostgreSQL real y dos conexiones para las dos carreras, y unitaria de la
+      CLI; las tres fallan sin el arreglo. 677 pruebas de db, 244 de CLI y tipos
+      limpios. Pendiente de revisión.

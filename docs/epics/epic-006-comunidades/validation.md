@@ -117,3 +117,15 @@ Todo con datos sintéticos: UIDs, correos `@ejemplo.es` y títulos inventados co
 | Requisito | Prueba | Fichero |
 |---|---|---|
 | RF-024: ninguna vía de Better Auth bloquea cuentas sin pasar por `setUserBlocked` | `ban-user`, `unban-user`, `remove-user` y `update-user` devuelven 404. `update-user` cambiaba `banned` sin actualizar `isActive` ni pasar a `draft` la comunidad cuyo único administrador quedaba bloqueado | `apps/api/src/auth/user-blocking.integration.test.ts` |
+
+## Revisión de #693 — 2026-12-14
+
+Tres problemas señalados en la revisión del importador de F4. Los dos de concurrencia se reproducen con PostgreSQL real y dos conexiones (`legacy-communities-race.integration.test.ts`); PGlite serializa las transacciones y no puede.
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| R-2, RF-031: publicar no deja la comunidad sin administrador activo | La importación queda a medias antes de insertar la membresía; con ella esperando, se bloquea al único administrador. Sin el arreglo la comunidad termina `published` con cero administradores activos; con el arreglo, el importador toma el mismo cerrojo que la baja y el bloqueo, revalida la cuenta dentro de la transacción y la comunidad queda en `draft` | `packages/db/src/repository/legacy-communities-race.integration.test.ts` |
+| R-7: una resolución revocada no se aplica | La importación espera el bloqueo de la fila de la comunidad después de cargar la resolución vigente; se revoca y confirma; al soltar, sin el arreglo se asignaba el rol de administrador, con el arreglo la relación sigue `pending` en `identity_conflict` y no hay membresía. La revalidación bloquea la resolución con `FOR SHARE` en la misma transacción de escritura | `packages/db/src/repository/legacy-communities-race.integration.test.ts` |
+| #543: sin correos en los diagnósticos | Un ID de comunidad y un `idElasticSearch` con forma de correo: ninguno aparece en la consola ni en el JSON del informe; se muestran como `[omitido]` | `apps/cli/src/commands/import-legacy-communities.unit.test.ts` |
+
+Los tres casos fallan sin el arreglo y pasan con él. Validación: `bun test packages/db` con PostgreSQL 17 (677 pruebas), `bun test apps/cli` (244 pruebas) y tipos limpios.

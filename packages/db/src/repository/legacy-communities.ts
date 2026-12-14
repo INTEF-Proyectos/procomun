@@ -25,6 +25,7 @@ import {
 	activeAccountSql,
 	countActiveCommunityAdmins,
 	lockCommunity,
+	lockCommunityAdminGuard,
 	recordCommunityEvent,
 } from "./community-members.ts";
 import { listKeywordCatalog } from "./keyword-catalog.ts";
@@ -378,6 +379,45 @@ async function writePlan(tx: DrizzleDB, communityId: string, plan: Plan) {
 	return id;
 }
 
+/**
+ * Revalida en la transacción las resoluciones que el plan va a aplicar: una
+ * revocación confirmada después de cargarlas no debe usarse (R-7). El bloqueo
+ * compartido de la fila hace que la revocación espere si llega después, y que
+ * esta pasada vea revocada la que llegó antes.
+ */
+async function revalidateResolutions(tx: DrizzleDB, plans: Plan[]) {
+	const ids = [
+		...new Set(
+			plans.flatMap((plan) =>
+				"targetId" in plan.evaluation && plan.evaluation.resolutionId
+					? [plan.evaluation.resolutionId]
+					: [],
+			),
+		),
+	];
+	if (ids.length === 0) return;
+	const rows = await tx
+		.select({ id: communityLegacyResolutions.id })
+		.from(communityLegacyResolutions)
+		.where(
+			and(
+				inArray(communityLegacyResolutions.id, ids),
+				isNull(communityLegacyResolutions.revokedAt),
+			),
+		)
+		.for("share");
+	const valid = new Set(rows.map((row) => row.id));
+	for (const plan of plans) {
+		if (
+			"targetId" in plan.evaluation &&
+			plan.evaluation.resolutionId &&
+			!valid.has(plan.evaluation.resolutionId)
+		) {
+			plan.evaluation = { reason: "identity_conflict" };
+		}
+	}
+}
+
 export async function loadLegacyCommunityKeywordIndex(db: DrizzleDB) {
 	return keywordIndex(await listKeywordCatalog(db));
 }
@@ -509,8 +549,10 @@ export async function importLegacyCommunity(
 
 	if (!existing) {
 		const hasAdmin = adminTargets.length > 0;
-		const status = community.published && hasAdmin ? "published" : "draft";
-		const notices: LegacyCommunityNotice[] = hasAdmin ? [] : ["no_admin"];
+		const plannedStatus = community.published && hasAdmin ? "published" : "draft";
+		const plannedNotices: LegacyCommunityNotice[] = hasAdmin
+			? []
+			: ["no_admin"];
 		const tags = community.labels.length
 			? resolveTags(
 					community.labels,
@@ -524,14 +566,37 @@ export async function importLegacyCommunity(
 				...tagIssues,
 				outcome: "would_create",
 				communityId: null,
-				status,
-				notices,
+				status: plannedStatus,
+				notices: plannedNotices,
 				pending: pendingList(plans, relationIds),
 			};
 		}
 		const id = crypto.randomUUID();
 		const now = new Date();
+		let status = plannedStatus;
+		let notices = plannedNotices;
 		await db.transaction(async (tx: DrizzleDB) => {
+			// Misma exclusión mutua que la baja y el bloqueo de cuentas (R-2):
+			// entre cargar las cuentas y escribir, el único administrador pudo
+			// quedar inactivo. Con este bloqueo, la comprobación de abajo ya no
+			// puede quedar obsoleta.
+			await lockCommunityAdminGuard(tx);
+			const activeAdminTargets = adminTargets.length
+				? await tx
+						.select({ id: user.id })
+						.from(user)
+						.where(
+							and(
+								inArray(user.id, adminTargets),
+								activeAccountSql,
+							),
+						)
+				: [];
+			status =
+				community.published && activeAdminTargets.length > 0
+					? "published"
+					: "draft";
+			notices = activeAdminTargets.length > 0 ? [] : ["no_admin"];
 			await tx.insert(communities).values({
 				id,
 				slug: `${community.slugBase}-${id.slice(0, 8)}`,
@@ -616,16 +681,25 @@ export async function importLegacyCommunity(
 				})
 				.where(eq(communities.id, existing.id));
 		}
+		// Una revocación confirmada después de cargar las resoluciones no se
+		// aplica (#693): la revalidación va en la misma transacción que escribe.
+		await revalidateResolutions(tx, plans);
 		for (const plan of toWrite) {
 			relationIds.set(plan, await writePlan(tx, existing.id, plan));
 		}
 	});
+	// El plan pudo cambiar al revalidar: se resume lo que de verdad se aplicó.
+	const summary = summarize(plans, alreadyApplied);
+	const adminApplied = plans.some(
+		(plan) => plan.desired.kind === "admin" && "targetId" in plan.evaluation,
+	);
 	return {
-		...base,
+		relations: summary.relations,
+		appliedByResolution: summary.appliedByResolution,
 		outcome: "updated",
 		communityId: existing.id,
 		status,
-		notices: await noticesFor(adminAppliedNow),
+		notices: await noticesFor(adminApplied),
 		pending: pendingList(plans, relationIds),
 	};
 }

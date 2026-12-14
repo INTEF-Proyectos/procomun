@@ -268,6 +268,37 @@ describe("runImportLegacyCommunities", () => {
 		expect(logs.join("\n")).not.toContain("@");
 	});
 
+	test("no repite correos que vengan en IDs de comunidad o de relación", async () => {
+		const email = "persona.prueba@ejemplo.es";
+		const sourceFile = await source([
+			// ID de comunidad con forma de correo: el mapeo lo bloquea.
+			community(10, { id: email }),
+			community(11, { odes: `[38001: ${email}]` }),
+		]);
+		const report = await runImportLegacyCommunities(
+			{ sourceFile, dryRun: true },
+			buildDeps({
+				importLegacyCommunity: async () =>
+					result({
+						outcome: "would_update",
+						pending: [
+							{
+								relationId: "r-1",
+								kind: "ode",
+								legacyId: "38001",
+								legacySearchId: email,
+								reason: "not_imported",
+							},
+						],
+					}),
+			}),
+		);
+		const json = JSON.stringify(report);
+		expect(json).not.toContain("@");
+		expect(logs.join("\n")).not.toContain("@");
+		expect(json).toContain("[omitido]");
+	});
+
 	test("cuenta sin administrador, avisos e imágenes sin descargar", async () => {
 		const sourceFile = await source([
 			community(4, { image: "/sites/default/files/c.png" }),
