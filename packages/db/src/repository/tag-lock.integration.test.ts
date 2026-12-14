@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "../schema/index.ts";
@@ -11,11 +11,20 @@ import {
 } from "./resource-versions.ts";
 import { createResource } from "./resources.ts";
 import type { DrizzleDB } from "./shared.ts";
-import { listResourceTags, setResourceTagsByLabels } from "./tags.ts";
+import {
+	ensureTag,
+	listResourceTags,
+	mergeTags,
+	setResourceTagsByLabels,
+} from "./tags.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 
-async function withDatabase(fn: (db: DrizzleDB) => Promise<void>) {
+type Sql = ReturnType<typeof postgres>;
+
+async function withDatabase(
+	fn: (db: DrizzleDB, client: Sql, databaseUrl: string) => Promise<void>,
+) {
 	const admin = postgres(url as string);
 	const name = "tags_" + crypto.randomUUID().replaceAll("-", "");
 	const target = new URL(url as string);
@@ -28,12 +37,30 @@ async function withDatabase(fn: (db: DrizzleDB) => Promise<void>) {
 		await db
 			.insert(schema.user)
 			.values({ id: "a", email: "a@example.test", name: "Ana" });
-		await fn(db);
+		await fn(db, client, target.toString());
 	} finally {
 		await client.end();
 		await admin.unsafe("DROP DATABASE " + name);
 		await admin.end();
 	}
+}
+
+/**
+ * Espera a que aparezca en `pg_stat_activity` una sesión de esta base que
+ * cumpla `condition`. Evita depender de un retardo fijo para saber cuándo una
+ * operación en segundo plano está bloqueada.
+ */
+async function waitForLock(db: DrizzleDB, condition: string) {
+	for (let i = 0; i < 300; i++) {
+		const rows = (await db.execute(
+			sql.raw(
+				`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND ${condition}`,
+			),
+		)) as Array<{ n: number }>;
+		if (Number(rows[0]?.n ?? 0) > 0) return;
+		await Bun.sleep(10);
+	}
+	throw new Error("La operación no llegó a esperar el bloqueo");
 }
 
 function newResource(db: DrizzleDB, title: string) {
@@ -130,6 +157,74 @@ test.skipIf(!url)(
 		});
 	},
 	120000,
+);
+
+test.skipIf(!url)(
+	"fusionar etiquetas mientras se guardan las de un recurso no se interbloquea (#711)",
+	async () => {
+		await withDatabase(async (db, client, databaseUrl) => {
+			const { id: resourceId } = await newResource(db, "Recurso en carrera");
+			const first = await ensureTag(db, "carrera a");
+			const second = await ensureTag(db, "carrera b");
+			const [low, high] =
+				first.id < second.id ? [first, second] : [second, first];
+
+			// Puerta controlada: el disparador detiene la fusión justo después
+			// de modificar el origen, cuando ya tiene su bloqueo. Sin el
+			// arreglo, la edición (orden ascendente de id) bloquea el destino
+			// menor y espera el origen mayor que tiene la fusión; al continuar,
+			// la fusión recalcula el destino y espera a la edición: 40P01.
+			const gate = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+			await gate.unsafe("SELECT pg_advisory_lock(948271)");
+			try {
+				await client.unsafe(`
+					CREATE FUNCTION pause_merge() RETURNS trigger LANGUAGE plpgsql AS $$
+					BEGIN
+						IF NEW.id = '${high.id}' AND OLD.canonical_tag_id IS NULL
+							AND NEW.canonical_tag_id IS NOT NULL THEN
+							PERFORM pg_advisory_xact_lock(948271);
+						END IF;
+						RETURN NEW;
+					END;
+					$$;
+					CREATE TRIGGER pause_merge BEFORE UPDATE ON tags
+					FOR EACH ROW EXECUTE FUNCTION pause_merge();
+				`);
+
+				const merge = mergeTags(db, high.id, low.id).catch(
+					(error: unknown) => error,
+				);
+				await waitForLock(db, "wait_event = 'advisory'");
+				const edit = setResourceTagsByLabels(db, resourceId, [
+					low.label,
+					high.label,
+				]).catch((error: unknown) => error);
+				await waitForLock(db, "query ILIKE '%for no key update%'");
+				await gate.unsafe("SELECT pg_advisory_unlock(948271)");
+
+				const [mergeResult, editResult] = await Promise.all([merge, edit]);
+				expect(mergeResult).not.toBeInstanceOf(Error);
+				expect(editResult).not.toBeInstanceOf(Error);
+			} finally {
+				await gate.end();
+			}
+
+			// Los contadores denormalizados coinciden con los enlaces reales.
+			const rows = await db
+				.select({ id: schema.tags.id, usageCount: schema.tags.usageCount })
+				.from(schema.tags)
+				.where(inArray(schema.tags.id, [low.id, high.id]));
+			expect(rows).toHaveLength(2);
+			for (const row of rows) {
+				const [links] = await db
+					.select({ n: sql<number>`count(*)::int` })
+					.from(schema.resourceTags)
+					.where(eq(schema.resourceTags.tagId, row.id));
+				expect(row.usageCount).toBe(Number(links?.n ?? 0));
+			}
+		});
+	},
+	60000,
 );
 
 test.skipIf(!url)(

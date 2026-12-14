@@ -6206,6 +6206,23 @@ tasks:
       (onConflictDoNothing y reutilizar la fila ganadora). Regresión con
       PostgreSQL 17 y dos conexiones: 30 rondas, ambos guardados terminan, una
       fila por etiqueta y contador igual a los enlaces. Pendiente de revisión.
+  T-2026-12-14-12452614:
+    date: 2026-12-14
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #711: fusión de etiquetas y guardado en paralelo"
+    status: In Progress
+    related: ["#711", "#725"]
+    notes: >
+      Jacobo reprodujo un interbloqueo (40P01) al fusionar etiquetas mientras se
+      guardan las de un recurso: la edición bloqueaba en orden de id y la fusión
+      modificaba primero el origen y luego recalculaba el destino. Ahora
+      lockTagsInIdOrder unifica la adquisición (edición, fusión, borrado y
+      catálogo) siempre en orden ascendente y con FOR NO KEY UPDATE. Regresión
+      determinista con PostgreSQL 17, dos conexiones y una pausa controlada por
+      disparador: antes falla con 40P01 y ahora terminan las dos operaciones y
+      los contadores coinciden con los enlaces. Compatible con #725, que añade
+      trabajo dentro de la fusión pero no cambia el orden de los bloqueos.
+      Pendiente de revisión.
   T-2026-12-14-07554184:
     date: 2026-12-14
     agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
