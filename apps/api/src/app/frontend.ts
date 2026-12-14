@@ -1,5 +1,5 @@
+import { serveStatic } from "@hono/bun";
 import type { Hono } from "hono";
-import { serveStatic } from "hono/bun";
 import type { AuthEnv } from "../auth/middleware.ts";
 import { isDevelopmentMode } from "../env.ts";
 
