@@ -6164,3 +6164,10 @@ tasks:
       histórico sin inventar fechas. Registro de bajas de ADR-0051 sin nombre ni
       correo, con retención y purga delegada al mantenimiento de #664.
       Migración 0043. Pendiente de revisión del PR.
+  T-2026-12-14-08555236:
+    date: 2026-12-14
+    agent: "devops-sre"
+    task: "Actualizaciones nativas de Bun sin pull_request_target"
+    status: In Progress
+    related: ["ADR-0056"]
+    notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
