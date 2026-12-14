@@ -28,17 +28,33 @@ export function AdminAnnouncementsSection() {
 		useState<AnnouncementConfig>(DEFAULT_ANNOUNCEMENT);
 	const [saving, setSaving] = useState(false);
 	const [status, setStatus] = useState("");
+	// Mientras no se haya leído la configuración no se puede guardar: si la
+	// carga falla, el formulario tiene los valores por defecto y guardarlos
+	// sobrescribiría el aviso vigente (#724).
+	const [loadState, setLoadState] = useState<"loading" | "ready" | "error">(
+		"loading",
+	);
+	const [reloadToken, setReloadToken] = useState(0);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reloadToken fuerza a reintentar la carga.
 	useEffect(() => {
+		let cancelled = false;
+		setLoadState("loading");
 		void (async () => {
 			try {
 				const api = await getApiClient();
-				setAnnouncement(announcementFromSettings(await api.getSettings()));
+				const settings = await api.getSettings();
+				if (cancelled) return;
+				setAnnouncement(announcementFromSettings(settings));
+				setLoadState("ready");
 			} catch {
-				/* keep defaults */
+				if (!cancelled) setLoadState("error");
 			}
 		})();
-	}, []);
+		return () => {
+			cancelled = true;
+		};
+	}, [reloadToken]);
 
 	function patch(changes: Partial<AnnouncementConfig>) {
 		setAnnouncement((current) => ({ ...current, ...changes }));
@@ -46,6 +62,7 @@ export function AdminAnnouncementsSection() {
 
 	async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault();
+		if (loadState !== "ready") return;
 		setSaving(true);
 		setStatus("");
 		try {
@@ -131,10 +148,22 @@ export function AdminAnnouncementsSection() {
 			</div>
 
 			<div className="admin-announcement-actions">
+				{loadState === "error" && (
+					<p role="alert" className="admin-announcement-status">
+						No se pudo cargar la configuración de avisos.{" "}
+						<button
+							type="button"
+							className="admin-dev-btn"
+							onClick={() => setReloadToken((token) => token + 1)}
+						>
+							Reintentar
+						</button>
+					</p>
+				)}
 				<button
 					type="submit"
 					className="admin-dev-btn admin-dev-btn--primary"
-					disabled={saving}
+					disabled={saving || loadState !== "ready"}
 				>
 					<span className="material-symbols-outlined">save</span>
 					{saving ? "Guardando..." : "Guardar avisos"}

@@ -28,4 +28,9 @@ describe("AdminAnnouncementsSection (#720)", () => {
 		expect(html).toContain('role="status"');
 		expect(html).toContain('aria-live="polite"');
 	});
+
+	test("no deja guardar mientras carga la configuración", () => {
+		const html = renderToStaticMarkup(<AdminAnnouncementsSection />);
+		expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled/);
+	});
 });
