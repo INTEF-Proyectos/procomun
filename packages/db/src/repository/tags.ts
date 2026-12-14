@@ -119,6 +119,11 @@ export async function getTagBySlug(
 /**
  * Find or create a canonical tag by label.
  * If a synonym matches, returns the canonical tag.
+ *
+ * Dos altas simultáneas del mismo alias no deben chocar en el índice único de
+ * slug (#711): la inserción es idempotente y, si otra transacción ganó, se
+ * reutiliza su fila. El llamador debe resolver las etiquetas en un orden
+ * estable para que dos guardados con las mismas etiquetas no se interbloqueen.
  */
 export async function ensureTag(
 	db: DrizzleDB,
@@ -130,32 +135,40 @@ export async function ensureTag(
 	}
 	const slug = tagSlugFromLabel(label);
 
-	const bySlug = await getTagBySlug(db, slug);
-	if (bySlug) {
-		if (bySlug.canonicalTagId) {
-			const canonical = await getTagById(db, bySlug.canonicalTagId);
-			if (canonical) return canonical;
+	for (;;) {
+		const bySlug = await getTagBySlug(db, slug);
+		if (bySlug) {
+			if (bySlug.canonicalTagId) {
+				const canonical = await getTagById(db, bySlug.canonicalTagId);
+				if (canonical) return canonical;
+			}
+			return bySlug;
 		}
-		return bySlug;
+
+		const id = crypto.randomUUID();
+		const now = new Date();
+		const inserted = await db
+			.insert(tags)
+			.values({
+				id,
+				slug,
+				label,
+				description: null,
+				usageCount: 0,
+				canonicalTagId: null,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.onConflictDoNothing({ target: tags.slug })
+			.returning({ id: tags.id });
+		if (inserted.length > 0) {
+			const created = await getTagById(db, id);
+			if (!created) throw new Error("Failed to create tag");
+			return created;
+		}
+		// Otra transacción insertó el slug (o abortó y la fila desapareció):
+		// la vuelta lo resuelve reutilizando la ganadora o reintentando.
 	}
-
-	const id = crypto.randomUUID();
-	const now = new Date();
-	const uniqueSlug = await allocateUniqueSlug(db, slug);
-	await db.insert(tags).values({
-		id,
-		slug: uniqueSlug,
-		label,
-		description: null,
-		usageCount: 0,
-		canonicalTagId: null,
-		createdAt: now,
-		updatedAt: now,
-	});
-
-	const created = await getTagById(db, id);
-	if (!created) throw new Error("Failed to create tag");
-	return created;
 }
 
 export async function listTags(
@@ -289,7 +302,17 @@ export async function setResourceTagsByLabels(
 			.from(resources)
 			.where(eq(resources.id, resourceId))
 			.for("update");
-		const normalized = uniqueNormalizedLabels(labels);
+		// Orden estable por slug (desempate por etiqueta): dos guardados que
+		// crean las mismas etiquetas nuevas las resuelven en el mismo orden y
+		// no se interbloquean en el índice único (#711).
+		const normalized = uniqueNormalizedLabels(labels)
+			.map((label) => ({ label, slug: tagSlugFromLabel(label) }))
+			.sort((a, b) => {
+				if (a.slug !== b.slug) return a.slug < b.slug ? -1 : 1;
+				if (a.label === b.label) return 0;
+				return a.label < b.label ? -1 : 1;
+			})
+			.map(({ label }) => label);
 		const desired: TagRecord[] = [];
 		for (const label of normalized) {
 			const tag = await ensureTag(tx, label);

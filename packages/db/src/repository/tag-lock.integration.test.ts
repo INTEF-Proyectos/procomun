@@ -83,6 +83,56 @@ test.skipIf(!url)(
 );
 
 test.skipIf(!url)(
+	"crear las mismas etiquetas nuevas desde dos recursos no se interbloquea (#711)",
+	async () => {
+		await withDatabase(async (db) => {
+			const { id: r1 } = await newResource(db, "Uno");
+			const { id: r2 } = await newResource(db, "Dos");
+			const rounds = 30;
+			const pairs = Array.from({ length: rounds }, (_, i) => [
+				`n${i}a`,
+				`n${i}b`,
+			]);
+			// Sin sembrar: cada ronda crea las dos etiquetas a la vez desde dos
+			// conexiones, en orden inverso. Antes del arreglo, las inserciones
+			// cruzadas en el índice único de slug provocaban un interbloqueo.
+			for (const [a, b] of pairs) {
+				const results = await Promise.allSettled([
+					setResourceTagsByLabels(db, r1, [a as string, b as string]),
+					setResourceTagsByLabels(db, r2, [b as string, a as string]),
+				]);
+				const rejected = results.find((r) => r.status === "rejected");
+				if (rejected?.status === "rejected") throw rejected.reason;
+			}
+
+			const rows = await db
+				.select({
+					id: schema.tags.id,
+					label: schema.tags.label,
+					usageCount: schema.tags.usageCount,
+				})
+				.from(schema.tags);
+			const own = rows.filter((row) => /^n\d+[ab]$/.test(row.label));
+			// Cada etiqueta se creó una sola vez.
+			expect(own).toHaveLength(rounds * 2);
+			expect(new Set(own.map((row) => row.label)).size).toBe(rounds * 2);
+
+			const last = pairs.at(-1) as string[];
+			for (const row of own) {
+				const links = await db
+					.select({ n: sql<number>`count(*)::int` })
+					.from(schema.resourceTags)
+					.where(sql`${schema.resourceTags.tagId} = ${row.id}`);
+				const expected = last.includes(row.label) ? 2 : 0;
+				expect(Number(links[0]?.n ?? 0)).toBe(expected);
+				expect(row.usageCount).toBe(expected);
+			}
+		});
+	},
+	120000,
+);
+
+test.skipIf(!url)(
 	"restaurar y editar etiquetas bloquean primero el recurso (#709)",
 	async () => {
 		const admin = postgres(url as string);

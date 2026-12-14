@@ -6155,3 +6155,16 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+  T-2026-12-14-07434980:
+    date: 2026-12-14
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #711: alta concurrente de etiquetas"
+    status: In Progress
+    related: ["#711"]
+    notes: >
+      Jacobo reprodujo un interbloqueo al crear las mismas etiquetas nuevas desde
+      dos guardados concurrentes en orden inverso. La edición resuelve las
+      etiquetas en orden estable por slug y el alta es idempotente
+      (onConflictDoNothing y reutilizar la fila ganadora). Regresión con
+      PostgreSQL 17 y dos conexiones: 30 rondas, ambos guardados terminan, una
+      fila por etiqueta y contador igual a los enlaces. Pendiente de revisión.
