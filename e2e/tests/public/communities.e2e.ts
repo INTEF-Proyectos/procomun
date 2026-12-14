@@ -208,3 +208,165 @@ test("un miembro enlaza recursos propios publicados y solo quita sus enlaces", a
 	await expect(remove).toHaveCount(0);
 	await expect(page.getByText("Ajeno", { exact: true })).toBeVisible();
 });
+
+test("el alias nuevo se conserva si falla el reenvío de una solicitud", async ({
+	page,
+}) => {
+	const { communityDetail } = await import(
+		"../../../apps/frontend/src/islands/communities/test-fixtures"
+	);
+	const rejected = communityDetail(
+		{ status: "rejected", rejectionReason: "Tema demasiado amplio" },
+		{ canEditRequest: true },
+	);
+	const renamed = { ...rejected, slug: "docentes-fp-2" };
+	let aliasCambiado = false;
+	let plazas = 1;
+	await page.route("**/api/auth/get-session", (route) =>
+		route.fulfill({
+			json: { user: { id: "bea", name: "Bea", role: "author" } },
+		}),
+	);
+	await page.route("**/api/v1/communities/docentes-fp**", (route) => {
+		const url = new URL(route.request().url());
+		const method = route.request().method();
+		if (url.pathname.endsWith("/docentes-fp") && method === "GET") {
+			// El servidor ya no conoce el alias viejo tras el PATCH.
+			return aliasCambiado
+				? route.fulfill({ status: 404, json: { message: "No encontrada" } })
+				: route.fulfill({ json: rejected });
+		}
+		if (url.pathname.endsWith("/docentes-fp") && method === "PATCH") {
+			aliasCambiado = true;
+			return route.fulfill({
+				json: { id: renamed.id, slug: renamed.slug },
+			});
+		}
+		if (url.pathname.endsWith("/docentes-fp-2") && method === "GET") {
+			return route.fulfill({ json: renamed });
+		}
+		if (url.pathname.endsWith("/docentes-fp-2/resubmit")) {
+			if (plazas > 0) {
+				plazas -= 1;
+				return route.fulfill({
+					status: 409,
+					json: { error: "Ya tienes tres solicitudes pendientes." },
+				});
+			}
+			return route.fulfill({ json: { id: renamed.id, status: "pending" } });
+		}
+		return route.fulfill({ json: renamed });
+	});
+
+	await page.goto("/comunidades/nueva?editar=docentes-fp");
+	const alias = page.locator("#community-edit-request-slug");
+	await alias.fill("docentes-fp-2");
+	await page.getByRole("button", { name: "Guardar y reenviar" }).click();
+	await expect(
+		page.getByText("Ya tienes tres solicitudes pendientes."),
+	).toBeVisible();
+	// El alias ya está guardado: la URL y el formulario no pueden volver atrás.
+	await expect
+		.poll(() => new URL(page.url()).searchParams.get("editar"))
+		.toBe("docentes-fp-2");
+	await expect(alias).toHaveValue("docentes-fp-2");
+
+	// Al liberarse una plaza se puede reenviar desde el mismo formulario.
+	await page.getByRole("button", { name: "Guardar y reenviar" }).click();
+	await expect(page.getByText(/Solicitud corregida y reenviada/)).toBeVisible();
+});
+
+test("quitar el último recurso de la página 2 vuelve a la última página válida", async ({
+	page,
+}) => {
+	const { communityDetail } = await import(
+		"../../../apps/frontend/src/islands/communities/test-fixtures"
+	);
+	const detail = communityDetail(
+		{ resourceCount: 13 },
+		{ role: "admin", canManage: true },
+	);
+	const resource = (n: number) => ({
+		id: `r${n}`,
+		slug: `r${n}`,
+		title: `Recurso ${n}`,
+		resourceType: "article",
+		addedBy: "u-admin",
+	});
+	let quedan = 13;
+	let ultimoOffset = 0;
+	await page.route("**/api/auth/get-session", (route) =>
+		route.fulfill({
+			json: { user: { id: "u-admin", name: "Ana", role: "author" } },
+		}),
+	);
+	await page.route("**/api/v1/communities/docentes-fp**", (route) => {
+		const url = new URL(route.request().url());
+		const path = url.pathname;
+		const method = route.request().method();
+		if (path.endsWith("/docentes-fp")) return route.fulfill({ json: detail });
+		if (path.endsWith("/members")) {
+			return route.fulfill({
+				json: { total: 0, limit: 100, offset: 0, data: [] },
+			});
+		}
+		if (path.endsWith("/resources/r13") && method === "DELETE") {
+			quedan = 12;
+			return route.fulfill({ json: { resourceId: "r13", linked: false } });
+		}
+		if (path.endsWith("/resources")) {
+			const offset = Number(url.searchParams.get("offset"));
+			ultimoOffset = offset;
+			const data =
+				offset === 0
+					? Array.from({ length: 12 }, (_, i) => resource(i + 1))
+					: quedan === 13
+						? [resource(13)]
+						: [];
+			return route.fulfill({
+				json: { data, total: quedan, typeCounts: [] },
+			});
+		}
+		return route.fulfill({ json: { data: [], total: 0, typeCounts: [] } });
+	});
+
+	await page.goto("/comunidades/docentes-fp/gestionar");
+	const paginacion = page.getByRole("navigation", {
+		name: "Paginación del contenido",
+	});
+	await paginacion.getByRole("button", { name: "Siguiente" }).click();
+	await expect(paginacion.getByText("Página 2 de 2")).toBeVisible();
+	await page
+		.getByRole("button", { name: "Quitar «Recurso 13» de la comunidad" })
+		.click();
+	// Con 12 recursos la paginación desaparece y se vuelve a pedir la página 1.
+	await expect.poll(() => ultimoOffset).toBe(0);
+	await expect(page.getByText("Recurso 1", { exact: true })).toBeVisible();
+	await expect(page.getByText("Recurso 12", { exact: true })).toBeVisible();
+	await expect(page.getByText("No hay recursos que mostrar.")).toHaveCount(0);
+});
+
+test("el acceso institucional vuelve a la página que pidió iniciar sesión", async ({
+	page,
+}) => {
+	let callbackURL: string | null | undefined;
+	await page.route("**/api/auth/get-session", (route) =>
+		route.fulfill({ json: null }),
+	);
+	await page.route("**/api/v1/config", (route) =>
+		route.fulfill({ json: { oidcEnabled: true } }),
+	);
+	await page.route("**/api/auth/sign-in/social", (route) => {
+		const body = route.request().postDataJSON() as {
+			callbackURL?: string | null;
+		};
+		callbackURL = body.callbackURL;
+		return route.fulfill({ json: { url: "/login" } });
+	});
+
+	await page.goto("/login?volver=%2Fcomunidades%2Finvitacion");
+	await page
+		.getByRole("button", { name: "Acceder con cuenta institucional" })
+		.click();
+	await expect.poll(() => callbackURL).toBe("/comunidades/invitacion");
+});

@@ -115,6 +115,13 @@ export function CommunityContent({
 			})
 			.then((next) => {
 				if (!active) return;
+				// Si al quitar recursos o filtrar baja el total, la página actual
+				// puede dejar de existir: vuelve a la última válida.
+				const last = totalPages(next.total, COMMUNITY_CONTENT_PAGE_SIZE);
+				if (page > last) {
+					setPage(last);
+					return;
+				}
 				setResult(next);
 				setFailed(false);
 			})

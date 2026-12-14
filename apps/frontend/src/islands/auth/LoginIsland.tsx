@@ -79,7 +79,12 @@ export function LoginIsland() {
 
 		try {
 			const api = await getApiClient();
-			const result = await api.signInOidc();
+			// Igual que el acceso con contraseña: vuelve a la página que pidió
+			// iniciar sesión (una invitación, por ejemplo) si es interna.
+			const back = safeReturnPath(
+				new URLSearchParams(window.location.search).get("volver"),
+			);
+			const result = await api.signInOidc(back ? url(back) : undefined);
 
 			if (result.ok && result.redirectUrl) {
 				window.location.href = result.redirectUrl;

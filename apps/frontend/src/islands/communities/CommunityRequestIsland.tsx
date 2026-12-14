@@ -83,7 +83,16 @@ export function CommunityRequestEditor({
 				}
 				onSubmit={async (payload) => {
 					const updated = await communityApi.update(detail.slug, payload);
-					if (rejected) await communityApi.resubmit(updated.slug);
+					if (rejected) {
+						try {
+							await communityApi.resubmit(updated.slug);
+						} catch (error) {
+							// El alias ya está guardado: el formulario y la URL pasan a
+							// él aunque falle el reenvío, para poder reintentarlo.
+							onSaved(updated.slug);
+							throw error;
+						}
+					}
 					onSaved(updated.slug);
 					return rejected
 						? m.community_request_resubmitted()
