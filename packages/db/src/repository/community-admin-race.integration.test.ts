@@ -20,7 +20,12 @@ import {
 	getCommunityById,
 	setCommunityStatus,
 } from "./communities.ts";
-import { listPublishedCommunitiesWithoutActiveAdmin } from "./community-members.ts";
+import {
+	addCommunityMember,
+	getCommunityMembership,
+	listPublishedCommunitiesWithoutActiveAdmin,
+	setCommunityMemberRole,
+} from "./community-members.ts";
 import type { DrizzleDB } from "./shared.ts";
 import { setUserBlocked } from "./users.ts";
 
@@ -64,6 +69,37 @@ describe.skipIf(!baseUrl)(
 				emailVerified: true,
 			});
 			return id;
+		}
+
+		/** Espera a que haya una consulta esperando un bloqueo que case con el patrón. */
+		async function waitForLockWaiter(pattern: string) {
+			for (let i = 0; i < 200; i++) {
+				const rows = await client`
+					SELECT count(*)::int AS n FROM pg_stat_activity
+					WHERE wait_event_type = 'Lock' AND query ILIKE ${pattern}`;
+				if (Number(rows[0]?.n ?? 0) > 0) return;
+				await sleep(25);
+			}
+			throw new Error(`Ninguna consulta esperó un bloqueo: ${pattern}`);
+		}
+
+		/** Bloquea la fila de una comunidad hasta que la prueba la suelte. */
+		async function holdCommunity(communityId: string) {
+			let release: () => void = () => {};
+			let locked: () => void = () => {};
+			const gate = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			const held = new Promise<void>((resolve) => {
+				locked = resolve;
+			});
+			const done = client.begin(async (tx) => {
+				await tx`SELECT id FROM communities WHERE id = ${communityId} FOR UPDATE`;
+				locked();
+				await gate;
+			});
+			await held;
+			return { release: () => release(), done };
 		}
 
 		/** Cuenta cuántas consultas esperan un bloqueo sobre `activity_events`. */
@@ -163,5 +199,113 @@ describe.skipIf(!baseUrl)(
 			expect(orphans.map((row) => row.id)).not.toContain(id);
 			expect((await getCommunityById(db, id))?.status).not.toBe("published");
 		}, 30_000);
+
+		test("un alta de administrador durante el bloqueo no asigna el rol", async () => {
+			const destinationAdmin = await newUser("fany");
+			const target = await newUser("gus");
+			const reviewer = await newUser("plataforma");
+
+			const destination = await createCommunityRequest(db, {
+				title: "Comunidad destino",
+				description: "Descripción",
+				visibility: "private",
+				createdBy: destinationAdmin,
+			});
+			await approveCommunity(db, destination.id, reviewer);
+			// Otra comunidad publicada que administra `target`: el bloqueo se para ahí.
+			const managed = await createCommunityRequest(db, {
+				title: "Comunidad gestionada",
+				description: "Descripción",
+				visibility: "private",
+				createdBy: target,
+			});
+			await approveCommunity(db, managed.id, reviewer);
+
+			const holder = await holdCommunity(managed.id);
+			const blocking = setUserBlocked(
+				db,
+				target,
+				true,
+				"prueba",
+				reviewer,
+			).catch((error: unknown) => error);
+			await waitForLockWaiter("%communities%");
+			// El bloqueo todavía no se ha confirmado: la comprobación de cuenta
+			// activa no puede quedar obsoleta.
+			const assignment = addCommunityMember(
+				db,
+				destination.id,
+				target,
+				"admin",
+				reviewer,
+			).then(
+				() => null,
+				(error: unknown) => error,
+			);
+			holder.release();
+			await holder.done;
+			await blocking;
+
+			expect(await assignment).toMatchObject({ name: "CommunityError", status: 409 });
+			expect(
+				await getCommunityMembership(db, destination.id, target),
+			).toBeNull();
+		}, 60_000);
+
+		test("un ascenso a administrador durante el bloqueo tampoco asigna el rol", async () => {
+			const destinationAdmin = await newUser("iris");
+			const target = await newUser("juan");
+			const reviewer = await newUser("plataforma");
+
+			const destination = await createCommunityRequest(db, {
+				title: "Comunidad destino",
+				description: "Descripción",
+				visibility: "private",
+				createdBy: destinationAdmin,
+			});
+			await approveCommunity(db, destination.id, reviewer);
+			await addCommunityMember(
+				db,
+				destination.id,
+				target,
+				"member",
+				reviewer,
+			);
+			const managed = await createCommunityRequest(db, {
+				title: "Comunidad gestionada",
+				description: "Descripción",
+				visibility: "private",
+				createdBy: target,
+			});
+			await approveCommunity(db, managed.id, reviewer);
+
+			const holder = await holdCommunity(managed.id);
+			const blocking = setUserBlocked(
+				db,
+				target,
+				true,
+				"prueba",
+				reviewer,
+			).catch((error: unknown) => error);
+			await waitForLockWaiter("%communities%");
+			const promotion = setCommunityMemberRole(
+				db,
+				destination.id,
+				target,
+				"admin",
+				reviewer,
+			).then(
+				() => null,
+				(error: unknown) => error,
+			);
+			holder.release();
+			await holder.done;
+			await blocking;
+
+			expect(await promotion).toMatchObject({ name: "CommunityError", status: 409 });
+			expect(
+				(await getCommunityMembership(db, destination.id, target))?.role,
+			).toBe("member");
+		}, 60_000);
 	},
 );

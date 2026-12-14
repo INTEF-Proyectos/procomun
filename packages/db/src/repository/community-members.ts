@@ -179,6 +179,10 @@ export async function addCommunityMember(
 	addedBy: string | null,
 ) {
 	await db.transaction(async (tx: DrizzleDB) => {
+		// Mismo orden que la baja y el bloqueo de cuentas (#716): el asesor
+		// siempre el primero, para que la comprobación de cuenta activa no
+		// quede obsoleta si el bloqueo se confirma a la vez.
+		await lockCommunityAdminGuard(tx);
 		const community = await lockCommunity(tx, communityId);
 		await assertActiveAccount(tx, userId);
 		const current = await getCommunityMembership(tx, communityId, userId);
@@ -230,6 +234,8 @@ export async function setCommunityMemberRole(
 	actorId: string,
 ) {
 	await db.transaction(async (tx: DrizzleDB) => {
+		// El asesor primero, igual que en el alta y en el bloqueo de cuentas.
+		await lockCommunityAdminGuard(tx);
 		const community = await lockCommunity(tx, communityId);
 		const current = await getCommunityMembership(tx, communityId, userId);
 		if (!current) throw new CommunityError("Miembro no encontrado", 404);
