@@ -617,7 +617,7 @@ export interface ApiClient {
 	changeEmail(newEmail: string): Promise<SignInResult>;
 	/** #532: false en las cuentas solo de acceso institucional (OIDC). */
 	hasPasswordAccount(): Promise<boolean>;
-	signInOidc(): Promise<SignInResult>;
+	signInOidc(returnPath?: string): Promise<SignInResult>;
 	signOut(): Promise<void>;
 
 	// Admin
