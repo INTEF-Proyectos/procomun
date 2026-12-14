@@ -10,6 +10,7 @@ export const SECTION_MIN_ROLE: Record<AdminSection, number> = {
 	"knowledge-areas": ROLE_LEVELS.curator,
 	tags: ROLE_LEVELS.curator,
 	reports: ROLE_LEVELS.curator,
+	analytics: ROLE_LEVELS.admin,
 	users: ROLE_LEVELS.admin,
 	"api-tokens": ROLE_LEVELS.admin,
 };

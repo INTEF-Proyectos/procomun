@@ -1,4 +1,7 @@
 import type {
+	AccountRemovalReportRow,
+	AnalyticsFilters,
+	AnalyticsReportKind,
 	ApiClient,
 	ApiTokenRecord,
 	ApiTokenStats,
@@ -14,6 +17,7 @@ import type {
 	KnowledgeAreaInput,
 	KnowledgeAreaRecord,
 	MediaItemRecord,
+	MostActiveUserReportRow,
 	MyResourcesOptions,
 	MyResourcesResult,
 	PaginatedResult,
@@ -24,6 +28,8 @@ import type {
 	ReportRecord,
 	Resource,
 	ResourceListResult,
+	ResourceReportFilters,
+	ResourceReportRow,
 	SessionData,
 	SignInResult,
 	TagRecord,
@@ -31,7 +37,9 @@ import type {
 	UpdateResourceInput,
 	UploadConfig,
 	UploadSessionRecord,
+	UserLastAccessReportRow,
 	UserRecord,
+	UserRegistrationReportRow,
 } from "./api-client.ts";
 import { url } from "./paths.ts";
 
@@ -1392,6 +1400,85 @@ export class HttpApiClient implements ApiClient {
 			body: JSON.stringify(data),
 		});
 		return res.json();
+	}
+
+	private analyticsParams(opts?: ResourceReportFilters): URLSearchParams {
+		const params = new URLSearchParams();
+		if (opts?.from) params.set("from", opts.from);
+		if (opts?.to) params.set("to", opts.to);
+		if (opts?.limit) params.set("limit", String(opts.limit));
+		if (opts?.offset) params.set("offset", String(opts.offset));
+		if (opts?.license) params.set("license", opts.license);
+		if (opts?.tag) params.set("tag", opts.tag);
+		if (opts?.collectionId) params.set("collectionId", opts.collectionId);
+		if (opts?.resourceType) params.set("resourceType", opts.resourceType);
+		return params;
+	}
+
+	private async getAnalytics<T>(
+		path: string,
+		opts?: ResourceReportFilters,
+	): Promise<PaginatedResult<T>> {
+		const params = this.analyticsParams(opts);
+		const res = await fetch(`/api/admin/analytics/${path}?${params}`, {
+			credentials: "include",
+		});
+		if (!res.ok) throw new Error("Error al cargar el informe");
+		return res.json();
+	}
+
+	listResourceReport(
+		opts?: ResourceReportFilters,
+	): Promise<PaginatedResult<ResourceReportRow>> {
+		return this.getAnalytics("resources", opts);
+	}
+
+	listUserRegistrationsReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<UserRegistrationReportRow>> {
+		return this.getAnalytics("users/registrations", opts);
+	}
+
+	listUserLastAccessReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<UserLastAccessReportRow>> {
+		return this.getAnalytics("users/last-access", opts);
+	}
+
+	listMostActiveUsersReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<MostActiveUserReportRow>> {
+		return this.getAnalytics("users/most-active", opts);
+	}
+
+	listAccountRemovalsReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<AccountRemovalReportRow>> {
+		return this.getAnalytics("users/removals", opts);
+	}
+
+	async exportAnalyticsReport(
+		kind: AnalyticsReportKind,
+		opts?: ResourceReportFilters,
+	): Promise<{ filename: string; csv: string }> {
+		const paths: Record<AnalyticsReportKind, string> = {
+			resources: "resources/export",
+			registrations: "users/registrations/export",
+			"last-access": "users/last-access/export",
+			"most-active": "users/most-active/export",
+			removals: "users/removals/export",
+		};
+		const params = this.analyticsParams(opts);
+		const res = await fetch(`/api/admin/analytics/${paths[kind]}?${params}`, {
+			credentials: "include",
+		});
+		if (!res.ok) throw new Error("Error al exportar el informe");
+		const disposition = res.headers.get("content-disposition") ?? "";
+		const filename = /filename="([^"]+)"/.exec(disposition)?.[1];
+		return {
+			filename: filename ?? `informe-${kind}.csv`,
+			csv: await res.text(),
+		};
 	}
 
 	async getBadgeConfig(): Promise<import("./api-client.ts").BadgeConfig> {

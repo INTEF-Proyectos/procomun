@@ -16,4 +16,26 @@ describe("AdminSidebar", () => {
 		expect(html).toContain("Ayuda");
 		expect(html).toContain("ayuda#publicar-recurso");
 	});
+
+	test("el administrador ve Informes y el curator no", () => {
+		const adminHtml = renderToStaticMarkup(
+			<AdminSidebar
+				activeSection="dashboard"
+				onSectionChange={() => undefined}
+				userRole="admin"
+				userName="Admin"
+			/>,
+		);
+		expect(adminHtml).toContain("Informes");
+
+		const curatorHtml = renderToStaticMarkup(
+			<AdminSidebar
+				activeSection="dashboard"
+				onSectionChange={() => undefined}
+				userRole="curator"
+				userName="Curator"
+			/>,
+		);
+		expect(curatorHtml).not.toContain("Informes");
+	});
 });

@@ -48,4 +48,14 @@ describe("resolveAdminSection (DEF-021)", () => {
 		expect(SECTION_MIN_ROLE.dashboard).toBe(ROLE_LEVELS.curator);
 		expect(SECTION_MIN_ROLE.tags).toBe(ROLE_LEVELS.curator);
 	});
+
+	test("Informes solo es accesible para admin (#717)", () => {
+		expect(SECTION_MIN_ROLE.analytics).toBe(ROLE_LEVELS.admin);
+		expect(resolveAdminSection("analytics", ROLE_LEVELS.curator)).toBe(
+			"dashboard",
+		);
+		expect(resolveAdminSection("analytics", ROLE_LEVELS.admin)).toBe(
+			"analytics",
+		);
+	});
 });
