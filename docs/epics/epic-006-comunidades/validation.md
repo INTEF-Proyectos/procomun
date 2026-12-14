@@ -111,8 +111,37 @@ Cada caso usa sus propios datos. El UID identifica a A y el correo del mismo JSO
 
 Revisión manual con la base PGlite de desarrollo y capturas de escritorio y móvil (390 px). En las capturas se vio que la paginación con `hidden` seguía visible por el `display: flex` de las colecciones; se corrigió con `.community-pagination[hidden]`.
 
+## Validación de F4 — 2026-12-09
+
+Todo con datos sintéticos: UIDs, correos `@ejemplo.es` y títulos inventados con la forma del JSON de #495.
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| RF-027 a RF-030 Mapeo | `type` → modalidad; tipo desconocido bloquea; `published` del nivel superior manda sobre `metadata.published`; valor desconocido → no publicada con aviso; `-`, vacío y `null` sin relaciones; `{uid: correo}` y lista antigua; `[idDrupal: idES]` en sus variantes; HTML limpio como en los itinerarios; solo `labelsStr`, sin comillas; imagen solo como ruta relativa; ningún aviso con correos | `packages/db/src/legacy-import/community.unit.test.ts` |
+| RF-031, RF-032 Creación | PGlite: privada publicada con administrador, trazabilidad, miembros y etiquetas; `published` = 1 sin administrador → `draft`, sin creador y `no_admin`; `published` = 0 con administrador → `draft` sin aviso; administrador bloqueado no cuenta; ODE y artículos por `idElasticSearch` con `not_imported`, `deleted_resource` y `missing_search_id`; `--dry-run` sin escrituras | `packages/db/src/repository/legacy-communities.unit.test.ts` |
+| RF-033, RF-037 Reimportación (R-1) | Dos reimportaciones sin cambios no escriben nada; no vuelven el expulsado, quien se fue ni el recurso desenlazado; no se restaura el rol degradado; no se pisan título, modalidad ni estado; se actualizan `urlDrupal` e `idElasticSearch`; caso 607 (administrador importado después: entra, sigue en `draft` y `admin_resolved_draft`); un recurso importado después se enlaza | `packages/db/src/repository/legacy-communities.unit.test.ts` |
+| RF-038 Identidad por UID (R-5) | Las cinco pruebas de R-5: conflicto UID/correo sin asignar y sin correo en el resultado; administrador en conflicto → `draft` con `no_admin`; correo coincidente o ausente → cuenta del UID; correo de una cuenta sin vínculo y UID sin cuenta → conflicto; tras vincular el UID se aplica una sola vez y no vuelve tras irse | `packages/db/src/repository/legacy-communities.unit.test.ts` |
+| RF-040 Resolución manual (R-7) | Pasos 1 a 8 y 11 de la tabla en una prueba; paso 4 (UID dado de baja o sin cuenta → 409); solo relaciones en `identity_conflict` y para la cuenta del UID; nota con correo → 400; variante `member` | `packages/db/src/repository/legacy-communities.unit.test.ts` |
+| R-7 revocación e invalidación | Revocada antes de aplicarse → sigue en conflicto; revocada después → A conserva el rol, sin segunda aplicación; solo un `admin` revoca; la cuenta del UID se da de baja → conflicto; la cuenta del UID cambia (purga y nueva cuenta con el mismo ID) → conflicto | `packages/db/src/repository/legacy-communities.unit.test.ts` |
+| RF-034, RF-035 CLI e informe | Argumentos de importación, `resolve` y `revoke`; registros bloqueados y errores sin parar el lote ni filtrar el correo del error; `--only` y `--limit`; recuentos; informe en `--report-dir` y código 1 con bloqueados | `apps/cli/src/commands/import-legacy-communities.unit.test.ts` |
+| Los cinco casos de #495 | PGlite con el fixture sintético: la tabla «Resultado esperado» del diseño (328, 520, 607, 654 y 829); reimportación y `--dry-run` sin cambios; caso 607 con el administrador importado después; comando completo con `identity_conflict`, `resolve` rechazado a un `editor` (403) y aceptado a un `admin`, y aplicación al reimportar. Ni el informe ni la consola llevan correos ni nombres | `apps/cli/src/commands/import-legacy-communities.integration.test.ts` |
+| Migración | Mismas sentencias en `0041_community_legacy_relations.sql` y `COMMUNITY_LEGACY_SCHEMA`; se aplica dos veces; una relación por clave; una resolución vigente; nota con correo rechazada; la purga de la cuenta borra su resolución | `packages/db/src/migrations.unit.test.ts` |
+| Ayuda de la CLI | `import:legacy-communities`, `resolve` y `revoke` en la lista y en la ayuda | `apps/cli/src/index.unit.test.ts` |
+
 ## Revisión de F1 — 2026-12-12
 
 | Requisito | Prueba | Fichero |
 |---|---|---|
 | RF-024: ninguna vía de Better Auth bloquea cuentas sin pasar por `setUserBlocked` | `ban-user`, `unban-user`, `remove-user` y `update-user` devuelven 404. `update-user` cambiaba `banned` sin actualizar `isActive` ni pasar a `draft` la comunidad cuyo único administrador quedaba bloqueado | `apps/api/src/auth/user-blocking.integration.test.ts` |
+
+## Revisión de #693 — 2026-12-14
+
+Tres problemas señalados en la revisión del importador de F4. Los dos de concurrencia se reproducen con PostgreSQL real y dos conexiones (`legacy-communities-race.integration.test.ts`); PGlite serializa las transacciones y no puede.
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| R-2, RF-031: publicar no deja la comunidad sin administrador activo | La importación queda a medias antes de insertar la membresía; con ella esperando, se bloquea al único administrador. Sin el arreglo la comunidad termina `published` con cero administradores activos; con el arreglo, el importador toma el mismo cerrojo que la baja y el bloqueo, revalida la cuenta dentro de la transacción y la comunidad queda en `draft` | `packages/db/src/repository/legacy-communities-race.integration.test.ts` |
+| R-7: una resolución revocada no se aplica | La importación espera el bloqueo de la fila de la comunidad después de cargar la resolución vigente; se revoca y confirma; al soltar, sin el arreglo se asignaba el rol de administrador, con el arreglo la relación sigue `pending` en `identity_conflict` y no hay membresía. La revalidación bloquea la resolución con `FOR SHARE` en la misma transacción de escritura | `packages/db/src/repository/legacy-communities-race.integration.test.ts` |
+| #543: sin correos en los diagnósticos | Un ID de comunidad y un `idElasticSearch` con forma de correo: ninguno aparece en la consola ni en el JSON del informe; se muestran como `[omitido]` | `apps/cli/src/commands/import-legacy-communities.unit.test.ts` |
+
+Los tres casos fallan sin el arreglo y pasan con él. Validación: `bun test packages/db` con PostgreSQL 17 (677 pruebas), `bun test apps/cli` (244 pruebas) y tipos limpios.

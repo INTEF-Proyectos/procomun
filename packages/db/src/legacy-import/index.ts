@@ -5,6 +5,19 @@ export {
 } from "./article.ts";
 export { isLegacyCertified } from "./certified.ts";
 export type {
+	LegacyCommunityContentRef,
+	LegacyCommunityJson,
+	LegacyCommunityMappingResult,
+	LegacyCommunityUserRef,
+	MappedLegacyCommunity,
+} from "./community.ts";
+export {
+	mapLegacyCommunity,
+	parseLegacyCommunityContent,
+	parseLegacyCommunityUsers,
+	resolveLegacyCommunityId,
+} from "./community.ts";
+export type {
 	CategorizacionEducativaInforme,
 	EducationalImportResourceNote,
 	LegacyEducationalCategoryMapping,
