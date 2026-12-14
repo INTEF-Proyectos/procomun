@@ -128,3 +128,38 @@ La entrega sigue siendo **al menos una vez** (SMTP no da idempotencia). Un titul
 ### Programación automática
 
 `MAINTENANCE_SCHEDULER_ENABLED=true` arranca el programador diario en la API (`maintenance/scheduler.ts`), con hora UTC, reintentos y simulación configurables. Está apagado por defecto. Varias réplicas se coordinan por el bloqueo de `maintenance_runs`; el programador no arranca en `NODE_ENV=test`. El CLI `maintenance:run` sigue disponible para cron o ejecución manual.
+
+## Orden de migraciones y despliegue (2026-12-14)
+
+El migrador de Drizzle solo aplica entradas con `when` mayor que el máximo ya
+registrado en `drizzle.__drizzle_migrations`; una entrada con `when` menor o
+igual se salta **en silencio**. Por eso las migraciones en vuelo se mezclan y
+se despliegan en orden ascendente:
+
+| Orden | PR | Migración | `when` |
+|---|---|---|---|
+| 1 | #712 | 0042_legacy_area_reviews | 1795100000000 |
+| 2 | #727 | 0043_admin_reports_activity | 1795200000000 |
+| 3 | #728 | 0044_user_language | 1795300000000 |
+| 4 | #729 (o #718, misma 0045) | 0045_editorial_review | 1795400000000 |
+| 5 | #737 | 0046_maintenance_policy | 1795500000000 |
+| 5 | #737 | 0048_maintenance_resource_purges | 1795600000000 |
+| 6 | #735 | 0049_activity_events_user_index | 1795800000000 |
+
+Reglas:
+
+- Desplegar `main` tras cada merge, en ese orden. Nunca desplegar una rama
+  apilada (por ejemplo #737 antes que #729) que traiga un `when` mayor que una
+  migración pendiente de otra rama: la pendiente quedaría por debajo del máximo
+  y no se aplicaría nunca.
+- Esta rama traía una copia de la 0043 con `when` 1795100000000 (el de la
+  0042). Ya está corregida a 1795200000000: mismo SQL byte a byte que la
+  canónica de #727.
+- Una base de desarrollo que haya aplicado una rama apilada fuera de orden
+  puede tener el journal por delante del de main. Se recrea, o se borran de
+  `drizzle.__drizzle_migrations` las filas de las migraciones que se saltaron
+  antes de volver a desplegar.
+
+Validado en PostgreSQL 17: upgrade desde la 0041 desplegando tras cada merge,
+repetición de cada despliegue sin cambios, y presencia real de tablas,
+columnas, índices y restricciones (no solo filas del journal).
