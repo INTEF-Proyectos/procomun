@@ -210,6 +210,8 @@ jobs:
             return `### ${title}\n\n![${title}](${imageUrl})`;
           });
 
+          // Las capturas van plegadas para no llenar el PR; el resumen y los
+          // datos del run quedan a la vista. Sin el atributo `open`: cerrado.
           const body = [
             marker,
             "## Visual previews",
@@ -218,7 +220,12 @@ jobs:
             `E2E run completed: ${new Date(process.env.COMPLETED_AT).toISOString()}`,
             `[Open workflow run](${process.env.RUN_URL})`,
             "",
+            "<details>",
+            "<summary>Capturas de pantalla</summary>",
+            "",
             ...sections,
+            "",
+            "</details>",
           ].join("\n");
 
           const comments = await github.paginate(
