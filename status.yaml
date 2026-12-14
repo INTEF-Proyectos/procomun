@@ -6254,3 +6254,24 @@ tasks:
       Cinco componentes medidos en 4e5d2f6e. Repetidos los 19 tiempos de espera de miniaturas
       con un solo proceso. Pruebas nuevas para desempates de colecciones y user:list.
       Pendiente de revisión. No se activan umbrales.
+  T-2026-12-09-14564674:
+    date: 2026-12-09
+    agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
+    task: "Comunidades F3: solicitudes de ingreso e invitaciones (#493)"
+    status: In Progress
+    related: ["#493", "#578", "ADR-0050", "ADR-0008"]
+    notes: >
+      Unirse a cualquier publicada es por solicitud (Q-13); la deciden sus
+      administradores o un admin y se borra con su mensaje al cerrarse (R-3).
+      Invitaciones por correo de miembros y administradores, como miembro y a
+      14 días, con el SHA-256 del token y sin correo ni hash al cerrarse. Una
+      sola función de servidor aplica R-6 en el enlace y en «Mis comunidades».
+      Límite de 3 solicitudes de creación pendientes por cuenta y comando
+      communities:expire-invitations. Sin migración nueva.
+  T-2026-12-11-21384497:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #691"
+    status: In Progress
+    related: ["#691"]
+    notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
