@@ -49,11 +49,14 @@ describe("GET /api/admin/analytics (#717)", () => {
 	});
 
 	test("el informe de recursos filtra y pagina en la base de datos", async () => {
-		const wanted = await seedResource({ license: "cc-by-nc" });
-		await seedResource({ license: "cc-by" });
+		// La base de los tests se comparte entre ficheros: un tipo único aísla
+		// este caso de los recursos que crean otros.
+		const uniqueType = `tipo-${crypto.randomUUID()}`;
+		const wanted = await seedResource({ resourceType: uniqueType });
+		await seedResource({ resourceType: uniqueType, license: "cc0" });
 
 		const res = await adminApp.request(
-			"/api/admin/analytics/resources?license=cc-by-nc&limit=5",
+			`/api/admin/analytics/resources?resourceType=${uniqueType}&license=cc-by&limit=5`,
 		);
 		expect(res.status).toBe(200);
 		const body = (await res.json()) as {
