@@ -70,3 +70,15 @@ El diálogo usa `role="dialog"`, `aria-modal` y etiqueta, como el resto de
 diálogos del panel. Los botones de paginación tienen nombre accesible y se
 deshabilitan en los extremos. La ficha no depende solo del color: el estado va
 escrito («Activo» / «Bloqueado»).
+
+## Orden global de migraciones (2026-12-14)
+
+Ascendente por `when`, desplegando `main` tras cada merge: 0042 (#712,
+1795100000000) → 0043 (#727, 1795200000000) → 0044 (#728, 1795300000000) →
+0045 (#729/#718, 1795400000000) → 0046 y 0048 (#737, 1795500000000 y
+1795600000000) → 0049 (#735, 1795800000000).
+
+La regla es la del migrador de Drizzle: solo aplica `when` mayor que el máximo
+registrado, así que cualquier migración que llegue después con un `when` menor
+se salta sin error. Por eso esta rama va la última y no se despliega antes que
+las demás.
