@@ -30,9 +30,11 @@ const SLUG_MAX_LENGTH = 200;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /**
  * Segmentos fijos de `/api/v1/communities/…` (`/mine`, `/mine/invitations`,
- * `/invitations/…`): una comunidad con ese alias quedaría tapada por ellos.
+ * `/invitations/…`) y de la interfaz (`/comunidades/nueva`,
+ * `/comunidades/invitacion`, F2): una comunidad con ese alias quedaría tapada
+ * por ellos.
  */
-const RESERVED_SLUGS = new Set(["mine", "invitations"]);
+const RESERVED_SLUGS = new Set(["mine", "invitations", "nueva", "invitacion"]);
 
 /** Mensaje opcional de una solicitud de ingreso (F3). */
 export const COMMUNITY_JOIN_MESSAGE_MAX_LENGTH = 1000;

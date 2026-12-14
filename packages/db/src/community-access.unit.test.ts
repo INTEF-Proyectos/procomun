@@ -396,7 +396,7 @@ describe("solicitudes de ingreso e invitaciones (#493, F3)", () => {
 	});
 
 	test("los alias que usan las rutas (mine, invitations) no se aceptan", () => {
-		for (const slug of ["mine", "invitations"]) {
+		for (const slug of ["mine", "invitations", "nueva", "invitacion"]) {
 			expect(
 				validateCommunityInput(
 					{ title: "T", description: "D", visibility: "public", slug },
