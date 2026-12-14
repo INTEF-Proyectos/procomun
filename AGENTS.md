@@ -185,6 +185,25 @@ Tras completar una feature:
 3. registrar decisiones técnicas si las hubo
 4. anotar riesgos abiertos y deuda técnica
 
+## Capturas en la descripción de los pull requests
+
+- Las capturas de pantalla van dentro de un bloque `<details>` cerrado por defecto, sin el atributo `open`, con el resumen «Capturas de pantalla».
+- Con varias capturas, cada una lleva debajo una leyenda breve de lo que muestra.
+- El bloque solo envuelve el markdown de la imagen: se mantiene el mecanismo habitual de subida e incrustado (por ejemplo, `gh image`).
+
+```html
+<details>
+<summary>Capturas de pantalla</summary>
+
+![antes](url)
+Antes: descripción breve
+
+![después](url)
+Después: descripción breve
+
+</details>
+```
+
 ## Reglas Críticas para IA Autónoma (NUEVO)
 
 11. **Nunca borrar historial de estado global.** Debes usar `status.yaml` para anotar el estado actual de tu tarea y traspasar el turno a otro agente. Usa claves map-keyed `T-YYYY-MM-DD-HHMMSSrr` para nuevas entradas (ADR-0019): fecha UTC + hora:minuto:segundo UTC + 2 dígitos aleatorios. Genera la clave con `bun run new-status-key` y **no** uses el contador diario `NNN` (colisiona entre PRs en paralelo; el validador lo detecta tras el merge). Las claves históricas `T-YYYY-MM-DD-NNN` se conservan.
