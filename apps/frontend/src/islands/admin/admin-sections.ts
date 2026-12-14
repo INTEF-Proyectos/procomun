@@ -12,6 +12,7 @@ export const SECTION_MIN_ROLE: Record<AdminSection, number> = {
 	reports: ROLE_LEVELS.curator,
 	users: ROLE_LEVELS.admin,
 	"api-tokens": ROLE_LEVELS.admin,
+	announcements: ROLE_LEVELS.admin,
 };
 
 export function isAdminSection(

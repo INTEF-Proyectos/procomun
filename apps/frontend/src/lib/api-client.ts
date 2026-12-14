@@ -466,6 +466,16 @@ export interface BadgeConfig {
 	destacadoMinFavorites: number;
 }
 
+export type AnnouncementVariant = "info" | "warning" | "maintenance";
+
+/** Aviso configurable de la portada (#720). */
+export interface AnnouncementConfig {
+	enabled: boolean;
+	title: string;
+	message: string;
+	variant: AnnouncementVariant;
+}
+
 export interface SignInResult {
 	ok: boolean;
 	error?: string;
@@ -876,6 +886,7 @@ export interface ApiClient {
 
 	// Badges / Settings
 	getBadgeConfig(): Promise<BadgeConfig>;
+	getAnnouncement(): Promise<AnnouncementConfig>;
 	getSettings(): Promise<Record<string, string>>;
 	updateSettings(
 		settings: Record<string, string>,

@@ -3,6 +3,7 @@ import * as repo from "@procomun/db/repository";
 import { user } from "@procomun/db/schema";
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { parseAnnouncement } from "../announcements.ts";
 import { getDb } from "../db.ts";
 import { buildElpxPreview } from "../elpx/preview.ts";
 import { searchResources } from "../fts/search.ts";
@@ -251,6 +252,11 @@ publicRoutes.get("/config/badges", async (c) => {
 			settings.badge_destacado_min_favorites ?? "3",
 		),
 	});
+});
+
+publicRoutes.get("/config/announcement", async (c) => {
+	const settings = await repo.getAllSettings(getDb().db);
+	return c.json(parseAnnouncement(settings));
 });
 
 publicRoutes.get("/search", async (c) => {

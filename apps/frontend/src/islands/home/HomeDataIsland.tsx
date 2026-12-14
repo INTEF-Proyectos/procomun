@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { DEFAULT_ANNOUNCEMENT } from "../../lib/announcement.ts";
 import type {
+	AnnouncementConfig,
 	BadgeConfig,
 	CollectionRecord,
 	Resource,
@@ -9,6 +11,7 @@ import { url } from "../../lib/paths.ts";
 import { resourceCardMedia } from "../../lib/resource-card-media.ts";
 import { DEFAULT_BADGE_CONFIG, timeAgo } from "../../lib/shared-utils.ts";
 import { CardTypeMarker } from "../../ui/CardTypeMarker.tsx";
+import { AnnouncementBanner } from "./AnnouncementBanner.tsx";
 import "./HomeDataIsland.css";
 
 // ---------------------------------------------------------------------------
@@ -324,23 +327,30 @@ export function HomeDataIsland() {
 	});
 	const [badgeConfig, setBadgeConfig] =
 		useState<BadgeConfig>(DEFAULT_BADGE_CONFIG);
+	const [announcement, setAnnouncement] =
+		useState<AnnouncementConfig>(DEFAULT_ANNOUNCEMENT);
 	const [loaded, setLoaded] = useState(false);
 
 	useEffect(() => {
 		void (async () => {
 			try {
 				const api = await getApiClient();
-				const [resResult, colResult, config, platformStats] = await Promise.all(
-					[
-						api.listResources({ limit: 20 }),
-						// Sin colecciones la portada sigue mostrando los recursos.
-						api
-							.listPublicCollections({ limit: 8 })
-							.catch(() => ({ data: [], total: 0 })),
-						api.getBadgeConfig().catch(() => null),
-						api.getPlatformStats().catch(() => ({ users: 0 })),
-					],
-				);
+				const [
+					resResult,
+					colResult,
+					config,
+					platformStats,
+					announcementConfig,
+				] = await Promise.all([
+					api.listResources({ limit: 20 }),
+					// Sin colecciones la portada sigue mostrando los recursos.
+					api
+						.listPublicCollections({ limit: 8 })
+						.catch(() => ({ data: [], total: 0 })),
+					api.getBadgeConfig().catch(() => null),
+					api.getPlatformStats().catch(() => ({ users: 0 })),
+					api.getAnnouncement().catch(() => null),
+				]);
 				setFeatured(resResult.data);
 				setCollections(colResult.data);
 				setLatest(resResult.data.slice(0, 4));
@@ -350,6 +360,7 @@ export function HomeDataIsland() {
 					collections: colResult.total,
 				});
 				if (config) setBadgeConfig(config);
+				if (announcementConfig) setAnnouncement(announcementConfig);
 			} catch {
 				// silently ignore — UI already shows fallback
 			} finally {
@@ -394,6 +405,7 @@ export function HomeDataIsland() {
 						<div className="home-stat-label">Novedades</div>
 					</div>
 				</div>
+				<AnnouncementBanner announcement={announcement} />
 			</section>
 
 			{/* Featured Resources */}
