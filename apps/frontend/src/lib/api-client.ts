@@ -262,6 +262,7 @@ export interface AdminCatalogKeyword {
 	retired: boolean;
 	resources: number;
 	collections: number;
+	communities: number;
 	synonyms: number;
 }
 

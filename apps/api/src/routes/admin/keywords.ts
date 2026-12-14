@@ -148,6 +148,7 @@ keywordAdminRoutes.delete("/:id", async (c) => {
 				error: repo.KEYWORD_ADMIN_MESSAGES.inUse,
 				resources: result.resources,
 				collections: result.collections,
+				communities: result.communities,
 				synonyms: result.synonyms,
 			},
 			409,

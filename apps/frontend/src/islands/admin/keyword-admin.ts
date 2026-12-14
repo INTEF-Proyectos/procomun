@@ -30,15 +30,18 @@ export function filterAdminKeywords(
 /** Un término con asociaciones o sinónimos no se borra: se fusiona o se retira. */
 export function keywordDeleteBlocked(keyword: AdminCatalogKeyword): boolean {
 	return (
-		keyword.resources > 0 || keyword.collections > 0 || keyword.synonyms > 0
+		keyword.resources > 0 ||
+		keyword.collections > 0 ||
+		keyword.communities > 0 ||
+		keyword.synonyms > 0
 	);
 }
 
 export function keywordDeleteMessage(keyword: AdminCatalogKeyword): string {
 	if (keywordDeleteBlocked(keyword)) {
-		return `«${keyword.label}» está en ${keyword.resources} recursos, ${keyword.collections} colecciones y tiene ${keyword.synonyms} términos fusionados. No se puede borrar sin perder esas asociaciones: fusiónala con otra palabra clave o retírala.`;
+		return `«${keyword.label}» está en ${keyword.resources} recursos, ${keyword.collections} colecciones, ${keyword.communities} comunidades y tiene ${keyword.synonyms} términos fusionados. No se puede borrar sin perder esas asociaciones: fusiónala con otra palabra clave o retírala.`;
 	}
-	return `¿Seguro que deseas eliminar «${keyword.label}»? No tiene recursos, colecciones ni términos fusionados.`;
+	return `¿Seguro que deseas eliminar «${keyword.label}»? No tiene recursos, colecciones, comunidades ni términos fusionados.`;
 }
 
 /** Mensaje de error de una respuesta `{ error }` del servidor. */

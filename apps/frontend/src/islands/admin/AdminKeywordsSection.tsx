@@ -201,7 +201,8 @@ export function AdminKeywordsSection() {
 			label: "Uso",
 			render: (keyword) => (
 				<span className="admin-collection-meta">
-					{keyword.resources} recursos · {keyword.collections} colecciones
+					{keyword.resources} recursos · {keyword.collections} colecciones ·{" "}
+					{keyword.communities} comunidades
 				</span>
 			),
 		},
@@ -303,9 +304,10 @@ export function AdminKeywordsSection() {
 			<div className="admin-section-header">
 				<h1>Palabras clave</h1>
 				<p>
-					Catálogo controlado que se asigna a recursos y colecciones (máximo 5
-					por recurso). Renombrar conserva el identificador y las asociaciones;
-					fusionar las mueve al destino; retirar solo deja de ofrecerlas.
+					Catálogo controlado que se asigna a recursos, colecciones y
+					comunidades (máximo 5 por recurso). Renombrar conserva el
+					identificador y las asociaciones; fusionar las mueve al destino;
+					retirar solo deja de ofrecerlas.
 				</p>
 			</div>
 
@@ -425,8 +427,8 @@ export function AdminKeywordsSection() {
 					<form onSubmit={(e) => void handleMerge(e)}>
 						<h2 id="keyword-merge-title">Fusionar «{mergeSource.label}»</h2>
 						<p className="admin-collection-meta">
-							Los recursos, colecciones y alias pasarán al destino y esta
-							quedará como sinónimo, sin ofrecerse.
+							Los recursos, colecciones, comunidades y alias pasarán al destino
+							y esta quedará como sinónimo, sin ofrecerse.
 						</p>
 						<div className="admin-form-field">
 							<label htmlFor="keyword-merge-target">
@@ -484,8 +486,8 @@ export function AdminKeywordsSection() {
 				}
 				message={
 					retireTarget?.retired
-						? `«${retireTarget.label}» volverá a ofrecerse en el autocompletado y podrá seleccionarse en recursos y colecciones.`
-						: `«${retireTarget?.label}» dejará de ofrecerse, pero los recursos y colecciones que ya la tienen la conservarán.`
+						? `«${retireTarget.label}» volverá a ofrecerse en el autocompletado y podrá seleccionarse en recursos, colecciones y comunidades.`
+						: `«${retireTarget?.label}» dejará de ofrecerse, pero los recursos, colecciones y comunidades que ya la tienen la conservarán.`
 				}
 				confirmLabel={retireTarget?.retired ? "Reactivar" : "Retirar"}
 				busyLabel="Guardando..."

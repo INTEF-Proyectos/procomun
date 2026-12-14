@@ -79,6 +79,11 @@ tasks:
       historial y no se reactiva un término que ya es área (#448). El panel de
       etiquetas deja de renombrar o borrar términos del catálogo. Sin migración:
       usa tags.retired_at (0014) y tag_aliases (0011).
+      Revisión de #725: las comunidades también cuentan como uso y sus
+      asociaciones se mueven al fusionar; el borrado cuenta y elimina en la
+      misma transacción con FOR UPDATE para no perder un enlace confirmado en
+      paralelo; renombrar un término activo valida el solapamiento con áreas
+      aunque no cambie retired.
   T-2026-12-14-09384254:
     date: 2026-12-14
     agent: "qa-validacion"

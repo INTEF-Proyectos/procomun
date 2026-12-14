@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { collectionKeywords } from "../schema/collections.ts";
+import { communityTags } from "../schema/communities.ts";
 import { resources } from "../schema/resources.ts";
 import { resourceTags, tagAliases, tags } from "../schema/tags.ts";
 import {
@@ -525,6 +526,24 @@ async function mergeTagAssignments(
 		await db
 			.delete(collectionKeywords)
 			.where(eq(collectionKeywords.tagId, sourceId));
+	}
+
+	// Las comunidades también enlazan palabras clave del catálogo (#493).
+	const communityLinks = await db
+		.select({ communityId: communityTags.communityId })
+		.from(communityTags)
+		.where(eq(communityTags.tagId, sourceId));
+	if (communityLinks.length > 0) {
+		await db
+			.insert(communityTags)
+			.values(
+				communityLinks.map(({ communityId }) => ({
+					communityId,
+					tagId: targetId,
+				})),
+			)
+			.onConflictDoNothing();
+		await db.delete(communityTags).where(eq(communityTags.tagId, sourceId));
 	}
 
 	// Los alias de búsqueda siguen al término canónico: si se quedaran en el

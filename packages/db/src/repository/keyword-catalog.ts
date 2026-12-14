@@ -9,6 +9,7 @@ import {
 	sql,
 } from "drizzle-orm";
 import { collectionKeywords } from "../schema/collections.ts";
+import { communityTags } from "../schema/communities.ts";
 import { knowledgeAreas } from "../schema/knowledge-areas.ts";
 import { resources } from "../schema/resources.ts";
 import { resourceTags, tagAliases, tags } from "../schema/tags.ts";
@@ -396,6 +397,8 @@ export type AdminCatalogKeyword = {
 	resources: number;
 	/** Colecciones que la tienen (#611). */
 	collections: number;
+	/** Comunidades que la tienen (#493). */
+	communities: number;
 	/** Términos fusionados en esta (apuntan aquí como sinónimos). */
 	synonyms: number;
 };
@@ -416,6 +419,7 @@ export async function listAdminCatalogKeywords(
 			retiredAt: tags.retiredAt,
 			resources: sql<number>`(select count(*)::int from ${resourceTags} rt where rt.tag_id = ${tags.id})`,
 			collections: sql<number>`(select count(*)::int from ${collectionKeywords} ck where ck.tag_id = ${tags.id})`,
+			communities: sql<number>`(select count(*)::int from ${communityTags} ct where ct.tag_id = ${tags.id})`,
 		})
 		.from(tags)
 		.where(and(eq(tags.catalog, true), isNull(tags.canonicalTagId)))
@@ -446,6 +450,7 @@ export async function listAdminCatalogKeywords(
 		retired: row.retiredAt !== null,
 		resources: Number(row.resources),
 		collections: Number(row.collections),
+		communities: Number(row.communities),
 		synonyms: synonyms.get(row.id) ?? 0,
 	}));
 }
@@ -467,7 +472,7 @@ export async function updateCatalogKeyword(
 	input: { label?: unknown; aliases?: unknown; retired?: unknown },
 ): Promise<CatalogKeywordUpdateResult> {
 	const [current] = await db
-		.select({ id: tags.id, label: tags.label })
+		.select({ id: tags.id, label: tags.label, retiredAt: tags.retiredAt })
 		.from(tags)
 		.where(
 			and(eq(tags.id, id), eq(tags.catalog, true), isNull(tags.canonicalTagId)),
@@ -533,23 +538,30 @@ export async function updateCatalogKeyword(
 			};
 		}
 		retiredAt = input.retired ? new Date() : null;
-		// #448: un término que ya es área no vuelve a ofrecerse como palabra
-		// clave. La retirada sigue siendo reversible para el resto.
-		if (retiredAt === null) {
-			const areas = await db
-				.select({ label: knowledgeAreas.label })
-				.from(knowledgeAreas)
-				.where(eq(knowledgeAreas.active, true));
-			const labelKey = normalizeKeywordKey(label ?? current.label);
-			const overlap = areas.find(
-				(area) => normalizeKeywordKey(area.label) === labelKey,
-			);
-			if (overlap) {
-				return {
-					status: "invalid",
-					message: `«${overlap.label}» ${KEYWORD_ADMIN_MESSAGES.areaOverlap}`,
-				};
-			}
+	}
+
+	// #448: un término que ya es área no se ofrece como palabra clave, ni al
+	// reactivarlo ni al renombrarlo mientras siga activo. Da igual que la
+	// edición cambie o no `retired`: lo que decide es el estado resultante.
+	const willBeRetired =
+		retiredAt !== undefined ? retiredAt !== null : current.retiredAt !== null;
+	const labelChanged =
+		label !== undefined &&
+		normalizeKeywordKey(label) !== normalizeKeywordKey(current.label);
+	if (!willBeRetired && (labelChanged || retiredAt === null)) {
+		const areas = await db
+			.select({ label: knowledgeAreas.label })
+			.from(knowledgeAreas)
+			.where(eq(knowledgeAreas.active, true));
+		const labelKey = normalizeKeywordKey(label ?? current.label);
+		const overlap = areas.find(
+			(area) => normalizeKeywordKey(area.label) === labelKey,
+		);
+		if (overlap) {
+			return {
+				status: "invalid",
+				message: `«${overlap.label}» ${KEYWORD_ADMIN_MESSAGES.areaOverlap}`,
+			};
 		}
 	}
 
@@ -589,9 +601,10 @@ export async function updateCatalogKeyword(
 }
 
 /**
- * Fusiona dos palabras clave: mueve recursos, colecciones y alias al destino
- * y deja el origen como sinónimo (no se ofrece ni se borra). Es la forma de
- * «borrar» un término en uso sin perder sus asociaciones históricas (#721).
+ * Fusiona dos palabras clave: mueve recursos, colecciones, comunidades y
+ * alias al destino y deja el origen como sinónimo (no se ofrece ni se borra).
+ * Es la forma de «borrar» un término en uso sin perder sus asociaciones
+ * históricas (#721).
  */
 export async function mergeCatalogKeywords(
 	db: DrizzleDB,
@@ -634,62 +647,80 @@ export type CatalogKeywordDeleteResult =
 			status: "in_use";
 			resources: number;
 			collections: number;
+			communities: number;
 			synonyms: number;
 	  }
 	| { status: "deleted" };
 
 /**
- * Borra un término solo si no deja rastro: sin recursos, colecciones ni
- * sinónimos apuntándole. Si está en uso, la pantalla ofrece fusionar o
- * retirar, que conservan las asociaciones (#721).
+ * Borra un término solo si no deja rastro: sin recursos, colecciones,
+ * comunidades ni sinónimos apuntándole. Si está en uso, la pantalla ofrece
+ * fusionar o retirar, que conservan las asociaciones (#721).
+ *
+ * El recuento y el borrado van en la misma transacción, con la fila bloqueada
+ * con FOR UPDATE: el alta de una asociación concurrente (que sostiene un KEY
+ * SHARE por la clave foránea) espera o confirma antes, de modo que nunca se
+ * borra un enlace guardado después de contar.
  */
 export async function deleteCatalogKeyword(
 	db: DrizzleDB,
 	id: string,
 ): Promise<CatalogKeywordDeleteResult> {
-	const [row] = await db
-		.select({
-			id: tags.id,
-			catalog: tags.catalog,
-			canonicalTagId: tags.canonicalTagId,
-		})
-		.from(tags)
-		.where(eq(tags.id, id))
-		.limit(1);
-	if (!row?.catalog || row.canonicalTagId) return { status: "not_found" };
+	return db.transaction(async (tx: DrizzleDB) => {
+		const [row] = await tx
+			.select({
+				id: tags.id,
+				catalog: tags.catalog,
+				canonicalTagId: tags.canonicalTagId,
+			})
+			.from(tags)
+			.where(eq(tags.id, id))
+			.for("update")
+			.limit(1);
+		if (!row?.catalog || row.canonicalTagId) return { status: "not_found" };
 
-	// Consultas separadas: una subconsulta correlada sobre la misma tabla
-	// `tags` resolvería el nombre interior, no la fila exterior.
-	const count = async (query: Promise<Array<{ count: number }>>) =>
-		Number((await query)[0]?.count ?? 0);
-	const inUse = {
-		status: "in_use" as const,
-		resources: await count(
-			db
-				.select({ count: sql<number>`count(*)::int` })
-				.from(resourceTags)
-				.where(eq(resourceTags.tagId, id)),
-		),
-		collections: await count(
-			db
-				.select({ count: sql<number>`count(*)::int` })
-				.from(collectionKeywords)
-				.where(eq(collectionKeywords.tagId, id)),
-		),
-		synonyms: await count(
-			db
-				.select({ count: sql<number>`count(*)::int` })
-				.from(tags)
-				.where(eq(tags.canonicalTagId, id)),
-		),
-	};
-	if (inUse.resources > 0 || inUse.collections > 0 || inUse.synonyms > 0) {
-		return inUse;
-	}
+		// Consultas separadas: una subconsulta correlada sobre la misma tabla
+		// `tags` resolvería el nombre interior, no la fila exterior.
+		const count = async (query: Promise<Array<{ count: number }>>) =>
+			Number((await query)[0]?.count ?? 0);
+		const inUse = {
+			status: "in_use" as const,
+			resources: await count(
+				tx
+					.select({ count: sql<number>`count(*)::int` })
+					.from(resourceTags)
+					.where(eq(resourceTags.tagId, id)),
+			),
+			collections: await count(
+				tx
+					.select({ count: sql<number>`count(*)::int` })
+					.from(collectionKeywords)
+					.where(eq(collectionKeywords.tagId, id)),
+			),
+			communities: await count(
+				tx
+					.select({ count: sql<number>`count(*)::int` })
+					.from(communityTags)
+					.where(eq(communityTags.tagId, id)),
+			),
+			synonyms: await count(
+				tx
+					.select({ count: sql<number>`count(*)::int` })
+					.from(tags)
+					.where(eq(tags.canonicalTagId, id)),
+			),
+		};
+		if (
+			inUse.resources > 0 ||
+			inUse.collections > 0 ||
+			inUse.communities > 0 ||
+			inUse.synonyms > 0
+		) {
+			return inUse;
+		}
 
-	await db.transaction(async (tx: DrizzleDB) => {
 		await tx.delete(tagAliases).where(eq(tagAliases.tagId, id));
 		await tx.delete(tags).where(eq(tags.id, id));
+		return { status: "deleted" };
 	});
-	return { status: "deleted" };
 }

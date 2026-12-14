@@ -15,6 +15,7 @@ const geometry: AdminCatalogKeyword = {
 	retired: false,
 	resources: 2,
 	collections: 1,
+	communities: 0,
 	synonyms: 0,
 };
 
@@ -56,11 +57,16 @@ describe("gestión del catálogo de palabras clave (#721)", () => {
 		expect(keywordDeleteBlocked(geometry)).toBe(true);
 		expect(keywordDeleteBlocked(history)).toBe(false);
 		expect(keywordDeleteBlocked({ ...free, synonyms: 1 })).toBe(true);
+		// Una comunidad también conserva la asociación: bloquea el borrado.
+		expect(keywordDeleteBlocked({ ...free, communities: 1 })).toBe(true);
 	});
 
 	test("el mensaje de borrado explica cómo conservar el historial", () => {
 		expect(keywordDeleteMessage(geometry)).toContain("2 recursos");
 		expect(keywordDeleteMessage(geometry)).toContain("fusion");
+		expect(keywordDeleteMessage({ ...free, communities: 1 })).toContain(
+			"1 comunidades",
+		);
 		expect(keywordDeleteMessage(free)).toContain("¿Seguro");
 	});
 

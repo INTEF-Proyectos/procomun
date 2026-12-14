@@ -5,11 +5,13 @@ import { drizzle } from "drizzle-orm/pglite";
 import type { DrizzleDB } from "../repository/shared.ts";
 import {
 	createCollection,
+	createCommunityRequest,
 	createResource,
 	ensureUser,
 	getResourceById,
 	listResources,
 	updateCollection,
+	updateCommunity,
 	updateResource,
 } from "../repository.ts";
 import * as schema from "../schema/index.ts";
@@ -387,6 +389,17 @@ describe("repositorio del catálogo de palabras clave (#384)", () => {
 		).toMatchObject({ status: "invalid" });
 	});
 
+	test("renombrar un término activo no puede adoptar el nombre de un área activa (#448, #721)", async () => {
+		// La validación no puede depender de que la edición cambie `retired`:
+		// el nombre del área se rechaza también al renombrar.
+		expect(
+			await updateCatalogKeyword(db, "geometria", {
+				label: "Ciencias de la Naturaleza",
+			}),
+		).toMatchObject({ status: "invalid" });
+		expect((await getTagById(db, "geometria"))?.label).toBe("Geometría");
+	});
+
 	test("fusionar mueve las asociaciones y los alias al destino (#721)", async () => {
 		const source = await createCatalogKeyword(db, {
 			label: "Geometría espacial",
@@ -418,6 +431,43 @@ describe("repositorio del catálogo de palabras clave (#384)", () => {
 		]);
 	});
 
+	test("las comunidades cuentan como uso y sus asociaciones se mueven al fusionar (#721)", async () => {
+		const community = await createCommunityRequest(db, {
+			title: "Comunidad con palabras clave",
+			description: "desc",
+			visibility: "public",
+			createdBy: userId,
+			keywordIds: ["geometria"],
+		});
+
+		const geometry = (await listAdminCatalogKeywords(db)).find(
+			(row) => row.id === "geometria",
+		);
+		expect(geometry).toMatchObject({ communities: 1 });
+
+		expect(await deleteCatalogKeyword(db, "geometria")).toMatchObject({
+			status: "in_use",
+			communities: 1,
+		});
+		expect(await getTagById(db, "geometria")).not.toBeNull();
+
+		const target = await createCatalogKeyword(db, {
+			label: "Geometría destino",
+			createdBy: userId,
+		});
+		if (target.status !== "created") throw new Error("sin destino");
+		// La comunidad ya tiene las dos: la fusión no puede duplicar el enlace.
+		await updateCommunity(db, community.id, {
+			keywordIds: ["geometria", target.keyword.id],
+		});
+		await mergeCatalogKeywords(db, "geometria", target.keyword.id);
+		const linked = await db
+			.select({ tagId: schema.communityTags.tagId })
+			.from(schema.communityTags)
+			.where(eq(schema.communityTags.communityId, community.id));
+		expect(linked.map((row) => row.tagId)).toEqual([target.keyword.id]);
+	});
+
 	test("borrar solo si no queda ninguna asociación ni sinónimo (#721)", async () => {
 		const unused = await createCatalogKeyword(db, {
 			label: "Temporal 721",
@@ -436,6 +486,7 @@ describe("repositorio del catálogo de palabras clave (#384)", () => {
 			status: "in_use",
 			resources: 1,
 			collections: 0,
+			communities: 0,
 			synonyms: 0,
 		});
 		expect(await getTagById(db, "geometria")).not.toBeNull();
