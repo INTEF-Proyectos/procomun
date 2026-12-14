@@ -140,6 +140,17 @@ ejecutarlo a diario desde el cron.
 bun run --filter '@procomun/cli' cli -- communities:expire-invitations
 ```
 
+### Mantenimiento automático de recursos y cuentas
+
+Retira los recursos publicados sin visitas válidas en 12 meses (aviso al titular), elimina los borradores vencidos y purga los registros de baja fuera de retención. La baja de cuentas inactivas sigue apagada hasta que un administrador la active en el panel; cuando lo está, avisa por correo 30 días antes. Conviene ejecutarlo a diario desde el cron (ver `docs/operaciones/operaciones.md`).
+
+```sh
+bun run --filter '@procomun/cli' cli -- maintenance:run --dry-run
+bun run --filter '@procomun/cli' cli -- maintenance:run
+```
+
+La simulación solo cuenta candidatos: no cambia estados, no borra nada ni envía correos. La puesta en producción de referencia se configura en el panel o con `PRODUCTION_LAUNCH_DATE`.
+
 ### Variables importantes
 
 - `DATABASE_URL`: activa PostgreSQL real en lugar de PGlite

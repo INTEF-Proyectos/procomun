@@ -10,6 +10,7 @@ import {
 	sql,
 } from "drizzle-orm";
 import { normalizeEducationalAssignments } from "../educational-areas.ts";
+import { publicationReset } from "../maintenance-policy.ts";
 import { user } from "../schema/auth.ts";
 import {
 	mediaItems,
@@ -679,6 +680,9 @@ export async function updateEditorialStatus(
 	}
 	// Volver a borrador abre la edición: `--mark-certified` ya no lo sella.
 	if (status === "draft") updates.contentChangedAt = now;
+	// #664: publicar reinicia el plazo de inactividad y retira las marcas de una
+	// retirada automática anterior.
+	Object.assign(updates, publicationReset(status, now));
 
 	await db
 		.update(resources)

@@ -191,3 +191,17 @@ SELECT r.id, r.editorial_status, r.deleted_at IS NOT NULL
 FROM elpx_projects p JOIN resources r ON r.id = p.resource_id
 WHERE p.thumbnail_file = '<fichero>';
 ```
+
+## Mantenimiento automático de recursos y cuentas (2026-12-14, #664)
+
+Una pasada diaria de madrugada, después de las invitaciones de comunidades:
+
+```cron
+15 3 * * *  cd /ruta/a/procomun && bun run cli maintenance:run >> /var/log/procomun-maintenance.log 2>&1
+```
+
+- Retira los recursos publicados sin visitas en 12 meses (aviso al titular), elimina los borradores vencidos y purga los registros de baja fuera de retención.
+- La baja de cuentas inactivas solo se ejecuta si un administrador la activa en el panel (por defecto está desactivada). Cuando se activa, avisa por correo 30 días antes y solo da de baja al vencer, tras revalidar la cuenta.
+- `bun run cli maintenance:run --dry-run` cuenta candidatos sin cambiar nada ni enviar correos.
+- La puesta en producción de referencia se configura en el panel (`maintenance_launch_date`) o con `PRODUCTION_LAUNCH_DATE`. Sin ella no se retira nada por inactividad.
+- Cada pasada deja un registro en `maintenance_runs` con recuentos, sin nombres ni correos. Una sola pasada a la vez; una caída se marca abandonada a las 6 horas.

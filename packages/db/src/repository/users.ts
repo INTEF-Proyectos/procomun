@@ -285,25 +285,70 @@ export async function softDeleteUser(
 ) {
 	const now = removal.requestedAt ?? new Date();
 	await db.transaction(async (tx: DrizzleDB) => {
-		await lockCommunityAdminGuard(tx);
-		const updated = await tx
-			.update(user)
-			.set({ deletedAt: now, isActive: false, banned: true, updatedAt: now })
-			.where(and(eq(user.id, id), isNull(user.deletedAt)))
-			.returning({ id: user.id });
-
-		// Revoca las sesiones activas para que la baja surta efecto de inmediato.
-		// (Better Auth solo aplica `banned` en nuevos inicios de sesión; el
-		// middleware de sesión confía en la cookie existente, así que hay que
-		// borrar las sesiones, igual que hace el endpoint ban-user de Better Auth
-		// con deleteUserSessions.)
-		await tx.delete(session).where(eq(session.userId, id));
-		await draftCommunitiesWithoutActiveAdmin(tx, id, actorId);
-
-		// #717: registro de bajas de ADR-0051, sin nombre ni correo. Solo la
-		// primera baja deja constancia: repetirla no duplica el registro.
-		if (updated[0]) {
-			await recordAccountRemoval(tx, id, { ...removal, requestedAt: now });
-		}
+		await softDeleteUserInTransaction(tx, id, actorId, {
+			...removal,
+			requestedAt: now,
+		});
 	});
+}
+
+/**
+ * La baja dentro de una transacción abierta. La usa `softDeleteUser` y el
+ * mantenimiento (#664), que vuelve a comprobar la elegibilidad bajo bloqueo
+ * antes de dar de baja la cuenta.
+ */
+export async function softDeleteUserInTransaction(
+	tx: DrizzleDB,
+	id: string,
+	actorId: string,
+	removal: AccountRemovalInput = {},
+) {
+	const now = removal.requestedAt ?? new Date();
+	await lockCommunityAdminGuard(tx);
+	const updated = await tx
+		.update(user)
+		.set({ deletedAt: now, isActive: false, banned: true, updatedAt: now })
+		.where(and(eq(user.id, id), isNull(user.deletedAt)))
+		.returning({ id: user.id });
+
+	// Revoca las sesiones activas para que la baja surta efecto de inmediato.
+	// (Better Auth solo aplica `banned` en nuevos inicios de sesión; el
+	// middleware de sesión confía en la cookie existente, así que hay que
+	// borrar las sesiones, igual que hace el endpoint ban-user de Better Auth
+	// con deleteUserSessions.)
+	await tx.delete(session).where(eq(session.userId, id));
+	await draftCommunitiesWithoutActiveAdmin(tx, id, actorId);
+
+	// #717: registro de bajas de ADR-0051, sin nombre ni correo. Solo la
+	// primera baja deja constancia: repetirla no duplica el registro.
+	if (updated[0]) {
+		await recordAccountRemoval(tx, id, { ...removal, requestedAt: now });
+	}
+}
+
+/**
+ * Suprime los datos personales de una cuenta dada de baja (#664, ADR-0051):
+ * correo, nombre, imagen, último acceso, credenciales, sesiones y perfil
+ * importado. Las referencias internas (por id) se conservan y el registro de
+ * bajas queda sin datos identificativos durante su retención.
+ */
+export async function purgeUserPersonalData(
+	db: DrizzleDB,
+	id: string,
+	now: Date = new Date(),
+): Promise<void> {
+	await db
+		.update(user)
+		.set({
+			// Único por cuenta y sin valor identificativo; el índice exige un correo.
+			email: `deleted-${id}@invalid.local`,
+			name: null,
+			image: null,
+			lastLoginAt: null,
+			updatedAt: now,
+		})
+		.where(eq(user.id, id));
+	await db.delete(account).where(eq(account.userId, id));
+	await db.delete(session).where(eq(session.userId, id));
+	await db.delete(userProfile).where(eq(userProfile.userId, id));
 }

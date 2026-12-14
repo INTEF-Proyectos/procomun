@@ -6178,3 +6178,20 @@ tasks:
       histórico sin inventar fechas. Registro de bajas de ADR-0051 sin nombre ni
       correo, con retención y purga delegada al mantenimiento de #664.
       Migración 0043. Pendiente de revisión del PR.
+  T-2026-12-14-09355982:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + seguridad-privacidad-legal + qa-validacion"
+    task: "Política de mantenimiento y depuración de recursos y cuentas (#664)"
+    status: In Progress
+    related: ["#664", "#727", "#728", "ADR-0044", "ADR-0051"]
+    notes: >
+      Pasada diaria del mantenimiento (maintenance:run [--dry-run]) en el orden de
+      las reglas: retirada de recursos publicados sin visitas en 12 meses con aviso
+      único al titular, eliminación a los 90 días de los retirados automáticamente y
+      de los borradores nunca publicados, purga de registros de baja fuera de
+      retención y, solo si un administrador la activa, baja de cuentas inactivas
+      más de 6 meses sin recursos, con aviso 30 días antes y revalidación bajo
+      bloqueo. Referencias de inactividad desde última visita/último acceso,
+      última publicación o puesta en producción. Migración 0046. La nota legal
+      queda documentada en la épica 007 sin redactar los textos del INTEF.
+      Pendiente de revisión del PR.

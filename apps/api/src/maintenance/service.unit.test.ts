@@ -1,0 +1,334 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { PGlite } from "@electric-sql/pglite";
+import { addDays } from "@procomun/db/maintenance-policy";
+import type { DrizzleDB } from "@procomun/db/repository";
+import * as repo from "@procomun/db/repository";
+import * as schema from "@procomun/db/schema";
+import { createTables } from "@procomun/db/setup";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
+import type { EmailMessage, EmailPort } from "../email/transport.ts";
+import {
+	MAINTENANCE_SETTINGS,
+	resolveMaintenanceSettings,
+	runMaintenancePolicy,
+} from "./service.ts";
+
+/*
+ * Una pasada completa del mantenimiento (#664) sobre un PGlite propio, con el
+ * reloj fijo y un transporte de correo que se puede hacer fallar. Nunca contra
+ * datos reales.
+ */
+
+const NOW = new Date("2026-12-14T09:00:00.000Z");
+const LAUNCH = new Date("2025-01-10T00:00:00.000Z");
+
+class RecordingEmail implements EmailPort {
+	messages: EmailMessage[] = [];
+	fail = false;
+
+	async sendEmail(message: EmailMessage): Promise<void> {
+		if (this.fail) throw new Error("SMTP caído");
+		this.messages.push(message);
+	}
+}
+
+describe("ejecución del mantenimiento (#664)", () => {
+	let client: PGlite;
+	let db: DrizzleDB;
+	let email: RecordingEmail;
+
+	beforeEach(async () => {
+		client = new PGlite();
+		await createTables(client);
+		db = drizzle(client, { schema }) as unknown as DrizzleDB;
+		email = new RecordingEmail();
+	});
+
+	afterEach(async () => {
+		await client.close();
+	});
+
+	async function makeUser(
+		label: string,
+		data: { lastLoginAt?: Date | null; role?: string } = {},
+	) {
+		const id = crypto.randomUUID();
+		await repo.ensureUser(db, {
+			id,
+			email: `${label}-${id}@example.test`,
+			name: `Cuenta ${label}`,
+			role: data.role ?? "author",
+		});
+		await db
+			.update(schema.user)
+			.set({
+				lastLoginAt: data.lastLoginAt ?? null,
+				createdAt: new Date("2024-01-01T00:00:00Z"),
+			})
+			.where(eq(schema.user.id, id));
+		return id;
+	}
+
+	async function makeResource(
+		label: string,
+		data: {
+			createdBy?: string;
+			lastViewedAt?: Date | null;
+			status?: string;
+			createdAt?: Date;
+		} = {},
+	) {
+		const created = await repo.createResource(db, {
+			title: `Recurso ${label} ${crypto.randomUUID()}`,
+			description: "descripción",
+			language: "es",
+			license: "cc-by",
+			resourceType: "documento",
+			createdBy: data.createdBy,
+			editorialStatus: data.status ?? "published",
+		});
+		await db
+			.update(schema.resources)
+			.set({ createdAt: data.createdAt ?? new Date("2024-01-01T00:00:00Z") })
+			.where(eq(schema.resources.id, created.id));
+		if (data.lastViewedAt) {
+			await db.insert(schema.resourceViewCounts).values({
+				resourceId: created.id,
+				viewCount: 1,
+				lastViewedAt: data.lastViewedAt,
+			});
+		}
+		return created;
+	}
+
+	async function resourceRow(id: string) {
+		const [row] = await db
+			.select()
+			.from(schema.resources)
+			.where(eq(schema.resources.id, id));
+		return row;
+	}
+
+	test("retira el recurso inactivo y avisa una sola vez", async () => {
+		const owner = await makeUser("titular");
+		const resource = await makeResource("antiguo", {
+			createdBy: owner,
+			lastViewedAt: addDays(NOW, -400),
+		});
+
+		const first = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings: { launchDate: LAUNCH, accountRemovalEnabled: false },
+		});
+		expect(first.alreadyRunning).toBe(false);
+		expect(first.counts.withdrawn).toBe(1);
+		expect(first.counts.withdrawalNoticesSent).toBe(1);
+		expect((await resourceRow(resource.id))?.editorialStatus).toBe("draft");
+		expect(email.messages).toHaveLength(1);
+		expect(email.messages[0]?.subject).toContain("borrador");
+
+		const second = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings: { launchDate: LAUNCH, accountRemovalEnabled: false },
+		});
+		expect(second.counts.withdrawn).toBe(0);
+		expect(second.counts.withdrawalNoticesSent).toBe(0);
+		expect(email.messages).toHaveLength(1);
+	});
+
+	test("un fallo de correo no marca el aviso y se reintenta", async () => {
+		const owner = await makeUser("sin correo");
+		const resource = await makeResource("pendiente", {
+			createdBy: owner,
+			lastViewedAt: addDays(NOW, -400),
+		});
+		email.fail = true;
+		const failed = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings: { launchDate: LAUNCH, accountRemovalEnabled: false },
+		});
+		expect(failed.counts.withdrawn).toBe(1);
+		expect(failed.counts.withdrawalNoticesSent).toBe(0);
+		expect(failed.counts.errors).toBe(1);
+		expect(
+			(await resourceRow(resource.id))?.autoWithdrawalNotifiedAt,
+		).toBeNull();
+
+		email.fail = false;
+		const retried = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings: { launchDate: LAUNCH, accountRemovalEnabled: false },
+		});
+		expect(retried.counts.withdrawalNoticesSent).toBe(1);
+		expect(email.messages).toHaveLength(1);
+	});
+
+	test("la baja de cuentas está desactivada por defecto", async () => {
+		await makeUser("inactiva", { lastLoginAt: addDays(NOW, -200) });
+		const report = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings: resolveMaintenanceSettings({}, {}),
+		});
+		expect(report.accountRemovalEnabled).toBe(false);
+		expect(report.counts.accountNoticesSent).toBe(0);
+		expect(report.counts.accountsRemoved).toBe(0);
+		expect(email.messages).toHaveLength(0);
+	});
+
+	test("con la fase activada avisa 30 días antes y solo entonces da de baja", async () => {
+		const userId = await makeUser("inactiva", {
+			lastLoginAt: addDays(NOW, -200),
+		});
+		const settings = { launchDate: LAUNCH, accountRemovalEnabled: true };
+
+		const noticed = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings,
+		});
+		expect(noticed.counts.accountNoticesSent).toBe(1);
+		expect(email.messages).toHaveLength(1);
+		const notice = await repo.getAccountRemovalNotice(db, userId);
+		expect(notice?.removeAfter).toEqual(addDays(NOW, 30));
+
+		const beforeDue = await runMaintenancePolicy({
+			db,
+			email,
+			now: addDays(NOW, 29),
+			settings,
+		});
+		expect(beforeDue.counts.accountsRemoved).toBe(0);
+		const [stillThere] = await db
+			.select()
+			.from(schema.user)
+			.where(eq(schema.user.id, userId));
+		expect(stillThere?.deletedAt).toBeNull();
+
+		const due = await runMaintenancePolicy({
+			db,
+			email,
+			now: addDays(NOW, 31),
+			settings,
+		});
+		expect(due.counts.accountsRemoved).toBe(1);
+		const [removed] = await db
+			.select()
+			.from(schema.user)
+			.where(eq(schema.user.id, userId));
+		expect(removed?.deletedAt).not.toBeNull();
+		expect(removed?.email).toBe(`deleted-${userId}@invalid.local`);
+		const [removal] = await db
+			.select()
+			.from(schema.accountRemovals)
+			.where(eq(schema.accountRemovals.userId, userId));
+		expect(removal?.origin).toBe("maintenance");
+		expect(removal?.purgedAt).not.toBeNull();
+	});
+
+	test("un acceso durante el plazo cancela la baja", async () => {
+		const userId = await makeUser("vuelve", {
+			lastLoginAt: addDays(NOW, -200),
+		});
+		const settings = { launchDate: LAUNCH, accountRemovalEnabled: true };
+		await runMaintenancePolicy({ db, email, now: NOW, settings });
+		await db
+			.update(schema.user)
+			.set({ lastLoginAt: addDays(NOW, 1) })
+			.where(eq(schema.user.id, userId));
+
+		const report = await runMaintenancePolicy({
+			db,
+			email,
+			now: addDays(NOW, 31),
+			settings,
+		});
+		expect(report.counts.accountsRemoved).toBe(0);
+		const [row] = await db
+			.select()
+			.from(schema.user)
+			.where(eq(schema.user.id, userId));
+		expect(row?.deletedAt).toBeNull();
+		expect(await repo.getAccountRemovalNotice(db, userId)).toBeNull();
+	});
+
+	test("la simulación no cambia nada ni envía correos", async () => {
+		const owner = await makeUser("simulación");
+		const resource = await makeResource("simulado", {
+			createdBy: owner,
+			lastViewedAt: addDays(NOW, -400),
+		});
+		const report = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			dryRun: true,
+			settings: { launchDate: LAUNCH, accountRemovalEnabled: false },
+		});
+		expect(report.dryRun).toBe(true);
+		expect(report.counts.withdrawn).toBe(1);
+		expect(report.counts.withdrawalNoticesSent).toBe(0);
+		expect((await resourceRow(resource.id))?.editorialStatus).toBe("published");
+		expect(email.messages).toHaveLength(0);
+	});
+
+	test("dos pasadas a la vez: la segunda no hace nada", async () => {
+		const runId = await repo.startMaintenanceRun(db, {
+			now: NOW,
+			dryRun: false,
+		});
+		expect(runId).not.toBeNull();
+		const second = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings: { launchDate: LAUNCH, accountRemovalEnabled: false },
+		});
+		expect(second.alreadyRunning).toBe(true);
+		expect(second.runId).toBeNull();
+		await repo.finishMaintenanceRun(db, runId as string, {
+			now: NOW,
+			status: "completed",
+			counts: {},
+		});
+	});
+
+	test("la configuración: baja apagada salvo «true» y fecha de lanzamiento", () => {
+		expect(resolveMaintenanceSettings({}, {}).accountRemovalEnabled).toBe(
+			false,
+		);
+		expect(
+			resolveMaintenanceSettings(
+				{ [MAINTENANCE_SETTINGS.accountRemoval]: "false" },
+				{},
+			).accountRemovalEnabled,
+		).toBe(false);
+		expect(
+			resolveMaintenanceSettings(
+				{
+					[MAINTENANCE_SETTINGS.accountRemoval]: "true",
+					[MAINTENANCE_SETTINGS.launchDate]: "2026-01-10",
+				},
+				{},
+			),
+		).toEqual({
+			accountRemovalEnabled: true,
+			launchDate: new Date("2026-01-10T00:00:00Z"),
+		});
+		expect(
+			resolveMaintenanceSettings({}, { PRODUCTION_LAUNCH_DATE: "2026-02-01" })
+				.launchDate,
+		).toEqual(new Date("2026-02-01T00:00:00Z"));
+	});
+});

@@ -10,5 +10,9 @@
 	"email_expiry_hours_one": "ordu 1",
 	"email_expiry_hours_other": "{count} ordu",
 	"email_expiry_minutes_one": "minutu 1",
-	"email_expiry_minutes_other": "{count} minutu"
+	"email_expiry_minutes_other": "{count} minutu",
+	"email_resource_withdrawn_subject": "Zure «{title}» baliabidea zirriborroan geratu da inaktibitateagatik",
+	"email_resource_withdrawn_body": "Kaixo,\n\nZure «{title}» baliabideak 12 hilabete daramatza bisitarik gabe, beraz zirriborroan geratu da. Berrikusi eta berriro argitaratu dezakezu {deadline} baino lehen hemen:\n{url}\n\nData hori baino lehen berriro argitaratzen ez baduzu, automatikoki ezabatuko da. Argitaratzen baduzu, inaktibitate epea zerotik hasiko da berriro.\n\nErrorea dela uste baduzu, plataformatik idatz diezaiokezu administrazioari.",
+	"email_account_removal_subject": "Zure Procomún kontua {deadline} kenduko da",
+	"email_account_removal_body": "Kaixo,\n\nZure Procomún kontuak sei hilabete baino gehiago daramatza sarrerarik gabe eta ez du baliabiderik lotuta, beraz automatikoki kenduko da {deadline}. Zure datu pertsonalak ere ezabatuko dira.\n\nMantendu nahi baduzu, sartu plataforman data hori baino lehen:\n{url}\n\nKenketa zure izenik eta postarik gabe erregistratzen da, pribatutasun-politikaren arabera."
 }
