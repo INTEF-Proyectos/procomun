@@ -197,5 +197,39 @@ describe.skipIf(!baseUrl)(
 			});
 			expect(await getCommunityMembership(db, target.id, invited)).toBeNull();
 		}, 60_000);
+
+		test("una cuenta incoherente (banned con isActive) tampoco acepta la invitación (#715)", async () => {
+			const owner = await newUser("propietaria-incoherente");
+			const invited = await newUser("incoherente");
+			// Estado que podía dejar el alta administrativa de Better Auth:
+			// bloqueada en `banned` pero todavía `is_active = true` (#715).
+			await client`UPDATE "user" SET banned = true WHERE id = ${invited}`;
+
+			const target = await createCommunityRequest(db, {
+				title: "Comunidad destino",
+				description: "Descripción",
+				visibility: "private",
+				createdBy: owner,
+			});
+			await approveCommunity(db, target.id, platform);
+			const invitation = await createCommunityInvitation(db, {
+				communityId: target.id,
+				email: `${invited}@ejemplo.test`,
+				invitedBy: owner,
+			});
+
+			await expect(
+				respondToCommunityInvitation(
+					db,
+					invited,
+					{ token: invitation.token },
+					"accept",
+				),
+			).rejects.toMatchObject({ status: 404 });
+			expect(await invitationRow(invitation.id)).toMatchObject({
+				status: "pending",
+			});
+			expect(await getCommunityMembership(db, target.id, invited)).toBeNull();
+		}, 60_000);
 	},
 );

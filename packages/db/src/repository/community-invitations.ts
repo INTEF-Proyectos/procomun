@@ -211,8 +211,11 @@ async function eligibleInvitations(
 				eq(account.id, accountId),
 				sql`lower(trim(${account.email})) = ${communityInvitations.email}`,
 				eq(account.emailVerified, true),
+				// Mismo criterio de cuenta activa que `activeAccountSql` (#715):
+				// aquí la tabla va con alias, así que se repite con el alias.
 				eq(account.isActive, true),
 				sql`${account.deletedAt} is null`,
+				sql`coalesce(${account.banned}, false) = false`,
 			),
 		)
 		.innerJoin(
