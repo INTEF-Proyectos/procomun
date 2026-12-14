@@ -23,8 +23,9 @@ import type { DrizzleDB } from "./shared.ts";
 /**
  * Invitaciones por correo (#493, F3, Q-4, RF-016, RF-039).
  *
- * - Invitan los miembros, quienes administran y los `admin`; siempre como
- *   `member` y con caducidad de 14 días.
+ * - Invitan quienes administran la comunidad y los `admin`; en una pública
+ *   publicada, también sus miembros. Siempre como `member` y con caducidad de
+ *   14 días.
  * - El token es aleatorio y solo se guarda su SHA-256; el token en claro va
  *   únicamente en el enlace del correo.
  * - Solo se ve y se responde desde una cuenta activa cuyo correo coincide y

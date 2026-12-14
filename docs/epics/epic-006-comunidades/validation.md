@@ -145,3 +145,29 @@ Tres problemas señalados en la revisión del importador de F4. Los dos de concu
 | #543: sin correos en los diagnósticos | Un ID de comunidad y un `idElasticSearch` con forma de correo: ninguno aparece en la consola ni en el JSON del informe; se muestran como `[omitido]` | `apps/cli/src/commands/import-legacy-communities.unit.test.ts` |
 
 Los tres casos fallan sin el arreglo y pasan con él. Validación: `bun test packages/db` con PostgreSQL 17 (677 pruebas), `bun test apps/cli` (244 pruebas) y tipos limpios.
+
+## Confirmación de #493 y permisos de invitación — 2026-12-14
+
+Cambia quién puede invitar en una comunidad privada (RF-016). El resto de las decisiones del 2026-12-14 se ha comprobado contra la implementación y no requería cambios.
+
+### Pruebas del cambio
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| RF-016: en una privada solo invitan sus administradores y el `admin`; en una pública publicada, también sus miembros | `canInviteToCommunity` con anónimo, sin pertenencia, `curator`, miembro, administrador de la comunidad y `admin`, en pública y privada, publicada y en borrador (en rojo antes del cambio) | `packages/db/src/community-access.unit.test.ts` |
+| Llamadas directas a la API | Miembro de una privada: 403 al invitar. Miembro de una pública: 201. El `admin`: 201 en ambas. El bloque `viewer.canInvite` coincide con lo que permite cada ruta | `apps/api/src/routes/community-membership.unit.test.ts` |
+| Interfaz | Sin reglas propias: `communityActions().invite` copia `viewer.canInvite` | `apps/frontend/src/lib/communities.unit.test.ts` |
+
+### Verificación del resto de decisiones
+
+| Decisión | Dónde se cumple | Resultado |
+|---|---|---|
+| Pública: cualquiera consulta lo público y solicita el ingreso | `canViewCommunity` deja ver toda publicada; `POST /:slug/membership` crea la solicitud en públicas y privadas | Cumple |
+| Privada: el no miembro no ve contenido ni miembros | `canViewCommunityContent` y `canViewCommunityMembers`; la lista nominal solo para miembros y `admin` | Cumple |
+| Solicitud rechazada corregible y reenviable | `PATCH /:slug` para quien la pidió en `rejected` y `POST /:slug/resubmit` | Cumple |
+| Miembro enlaza sus recursos publicados; administradores, cualquiera | `canLinkCommunityResource` y `canUnlinkCommunityResource` | Cumple |
+| Sin denuncias de moderación | No hay rutas ni tabla de denuncias de comunidades; `reports` es de recursos | Cumple |
+| Sin administradores activos: borrador | Invariante en transacción (`draftCommunitiesWithoutActiveAdmin`; 409 al degradar o expulsar al último) y `communities:check` | Cumple |
+| Invitaciones por correo | `POST /:slug/invitations { email }`; el enlace va en el correo | Cumple |
+
+Validación de la rama: `bun test packages/db/src/community-access.unit.test.ts` (28 pruebas), `bun test apps/api/src/routes/community-membership.unit.test.ts` (23 pruebas), `bun test apps/frontend/src/lib/communities.unit.test.ts` (17 pruebas), `bun run check-types` y el lint de los ficheros cambiados. Las suites completas de `packages/db` (673 pruebas) y de `apps/api/src/routes` (484) pasan. El lint global del repositorio tiene un error previo en `apps/api/src/routes/communities.unit.test.ts`, ajeno a esta rama.

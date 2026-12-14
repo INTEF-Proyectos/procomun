@@ -667,3 +667,24 @@ Motivos de una pendiente: `unresolved_user` (ni cuenta del UID ni otra con el co
 - Descargar la imagen cuando el exportador la incluya y #521 esté integrado.
 - Endpoint de administración y pantalla para revisar las relaciones pendientes (F3 o una feature aparte).
 - Q-15 y Q-16 siguen abiertas; se aplica lo propuesto.
+
+## Confirmación de #493 y permisos de invitación — 2026-12-14
+
+Prevalece sobre lo anterior donde lo contradiga; el texto previo se conserva.
+
+### Quién invita
+
+`canInviteToCommunity` (en `packages/db/src/community-access.ts`) queda así:
+
+| Comunidad | Quién invita |
+|---|---|
+| Privada, `published` o `draft` | Sus administradores y el `admin` de la plataforma |
+| Pública, `published` | Además, sus miembros |
+| Pública, `draft` | Sus administradores y el `admin` |
+| `pending` o `rejected` | Nadie |
+
+La fila «Invitar» de la tabla de permisos se lee con esta revisión: un miembro solo invita en las públicas publicadas. La interfaz no añade reglas: `viewer.canInvite` y `communityActions().invite` salen de la misma función. `canViewCommunityInvitations` y `canRevokeCommunityInvitation` no cambian: solo quien gestiona ve la bandeja con correos, y quien envió una invitación puede revocarla.
+
+### Resto de decisiones
+
+Las demás respuestas del 2026-12-14 coinciden con lo implementado y no cambian el diseño: visibilidad y acceso de los no miembros, lista de miembros solo para miembros, solicitudes rechazadas corregibles, enlace de recursos propios por miembros y de cualquiera por administradores, sin denuncias de comunidades y comunidad en borrador si no quedan administradores activos. La comprobación está en `validation.md`.
