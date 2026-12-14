@@ -282,7 +282,9 @@ describe("HttpApiClient", () => {
 			ok: false,
 			error: "Bad credentials",
 		});
-		await expect(client.signInOidc("eu")).resolves.toMatchObject({
+		await expect(
+			client.signInOidc("/comunidades/invitacion", "eu"),
+		).resolves.toMatchObject({
 			ok: true,
 			redirectUrl: "/admin",
 		});
@@ -308,10 +310,15 @@ describe("HttpApiClient", () => {
 		expect(getCall(calls, 5).url).toBe("/api/auth/sign-in/social");
 		expect(bodyAsJson(getCall(calls, 5))).toEqual({
 			provider: "oidc",
-			callbackURL: "/admin",
+			callbackURL: "/comunidades/invitacion",
 			// #570: el idioma de la interfaz viaja al acceso institucional para
 			// que la cuenta nueva nazca en ese idioma.
 			language: "eu",
+		});
+		// Sin destino (o con uno externo) se mantiene la vuelta de siempre.
+		expect(bodyAsJson(getCall(calls, 6))).toEqual({
+			provider: "oidc",
+			callbackURL: "/admin",
 		});
 		expect(getCall(calls, 8)).toMatchObject({
 			url: "/api/auth/sign-out",

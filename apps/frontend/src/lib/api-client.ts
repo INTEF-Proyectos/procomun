@@ -590,7 +590,10 @@ export interface ApiClient {
 	changeEmail(newEmail: string): Promise<SignInResult>;
 	/** #532: false en las cuentas solo de acceso institucional (OIDC). */
 	hasPasswordAccount(): Promise<boolean>;
-	signInOidc(language?: string): Promise<SignInResult>;
+	signInOidc(
+		returnPath?: string,
+		language?: string,
+	): Promise<SignInResult>;
 	/** #570: guarda en la cuenta el idioma de la interfaz. */
 	updateLanguage(language: string): Promise<void>;
 	signOut(): Promise<void>;

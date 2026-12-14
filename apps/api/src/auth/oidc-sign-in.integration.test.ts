@@ -266,7 +266,7 @@ describe("acceso institucional OIDC de principio a fin (#527)", () => {
 
 		// 1. El botón: el mismo cliente que usa LoginIsland.
 		const start = await browser.runFrontend(() =>
-			new HttpApiClient().signInOidc("eu"),
+			new HttpApiClient().signInOidc(undefined, "eu"),
 		);
 		expect(start).toMatchObject({ ok: true });
 		const authorizeUrl = new URL(start.redirectUrl ?? "");
