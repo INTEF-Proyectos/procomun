@@ -5,12 +5,26 @@
  * limitan a lo necesario: las bajas de cuentas no guardan nombre ni correo
  * (ADR-0051) y los informes de usuarios solo los ve la administración.
  */
-import { and, desc, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import {
+	and,
+	desc,
+	eq,
+	gte,
+	isNotNull,
+	isNull,
+	lt,
+	lte,
+	sql,
+} from "drizzle-orm";
 import { accountRemovals, resourceViewDaily } from "../schema/analytics.ts";
 import { user } from "../schema/auth.ts";
 import { collectionResources } from "../schema/collections.ts";
 import { resources } from "../schema/resources.ts";
-import { activityEvents, resourceViewCounts } from "../schema/social.ts";
+import {
+	activityEvents,
+	resourceViewCounts,
+	resourceViewSessions,
+} from "../schema/social.ts";
 import { resourceTags, tags } from "../schema/tags.ts";
 import { andWhere, type DrizzleDB, normalizePagination } from "./shared.ts";
 
@@ -414,4 +428,89 @@ export async function touchUserLastLogin(
 		.update(user)
 		.set({ lastLoginAt: at })
 		.where(and(eq(user.id, userId), isNull(user.deletedAt)));
+}
+
+/**
+ * Cuenta una visita válida (#421, #717) bloqueando antes la fila del recurso.
+ *
+ * La retirada por inactividad bloquea el recurso y después su contador de
+ * visitas. Si la visita hiciera lo contrario (contador y luego recurso), una
+ * primera visita sin fila de contador podría confirmarse a la vez que la
+ * retirada y esta decidiría con una fecha vieja. Con el bloqueo compartido del
+ * recurso, ambas transacciones se serializan en el mismo orden y la retirada
+ * siempre relee la última visita confirmada.
+ *
+ * Devuelve false si el recurso ya no existe o está borrado: no se cuenta una
+ * visita a algo que no está.
+ */
+export async function recordResourceView(
+	db: DrizzleDB,
+	input: {
+		resourceId: string;
+		/** SHA-256 del identificador aleatorio de la pestaña, nunca el original. */
+		sessionHash: string;
+		now: Date;
+		windowMs: number;
+	},
+): Promise<boolean> {
+	return db.transaction(async (tx: DrizzleDB) => {
+		const [resource] = await tx
+			.select({ id: resources.id })
+			.from(resources)
+			.where(
+				and(eq(resources.id, input.resourceId), isNull(resources.deletedAt)),
+			)
+			.for("share");
+		if (!resource) return false;
+
+		await tx
+			.delete(resourceViewSessions)
+			.where(
+				and(
+					eq(resourceViewSessions.resourceId, input.resourceId),
+					lt(
+						resourceViewSessions.createdAt,
+						new Date(input.now.getTime() - input.windowMs),
+					),
+				),
+			);
+		const inserted = await tx
+			.insert(resourceViewSessions)
+			.values({
+				resourceId: input.resourceId,
+				sessionHash: input.sessionHash,
+				createdAt: input.now,
+			})
+			.onConflictDoNothing()
+			.returning({ resourceId: resourceViewSessions.resourceId });
+		if (!inserted[0]) return true;
+
+		await tx
+			.insert(resourceViewCounts)
+			.values({
+				resourceId: input.resourceId,
+				viewCount: 1,
+				lastViewedAt: input.now,
+				updatedAt: input.now,
+			})
+			.onConflictDoUpdate({
+				target: resourceViewCounts.resourceId,
+				set: {
+					viewCount: sql`${resourceViewCounts.viewCount} + 1`,
+					lastViewedAt: input.now,
+					updatedAt: input.now,
+				},
+			});
+
+		// #717: agregación diaria (UTC) para los informes y el mantenimiento.
+		const day = input.now.toISOString().slice(0, 10);
+		await tx
+			.insert(resourceViewDaily)
+			.values({ resourceId: input.resourceId, day, viewCount: 1 })
+			.onConflictDoUpdate({
+				target: [resourceViewDaily.resourceId, resourceViewDaily.day],
+				set: { viewCount: sql`${resourceViewDaily.viewCount} + 1` },
+			});
+		return true;
+	});
 }

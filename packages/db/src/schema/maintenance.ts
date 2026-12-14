@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
 	boolean,
 	index,
+	integer,
 	jsonb,
 	pgTable,
 	text,
@@ -53,5 +54,43 @@ export const maintenanceAccountNotices = pgTable(
 	},
 	(table) => [
 		index("maintenance_account_notices_remove_after_idx").on(table.removeAfter),
+	],
+);
+
+/** Referencias de almacenamiento de un recurso purgado. */
+export type MaintenanceResourcePurgeStorage = {
+	uploads: string[];
+	extractions: string[];
+	thumbnails: string[];
+};
+
+/**
+ * Diario de la purga física de recursos (#664). La fila se crea en la misma
+ * transacción que borra los datos y las referencias de ficheros se retiran
+ * después: si el proceso cae entre ambas, la pasada siguiente reanuda la purga
+ * (idempotente). Al completarse se queda solo el registro mínimo aprobado:
+ * identificador, motivo y fecha.
+ */
+export const maintenanceResourcePurges = pgTable(
+	"maintenance_resource_purges",
+	{
+		id: text("id").primaryKey(),
+		resourceId: text("resource_id").notNull(),
+		reason: varchar("reason", { length: 30 }).notNull(),
+		requestedAt: timestamp("requested_at").notNull().defaultNow(),
+		storageRefs: jsonb("storage_refs")
+			.$type<MaintenanceResourcePurgeStorage>()
+			.notNull()
+			.default({ uploads: [], extractions: [], thumbnails: [] }),
+		attempts: integer("attempts").notNull().default(0),
+		lastError: text("last_error"),
+		filesPurgedAt: timestamp("files_purged_at"),
+		completedAt: timestamp("completed_at"),
+	},
+	(table) => [
+		index("maintenance_resource_purges_requested_at_idx").on(table.requestedAt),
+		index("maintenance_resource_purges_pending_idx")
+			.on(table.completedAt)
+			.where(sql`${table.completedAt} IS NULL`),
 	],
 );

@@ -94,6 +94,20 @@ export const MAINTENANCE_POLICY_SCHEMA = [
 		completed_at TIMESTAMP
 	)`,
 	`CREATE INDEX IF NOT EXISTS maintenance_account_notices_remove_after_idx ON maintenance_account_notices(remove_after)`,
+	`CREATE TABLE IF NOT EXISTS "maintenance_resource_purges" (
+		id TEXT PRIMARY KEY,
+		resource_id TEXT NOT NULL,
+		reason VARCHAR(30) NOT NULL,
+		requested_at TIMESTAMP NOT NULL DEFAULT NOW(),
+		storage_refs JSONB NOT NULL DEFAULT '{}'::jsonb,
+		attempts INTEGER NOT NULL DEFAULT 0,
+		last_error TEXT,
+		files_purged_at TIMESTAMP,
+		completed_at TIMESTAMP,
+		CONSTRAINT maintenance_resource_purges_reason_check CHECK (reason IN ('auto-withdrawn', 'never-published', 'account-removal'))
+	)`,
+	`CREATE INDEX IF NOT EXISTS maintenance_resource_purges_requested_at_idx ON maintenance_resource_purges(requested_at)`,
+	`CREATE INDEX IF NOT EXISTS maintenance_resource_purges_pending_idx ON maintenance_resource_purges(completed_at) WHERE completed_at IS NULL`,
 ];
 
 /** DDL de la migración 0032_collection_views (#608). */ export const COLLECTION_VIEWS_SCHEMA =

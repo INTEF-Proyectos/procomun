@@ -13,15 +13,12 @@ import * as schema from "../schema/index.ts";
 import { createTables } from "../setup.ts";
 import {
 	createAccountRemovalNotice,
-	deleteDraftForMaintenance,
 	deleteStaleAccountNotices,
 	finishMaintenanceRun,
 	getAccountRemovalNotice,
 	listAccountRemovalNoticeCandidates,
-	listAutoWithdrawnDraftsForDeletion,
 	listDueAccountRemovals,
 	listInactivePublishedResources,
-	listNeverPublishedDraftsForDeletion,
 	listPendingWithdrawalNotices,
 	markWithdrawalNotified,
 	purgeExpiredAccountRemovalRecords,
@@ -30,6 +27,11 @@ import {
 	touchMaintenanceRun,
 	withdrawResourceForInactivity,
 } from "./maintenance.ts";
+import {
+	listAutoWithdrawnDraftsForDeletion,
+	listNeverPublishedDraftsForDeletion,
+	purgeExpiredDraft,
+} from "./resource-purge.ts";
 import type { DrizzleDB } from "./shared.ts";
 
 /*
@@ -274,7 +276,7 @@ describe("mantenimiento de recursos y cuentas (#664)", () => {
 				launchDate: LAUNCH,
 			});
 
-			const pending = await listPendingWithdrawalNotices(db, 10);
+			const pending = await listPendingWithdrawalNotices(db, { limit: 10 });
 			const row = pending.find((item) => item.id === resource.id);
 			expect(row?.language).toBe("es");
 			expect(row?.email).toContain("@example.test");
@@ -282,7 +284,9 @@ describe("mantenimiento de recursos y cuentas (#664)", () => {
 			expect(await markWithdrawalNotified(db, resource.id, NOW)).toBe(true);
 			expect(await markWithdrawalNotified(db, resource.id, NOW)).toBe(false);
 			expect(
-				(await listPendingWithdrawalNotices(db, 10)).map((i) => i.id),
+				(await listPendingWithdrawalNotices(db, { limit: 10 })).map(
+					(i) => i.id,
+				),
 			).not.toContain(resource.id);
 		});
 	});
@@ -300,13 +304,13 @@ describe("mantenimiento de recursos y cuentas (#664)", () => {
 			});
 			expect(listed.map((row) => row.id)).toContain(resource.id);
 			expect(
-				await deleteDraftForMaintenance(db, {
+				await purgeExpiredDraft(db, {
 					id: resource.id,
 					kind: "auto-withdrawn",
 					now: NOW,
 				}),
-			).toBe(true);
-			expect((await resourceRow(resource.id))?.deletedAt).not.toBeNull();
+			).not.toBeNull();
+			expect(await resourceRow(resource.id)).toBeUndefined();
 		});
 
 		test("no elimina sin aviso, antes del plazo, en revisión o republicado", async () => {
@@ -330,13 +334,13 @@ describe("mantenimiento de recursos y cuentas (#664)", () => {
 			});
 			for (const id of [notNotified.id, early.id, review.id, republished.id]) {
 				expect(
-					await deleteDraftForMaintenance(db, {
+					await purgeExpiredDraft(db, {
 						id,
 						kind: "auto-withdrawn",
 						now: NOW,
 					}),
-				).toBe(false);
-				expect((await resourceRow(id))?.deletedAt).toBeNull();
+				).toBeNull();
+				expect(await resourceRow(id)).toBeDefined();
 			}
 		});
 
@@ -346,12 +350,12 @@ describe("mantenimiento de recursos y cuentas (#664)", () => {
 				createdAt: addDays(NOW, -90),
 			});
 			expect(
-				await deleteDraftForMaintenance(db, {
+				await purgeExpiredDraft(db, {
 					id: never.id,
 					kind: "never-published",
 					now: NOW,
 				}),
-			).toBe(true);
+			).not.toBeNull();
 		});
 
 		test("no elimina el borrador manual, el retirado ni el recién creado", async () => {
@@ -378,12 +382,12 @@ describe("mantenimiento de recursos y cuentas (#664)", () => {
 			expect(listed.map((row) => row.id)).not.toContain(fresh.id);
 			for (const id of [manual.id, withdrawn.id, fresh.id]) {
 				expect(
-					await deleteDraftForMaintenance(db, {
+					await purgeExpiredDraft(db, {
 						id,
 						kind: "never-published",
 						now: NOW,
 					}),
-				).toBe(false);
+				).toBeNull();
 			}
 		});
 	});

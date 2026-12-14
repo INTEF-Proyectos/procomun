@@ -246,6 +246,13 @@
 			"when": 1795500000000,
 			"tag": "0046_maintenance_policy",
 			"breakpoints": true
+		},
+		{
+			"idx": 35,
+			"version": "7",
+			"when": 1795600000000,
+			"tag": "0048_maintenance_resource_purges",
+			"breakpoints": true
 		}
 	]
 }

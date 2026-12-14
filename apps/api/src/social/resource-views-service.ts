@@ -6,13 +6,11 @@
  * par recurso + sesión ya existe dentro de la ventana, no suma.
  */
 import { createHash } from "node:crypto";
-import { publicCollectionWhere } from "@procomun/db/repository";
+import * as repo from "@procomun/db/repository";
 import {
 	collections,
 	collectionViewSessions,
 	resourceViewCounts,
-	resourceViewDaily,
-	resourceViewSessions,
 } from "@procomun/db/schema";
 import { and, eq, lt, sql } from "drizzle-orm";
 import { getDb } from "../db.ts";
@@ -50,53 +48,12 @@ export async function recordResourceView(
 	options: { now?: Date; windowMs?: number } = {},
 ) {
 	const db = getDb().db;
-	const now = options.now ?? new Date();
-	const windowMs = options.windowMs ?? VIEW_SESSION_WINDOW_MS;
-	const sessionHash = hashViewSession(sessionId);
-
-	await db.transaction(async (tx: typeof db) => {
-		await tx
-			.delete(resourceViewSessions)
-			.where(
-				and(
-					eq(resourceViewSessions.resourceId, resourceId),
-					lt(
-						resourceViewSessions.createdAt,
-						new Date(now.getTime() - windowMs),
-					),
-				),
-			);
-		const inserted = await tx
-			.insert(resourceViewSessions)
-			.values({ resourceId, sessionHash, createdAt: now })
-			.onConflictDoNothing()
-			.returning({ resourceId: resourceViewSessions.resourceId });
-		if (!inserted[0]) return;
-
-		await tx
-			.insert(resourceViewCounts)
-			.values({ resourceId, viewCount: 1, lastViewedAt: now, updatedAt: now })
-			.onConflictDoUpdate({
-				target: resourceViewCounts.resourceId,
-				set: {
-					viewCount: sql`${resourceViewCounts.viewCount} + 1`,
-					lastViewedAt: now,
-					updatedAt: now,
-				},
-			});
-
-		// #717: agregación diaria (UTC) para los informes y para el
-		// mantenimiento de #664. Las visitas históricas no se reparten en días.
-		const day = now.toISOString().slice(0, 10);
-		await tx
-			.insert(resourceViewDaily)
-			.values({ resourceId, day, viewCount: 1 })
-			.onConflictDoUpdate({
-				target: [resourceViewDaily.resourceId, resourceViewDaily.day],
-				set: { viewCount: sql`${resourceViewDaily.viewCount} + 1` },
-			});
+	await repo.recordResourceView(db, {
+		resourceId,
+		sessionHash: hashViewSession(sessionId),
+		now: options.now ?? new Date(),
+		windowMs: options.windowMs ?? VIEW_SESSION_WINDOW_MS,
 	});
-
 	return getResourceViewCount(resourceId);
 }
 
@@ -117,7 +74,7 @@ export async function recordCollectionView(slug: string, sessionId: string) {
 			})
 			.from(collections)
 			// #613: solo cuentan las visitas a una colección pública.
-			.where(and(eq(collections.slug, slug), publicCollectionWhere()))
+			.where(and(eq(collections.slug, slug), repo.publicCollectionWhere()))
 			.for("update");
 		if (!collection) return null;
 		await tx

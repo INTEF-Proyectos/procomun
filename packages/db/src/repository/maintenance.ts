@@ -9,7 +9,10 @@
 import {
 	and,
 	asc,
+	desc,
 	eq,
+	gt,
+	gte,
 	isNotNull,
 	isNull,
 	lt,
@@ -18,11 +21,9 @@ import {
 	notExists,
 	sql,
 } from "drizzle-orm";
+import { LEGACY_IMPORT_SYSTEM_USER_ID } from "../legacy-import/system-user.ts";
 import {
-	addDays,
 	isAccountInactive,
-	isAutoWithdrawnDraftExpired,
-	isNeverPublishedDraftExpired,
 	isResourceInactive,
 	MAINTENANCE_POLICY,
 	shiftMonths,
@@ -37,9 +38,13 @@ import { resources } from "../schema/resources.ts";
 import { resourceViewCounts } from "../schema/social.ts";
 import { markAccountRemovalPurged } from "./analytics.ts";
 import { lockCommunityAdminGuard } from "./community-members.ts";
-import { deleteResource } from "./resources.ts";
+import { assertMaintenanceRunOwned } from "./resource-purge.ts";
 import type { DrizzleDB } from "./shared.ts";
-import { purgeUserPersonalData, softDeleteUserInTransaction } from "./users.ts";
+import {
+	purgeUserPersonalData,
+	SYSTEM_ACCOUNT_USER_ID,
+	softDeleteUserInTransaction,
+} from "./users.ts";
 
 /** Recuentos que se guardan en cada ejecución. Nunca datos personales. */
 export type MaintenanceRunCounts = Record<string, number>;
@@ -65,7 +70,7 @@ export async function startMaintenanceRun(
 				eq(maintenanceRuns.status, "running"),
 				lt(
 					sql`coalesce(${maintenanceRuns.heartbeatAt}, ${maintenanceRuns.startedAt})`,
-					new Date(input.now.getTime() - staleAfterMs),
+					sql`${new Date(input.now.getTime() - staleAfterMs).toISOString()}::timestamp`,
 				),
 			),
 		);
@@ -137,13 +142,37 @@ export async function getMaintenanceRun(db: DrizzleDB, runId: string) {
 	return rows[0] ?? null;
 }
 
+export type MaintenanceRunSummary = {
+	id: string;
+	status: string;
+	startedAt: Date;
+	finishedAt: Date | null;
+};
+
+/** Ejecuciones arrancadas desde una fecha, de la más reciente a la más antigua. */
+export async function listMaintenanceRunsSince(
+	db: DrizzleDB,
+	since: Date,
+): Promise<MaintenanceRunSummary[]> {
+	return db
+		.select({
+			id: maintenanceRuns.id,
+			status: maintenanceRuns.status,
+			startedAt: maintenanceRuns.startedAt,
+			finishedAt: maintenanceRuns.finishedAt,
+		})
+		.from(maintenanceRuns)
+		.where(gte(maintenanceRuns.startedAt, since))
+		.orderBy(desc(maintenanceRuns.startedAt));
+}
+
 /**
  * Referencia de actividad para la consulta SQL: la visita válida más reciente
  * o la publicación, y la puesta en producción si no hay ninguna. `greatest`
  * ignora los nulos en PostgreSQL.
  */
 function activityReferenceSql(launchDate: Date | null) {
-	return sql`greatest(${resourceViewCounts.lastViewedAt}, ${resources.publishedAt}, ${launchDate})`;
+	return sql`greatest(${resourceViewCounts.lastViewedAt}, ${resources.publishedAt}, ${launchDate ? launchDate.toISOString() : null}::timestamp)`;
 }
 
 export type MaintenanceResourceRow = {
@@ -191,7 +220,7 @@ export async function listInactivePublishedResources(
 			and(
 				isNull(resources.deletedAt),
 				eq(resources.editorialStatus, "published"),
-				sql`${activityReferenceSql(input.launchDate)} <= ${cutoff}`,
+				sql`${activityReferenceSql(input.launchDate)} <= ${cutoff.toISOString()}::timestamp`,
 			),
 		)
 		.orderBy(asc(resources.id))
@@ -306,8 +335,11 @@ export type MaintenanceNoticeRow = {
 /** Avisos de retirada pendientes de enviar (notificación idempotente). */
 export async function listPendingWithdrawalNotices(
 	db: DrizzleDB,
-	limit: number,
-	offset = 0,
+	input: {
+		limit: number;
+		/** Cursor: continúa después de este par sin repetir filas. */
+		after?: { autoWithdrawnAt: Date; id: string };
+	},
 ): Promise<MaintenanceNoticeRow[]> {
 	const rows = await db
 		.select({
@@ -327,15 +359,54 @@ export async function listPendingWithdrawalNotices(
 				eq(resources.editorialStatus, "draft"),
 				isNotNull(resources.autoWithdrawnAt),
 				isNull(resources.autoWithdrawalNotifiedAt),
+				input.after
+					? sql`(${resources.autoWithdrawnAt}, ${resources.id}) > (${input.after.autoWithdrawnAt.toISOString()}::timestamp, ${input.after.id})`
+					: undefined,
 			),
 		)
 		.orderBy(asc(resources.autoWithdrawnAt), asc(resources.id))
-		.limit(limit)
-		.offset(offset);
+		.limit(input.limit);
 	return rows.map((row) => ({
 		...row,
 		autoWithdrawnAt: row.autoWithdrawnAt as Date,
 	}));
+}
+
+/**
+ * Bloquea un aviso pendiente y vuelve a comprobar, dentro de la transacción,
+ * que el recurso sigue retirado automáticamente y sin aviso. Una
+ * republicación concurrente espera al bloqueo: si llega antes, este select
+ * ya no lo encuentra y no se envía el correo.
+ */
+export async function lockWithdrawalNotice(
+	db: DrizzleDB,
+	id: string,
+): Promise<MaintenanceNoticeRow | null> {
+	const rows = await db
+		.select({
+			id: resources.id,
+			slug: resources.slug,
+			title: resources.title,
+			createdBy: user.id,
+			email: user.email,
+			language: user.language,
+			autoWithdrawnAt: resources.autoWithdrawnAt,
+		})
+		.from(resources)
+		.innerJoin(user, eq(user.id, resources.createdBy))
+		.where(
+			and(
+				eq(resources.id, id),
+				isNull(resources.deletedAt),
+				eq(resources.editorialStatus, "draft"),
+				isNotNull(resources.autoWithdrawnAt),
+				isNull(resources.autoWithdrawalNotifiedAt),
+			),
+		)
+		.for("update", { of: resources });
+	const row = rows[0];
+	if (!row) return null;
+	return { ...row, autoWithdrawnAt: row.autoWithdrawnAt as Date };
 }
 
 /** Marca el aviso como enviado; falso si otra pasada ya lo hizo. */
@@ -358,132 +429,6 @@ export async function markWithdrawalNotified(
 	return rows.length > 0;
 }
 
-export type DraftDeletionKind = "auto-withdrawn" | "never-published";
-
-export type DraftDeletionRow = {
-	id: string;
-	slug: string;
-	title: string;
-};
-
-/**
- * Regla 2: borradores retirados automáticamente que cumplen 90 días desde la
- * retirada o desde el aviso, el que sea posterior. Sin aviso enviado no son
- * candidatos: no se elimina lo que el titular no sabe que va a perderse.
- */
-export async function listAutoWithdrawnDraftsForDeletion(
-	db: DrizzleDB,
-	input: { now: Date; limit: number; offset?: number; graceDays?: number },
-): Promise<DraftDeletionRow[]> {
-	const cutoff = addDays(
-		input.now,
-		-(input.graceDays ?? MAINTENANCE_POLICY.withdrawnDraftGraceDays),
-	);
-	return db
-		.select({ id: resources.id, slug: resources.slug, title: resources.title })
-		.from(resources)
-		.where(
-			and(
-				isNull(resources.deletedAt),
-				eq(resources.editorialStatus, "draft"),
-				isNotNull(resources.autoWithdrawnAt),
-				isNotNull(resources.autoWithdrawalNotifiedAt),
-				lte(
-					sql`greatest(${resources.autoWithdrawnAt}, ${resources.autoWithdrawalNotifiedAt})`,
-					cutoff,
-				),
-			),
-		)
-		.orderBy(asc(resources.autoWithdrawnAt), asc(resources.id))
-		.limit(input.limit)
-		.offset(input.offset ?? 0);
-}
-
-/** Regla 3: borradores que nunca se publicaron y cumplen 90 días desde su alta. */
-export async function listNeverPublishedDraftsForDeletion(
-	db: DrizzleDB,
-	input: { now: Date; limit: number; offset?: number; graceDays?: number },
-): Promise<DraftDeletionRow[]> {
-	const cutoff = addDays(
-		input.now,
-		-(input.graceDays ?? MAINTENANCE_POLICY.neverPublishedDraftGraceDays),
-	);
-	return db
-		.select({ id: resources.id, slug: resources.slug, title: resources.title })
-		.from(resources)
-		.where(
-			and(
-				isNull(resources.deletedAt),
-				eq(resources.editorialStatus, "draft"),
-				isNull(resources.publishedAt),
-				isNull(resources.autoWithdrawnAt),
-				lte(resources.createdAt, cutoff),
-			),
-		)
-		.orderBy(asc(resources.createdAt), asc(resources.id))
-		.limit(input.limit)
-		.offset(input.offset ?? 0);
-}
-
-/**
- * Elimina un borrador con la misma comprobación bajo bloqueo: si en el lote
- * cambió el estado, se republicó o recibió una prórroga, no se borra. Usa el
- * servicio de baja de recursos existente.
- */
-export async function deleteDraftForMaintenance(
-	db: DrizzleDB,
-	input: {
-		id: string;
-		kind: DraftDeletionKind;
-		now: Date;
-		graceDays?: number;
-	},
-): Promise<boolean> {
-	return db.transaction(async (tx) => {
-		const [resource] = await tx
-			.select({
-				id: resources.id,
-				editorialStatus: resources.editorialStatus,
-				deletedAt: resources.deletedAt,
-				createdAt: resources.createdAt,
-				publishedAt: resources.publishedAt,
-				autoWithdrawnAt: resources.autoWithdrawnAt,
-				autoWithdrawalNotifiedAt: resources.autoWithdrawalNotifiedAt,
-			})
-			.from(resources)
-			.where(eq(resources.id, input.id))
-			.for("update");
-		if (!resource || resource.deletedAt) return false;
-		if (resource.editorialStatus !== "draft") return false;
-		if (input.kind === "auto-withdrawn") {
-			if (
-				!resource.autoWithdrawnAt ||
-				!isAutoWithdrawnDraftExpired({
-					autoWithdrawnAt: resource.autoWithdrawnAt,
-					notifiedAt: resource.autoWithdrawalNotifiedAt,
-					publishedAt: resource.publishedAt,
-					now: input.now,
-					graceDays: input.graceDays,
-				})
-			) {
-				return false;
-			}
-		} else if (
-			!isNeverPublishedDraftExpired({
-				createdAt: resource.createdAt,
-				publishedAt: resource.publishedAt,
-				autoWithdrawnAt: resource.autoWithdrawnAt,
-				now: input.now,
-				graceDays: input.graceDays,
-			})
-		) {
-			return false;
-		}
-		await deleteResource(tx, input.id);
-		return true;
-	});
-}
-
 export type AccountNoticeCandidate = {
 	id: string;
 	email: string;
@@ -497,8 +442,8 @@ export async function listAccountRemovalNoticeCandidates(
 		now: Date;
 		launchDate: Date | null;
 		limit: number;
-		/** Solo en simulación: avanza la página sin mutar nada. */
-		offset?: number;
+		/** Cursor por identificador: continúa sin repetir cuentas. */
+		afterId?: string;
 		inactivityMonths?: number;
 	},
 ): Promise<AccountNoticeCandidate[]> {
@@ -506,7 +451,7 @@ export async function listAccountRemovalNoticeCandidates(
 		input.now,
 		-(input.inactivityMonths ?? MAINTENANCE_POLICY.accountInactivityMonths),
 	);
-	const reference = sql`greatest(${user.createdAt}, coalesce(${user.lastLoginAt}, ${input.launchDate}))`;
+	const reference = sql`greatest(${user.createdAt}, coalesce(${user.lastLoginAt}, ${input.launchDate ? input.launchDate.toISOString() : null}::timestamp))`;
 	return db
 		.select({ id: user.id, email: user.email, language: user.language })
 		.from(user)
@@ -515,7 +460,10 @@ export async function listAccountRemovalNoticeCandidates(
 				isNull(user.deletedAt),
 				eq(user.isActive, true),
 				ne(user.role, "admin"),
-				sql`${reference} < ${cutoff}`,
+				ne(user.id, SYSTEM_ACCOUNT_USER_ID),
+				ne(user.id, LEGACY_IMPORT_SYSTEM_USER_ID),
+				input.afterId ? gt(user.id, input.afterId) : undefined,
+				sql`${reference} < ${cutoff.toISOString()}::timestamp`,
 				notExists(
 					db
 						.select({ one: sql`1` })
@@ -537,6 +485,73 @@ export async function listAccountRemovalNoticeCandidates(
 		)
 		.orderBy(asc(user.id))
 		.limit(input.limit);
+}
+
+/**
+ * Bloquea la cuenta y revalida, dentro de la transacción, que sigue siendo
+ * elegible para el aviso de baja (inactiva, activa, sin recursos y sin aviso).
+ * Un acceso concurrente espera al bloqueo: si llega antes, la revalidación lo
+ * ve y no se envía el aviso.
+ */
+export async function lockAccountNoticeCandidate(
+	db: DrizzleDB,
+	input: {
+		userId: string;
+		now: Date;
+		launchDate: Date | null;
+		inactivityMonths?: number;
+	},
+): Promise<AccountNoticeCandidate | null> {
+	const [account] = await db
+		.select({
+			id: user.id,
+			email: user.email,
+			language: user.language,
+			role: user.role,
+			isActive: user.isActive,
+			createdAt: user.createdAt,
+			lastLoginAt: user.lastLoginAt,
+			deletedAt: user.deletedAt,
+		})
+		.from(user)
+		.where(eq(user.id, input.userId))
+		.for("update");
+	if (
+		!account ||
+		account.deletedAt ||
+		!account.isActive ||
+		account.role === "admin" ||
+		account.id === SYSTEM_ACCOUNT_USER_ID ||
+		account.id === LEGACY_IMPORT_SYSTEM_USER_ID ||
+		!isAccountInactive({
+			lastLoginAt: account.lastLoginAt,
+			createdAt: account.createdAt,
+			launchDate: input.launchDate,
+			now: input.now,
+			inactivityMonths: input.inactivityMonths,
+		})
+	) {
+		return null;
+	}
+	const [resource] = await db
+		.select({ id: resources.id })
+		.from(resources)
+		.where(
+			and(eq(resources.createdBy, account.id), isNull(resources.deletedAt)),
+		)
+		.limit(1);
+	if (resource) return null;
+	const [notice] = await db
+		.select({ userId: maintenanceAccountNotices.userId })
+		.from(maintenanceAccountNotices)
+		.where(eq(maintenanceAccountNotices.userId, account.id))
+		.limit(1);
+	if (notice) return null;
+	return {
+		id: account.id,
+		email: account.email,
+		language: account.language,
+	};
 }
 
 /** Guarda el aviso enviado: solo entonces empiezan a contar los 30 días. */
@@ -598,9 +613,12 @@ export async function removeAccountForMaintenance(
 		now: Date;
 		launchDate: Date | null;
 		inactivityMonths?: number;
+		/** Pasada que ejecuta la baja: se verifica que sigue siendo la dueña. */
+		runId?: string;
 	},
 ): Promise<AccountRemovalOutcome> {
 	return db.transaction(async (tx) => {
+		if (input.runId) await assertMaintenanceRunOwned(tx, input.runId);
 		// Primero el guardián global de administradores de comunidad, como en
 		// `setUserBlocked` y en cualquier otra transacción que lo use: tomarlo
 		// después de la fila de la cuenta invierte el orden y forma un ciclo.
@@ -628,7 +646,13 @@ export async function removeAccountForMaintenance(
 				),
 			)
 			.for("update");
-		if (!account || account.deletedAt || account.role === "admin") {
+		if (
+			!account ||
+			account.deletedAt ||
+			account.role === "admin" ||
+			account.id === SYSTEM_ACCOUNT_USER_ID ||
+			account.id === LEGACY_IMPORT_SYSTEM_USER_ID
+		) {
 			await tx
 				.delete(maintenanceAccountNotices)
 				.where(eq(maintenanceAccountNotices.userId, input.userId));

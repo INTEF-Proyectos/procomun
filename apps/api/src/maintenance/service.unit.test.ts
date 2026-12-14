@@ -33,6 +33,24 @@ class RecordingEmail implements EmailPort {
 	}
 }
 
+class RecordingStorage {
+	purged: Array<{
+		uploads: string[];
+		extractions: string[];
+		thumbnails: string[];
+	}> = [];
+	fail = false;
+
+	async purge(refs: {
+		uploads: string[];
+		extractions: string[];
+		thumbnails: string[];
+	}): Promise<void> {
+		if (this.fail) throw new Error("disco no disponible");
+		this.purged.push(refs);
+	}
+}
+
 describe("ejecución del mantenimiento (#664)", () => {
 	let client: PGlite;
 	let db: DrizzleDB;
@@ -362,6 +380,138 @@ describe("ejecución del mantenimiento (#664)", () => {
 			status: "completed",
 			counts: {},
 		});
+	});
+
+	test("purga físicamente el borrador vencido y completa el diario", async () => {
+		const resource = await makeResource("vencido", {
+			status: "draft",
+			createdAt: addDays(NOW, -200),
+		});
+		await db
+			.update(schema.resources)
+			.set({
+				autoWithdrawnAt: addDays(NOW, -120),
+				autoWithdrawalNotifiedAt: addDays(NOW, -120),
+			})
+			.where(eq(schema.resources.id, resource.id));
+		const storage = new RecordingStorage();
+
+		const report = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings: { launchDate: LAUNCH, accountRemovalEnabled: false },
+			storage,
+		});
+
+		expect(report.counts.autoDraftsDeleted).toBe(1);
+		expect(report.counts.errors).toBe(0);
+		expect(await resourceRow(resource.id)).toBeUndefined();
+		expect(storage.purged).toHaveLength(1);
+		expect(await repo.listPendingResourcePurges(db, 10)).toHaveLength(0);
+	});
+
+	test("un fallo de almacenamiento deja la purga pendiente y se reanuda", async () => {
+		const resource = await makeResource("vencido", {
+			status: "draft",
+			createdAt: addDays(NOW, -200),
+		});
+		await db
+			.update(schema.resources)
+			.set({
+				autoWithdrawnAt: addDays(NOW, -120),
+				autoWithdrawalNotifiedAt: addDays(NOW, -120),
+			})
+			.where(eq(schema.resources.id, resource.id));
+		const storage = new RecordingStorage();
+		storage.fail = true;
+
+		const first = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings: { launchDate: LAUNCH, accountRemovalEnabled: false },
+			storage,
+		});
+		expect(first.counts.errors).toBe(1);
+		expect(await resourceRow(resource.id)).toBeUndefined();
+		expect(await repo.listPendingResourcePurges(db, 10)).toHaveLength(1);
+
+		storage.fail = false;
+		const second = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings: { launchDate: LAUNCH, accountRemovalEnabled: false },
+			storage,
+		});
+		expect(second.counts.resourcePurgesResumed).toBe(1);
+		expect(await repo.listPendingResourcePurges(db, 10)).toHaveLength(0);
+	});
+
+	test("la simulación no purga ni deja diario", async () => {
+		const resource = await makeResource("vencido", {
+			status: "draft",
+			createdAt: addDays(NOW, -200),
+		});
+		await db
+			.update(schema.resources)
+			.set({
+				autoWithdrawnAt: addDays(NOW, -120),
+				autoWithdrawalNotifiedAt: addDays(NOW, -120),
+			})
+			.where(eq(schema.resources.id, resource.id));
+		const storage = new RecordingStorage();
+
+		const report = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			dryRun: true,
+			settings: { launchDate: LAUNCH, accountRemovalEnabled: false },
+			storage,
+		});
+
+		expect(report.counts.autoDraftsDeleted).toBe(1);
+		expect(await resourceRow(resource.id)).toBeDefined();
+		expect(storage.purged).toHaveLength(0);
+		expect(await repo.listPendingResourcePurges(db, 10)).toHaveLength(0);
+	});
+
+	test("purga los datos personales a los 30 días y borra los recursos no publicados", async () => {
+		const userId = await makeUser("baja");
+		await db
+			.update(schema.user)
+			.set({ deletedAt: addDays(NOW, -31) })
+			.where(eq(schema.user.id, userId));
+		const draft = await makeResource("borrador de la baja", {
+			createdBy: userId,
+			status: "draft",
+			createdAt: addDays(NOW, -1),
+		});
+		const published = await makeResource("publicado de la baja", {
+			createdBy: userId,
+			status: "published",
+			lastViewedAt: addDays(NOW, -1),
+		});
+
+		const report = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings: { launchDate: LAUNCH, accountRemovalEnabled: false },
+			storage: new RecordingStorage(),
+		});
+
+		expect(report.counts.accountPersonalDataPurged).toBe(1);
+		expect(report.counts.unpublishedResourcesDeleted).toBe(1);
+		expect(await resourceRow(draft.id)).toBeUndefined();
+		expect(await resourceRow(published.id)).toBeDefined();
+		const [account] = await db
+			.select()
+			.from(schema.user)
+			.where(eq(schema.user.id, userId));
+		expect(account?.email).toBe(`deleted-${userId}@invalid.local`);
 	});
 
 	test("la configuración: baja apagada salvo «true» y fecha de lanzamiento", () => {
