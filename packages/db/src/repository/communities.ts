@@ -66,13 +66,12 @@ const communityIdRef = sql.raw('"communities"."id"');
 
 /** Administradores activos, con nombre y sin correo (R-3). */
 const adminsSql = sql<{ id: string; name: string | null }[]>`coalesce((
-	select json_agg(json_build_object('id', u.id, 'name', u.name) order by u.name, u.id)
+	select json_agg(json_build_object('id', ${user.id}, 'name', ${user.name}) order by ${user.name}, ${user.id})
 	from ${communityMembers} m
-	inner join ${user} u on u.id = m.user_id
+	inner join ${user} on ${user.id} = m.user_id
 	where m.community_id = ${communityIdRef}
 		and m.role = 'admin'
-		and u.deleted_at is null
-		and u.is_active = true
+		and ${activeAccountSql}
 ), '[]'::json)`;
 
 const memberCountSql = sql<number>`(
@@ -590,12 +589,11 @@ export async function listPublishedCommunities(
 	if (opts.adminId) {
 		conditions.push(sql`exists (
 			select 1 from ${communityMembers} m
-			inner join ${user} u on u.id = m.user_id
+			inner join ${user} on ${user.id} = m.user_id
 			where m.community_id = ${communityIdRef}
 				and m.user_id = ${opts.adminId}
 				and m.role = 'admin'
-				and u.deleted_at is null
-				and u.is_active = true
+				and ${activeAccountSql}
 		)`);
 	}
 	if (opts.from) conditions.push(sql`${communities.createdAt} >= ${opts.from}`);
@@ -639,11 +637,10 @@ export async function listCommunitiesForReview(
 		conditions.push(sql`${communities.status} in ('draft', 'published')`);
 		conditions.push(sql`not exists (
 			select 1 from ${communityMembers} m
-			inner join ${user} u on u.id = m.user_id
+			inner join ${user} on ${user.id} = m.user_id
 			where m.community_id = ${communityIdRef}
 				and m.role = 'admin'
-				and u.deleted_at is null
-				and u.is_active = true
+				and ${activeAccountSql}
 		)`);
 	}
 	const where = optionalAndWhere(conditions);

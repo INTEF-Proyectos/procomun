@@ -70,17 +70,31 @@ export function createAuth(env: NodeJS.ProcessEnv = process.env) {
 		databaseHooks: {
 			user: {
 				create: {
-					before: async (user, ctx) => ({
-						data: {
-							...user,
-							email: user.email.trim().toLowerCase(),
-							// El registro no elige rol (#515): ver registration-role.ts.
-							role: resolveNewUserRole(
-								(user as { role?: unknown }).role,
-								ctx?.path,
-							),
-						},
-					}),
+					before: async (user, ctx) => {
+						// #715: `banned` (Better Auth) e `is_active` (Procomún) son dos
+						// vistas del mismo estado. Se escriben siempre de acuerdo, también
+						// cuando el alta administrativa de Better Auth pide solo uno de
+						// los dos. `is_active` se declara en `user.additionalFields` para
+						// que el adaptador no lo descarte.
+						const input = user as {
+							isActive?: boolean;
+							banned?: boolean | null;
+						};
+						const banned = input.banned === true || input.isActive === false;
+						return {
+							data: {
+								...user,
+								email: user.email.trim().toLowerCase(),
+								// El registro no elige rol (#515): ver registration-role.ts.
+								role: resolveNewUserRole(
+									(user as { role?: unknown }).role,
+									ctx?.path,
+								),
+								banned,
+								isActive: !banned,
+							},
+						};
+					},
 				},
 			},
 			session: {
@@ -180,6 +194,18 @@ export function createAuth(env: NodeJS.ProcessEnv = process.env) {
 		// Cambiarlo no desvincula lo importado: #508 fija created_by y nunca
 		// pisa un creador real (ver la adenda de ADR-0007).
 		user: {
+			// #715: campo de Procomún que vive en la tabla de Better Auth. Al
+			// declararlo, el adaptador lo persiste y el hook de alta puede
+			// mantenerlo de acuerdo con `banned`; `input: false` lo cierra a las
+			// peticiones públicas y `returned: false` evita exponerlo.
+			additionalFields: {
+				isActive: {
+					type: "boolean",
+					required: false,
+					input: false,
+					returned: false,
+				},
+			},
 			changeEmail: buildChangeEmailOptions(env),
 		},
 		session: {

@@ -20,10 +20,14 @@ export class CommunityError extends Error {
 }
 
 /**
- * Una cuenta cuenta como administradora mientras no esté dada de baja ni
- * bloqueada (`design.md` R-2 y Q-8, opción B confirmada en #493).
+ * Una cuenta cuenta como administradora mientras no esté dada de baja, ni
+ * desactivada, ni bloqueada en Better Auth (`banned`). El bloqueo y la
+ * desactivación son el mismo estado visto por dos capas: se comprueban los
+ * dos porque una cuenta antigua o creada por el alta administrativa de
+ * Better Auth puede tenerlos en desacuerdo (#715; `design.md` R-2 y Q-8,
+ * opción B confirmada en #493).
  */
-export const activeAccountSql = sql`${user.deletedAt} IS NULL AND ${user.isActive} = true`;
+export const activeAccountSql = sql`${user.deletedAt} IS NULL AND ${user.isActive} = true AND coalesce(${user.banned}, false) = false`;
 
 /** Evento de comunidad en `activity_events`, dentro de la misma transacción. */
 export async function recordCommunityEvent(

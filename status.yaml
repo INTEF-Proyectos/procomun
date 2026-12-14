@@ -6231,3 +6231,20 @@ tasks:
     status: In Progress
     related: ["ADR-0056"]
     notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
+
+  T-2026-12-14-12582777:
+    date: 2026-12-14
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Comunidades: una cuenta bloqueada no cuenta como administradora activa (#715)"
+    status: Done
+    related: ["#493", "#715"]
+    notes: >
+      El alta administrativa de Better Auth podía guardar banned = true con
+      is_active = true, y no podía escribir is_active porque el campo no estaba
+      declarado. Ahora is_active está en user.additionalFields y el hook de alta
+      escribe banned e is_active siempre de acuerdo. activeAccountSql incluye
+      banned, así que asignar administradores, aprobar, publicar, bloquear, dar
+      de baja y communities:check lo heredan; también las consultas SQL de
+      administradores y de la lista «Sin administrador». Regresiones con una
+      cuenta ya incoherente, asignación, publicación, diagnóstico y el alta
+      normal del panel.
