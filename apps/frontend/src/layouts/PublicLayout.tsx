@@ -62,6 +62,7 @@ export function PublicLayout() {
 		if (normalizedPath === "/") return "inicio";
 		if (normalizedPath.startsWith("/explorar")) return "explorar";
 		if (normalizedPath.startsWith("/colecciones")) return "colecciones";
+		if (normalizedPath.startsWith("/comunidades")) return "comunidades";
 		if (normalizedPath.startsWith("/ayuda")) return "ayuda";
 		return "";
 	})();
@@ -70,6 +71,7 @@ export function PublicLayout() {
 	const showNavSearch = [
 		"/explorar",
 		"/colecciones",
+		"/comunidades",
 		"/ayuda",
 		"/recurso",
 		"/perfil",
@@ -115,9 +117,16 @@ export function PublicLayout() {
 							<MediaBankLink className="public-nav-link" />
 							<Link
 								to={localUrl("colecciones")}
-								className={`public-nav-link${activePage === "colecciones" ? " public-nav-link-active" : ""}`}
+								className={`public-nav-link public-nav-catalog${activePage === "colecciones" ? " public-nav-link-active" : ""}`}
 							>
 								{m.footer_collections()}
+							</Link>
+							<Link
+								to={localUrl("comunidades")}
+								className={`public-nav-link public-nav-catalog${activePage === "comunidades" ? " public-nav-link-active" : ""}`}
+								aria-current={activePage === "comunidades" ? "page" : undefined}
+							>
+								{m.nav_communities()}
 							</Link>
 							<Link
 								to={`/${buildHelpHref()}`}
@@ -208,6 +217,7 @@ export function PublicLayout() {
 						<h4>{m.footer_explore()}</h4>
 						<Link to={localUrl("explorar")}>{m.footer_resources()}</Link>
 						<Link to={localUrl("colecciones")}>{m.footer_collections()}</Link>
+						<Link to={localUrl("comunidades")}>{m.nav_communities()}</Link>
 					</div>
 					<div className="public-footer-col">
 						<h4>{m.footer_legal()}</h4>
