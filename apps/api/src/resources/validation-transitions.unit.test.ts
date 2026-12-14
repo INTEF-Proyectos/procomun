@@ -14,14 +14,14 @@ describe("validateTransition", () => {
 			expect(r.valid).toBe(true);
 		});
 
-		test("draft → review con curator es válido", () => {
+		test("draft → review con curator es inválido: el flujo es del author (#496)", () => {
 			const r = validateTransition("draft", "review", "curator");
-			expect(r.valid).toBe(true);
+			expect(r.valid).toBe(false);
 		});
 
-		test("draft → review con admin es válido", () => {
+		test("draft → review con admin es inválido: el flujo es del author (#496)", () => {
 			const r = validateTransition("draft", "review", "admin");
-			expect(r.valid).toBe(true);
+			expect(r.valid).toBe(false);
 		});
 	});
 
@@ -34,17 +34,17 @@ describe("validateTransition", () => {
 			expect(firstError?.message).toContain("Rol insuficiente");
 		});
 
-		test("review → published con author es inválido (rol insuficiente)", () => {
+		test("review → published con author es inválido (rol sin permiso)", () => {
 			const r = validateTransition("review", "published", "author");
 			expect(r.valid).toBe(false);
 			const firstError = r.errors[0];
 			expect(firstError).toBeDefined();
-			expect(firstError?.message).toContain("Rol insuficiente");
+			expect(firstError?.field).toBe("status");
 		});
 
-		test("review → draft con author es inválido (rol insuficiente)", () => {
+		test("review → draft con author es válido: retira su envío", () => {
 			const r = validateTransition("review", "draft", "author");
-			expect(r.valid).toBe(false);
+			expect(r.valid).toBe(true);
 		});
 	});
 
@@ -63,12 +63,12 @@ describe("validateTransition", () => {
 			expect(firstError?.message).toContain("editor");
 		});
 
-		test("review → published con editor es inválido (rol insuficiente)", () => {
+		test("review → published con editor es inválido (rol sin permiso)", () => {
 			const r = validateTransition("review", "published", "editor");
 			expect(r.valid).toBe(false);
 			const firstError = r.errors[0];
 			expect(firstError).toBeDefined();
-			expect(firstError?.message).toContain("Rol insuficiente");
+			expect(firstError?.field).toBe("status");
 		});
 
 		test("review → draft con editor es inválido (rol insuficiente)", () => {
@@ -122,7 +122,7 @@ describe("validateTransition", () => {
 			expect(r.valid).toBe(false);
 			const firstError = r.errors[0];
 			expect(firstError).toBeDefined();
-			expect(firstError?.message).toContain("Rol insuficiente");
+			expect(firstError?.field).toBe("status");
 		});
 	});
 
@@ -150,25 +150,35 @@ describe("validateTransition", () => {
 	});
 });
 
-describe("transiciones por rol (#506)", () => {
-	const statuses = ["draft", "review", "published", "archived"] as const;
-	// Lo que cada rol puede hacer. Solo cambia el editor: pierde draft → review.
+describe("transiciones por rol (#506, #496)", () => {
+	const statuses = [
+		"draft",
+		"review",
+		"changes_requested",
+		"rejected",
+		"published",
+		"archived",
+	] as const;
+	// Lo que cada rol puede hacer. El flujo de revisión previa es del author;
+	// el editor publica directamente; curator y admin deciden.
 	const allowed: Record<string, string[]> = {
 		reader: [],
-		author: ["draft→review"],
+		author: ["draft→review", "review→draft", "changes_requested→review"],
 		editor: ["draft→published"],
 		curator: [
-			"draft→review",
 			"draft→published",
 			"review→draft",
+			"review→changes_requested",
+			"review→rejected",
 			"review→published",
 			"published→archived",
 			"archived→draft",
 		],
 		admin: [
-			"draft→review",
 			"draft→published",
 			"review→draft",
+			"review→changes_requested",
+			"review→rejected",
 			"review→published",
 			"published→archived",
 			"archived→draft",

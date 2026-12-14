@@ -657,14 +657,21 @@ export async function updateEditorialStatus(
 	id: string,
 	status: string,
 	curatorId: string,
-	options: { validationSeal?: ValidationSealChange } = {},
+	options: {
+		validationSeal?: ValidationSealChange;
+		/**
+		 * #496: solo el equipo editorial se asigna como curator. El envío o la
+		 * retirada del autor no lo cambian (por defecto, se asigna al actor).
+		 */
+		assignCurator?: boolean;
+	} = {},
 ) {
 	const now = new Date();
 	const updates: Record<string, unknown> = {
 		editorialStatus: status,
-		assignedCuratorId: curatorId,
 		updatedAt: now,
 	};
+	if (options.assignCurator !== false) updates.assignedCuratorId = curatorId;
 	if (status === "published" || status === "archived") {
 		updates.curatedAt = now;
 	}

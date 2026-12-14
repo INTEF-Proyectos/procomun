@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { EditorialActions, editorialActionsFor } from "./EditorialActions.tsx";
+import {
+	type EditorialAction,
+	EditorialActions,
+	editorialActionsFor,
+	validateEditorialActionInput,
+} from "./EditorialActions.tsx";
 
 function render(status: string, role: string, disabled = false): string {
 	return renderToStaticMarkup(
@@ -38,39 +43,64 @@ describe("EditorialActions — el editor publica directamente (#506)", () => {
 
 describe("EditorialActions — bloqueo durante una operación (#657)", () => {
 	test("con disabled se deshabilitan todos los botones", () => {
-		const html = render("draft", "admin", true);
-		expect(html.match(/<button[^>]*disabled=""/g)).toHaveLength(2);
+		const html = render("review", "curator", true);
+		expect(html.match(/<button[^>]*disabled=""/g)).toHaveLength(4);
 	});
 
 	test("sin disabled siguen activos", () => {
-		expect(render("draft", "admin")).not.toContain("disabled");
+		expect(render("draft", "editor")).not.toContain("disabled");
 	});
 });
 
 describe("EditorialActions — los demás roles conservan sus acciones (#506)", () => {
 	const expected: Record<string, Record<string, string[]>> = {
-		reader: { draft: [], review: [], published: [], archived: [] },
+		reader: {
+			draft: [],
+			review: [],
+			changes_requested: [],
+			rejected: [],
+			published: [],
+			archived: [],
+		},
 		author: {
 			draft: ["Enviar a revisión"],
-			review: [],
+			review: ["Retirar de revisión"],
+			changes_requested: ["Reenviar a revisión"],
+			rejected: [],
 			published: [],
 			archived: [],
 		},
 		editor: {
 			draft: ["Publicar directamente"],
 			review: [],
+			changes_requested: [],
+			rejected: [],
 			published: [],
 			archived: [],
 		},
 		curator: {
-			draft: ["Enviar a revisión", "Publicar directamente"],
-			review: ["Devolver a borrador", "Publicar"],
+			draft: ["Publicar directamente"],
+			review: [
+				"Retirar de revisión",
+				"Solicitar correcciones",
+				"Rechazar",
+				"Aprobar y publicar",
+			],
+			changes_requested: [],
+			rejected: [],
 			published: ["Archivar"],
 			archived: ["Restaurar a borrador"],
 		},
 		admin: {
-			draft: ["Enviar a revisión", "Publicar directamente"],
-			review: ["Devolver a borrador", "Publicar"],
+			draft: ["Publicar directamente"],
+			review: [
+				"Retirar de revisión",
+				"Solicitar correcciones",
+				"Rechazar",
+				"Aprobar y publicar",
+			],
+			changes_requested: [],
+			rejected: [],
 			published: ["Archivar"],
 			archived: ["Restaurar a borrador"],
 		},
@@ -94,5 +124,41 @@ describe("EditorialActions — los demás roles conservan sus acciones (#506)", 
 	test("sin rol conocido no hay acciones", () => {
 		expect(render("draft", "desconocido")).toBe("");
 		expect(render("estado-raro", "admin")).toBe("");
+	});
+});
+
+describe("validateEditorialActionInput (#496)", () => {
+	const base: EditorialAction = {
+		to: "changes_requested",
+		label: "Solicitar correcciones",
+		icon: "edit_note",
+		cssClass: "",
+	};
+
+	test("pedir correcciones exige motivo", () => {
+		expect(
+			validateEditorialActionInput({ ...base, reason: true }, {}),
+		).toContain("motivo");
+		expect(
+			validateEditorialActionInput(
+				{ ...base, reason: true },
+				{ reason: "Falta la licencia de las imágenes" },
+			),
+		).toBeNull();
+	});
+
+	test("aprobar exige los tres criterios de la lista", () => {
+		const approve = { ...base, to: "published", checklist: true };
+		expect(validateEditorialActionInput(approve, {})).not.toBeNull();
+		expect(
+			validateEditorialActionInput(approve, {
+				checklist: { metadata: true, license: true, accessibility: false },
+			}),
+		).not.toBeNull();
+		expect(
+			validateEditorialActionInput(approve, {
+				checklist: { metadata: true, license: true, accessibility: true },
+			}),
+		).toBeNull();
 	});
 });

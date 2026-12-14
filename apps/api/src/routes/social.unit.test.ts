@@ -70,6 +70,39 @@ const validResource = {
 	knowledgeAreaIds: ["matematicas"],
 };
 
+/**
+ * Cambia el estado como lo haría el flujo real. #496: enviar a revisión es del
+ * author, así que aquí se coloca directamente; aprobar exige la lista de
+ * comprobación editorial.
+ */
+async function applyStatus(
+	app: ReturnType<typeof createSocialApp>,
+	id: string,
+	status: string,
+) {
+	if (status === "review") {
+		await repo.updateEditorialStatus(getDb().db, id, "review", "1");
+		return;
+	}
+	const change = await app.request(`/api/admin/resources/${id}/status`, {
+		method: "PATCH",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({
+			status,
+			...(status === "published"
+				? {
+						checklist: {
+							metadata: true,
+							license: true,
+							accessibility: true,
+						},
+					}
+				: {}),
+		}),
+	});
+	expect(change.status).toBe(200);
+}
+
 async function createPublishedResource(
 	app: ReturnType<typeof createSocialApp>,
 	suffix = "",
@@ -84,18 +117,8 @@ async function createPublishedResource(
 	});
 	const body = (await res.json()) as { id: string; slug: string };
 
-	// draft → review
-	await app.request(`/api/admin/resources/${body.id}/status`, {
-		method: "PATCH",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ status: "review" }),
-	});
-	// review → published
-	await app.request(`/api/admin/resources/${body.id}/status`, {
-		method: "PATCH",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ status: "published" }),
-	});
+	await applyStatus(app, body.id, "review");
+	await applyStatus(app, body.id, "published");
 
 	return body;
 }
@@ -112,12 +135,7 @@ async function createResourceWithStatus(
 	});
 	const body = (await res.json()) as { id: string; slug: string };
 	for (const status of statuses) {
-		const change = await app.request(`/api/admin/resources/${body.id}/status`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ status }),
-		});
-		expect(change.status).toBe(200);
+		await applyStatus(app, body.id, status);
 	}
 	return body;
 }
@@ -180,11 +198,7 @@ describe("Social — Valoraciones solo en publicados (#461)", () => {
 		);
 		expect((await rate(adminApp, slug, 5)).status).toBe(200);
 		for (const status of ["archived", "draft", "review", "published"]) {
-			await adminApp.request(`/api/admin/resources/${id}/status`, {
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status }),
-			});
+			await applyStatus(adminApp, id, status);
 		}
 
 		const res = await adminApp.request(`/api/v1/resources/${slug}/ratings`);

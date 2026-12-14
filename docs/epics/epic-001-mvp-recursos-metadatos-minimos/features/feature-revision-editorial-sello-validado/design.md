@@ -189,3 +189,44 @@ Preferencia de correo: una columna booleana `notify_by_email` en `user_profile`,
 * **CLI.** `--mark-certified --dry-run` con los fixtures legacy (`certified` `null`, `0` y uno nuevo con `1`).
 * **Correo.** El bucle con `LogEmailTransport`: un correo por notificación y reintentos.
 * **e2e.** Dos recorridos. Revisión previa: un `author` envía, el curator pide correcciones, el autor corrige y reenvía, y el curator aprueba. Validación de lo publicado: un `editor` publica, pide la validación, el curator pide correcciones, el editor corrige y la pide otra vez, y el curator valida. En los dos, la ficha acaba mostrando «Validado». axe sobre el diálogo de motivo, la lista de comprobación, la línea de tiempo y el distintivo.
+
+## Actualización 2026-12-14 — diseño implementado del flujo de revisión (#496)
+
+La propuesta inicial de esta página describía también la validación de lo publicado como vía principal del sello. La decisión de @juanda del 2026-12-14 (adenda de ADR-0049) la deja fuera: el editor no pide validación y el curator no valida por su cuenta lo que publicó un editor. Lo que se implementa es la revisión previa del `author`.
+
+### Estados y transiciones
+
+```
+draft ──Enviar a revisión──► review ──Aprobar y publicar (+ sello)──► published ──Archivar──► archived
+                               │  └──Solicitar correcciones──► changes_requested ──Reenviar──► review
+                               └─────Rechazar (definitivo)───► rejected
+review ──Retirar de revisión──► draft
+```
+
+* `review → changes_requested`, `review → rejected` y `review → published`: curator o admin (motivo obligatorio en las dos primeras; lista de comprobación en la última).
+* `draft → review` y `changes_requested → review`: solo el creador con rol `author`.
+* `rejected` no tiene salidas.
+* `draft → published` sigue siendo del editor o superior (publicación directa, sin sello).
+
+La tabla vive en `TRANSITION_RULES` (`packages/db/src/validation.ts`), con listas explícitas de roles, `creatorOnly`, `reason` y `reviewChecklist`. `validateEditorialTransition` añade la comprobación del creador y `packages/db/src/editorial.ts` expone las reglas compartidas (motivo, lista, comentario y acceso al hilo).
+
+### Datos (migración 0045)
+
+* `resource_editorial_events`: historial append-only con recurso, acción, estado de origen y destino, actor, rol, motivo, detalles JSONB y fecha. Se escribe en la misma transacción que el cambio; si falla, se deshace la transición.
+* `resource_review_comments`: hilo privado con autor, rol, aspecto, texto (1 a 5000 caracteres), estado del recurso al comentar y fecha.
+
+### API
+
+* `PATCH /api/admin/resources/:id/status` con `{ status, reason?, checklist? }`: sigue siendo la única ruta de transición y ahora valida motivo, lista y relación con el recurso.
+* `GET /api/admin/resources/:id/editorial`: estado, sello, acciones permitidas y línea de tiempo de eventos y comentarios.
+* `POST /api/admin/resources/:id/review-comments` con `{ body, aspect? }`.
+
+Todo se sirve bajo `/api/admin/`; el hilo nunca entra en la ficha, la API v1, los feeds, el FTS ni las exportaciones.
+
+### Interfaz
+
+Los botones de la edición salen de la misma tabla de reglas que el servidor. Las acciones con motivo abren un formulario en línea (motivo obligatorio) y la aprobación pide la lista de comprobación. La pestaña «Revisión editorial» muestra el historial y permite comentar. Los estados nuevos tienen etiqueta en el editor, el listado administrativo y «Mis recursos».
+
+### Fuera de esta fase
+
+Notificaciones y correo, cola de revisión dedicada, reasignación, comparación de versiones entre rondas, validación de lo publicado y cambios pendientes (G2).

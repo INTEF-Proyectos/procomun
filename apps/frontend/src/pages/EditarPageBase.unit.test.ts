@@ -66,7 +66,7 @@ describe("EditarPageBase — una operación a la vez (#657)", () => {
 			/async function handleFormSubmit\(e: React\.FormEvent\) \{\s*e\.preventDefault\(\);\s*if \(!resource \|\| !operationLock\.tryAcquire\(\)\) return;/,
 		);
 		expect(src).toMatch(
-			/async function handleWorkflowBtn\(newStatus: string\) \{\s*if \(!resource \|\| !operationLock\.tryAcquire\(\)\) return;/,
+			/async function handleWorkflowBtn\(\s*newStatus: string,\s*options\?: EditorialTransitionOptions,\s*\) \{\s*if \(!resource \|\| !operationLock\.tryAcquire\(\)\) return;/,
 		);
 	});
 

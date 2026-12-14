@@ -9,6 +9,7 @@ import type {
 	CollectionResourceRecord,
 	CollectionVisibility,
 	CreateResourceInput,
+	EditorialReview,
 	KeywordSuggestion,
 	KnowledgeAreaCatalog,
 	KnowledgeAreaInput,
@@ -24,6 +25,7 @@ import type {
 	ReportRecord,
 	Resource,
 	ResourceListResult,
+	ReviewCommentRecord,
 	SessionData,
 	SignInResult,
 	TagRecord,
@@ -560,12 +562,48 @@ export class HttpApiClient implements ApiClient {
 	async updateResourceStatus(
 		id: string,
 		status: string,
+		options?: {
+			reason?: string;
+			checklist?: {
+				metadata: boolean;
+				license: boolean;
+				accessibility: boolean;
+			};
+		},
 	): Promise<{ id: string; status: string }> {
 		const res = await fetch(`/api/admin/resources/${id}/status`, {
 			method: "PATCH",
 			headers: { "Content-Type": "application/json" },
 			credentials: "include",
-			body: JSON.stringify({ status }),
+			body: JSON.stringify({ status, ...options }),
+		});
+		if (!res.ok) {
+			const err = await res.json().catch(() => ({}));
+			throw err;
+		}
+		return res.json();
+	}
+
+	async getEditorialReview(id: string): Promise<EditorialReview> {
+		const res = await fetch(`/api/admin/resources/${id}/editorial`, {
+			credentials: "include",
+		});
+		if (!res.ok) {
+			const err = await res.json().catch(() => ({}));
+			throw err;
+		}
+		return res.json();
+	}
+
+	async addReviewComment(
+		id: string,
+		input: { body: string; aspect?: string },
+	): Promise<ReviewCommentRecord> {
+		const res = await fetch(`/api/admin/resources/${id}/review-comments`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify(input),
 		});
 		if (!res.ok) {
 			const err = await res.json().catch(() => ({}));

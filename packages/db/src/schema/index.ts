@@ -2,6 +2,7 @@ export * from "./api-tokens.ts";
 export * from "./auth.ts";
 export * from "./collections.ts";
 export * from "./communities.ts";
+export * from "./editorial.ts";
 export * from "./elpx.ts";
 export * from "./knowledge-areas.ts";
 export * from "./reports.ts";

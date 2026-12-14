@@ -43,8 +43,12 @@ import {
 	DeleteResourceAction,
 	deleteResourceRedirectPath,
 } from "./DeleteResourceAction.tsx";
-import { EditorialActions } from "./EditorialActions.tsx";
+import {
+	EditorialActions,
+	type EditorialTransitionOptions,
+} from "./EditorialActions.tsx";
 import { ResourceVersionPanel } from "./ResourceVersionPanel.tsx";
+import { ReviewThread } from "./ReviewThread.tsx";
 import "../styles/editar.css";
 import { LicenseSelectOptions } from "../islands/resources/LicenseSelectOptions.tsx";
 import { labelFor } from "../lib/labels.ts";
@@ -52,6 +56,11 @@ import { labelFor } from "../lib/labels.ts";
 const STATUS_LABELS: Record<string, { label: string; cssClass: string }> = {
 	draft: { label: "Borrador", cssClass: "edit-badge-draft" },
 	review: { label: "En revisión", cssClass: "edit-badge-review" },
+	changes_requested: {
+		label: "Correcciones solicitadas",
+		cssClass: "edit-badge-review",
+	},
+	rejected: { label: "Rechazado", cssClass: "edit-badge-archived" },
 	published: { label: "Publicado", cssClass: "edit-badge-published" },
 	archived: { label: "Archivado", cssClass: "edit-badge-archived" },
 };
@@ -639,13 +648,16 @@ export default function EditarPage() {
 		}
 	}
 
-	async function handleWorkflowBtn(newStatus: string) {
+	async function handleWorkflowBtn(
+		newStatus: string,
+		options?: EditorialTransitionOptions,
+	) {
 		if (!resource || !operationLock.tryAcquire()) return;
 		// Tras el éxito la página se recarga o cambia: sigue bloqueada hasta
 		// entonces para no repetir la transición. Tras un error se puede reintentar.
 		let leavingPage = false;
 		try {
-			leavingPage = await changeStatus(resource, newStatus);
+			leavingPage = await changeStatus(resource, newStatus, options);
 		} finally {
 			if (!leavingPage) operationLock.release();
 		}
@@ -655,6 +667,7 @@ export default function EditarPage() {
 	async function changeStatus(
 		target: Resource,
 		newStatus: string,
+		options?: EditorialTransitionOptions,
 	): Promise<boolean> {
 		// #644: revisar o publicar actúa sobre lo que se ve en el formulario, así
 		// que antes se guarda. El servidor valida lo guardado, y pedía campos que
@@ -670,7 +683,7 @@ export default function EditarPage() {
 		setFieldErrors({});
 		try {
 			const api = await getApiClient();
-			await api.updateResourceStatus(target.id, newStatus);
+			await api.updateResourceStatus(target.id, newStatus, options);
 			setSuccessMsg(
 				`Estado actualizado a "${labelFor(STATUS_LABELS, newStatus)?.label ?? newStatus}"`,
 			);
@@ -1255,6 +1268,7 @@ export default function EditarPage() {
 						</div>
 
 						<ResourceVersionPanel />
+						{!isNew ? <ReviewThread resourceId={res.id} /> : null}
 					</div>
 
 					{/* Right sidebar */}

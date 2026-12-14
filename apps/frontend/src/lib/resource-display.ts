@@ -26,6 +26,11 @@ export const TYPE_ICONS: Record<string, string> = {
 export const STATUS_MAP = {
 	draft: { label: "Borrador", cssClass: "pill-status-draft" },
 	review: { label: "En revision", cssClass: "pill-status-review" },
+	changes_requested: {
+		label: "Correcciones solicitadas",
+		cssClass: "pill-status-review",
+	},
+	rejected: { label: "Rechazado", cssClass: "pill-status-archived" },
 	published: { label: "Publicado", cssClass: "pill-status-published" },
 	archived: { label: "Archivado", cssClass: "pill-status-archived" },
 } as const satisfies Record<string, { label: string; cssClass: string }>;

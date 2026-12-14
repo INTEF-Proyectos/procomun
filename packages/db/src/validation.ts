@@ -23,6 +23,8 @@ export type TaxonomyType = (typeof VALID_TAXONOMY_TYPES)[number];
 export const VALID_STATUSES = [
 	"draft",
 	"review",
+	"changes_requested",
+	"rejected",
 	"published",
 	"archived",
 ] as const;
@@ -541,21 +543,54 @@ export function canManageResource(
 
 export interface TransitionRule {
 	to: EditorialStatus;
-	minRole: string;
+	/** Rol mínimo cuando no hay lista explícita de `roles`. */
+	minRole?: string;
+	/**
+	 * Roles que pueden hacer la transición, sin jerarquía (#506: el editor no
+	 * envía a revisión aunque esté por encima del author). Si está, manda sobre
+	 * `minRole`.
+	 */
+	roles?: readonly string[];
 	/** Roles que, aun llegando a `minRole`, no pueden hacer la transición. */
 	excludedRoles?: readonly string[];
+	/** Solo el creador del recurso (#496: el flujo de revisión es del author). */
+	creatorOnly?: boolean;
+	/** Si la decisión exige un motivo escrito (#496). */
+	reason?: "required" | "optional";
+	/** Si la aprobación exige la lista de comprobación editorial. */
+	reviewChecklist?: boolean;
 }
 
 export const TRANSITION_RULES: Record<string, TransitionRule[]> = {
 	draft: [
-		// El editor publica directamente y no envía a revisión (#506).
-		{ to: "review", minRole: "author", excludedRoles: ["editor"] },
+		// Solo el author creador envía a revisión (#496, 2026-12-14). El editor
+		// publica directamente y no envía a revisión (#506); curator y admin
+		// tampoco inician la revisión.
+		{
+			to: "review",
+			roles: ["author"],
+			creatorOnly: true,
+			excludedRoles: ["editor"],
+		},
 		{ to: "published", minRole: "editor" },
 	],
 	review: [
-		{ to: "draft", minRole: "curator" },
-		{ to: "published", minRole: "curator" },
+		{ to: "draft", roles: ["author", "curator", "admin"], reason: "optional" },
+		{
+			to: "changes_requested",
+			roles: ["curator", "admin"],
+			reason: "required",
+		},
+		{ to: "rejected", roles: ["curator", "admin"], reason: "required" },
+		{
+			to: "published",
+			roles: ["curator", "admin"],
+			reviewChecklist: true,
+		},
 	],
+	changes_requested: [{ to: "review", roles: ["author"], creatorOnly: true }],
+	// Rechazado es definitivo (#496, 2026-12-14): sin salidas.
+	rejected: [],
 	published: [{ to: "archived", minRole: "curator" }],
 	archived: [{ to: "draft", minRole: "curator" }],
 };
@@ -589,9 +624,20 @@ export function validateTransition(
 			],
 		};
 	}
+	if (rule.roles && !rule.roles.includes(userRole)) {
+		return {
+			valid: false,
+			errors: [
+				{
+					field: "status",
+					message: `El rol ${userRole} no puede hacer esta transición: ${currentStatus} → ${newStatus}`,
+				},
+			],
+		};
+	}
 	const userLevel = ROLE_LEVELS[userRole] ?? -1;
-	const minLevel = ROLE_LEVELS[rule.minRole] ?? 99;
-	if (userLevel < minLevel) {
+	const minLevel = ROLE_LEVELS[rule.minRole ?? "reader"] ?? 99;
+	if (!rule.roles && userLevel < minLevel) {
 		return {
 			valid: false,
 			errors: [
@@ -604,6 +650,41 @@ export function validateTransition(
 	}
 	const excluded = transitionExclusionError(currentStatus, newStatus, userRole);
 	if (excluded) return { valid: false, errors: [excluded] };
+	return { valid: true, errors: [] };
+}
+
+/** La regla que permite `currentStatus → newStatus`, si existe. */
+export function transitionRule(
+	currentStatus: string,
+	newStatus: string,
+): TransitionRule | undefined {
+	return TRANSITION_RULES[currentStatus]?.find((rule) => rule.to === newStatus);
+}
+
+/**
+ * Como {@link validateTransition}, pero mira también el recurso: la transición
+ * con `creatorOnly` (enviar o reenviar a revisión) solo la hace su creador.
+ */
+export function validateEditorialTransition(
+	currentStatus: string,
+	newStatus: string,
+	userRole: string,
+	context: { userId?: string; createdBy?: string | null } = {},
+): ValidationResult {
+	const result = validateTransition(currentStatus, newStatus, userRole);
+	if (!result.valid) return result;
+	const rule = transitionRule(currentStatus, newStatus);
+	if (rule?.creatorOnly && context.userId !== context.createdBy) {
+		return {
+			valid: false,
+			errors: [
+				{
+					field: "status",
+					message: "Solo el creador del recurso puede hacer esta transición",
+				},
+			],
+		};
+	}
 	return { valid: true, errors: [] };
 }
 

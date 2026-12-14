@@ -6148,3 +6148,17 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+  T-2026-12-14-08432385:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + metadatos-y-curacion + documentacion-y-roadmap"
+    task: "Flujo de revisión editorial: correcciones, rechazo y hilo privado (#496)"
+    status: In Progress
+    related: ["#496", "#420", "#408", "#506", "#515", "ADR-0049"]
+    notes: >
+      Revisión previa exclusiva del author: envía y reenvía; curator y admin
+      piden correcciones, rechazan (definitivo) o aprueban con lista de
+      comprobación. Estados changes_requested y rejected, historial
+      resource_editorial_events e hilo privado resource_review_comments
+      (migración 0045). Sin validación de lo publicado (H2/H3), sin
+      notificaciones y sin IA, según la decisión de @juanda del 2026-12-14.
+      Anotada la adenda en ADR-0049 y en requirements, design y tasks.

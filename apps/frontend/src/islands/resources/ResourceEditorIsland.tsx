@@ -41,13 +41,18 @@ const STEPS = ["draft", "review", "published"] as const;
 const STEP_LABELS: Record<string, string> = {
 	draft: "Borrador",
 	review: "En revisión",
+	changes_requested: "Correcciones solicitadas",
+	rejected: "Rechazado",
 	published: "Aprobado",
 };
 const TRANSITION_LABELS: Record<string, string> = {
 	"draft→review": "Enviar a revisión",
 	"draft→published": "Publicar directamente",
-	"review→draft": "Devolver a borrador",
+	"review→draft": "Retirar de revisión",
+	"review→changes_requested": "Solicitar correcciones",
+	"review→rejected": "Rechazar",
 	"review→published": "Aprobar",
+	"changes_requested→review": "Reenviar a revisión",
 	"published→archived": "Archivar",
 	"archived→draft": "Restaurar a borrador",
 };
@@ -55,7 +60,10 @@ const TRANSITION_STYLES: Record<string, string> = {
 	"draft→review": "btn-gold",
 	"draft→published": "btn-green",
 	"review→draft": "btn-outline",
+	"review→changes_requested": "btn-gold",
+	"review→rejected": "btn-outline",
 	"review→published": "btn-green",
+	"changes_requested→review": "btn-gold",
 	"published→archived": "btn-gray",
 	"archived→draft": "btn-outline",
 };
@@ -306,8 +314,14 @@ export function ResourceEditorIsland() {
 				<fieldset className="stepper" aria-label="Progreso editorial">
 					{STEPS.map((step, index) => {
 						const stepIndex = STEPS.indexOf(step);
+						// Correcciones y rechazo pertenecen a la fase de revisión.
+						const stepStatus =
+							currentStatus === "changes_requested" ||
+							currentStatus === "rejected"
+								? "review"
+								: currentStatus;
 						const currentIndex = STEPS.indexOf(
-							currentStatus as (typeof STEPS)[number],
+							stepStatus as (typeof STEPS)[number],
 						);
 						const isArchived = currentStatus === "archived";
 						const stepClasses = [

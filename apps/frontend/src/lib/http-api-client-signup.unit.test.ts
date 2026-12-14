@@ -445,6 +445,30 @@ describe("HttpApiClient", () => {
 		expect(getCall(calls, 24).url).toBe("/api/admin/elpx/generate/r1");
 	});
 
+	test("envía el motivo y la lista de comprobación al cambiar de estado (#496)", async () => {
+		const calls = mockFetchQueue([
+			jsonResponse({ id: "r1", status: "changes_requested" }),
+			jsonResponse({ id: "r1", status: "published" }),
+		]);
+		const client = new HttpApiClient();
+
+		await client.updateResourceStatus("r1", "changes_requested", {
+			reason: "Falta la licencia de las imágenes",
+		});
+		await client.updateResourceStatus("r1", "published", {
+			checklist: { metadata: true, license: true, accessibility: true },
+		});
+
+		expect(bodyAsJson(getCall(calls, 0))).toEqual({
+			status: "changes_requested",
+			reason: "Falta la licencia de las imágenes",
+		});
+		expect(bodyAsJson(getCall(calls, 1))).toEqual({
+			status: "published",
+			checklist: { metadata: true, license: true, accessibility: true },
+		});
+	});
+
 	test("covers users, collections and taxonomies", async () => {
 		const calls = mockFetchQueue([
 			jsonResponse({ data: [{ id: "u1" }], total: 1 }),
