@@ -435,3 +435,14 @@ Instrucciones de `import:legacy-procomun --mark-certified --source-dir <ruta>`:
 4. Ejecutar sin `--dry-run`. `marked` cuenta solo las filas que el `UPDATE` selló; lo editado entre el ensayo y la ejecución sale como `edited`. Repetir el comando no cambia los sellos existentes.
 
 Detalle en ADR-0049, adenda 2026-12-03.
+
+## Orden de importación con las comunidades — 2026-12-09
+
+Las comunidades (#495, épica 006 F4) se importan las últimas, porque enlazan con todo lo anterior:
+
+1. Usuarios (`import:legacy-users`, #488).
+2. ODE y artículos (`import:legacy-procomun`, #517).
+3. Itinerarios (`import:legacy-itineraries`, #432).
+4. Comunidades (`import:legacy-communities`, #495).
+
+Si algo falta al importar una comunidad, la relación queda pendiente y se aplica al reimportar después de traer lo que faltaba. Detalle en `docs/epics/epic-006-comunidades/design.md`, «Implementación de F4».
