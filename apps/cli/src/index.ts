@@ -153,7 +153,7 @@ export function printHelp(log: Pick<typeof console, "log"> = console) {
 		"  communities:check  Lista las comunidades publicadas sin administrador activo y falla si hay alguna (#493)",
 	);
 	log.log(
-		"  communities:expire-invitations  Caduca las invitaciones vencidas y borra su correo y su token (#493)",
+		"  communities:expire-invitations [--loop]  Caduca las invitaciones vencidas y borra su correo y su token; --loop las repite cada 24 h (#493)",
 	);
 }
 
