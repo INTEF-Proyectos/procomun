@@ -1,4 +1,5 @@
 import { summarizeDbStepError } from "@procomun/db/db-errors";
+import { touchUserLastLogin } from "@procomun/db/repository";
 import * as pgSchema from "@procomun/db/schema";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -137,6 +138,15 @@ export function createAuth(env: NodeJS.ProcessEnv = process.env) {
 							description: "Inicio de sesión exitoso",
 							metadata: { sessionId: session.id },
 						});
+						// #717: el último acceso autenticado vive en su propio campo
+						// (`user.last_login_at`), que alimenta los informes de usuarios y el
+						// mantenimiento de cuentas inactivas (#664). Si falla, el inicio de
+						// sesión ya es válido y no se impide.
+						try {
+							await touchUserLastLogin(getDb().db, session.userId);
+						} catch {
+							// Se reintentará en el siguiente acceso.
+						}
 					},
 				},
 			},

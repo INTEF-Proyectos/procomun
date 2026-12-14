@@ -4,6 +4,7 @@ import {
 	requireAuth,
 	requireRole,
 } from "../../auth/middleware.ts";
+import { analyticsRoutes } from "./analytics.ts";
 import { adminApiTokensRoutes } from "./api-tokens.ts";
 import { collectionRoutes } from "./collections.ts";
 import { communityAdminRoutes } from "./communities.ts";
@@ -60,6 +61,9 @@ adminRoutes.use("/tags", requireRole("author"));
 adminRoutes.use("/tags/*", requireRole("author"));
 adminRoutes.use("/reports", requireRole("curator"));
 adminRoutes.use("/reports/*", requireRole("curator"));
+// #717: informes de actividad y exportaciones, solo administración.
+adminRoutes.use("/analytics", requireRole("admin"));
+adminRoutes.use("/analytics/*", requireRole("admin"));
 adminRoutes.use("/users", requireRole("curator"));
 adminRoutes.use("/users/*", requireRole("curator"));
 adminRoutes.use("/settings", requireRole("admin"));
@@ -81,6 +85,7 @@ adminRoutes.route("/uploads", adminUploadRoutes);
 adminRoutes.route("/elpx", elpxAdminRoutes);
 adminRoutes.route("/settings", settingsRoutes);
 adminRoutes.route("/reports", reportRoutes);
+adminRoutes.route("/analytics", analyticsRoutes);
 adminRoutes.route("/fts", ftsRoutes);
 adminRoutes.route("/api-tokens", adminApiTokensRoutes);
 

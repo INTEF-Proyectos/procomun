@@ -4,6 +4,7 @@
  * tanto en el servidor (API) como en el navegador (preview).
  */
 
+export * from "./repository/analytics.ts";
 export * from "./repository/api-tokens.ts";
 export * from "./repository/collection-resources.ts";
 export * from "./repository/collections.ts";

@@ -11,6 +11,7 @@ import {
 	collections,
 	collectionViewSessions,
 	resourceViewCounts,
+	resourceViewDaily,
 	resourceViewSessions,
 } from "@procomun/db/schema";
 import { and, eq, lt, sql } from "drizzle-orm";
@@ -74,13 +75,25 @@ export async function recordResourceView(
 
 		await tx
 			.insert(resourceViewCounts)
-			.values({ resourceId, viewCount: 1, updatedAt: now })
+			.values({ resourceId, viewCount: 1, lastViewedAt: now, updatedAt: now })
 			.onConflictDoUpdate({
 				target: resourceViewCounts.resourceId,
 				set: {
 					viewCount: sql`${resourceViewCounts.viewCount} + 1`,
+					lastViewedAt: now,
 					updatedAt: now,
 				},
+			});
+
+		// #717: agregación diaria (UTC) para los informes y para el
+		// mantenimiento de #664. Las visitas históricas no se reparten en días.
+		const day = now.toISOString().slice(0, 10);
+		await tx
+			.insert(resourceViewDaily)
+			.values({ resourceId, day, viewCount: 1 })
+			.onConflictDoUpdate({
+				target: [resourceViewDaily.resourceId, resourceViewDaily.day],
+				set: { viewCount: sql`${resourceViewDaily.viewCount} + 1` },
 			});
 	});
 

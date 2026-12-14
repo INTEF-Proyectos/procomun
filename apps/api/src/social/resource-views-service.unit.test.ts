@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
-import { resourceViewCounts, resourceViewSessions } from "@procomun/db/schema";
+import {
+	resourceViewCounts,
+	resourceViewDaily,
+	resourceViewSessions,
+} from "@procomun/db/schema";
 import { eq } from "drizzle-orm";
 import { getDb } from "../db.ts";
 import {
@@ -90,5 +94,63 @@ describe("resource-views-service", () => {
 	test("un recurso sin visitas devuelve 0", async () => {
 		const resource = await createResource();
 		expect(await getResourceViewCount(resource.id)).toBe(0);
+	});
+
+	test("guarda la última visita válida y agrega las visitas por día (#717)", async () => {
+		const resource = await createResource();
+		const first = new Date("2026-04-01T08:00:00.000Z");
+		const second = new Date("2026-04-01T18:00:00.000Z");
+		const nextDay = new Date("2026-04-02T09:00:00.000Z");
+
+		await recordResourceView(resource.id, crypto.randomUUID(), {
+			now: first,
+		});
+		await recordResourceView(resource.id, crypto.randomUUID(), {
+			now: second,
+		});
+		await recordResourceView(resource.id, crypto.randomUUID(), {
+			now: nextDay,
+		});
+
+		const [counter] = await getDb()
+			.db.select()
+			.from(resourceViewCounts)
+			.where(eq(resourceViewCounts.resourceId, resource.id));
+		expect(counter?.lastViewedAt).toEqual(nextDay);
+
+		const daily = await getDb()
+			.db.select()
+			.from(resourceViewDaily)
+			.where(eq(resourceViewDaily.resourceId, resource.id));
+		expect(daily).toHaveLength(2);
+		expect(daily).toContainEqual({
+			resourceId: resource.id,
+			day: "2026-04-01",
+			viewCount: 2,
+		});
+		expect(daily).toContainEqual({
+			resourceId: resource.id,
+			day: "2026-04-02",
+			viewCount: 1,
+		});
+	});
+
+	test("las visitas históricas no inventan días ni última visita (#717)", async () => {
+		const resource = await createResource();
+		await getDb()
+			.db.insert(resourceViewCounts)
+			.values({ resourceId: resource.id, legacyViewCount: 500 });
+
+		const [counter] = await getDb()
+			.db.select()
+			.from(resourceViewCounts)
+			.where(eq(resourceViewCounts.resourceId, resource.id));
+		expect(counter?.lastViewedAt).toBeNull();
+		expect(
+			await getDb()
+				.db.select()
+				.from(resourceViewDaily)
+				.where(eq(resourceViewDaily.resourceId, resource.id)),
+		).toHaveLength(0);
 	});
 });

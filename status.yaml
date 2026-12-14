@@ -6162,3 +6162,19 @@ tasks:
       catálogo Paraglide propio de la API (asunto y cuerpo en es, en, ca, gl,
       eu, con español de respaldo). La recuperación conserva la misma
       respuesta y el envío sin esperar al SMTP. Pendiente de revisión y mezcla.
+  T-2026-12-14-08324996:
+    date: 2026-12-14
+    agent: "backend-api-servicios + metadatos-y-curacion + frontend-ux-accesibilidad + seguridad-privacidad-legal + qa-validacion"
+    task: "Informes en el panel de administración (#717)"
+    status: In Progress
+    related: ["#717", "#655", "#664", "ADR-0044", "ADR-0051"]
+    notes: >
+      Sección «Informes» solo para administración, aparte de «Denuncias»:
+      informes de recursos (fechas, licencia, etiqueta, colección y tipo,
+      combinables) y de usuarios (altas, último acceso, más activos y bajas),
+      con exportación CSV neutralizada contra fórmulas. Último acceso duradero
+      en user.last_login_at, última visita en resource_view_counts.last_viewed_at
+      y agregación diaria en resource_view_daily, conservando el acumulado
+      histórico sin inventar fechas. Registro de bajas de ADR-0051 sin nombre ni
+      correo, con retención y purga delegada al mantenimiento de #664.
+      Migración 0043. Pendiente de revisión del PR.
