@@ -215,19 +215,26 @@
 		{
 			"idx": 30,
 			"version": "7",
+			"when": 1795000000000,
+			"tag": "0041_community_legacy_relations",
+			"breakpoints": true
+		},
+		{
+			"idx": 31,
+			"version": "7",
 			"when": 1795100000000,
 			"tag": "0043_admin_reports_activity",
 			"breakpoints": true
 		},
 		{
-			"idx": 31,
+			"idx": 32,
 			"version": "7",
 			"when": 1795300000000,
 			"tag": "0044_user_language",
 			"breakpoints": true
 		},
 		{
-			"idx": 32,
+			"idx": 33,
 			"version": "7",
 			"when": 1795500000000,
 			"tag": "0046_maintenance_policy",
