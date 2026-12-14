@@ -12,7 +12,10 @@ import type {
 } from "../../lib/api-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
+import { AccessibleFeedback } from "../shared/AccessibleFeedback.tsx";
+import { ModalFrame } from "../shared/ModalFrame.tsx";
 import { AdminTable, type Column } from "./AdminTable.tsx";
+import { runUserUpdate } from "./user-update.ts";
 
 const PAGE_SIZE = 10;
 
@@ -100,7 +103,16 @@ function UserDialog({ user, onClose, onSaved }: UserDialogProps) {
 		try {
 			const api = await getApiClient();
 			if (user) {
-				await api.updateUser(user.id, { name: name.trim(), role });
+				// #719: si la API rechaza el cambio, se queda el diálogo abierto
+				// con el error; no se cierra como si se hubiera guardado.
+				const outcome = await runUserUpdate(api, user.id, {
+					name: name.trim(),
+					role,
+				});
+				if (!outcome.ok) {
+					setError(outcome.error);
+					return;
+				}
 			} else {
 				// Alta desde administración (DEF-019): crea el usuario sin tocar la
 				// sesión del administrador (no usa el registro público de Better Auth).
@@ -458,7 +470,6 @@ function UserDetailDialog({
 		resourcesTotal: 0,
 	});
 	const [loading, setLoading] = useState(true);
-	const dialogRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -505,59 +516,46 @@ function UserDetailDialog({
 		};
 	}, [userId, activityPage, resourcesPage]);
 
-	useEffect(() => {
-		function handleMouseDown(e: MouseEvent) {
-			if (dialogRef.current && !dialogRef.current.contains(e.target as Node)) {
-				onClose();
-			}
-		}
-		document.addEventListener("mousedown", handleMouseDown);
-		return () => document.removeEventListener("mousedown", handleMouseDown);
-	}, [onClose]);
-
 	return (
-		<div className="admin-dialog-overlay">
-			<div
-				ref={dialogRef}
-				className="admin-dialog admin-dialog--wide"
-				role="dialog"
-				aria-modal="true"
-				aria-label="Ficha de usuario"
-			>
-				<div className="admin-dialog-header">
-					<h2>Ficha de usuario</h2>
-					<button
-						type="button"
-						className="admin-dialog-close"
-						onClick={onClose}
-						aria-label="Cerrar"
-					>
-						<span className="material-symbols-outlined">close</span>
-					</button>
-				</div>
-				<div className="admin-dialog-form">
-					{user ? (
-						<UserDetailContent
-							user={user}
-							data={data}
-							loading={loading}
-							activityPage={activityPage}
-							activityPageSize={DETAIL_ACTIVITY_PAGE_SIZE}
-							resourcesPage={resourcesPage}
-							resourcesPageSize={DETAIL_RESOURCES_PAGE_SIZE}
-							onActivityPageChange={setActivityPage}
-							onResourcesPageChange={setResourcesPage}
-						/>
-					) : (
-						<p className="admin-user-detail-empty">
-							{userLoading
-								? "Cargando ficha..."
-								: "No se ha podido cargar la cuenta."}
-						</p>
-					)}
-				</div>
+		<ModalFrame
+			open
+			titleId="admin-user-detail-title"
+			className="admin-dialog admin-dialog--wide"
+			onClose={onClose}
+		>
+			<div className="admin-dialog-header">
+				<h2 id="admin-user-detail-title">Ficha de usuario</h2>
+				<button
+					type="button"
+					className="admin-dialog-close"
+					onClick={onClose}
+					aria-label="Cerrar"
+				>
+					<span className="material-symbols-outlined">close</span>
+				</button>
 			</div>
-		</div>
+			<div className="admin-dialog-form">
+				{user ? (
+					<UserDetailContent
+						user={user}
+						data={data}
+						loading={loading}
+						activityPage={activityPage}
+						activityPageSize={DETAIL_ACTIVITY_PAGE_SIZE}
+						resourcesPage={resourcesPage}
+						resourcesPageSize={DETAIL_RESOURCES_PAGE_SIZE}
+						onActivityPageChange={setActivityPage}
+						onResourcesPageChange={setResourcesPage}
+					/>
+				) : (
+					<p className="admin-user-detail-empty">
+						{userLoading
+							? "Cargando ficha..."
+							: "No se ha podido cargar la cuenta."}
+					</p>
+				)}
+			</div>
+		</ModalFrame>
 	);
 }
 
@@ -570,6 +568,7 @@ export function AdminUsersSection() {
 	const [total, setTotal] = useState(0);
 	const [loading, setLoading] = useState(true);
 	const [busyId, setBusyId] = useState<string | null>(null);
+	const [actionError, setActionError] = useState("");
 	const [dialogUser, setDialogUser] = useState<UserRecord | null | "create">(
 		null,
 	);
@@ -625,12 +624,21 @@ export function AdminUsersSection() {
 
 	async function toggleActive(user: UserRecord) {
 		setBusyId(user.id);
+		setActionError("");
 		try {
 			const api = await getApiClient();
-			await api.updateUser(user.id, { isActive: !user.isActive });
+			const outcome = await runUserUpdate(api, user.id, {
+				isActive: !user.isActive,
+			});
+			if (!outcome.ok) {
+				setActionError(outcome.error);
+				return;
+			}
 			// El estado cambia: si hay filtro por estado, la fila puede dejar de
 			// corresponder, así que se recarga el listado.
 			await loadUsers(page, search.trim(), roleFilter, statusFilter);
+		} catch {
+			setActionError("No se pudo actualizar la cuenta. Inténtalo de nuevo.");
 		} finally {
 			setBusyId(null);
 		}
@@ -853,6 +861,14 @@ export function AdminUsersSection() {
 					</div>
 				</div>
 			</div>
+
+			{actionError ? (
+				<AccessibleFeedback
+					message={actionError}
+					variant="error"
+					polite={false}
+				/>
+			) : null}
 
 			<AdminTable<UserRecord>
 				columns={columns}

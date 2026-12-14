@@ -1393,6 +1393,7 @@ test("el migrador aplica la 0033 sobre una base que ya tiene la 0032 (#622)", as
 			);
 			CREATE TABLE tags (id TEXT PRIMARY KEY);
 			CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
+			CREATE TABLE activity_events (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT NOW());
 			INSERT INTO collections VALUES ('importada');
 			CREATE SCHEMA drizzle;
 			CREATE TABLE drizzle.__drizzle_migrations (
@@ -1436,6 +1437,7 @@ test("la migración de metadatos conserva las colecciones existentes (#611)", as
 			CREATE TABLE collections (id TEXT PRIMARY KEY);
 			CREATE TABLE tags (id TEXT PRIMARY KEY);
 			CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
+			CREATE TABLE activity_events (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT NOW());
 			INSERT INTO collections (id) VALUES ('coleccion-previa');
 		`);
 		await db.exec(migration);
@@ -1477,6 +1479,7 @@ test("Drizzle aplica los metadatos a una base con el contador de visitas (#623)"
 			);
 			CREATE TABLE tags (id TEXT PRIMARY KEY);
 			CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
+			CREATE TABLE activity_events (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT NOW());
 			INSERT INTO collections VALUES ('coleccion-previa');
 			CREATE SCHEMA drizzle;
 			CREATE TABLE drizzle.__drizzle_migrations (
@@ -2137,6 +2140,48 @@ describe("0041_community_legacy_relations (#495, ADR-0050)", () => {
 				"SELECT count(*)::int AS count FROM community_legacy_resolutions",
 			);
 			expect(rows[0]?.count).toBe(0);
+		} finally {
+			await db.close();
+		}
+	});
+});
+
+// #719: la ficha de usuario pagina su actividad por cuenta y fecha. El índice
+// existía solo en setup.ts (PGlite), así que en PostgreSQL real la consulta no
+// lo usaba.
+describe("migración del índice de actividad por usuario (#719)", () => {
+	const INDEX = "idx_activity_events_user_created";
+
+	test("registra la migración 0047 y crea el índice de forma idempotente", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ tag: string }> };
+		expect(journal.entries.map((entry) => entry.tag)).toContain(
+			"0047_activity_events_user_index",
+		);
+
+		const migration = (
+			await readFile(
+				path.join(migrationsDir, "0047_activity_events_user_index.sql"),
+				"utf8",
+			)
+		).replaceAll("--> statement-breakpoint", "");
+		const db = new PGlite();
+		try {
+			await db.exec(
+				`CREATE TABLE "activity_events" (
+					id TEXT PRIMARY KEY,
+					user_id TEXT NOT NULL,
+					created_at TIMESTAMP NOT NULL DEFAULT NOW()
+				)`,
+			);
+			await db.exec(migration);
+			await db.exec(migration);
+			const { rows } = await db.query<{ indexname: string }>(
+				"SELECT indexname FROM pg_indexes WHERE indexname = $1",
+				[INDEX],
+			);
+			expect(rows).toHaveLength(1);
 		} finally {
 			await db.close();
 		}
