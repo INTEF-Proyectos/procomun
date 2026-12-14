@@ -42,3 +42,5 @@ Ninguna prueba toca datos reales: se usa PGlite en memoria y un transporte de co
 | Una visita a medio confirmar cancela la retirada | `packages/db/src/repository/maintenance-race.integration.test.ts` (PostgreSQL 17) |
 | Guardián de comunidades antes de la fila de la cuenta | `packages/db/src/repository/maintenance-race.integration.test.ts` (PostgreSQL 17) |
 | Un acceso tardío no repuebla `last_login_at` de una baja | `packages/db/src/repository/maintenance-race.integration.test.ts` (PostgreSQL 17) |
+
+Nota (2026-12-14): la prueba de «aviso único e idempotente» cubre la secuencia normal (una pasada, sin fallos). No cubre exactly-once: con SMTP, si se pierde la marca después de entregar, el aviso se reenvía (entrega al menos una vez; ver `design.md`).

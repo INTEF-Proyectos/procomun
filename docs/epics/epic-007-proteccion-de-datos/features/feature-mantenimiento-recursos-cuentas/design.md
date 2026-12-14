@@ -77,3 +77,14 @@ Dos plantillas localizadas con el catálogo de la API (es, en, ca, gl, eu), en e
 - **Orden de bloqueos.** La baja automática toma el guardián global de administradores de comunidad antes de la fila de la cuenta, como `setUserBlocked`, y el acceso autenticado no repuebla `last_login_at` de una cuenta dada de baja.
 - **Visitas concurrentes.** La retirada bloquea el contador de visitas para no decidir con una visita a medio confirmar. Una primera visita (sin fila todavía) sigue fuera de esa protección.
 - **Pendiente de negocio.** La «eliminación» de recursos sigue usando la baja lógica existente: no se borran versiones, ficheros, valoraciones, favoritos ni presencia en colecciones, al contrario de la decisión aceptada en #664.
+
+### Entrega de avisos: al menos una vez, no exactly-once (2026-12-14)
+
+La afirmación «Nunca se envía dos veces el mismo aviso» de la sección anterior no se puede garantizar con el transporte SMTP actual: nodemailer y SMTP no ofrecen clave de idempotencia ni acuse que distinga «no entregado» de «entregado pero sin respuesta».
+
+Comportamiento real:
+
+- La entrega es **al menos una vez**. Se marca el aviso (`auto_withdrawal_notified_at` o la fila de `maintenance_account_notices`) solo después del envío; si el transporte entrega y luego falla, o el proceso muere entre el envío y la marca, la pasada siguiente vuelve a enviarlo.
+- También se envía el correo si el recurso se republica o la cuenta vuelve a entrar entre la selección y el envío. En el recurso, la marca no se pone (la republicación borra las marcas); en la cuenta, la baja posterior revalida y no se ejecuta.
+- Lo que mitiga el sistema: la marca va después del envío, el aviso único por recurso y por cuenta (fila única y condición `notified_at IS NULL`), el reenvío va al mismo destinatario y ninguna acción destructiva depende de la entrega: la eliminación exige la marca y la baja de cuenta se revalida bajo bloqueo.
+- Lo que no mitiga: el duplicado en el buzón. Para exactly-once haría falta un transporte con idempotencia o un buzón de salida con identificador estable de mensaje, fuera del alcance de esta entrega.
