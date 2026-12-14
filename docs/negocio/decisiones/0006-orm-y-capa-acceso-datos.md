@@ -146,3 +146,22 @@ Justificación principal:
      (b) PGlite deja de ser viable para desarrollo o preview.
      (c) Requisitos de negocio exigen capacidades de ORM no cubiertas por Drizzle.
      (d) Prisma u otra alternativa resuelve sus limitaciones con Bun de forma nativa.
+
+## Actualización 2026-12-14 — línea base para instalaciones nuevas (issue #751)
+
+### Contexto
+La cadena histórica de migraciones no se puede reproducir desde cero. La `0000` crea `email_verified` como `integer` y la `0001` lo convierte a `boolean` sin `USING`, así que PostgreSQL aborta en una base vacía. Además el journal tiene la `0002_text_to_jsonb_metadata` con un `when` menor que la `0001` (el migrador la salta en silencio), esa migración altera `elpx_projects` antes de que exista y faltan entradas que sí tienen SQL. El arranque por Docker no lo detectaba porque `seed` crea el esquema desde TypeScript (`SCHEMA_STATEMENTS`), sin journal.
+
+### Decisión
+* `packages/db/src/migrate.ts` prepara la base antes de `migrate()`:
+  - journal con filas → migración normal (actualización);
+  - journal vacío y base vacía → crea el esquema actual desde TypeScript y escribe una línea base;
+  - journal vacío con esquema ya creado por `seed` → solo escribe la línea base, tras comprobar que existe `"user"` (si no, falla en vez de adivinar).
+* La línea base es una fila en `drizzle.__drizzle_migrations` con `created_at` = `when` máximo del journal de la carpeta, la versión de esquema que corresponde al código actual. Las migraciones posteriores se aplican normalmente.
+* `bun run db:migrate` (packages/db) usa este camino; el resto de scripts de drizzle-kit (`generate`, `studio`) no cambian.
+
+### Consecuencias
+* Una instalación nueva funciona con el migrador y con el procedimiento Docker documentado.
+* Las bases existentes conservan su journal y solo reciben las pendientes: no se reescribe ni se reaplica ninguna migración.
+* No se marca ninguna migración a mano fuera de este mecanismo documentado; no se usa un esquema reseteado ni se borra ninguna base.
+* Regresiones: `packages/db/src/migrate.unit.test.ts` (PGlite, en CI) y `migrate.integration.test.ts` (PostgreSQL 17 real, con `TEST_DATABASE_URL`).

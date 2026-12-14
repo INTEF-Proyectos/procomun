@@ -25,7 +25,7 @@
 	},
 	"scripts": {
 		"db:generate": "drizzle-kit generate",
-		"db:migrate": "drizzle-kit migrate",
+		"db:migrate": "bun src/migrate-cli.ts",
 		"db:studio": "drizzle-kit studio",
 		"seed:json": "bun run src/generate-seed-json.ts",
 		"test": "bun test"

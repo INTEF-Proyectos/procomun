@@ -100,6 +100,13 @@ Si el repositorio ya está clonado en el servidor, `make up-docker-images` hace 
    docker compose run --rm seed
    ```
 
+   **Migraciones.** Para una base gestionada con el migrador (PostgreSQL):
+   ```bash
+   cd packages/db
+   DATABASE_URL=postgres://user:pass@db:5432/procomun bun run db:migrate
+   ```
+   Sobre una base vacía crea el esquema actual y deja el journal en línea base; sobre una base con el esquema ya creado por `seed` (sin journal) solo escribe la línea base; y sobre una base existente con migraciones aplicadas aplica únicamente las pendientes. No reaplica historia ni marca migraciones a mano fuera de ese mecanismo (ver ADR-0006, actualización de #751).
+
 ## Catálogo de Variables de Entorno
 
 | Variable | Descripción | Valor por defecto |
