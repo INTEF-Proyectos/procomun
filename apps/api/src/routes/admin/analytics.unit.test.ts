@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
-import { activityEvents } from "@procomun/db/schema";
-import { eq } from "drizzle-orm";
+import { activityEvents, user } from "@procomun/db/schema";
+import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AuthEnv } from "../../auth/middleware.ts";
 import { getDb } from "../../db.ts";
@@ -219,5 +219,81 @@ describe("GET /api/admin/analytics (#717)", () => {
 		expect(text).toContain(id);
 		expect(text).not.toContain("@baja.test");
 		expect(text).not.toContain("Cuenta dada de baja");
+	});
+
+	test("un informe de usuarios inexistente responde 404 aunque el nombre esté en el prototipo", async () => {
+		for (const kind of [
+			"no-existe",
+			"toString",
+			"constructor",
+			"__proto__",
+			"hasOwnProperty",
+		]) {
+			const res = await adminApp.request(`/api/admin/analytics/users/${kind}`);
+			expect(res.status).toBe(404);
+		}
+	});
+
+	test("la exportación de recursos recorre todas las páginas y no se corta en el tope de paginación", async () => {
+		const license = `lic-${crypto.randomUUID()}`;
+		const seeded = 501;
+		for (let i = 0; i < seeded; i++) await seedResource({ license });
+
+		const json = await adminApp.request(
+			`/api/admin/analytics/resources?license=${license}`,
+		);
+		const { total } = (await json.json()) as { total: number };
+		expect(total).toBe(seeded);
+
+		const res = await adminApp.request(
+			`/api/admin/analytics/resources/export?license=${license}`,
+		);
+		expect(res.status).toBe(200);
+		const csv = await res.text();
+		const dataLines = csv
+			.split("\r\n")
+			.filter((line) => line !== "")
+			.slice(1);
+		expect(dataLines).toHaveLength(total);
+	});
+
+	test("la exportación de altas de usuarios tampoco se corta en el tope de paginación", async () => {
+		// Fecha propia en el pasado: aísla estas altas de las que crean otros tests
+		// en la base compartida y deja un rango con un total exacto.
+		const createdAt = new Date("1999-05-05T12:00:00.000Z");
+		const seeded = 122;
+		const ids: string[] = [];
+		for (let i = 0; i < seeded; i++) {
+			const id = crypto.randomUUID();
+			ids.push(id);
+			await repo.ensureUser(getDb().db, {
+				id,
+				email: `${id}@export-altas.test`,
+				name: `Alta ${i}`,
+				role: "author",
+			});
+		}
+		await getDb()
+			.db.update(user)
+			.set({ createdAt })
+			.where(inArray(user.id, ids));
+
+		const range = "from=1999-01-01&to=1999-12-31";
+		const json = await adminApp.request(
+			`/api/admin/analytics/users/registrations?${range}&limit=1`,
+		);
+		const { total } = (await json.json()) as { total: number };
+		expect(total).toBe(seeded);
+
+		const res = await adminApp.request(
+			`/api/admin/analytics/users/registrations/export?${range}`,
+		);
+		expect(res.status).toBe(200);
+		const csv = await res.text();
+		const dataLines = csv
+			.split("\r\n")
+			.filter((line) => line !== "")
+			.slice(1);
+		expect(dataLines).toHaveLength(total);
 	});
 });

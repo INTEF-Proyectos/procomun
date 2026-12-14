@@ -26,6 +26,7 @@ export * from "./repository/reports.ts";
 export * from "./repository/resource-versions.ts";
 export * from "./repository/resources.ts";
 export * from "./repository/settings.ts";
+export { PAGE_LIMIT_MAX } from "./repository/shared/filters.ts";
 export type { AppSchema, DrizzleDB, DrizzleTX } from "./repository/shared.ts";
 export * from "./repository/tags.ts";
 export * from "./repository/taxonomies.ts";
