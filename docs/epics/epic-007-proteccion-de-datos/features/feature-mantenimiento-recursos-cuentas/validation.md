@@ -31,3 +31,14 @@ Ninguna prueba toca datos reales: se usa PGlite en memoria y un transporte de co
 2. En el panel de administración, activar o desactivar la baja de cuentas y guardar.
 3. `bun run cli maintenance:run --dry-run` sobre una base de desarrollo: revisar los recuentos sin cambios.
 4. Revisar que el registro de la ejecución (`maintenance_runs`) no contiene nombres ni correos.
+
+## Revisión independiente (2026-12-14)
+
+| Caso | Prueba |
+| --- | --- |
+| Sin aviso enviado no se elimina el recurso retirado | `apps/api/src/maintenance/service.unit.test.ts` |
+| Un aviso tardío da 90 días desde el aviso | `packages/db/src/maintenance-policy.unit.test.ts` |
+| Una pasada larga pero viva no se abandona (latido) | `packages/db/src/repository/maintenance.unit.test.ts` |
+| Una visita a medio confirmar cancela la retirada | `packages/db/src/repository/maintenance-race.integration.test.ts` (PostgreSQL 17) |
+| Guardián de comunidades antes de la fila de la cuenta | `packages/db/src/repository/maintenance-race.integration.test.ts` (PostgreSQL 17) |
+| Un acceso tardío no repuebla `last_login_at` de una baja | `packages/db/src/repository/maintenance-race.integration.test.ts` (PostgreSQL 17) |

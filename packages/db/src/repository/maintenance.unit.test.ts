@@ -27,6 +27,7 @@ import {
 	purgeExpiredAccountRemovalRecords,
 	removeAccountForMaintenance,
 	startMaintenanceRun,
+	touchMaintenanceRun,
 	withdrawResourceForInactivity,
 } from "./maintenance.ts";
 import type { DrizzleDB } from "./shared.ts";
@@ -88,6 +89,7 @@ describe("mantenimiento de recursos y cuentas (#664)", () => {
 			createdAt?: Date;
 			publishedAt?: Date | null;
 			autoWithdrawnAt?: Date | null;
+			autoWithdrawalNotifiedAt?: Date | null;
 			lastViewedAt?: Date | null;
 		} = {},
 	) {
@@ -106,6 +108,7 @@ describe("mantenimiento de recursos y cuentas (#664)", () => {
 				createdAt: data.createdAt ?? new Date("2024-01-01T00:00:00Z"),
 				publishedAt: data.publishedAt ?? null,
 				autoWithdrawnAt: data.autoWithdrawnAt ?? null,
+				autoWithdrawalNotifiedAt: data.autoWithdrawalNotifiedAt ?? null,
 			})
 			.where(eq(schema.resources.id, created.id));
 		if (data.lastViewedAt) {
@@ -289,6 +292,7 @@ describe("mantenimiento de recursos y cuentas (#664)", () => {
 			const resource = await makeResource("retirado", {
 				status: "draft",
 				autoWithdrawnAt: addDays(NOW, -90),
+				autoWithdrawalNotifiedAt: addDays(NOW, -90),
 			});
 			const listed = await listAutoWithdrawnDraftsForDeletion(db, {
 				now: NOW,
@@ -305,10 +309,15 @@ describe("mantenimiento de recursos y cuentas (#664)", () => {
 			expect((await resourceRow(resource.id))?.deletedAt).not.toBeNull();
 		});
 
-		test("no elimina antes del plazo, en revisión o republicado", async () => {
+		test("no elimina sin aviso, antes del plazo, en revisión o republicado", async () => {
+			const notNotified = await makeResource("sin aviso", {
+				status: "draft",
+				autoWithdrawnAt: addDays(NOW, -200),
+			});
 			const early = await makeResource("pronto", {
 				status: "draft",
 				autoWithdrawnAt: addDays(NOW, -89),
+				autoWithdrawalNotifiedAt: addDays(NOW, -89),
 			});
 			const review = await makeResource("revisión", {
 				status: "review",
@@ -319,7 +328,7 @@ describe("mantenimiento de recursos y cuentas (#664)", () => {
 				autoWithdrawnAt: addDays(NOW, -120),
 				publishedAt: addDays(NOW, -100),
 			});
-			for (const id of [early.id, review.id, republished.id]) {
+			for (const id of [notNotified.id, early.id, review.id, republished.id]) {
 				expect(
 					await deleteDraftForMaintenance(db, {
 						id,
@@ -408,6 +417,42 @@ describe("mantenimiento de recursos y cuentas (#664)", () => {
 			expect(next).not.toBeNull();
 			expect((await getMaintenanceRun(db, stale as string))?.status).toBe(
 				"abandoned",
+			);
+		});
+
+		test("una pasada larga pero viva no se abandona: manda el latido", async () => {
+			const running = await startMaintenanceRun(db, {
+				now: addDays(NOW, -1),
+				dryRun: false,
+			});
+			// Lleva un día en marcha, pero sigue latiendo.
+			await db
+				.update(schema.maintenanceRuns)
+				.set({ heartbeatAt: addDays(NOW, -0.01) })
+				.where(eq(schema.maintenanceRuns.id, running as string));
+			expect(
+				await startMaintenanceRun(db, { now: NOW, dryRun: false }),
+			).toBeNull();
+			expect(await getMaintenanceRun(db, running as string)).toMatchObject({
+				status: "running",
+			});
+		});
+
+		test("el latido solo se renueva mientras la pasada sigue en curso", async () => {
+			const running = (await startMaintenanceRun(db, {
+				now: NOW,
+				dryRun: false,
+			})) as string;
+			expect(await touchMaintenanceRun(db, running, addDays(NOW, 0.01))).toBe(
+				true,
+			);
+			await finishMaintenanceRun(db, running, {
+				now: NOW,
+				status: "completed",
+				counts: {},
+			});
+			expect(await touchMaintenanceRun(db, running, addDays(NOW, 0.02))).toBe(
+				false,
 			);
 		});
 	});

@@ -3,7 +3,6 @@ import {
 	accountActivityReference,
 	accountRemovalDeadline,
 	addDays,
-	draftDeletionDeadline,
 	isAccountInactive,
 	isAutoWithdrawnDraftExpired,
 	isNeverPublishedDraftExpired,
@@ -11,6 +10,7 @@ import {
 	parseLaunchDate,
 	resourceActivityReference,
 	shiftMonths,
+	withdrawalDeletionDeadline,
 } from "./maintenance-policy.ts";
 
 /*
@@ -118,28 +118,70 @@ describe("recursos publicados sin visitas", () => {
 
 describe("borradores", () => {
 	test("la fecha límite de republicación es la retirada más 90 días", () => {
-		expect(draftDeletionDeadline(new Date("2026-09-15T09:00:00Z"))).toEqual(
-			new Date("2026-12-14T09:00:00Z"),
-		);
+		expect(
+			withdrawalDeletionDeadline({
+				autoWithdrawnAt: new Date("2026-09-15T09:00:00Z"),
+				notifiedAt: new Date("2026-09-15T09:00:00Z"),
+			}),
+		).toEqual(new Date("2026-12-14T09:00:00Z"));
 	});
 
-	test("un borrador retirado se elimina a los 90 días justos", () => {
+	test("un borrador retirado y avisado se elimina a los 90 días justos", () => {
 		const withdrawnAt = addDays(NOW, -90);
 		expect(
-			isAutoWithdrawnDraftExpired({ autoWithdrawnAt: withdrawnAt, now: NOW }),
+			isAutoWithdrawnDraftExpired({
+				autoWithdrawnAt: withdrawnAt,
+				notifiedAt: withdrawnAt,
+				now: NOW,
+			}),
 		).toBe(true);
 		expect(
 			isAutoWithdrawnDraftExpired({
 				autoWithdrawnAt: new Date(withdrawnAt.getTime() + 1),
+				notifiedAt: new Date(withdrawnAt.getTime() + 1),
 				now: NOW,
 			}),
 		).toBe(false);
+	});
+
+	test("sin aviso enviado no se elimina aunque hayan pasado 90 días", () => {
+		expect(
+			isAutoWithdrawnDraftExpired({
+				autoWithdrawnAt: addDays(NOW, -200),
+				notifiedAt: null,
+				now: NOW,
+			}),
+		).toBe(false);
+		expect(
+			withdrawalDeletionDeadline({
+				autoWithdrawnAt: addDays(NOW, -200),
+				notifiedAt: null,
+			}),
+		).toBeNull();
+	});
+
+	test("un aviso tardío da 90 días desde el aviso, no desde la retirada", () => {
+		expect(
+			isAutoWithdrawnDraftExpired({
+				autoWithdrawnAt: addDays(NOW, -200),
+				notifiedAt: addDays(NOW, -30),
+				now: NOW,
+			}),
+		).toBe(false);
+		expect(
+			isAutoWithdrawnDraftExpired({
+				autoWithdrawnAt: addDays(NOW, -200),
+				notifiedAt: addDays(NOW, -90),
+				now: NOW,
+			}),
+		).toBe(true);
 	});
 
 	test("una republicación posterior saca el borrador de la eliminación", () => {
 		expect(
 			isAutoWithdrawnDraftExpired({
 				autoWithdrawnAt: addDays(NOW, -120),
+				notifiedAt: addDays(NOW, -120),
 				publishedAt: addDays(NOW, -100),
 				now: NOW,
 			}),

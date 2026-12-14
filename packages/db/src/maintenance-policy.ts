@@ -92,17 +92,33 @@ export function isResourceInactive(input: {
 	return reference.getTime() <= cutoff.getTime();
 }
 
-/** Fecha límite para republicar un recurso retirado automáticamente. */
-export function draftDeletionDeadline(
-	withdrawnAt: Date,
-	graceDays: number = MAINTENANCE_POLICY.withdrawnDraftGraceDays,
-): Date {
-	return addDays(withdrawnAt, graceDays);
+/**
+ * Fecha límite de eliminación de un recurso retirado automáticamente: 90 días
+ * desde la retirada o, si el aviso al titular salió más tarde, desde el aviso.
+ * Un aviso tardío no acorta el plazo anunciado. Sin aviso enviado no hay
+ * fecha: no se elimina un recurso que su titular no sabe que va a perderse.
+ */
+export function withdrawalDeletionDeadline(input: {
+	autoWithdrawnAt: Date;
+	notifiedAt?: Date | null;
+	graceDays?: number;
+}): Date | null {
+	if (!input.notifiedAt) return null;
+	const from = Math.max(
+		input.autoWithdrawnAt.getTime(),
+		input.notifiedAt.getTime(),
+	);
+	return addDays(
+		new Date(from),
+		input.graceDays ?? MAINTENANCE_POLICY.withdrawnDraftGraceDays,
+	);
 }
 
-/** Regla 2: el borrador retirado automáticamente cumple sus 90 días. */
+/** Regla 2: el borrador retirado automáticamente cumple sus 90 días con aviso. */
 export function isAutoWithdrawnDraftExpired(input: {
 	autoWithdrawnAt: Date;
+	/** Aviso al titular: sin él no se elimina nada. */
+	notifiedAt?: Date | null;
 	/** Una republicación posterior saca el recurso de la eliminación. */
 	publishedAt?: Date | null;
 	now: Date;
@@ -114,10 +130,12 @@ export function isAutoWithdrawnDraftExpired(input: {
 	) {
 		return false;
 	}
-	const deadline = draftDeletionDeadline(
-		input.autoWithdrawnAt,
-		input.graceDays,
-	);
+	const deadline = withdrawalDeletionDeadline({
+		autoWithdrawnAt: input.autoWithdrawnAt,
+		notifiedAt: input.notifiedAt,
+		graceDays: input.graceDays,
+	});
+	if (!deadline) return false;
 	return input.now.getTime() >= deadline.getTime();
 }
 

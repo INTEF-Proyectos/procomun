@@ -1,6 +1,6 @@
 import {
 	accountRemovalDeadline,
-	draftDeletionDeadline,
+	addDays,
 	MAINTENANCE_POLICY,
 	parseLaunchDate,
 } from "@procomun/db/maintenance-policy";
@@ -96,6 +96,7 @@ export type MaintenanceOptions = {
 
 type Context = {
 	db: DrizzleDB;
+	runId: string;
 	email: EmailPort;
 	now: Date;
 	dryRun: boolean;
@@ -120,6 +121,7 @@ function limitFor(context: Context): number {
 async function withdrawInactiveResources(context: Context): Promise<void> {
 	const { db, now, launchDate, counts } = context;
 	while (true) {
+		if (!(await leaseAlive(context))) return;
 		const rows = await repo.listInactivePublishedResources(db, {
 			now,
 			launchDate,
@@ -151,6 +153,7 @@ async function withdrawInactiveResources(context: Context): Promise<void> {
 async function sendWithdrawalNotices(context: Context): Promise<void> {
 	const { db, email, now, env, counts } = context;
 	while (true) {
+		if (!(await leaseAlive(context))) return;
 		const rows = await repo.listPendingWithdrawalNotices(db, limitFor(context));
 		if (rows.length === 0) return;
 		let notified = 0;
@@ -166,10 +169,9 @@ async function sendWithdrawalNotices(context: Context): Promise<void> {
 						language: row.language,
 						resourceTitle: row.title,
 						resourceUrl: resourceMaintenanceLink(row.slug, env, row.language),
-						deadline: draftDeletionDeadline(
-							row.autoWithdrawnAt,
-							MAINTENANCE_POLICY.withdrawnDraftGraceDays,
-						),
+						// El plazo anunciado y el de eliminación son el mismo: 90
+						// días desde este aviso (nunca menos de 90 desde la retirada).
+						deadline: addDays(now, MAINTENANCE_POLICY.withdrawnDraftGraceDays),
 					}),
 				);
 				if (await repo.markWithdrawalNotified(db, row.id, now)) {
@@ -211,6 +213,7 @@ async function deleteExpiredDrafts(context: Context): Promise<void> {
 	];
 	for (const step of steps) {
 		while (true) {
+			if (!(await leaseAlive(context))) return;
 			const rows = await step.list(db, {
 				now,
 				limit: limitFor(context),
@@ -238,6 +241,20 @@ async function deleteExpiredDrafts(context: Context): Promise<void> {
 	}
 }
 
+/**
+ * Renueva el bloqueo de la pasada. Si otra ejecución la dio por abandonada
+ * (latido viejo), deja de procesar: nunca dos pasadas tocando los mismos datos.
+ */
+async function leaseAlive(context: Context): Promise<boolean> {
+	if (await repo.touchMaintenanceRun(context.db, context.runId, new Date())) {
+		return true;
+	}
+	console.warn("[mantenimiento] la pasada perdió el bloqueo y se detiene", {
+		runId: context.runId,
+	});
+	return false;
+}
+
 function logEmailError(step: string, error: unknown): void {
 	console.error("[mantenimiento] no se pudo enviar un correo", {
 		step,
@@ -253,6 +270,7 @@ function logEmailError(step: string, error: unknown): void {
 async function sendAccountRemovalNotices(context: Context): Promise<void> {
 	const { db, email, now, launchDate, env, counts } = context;
 	while (true) {
+		if (!(await leaseAlive(context))) return;
 		const rows = await repo.listAccountRemovalNoticeCandidates(db, {
 			now,
 			launchDate,
@@ -299,6 +317,7 @@ async function sendAccountRemovalNotices(context: Context): Promise<void> {
 async function removeDueAccounts(context: Context): Promise<void> {
 	const { db, now, launchDate, counts } = context;
 	while (true) {
+		if (!(await leaseAlive(context))) return;
 		const userIds = await repo.listDueAccountRemovals(db, {
 			now,
 			limit: limitFor(context),
@@ -366,6 +385,7 @@ export async function runMaintenancePolicy(
 
 	const context: Context = {
 		db: options.db,
+		runId,
 		email: options.email,
 		now,
 		dryRun,

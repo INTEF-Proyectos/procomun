@@ -69,3 +69,11 @@ Dos plantillas localizadas con el catálogo de la API (es, en, ca, gl, eu), en e
 - La redacción de los textos legales, que valida el INTEF (el requisito queda en `requirements.md`).
 - La purga completa de todas las tablas que referencian la cuenta por identificador interno; esta entrega suprime los datos personales principales y deja el registro mínimo de ADR-0051.
 - Programar el cron en el despliegue: se documenta en `docs/operaciones/operaciones.md`.
+
+## Revisión independiente (2026-12-14)
+
+- **Eliminación solo con aviso.** Un recurso retirado automáticamente no se elimina mientras no se haya enviado el aviso al titular. El plazo de 90 días se cuenta desde la retirada o desde el aviso, el que sea posterior: un aviso tardío no acorta el plazo anunciado. Queda por decidir qué hacer con recursos cuyo titular ya no se puede avisar (cuenta dada de baja y correo suprimido).
+- **Latido del bloqueo.** `maintenance_runs` guarda `heartbeat_at`. Una pasada viva lo renueva por lote y ya no se marca abandonada a las 6 horas; cada lote comprueba que la pasada sigue siendo dueña del bloqueo antes de seguir. Un lote colgado más de 6 horas aún puede solaparse.
+- **Orden de bloqueos.** La baja automática toma el guardián global de administradores de comunidad antes de la fila de la cuenta, como `setUserBlocked`, y el acceso autenticado no repuebla `last_login_at` de una cuenta dada de baja.
+- **Visitas concurrentes.** La retirada bloquea el contador de visitas para no decidir con una visita a medio confirmar. Una primera visita (sin fila todavía) sigue fuera de esa protección.
+- **Pendiente de negocio.** La «eliminación» de recursos sigue usando la baja lógica existente: no se borran versiones, ficheros, valoraciones, favoritos ni presencia en colecciones, al contrario de la decisión aceptada en #664.

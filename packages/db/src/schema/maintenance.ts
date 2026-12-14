@@ -21,6 +21,8 @@ export const maintenanceRuns = pgTable(
 	{
 		id: text("id").primaryKey(),
 		startedAt: timestamp("started_at").notNull().defaultNow(),
+		// Último latido de la pasada en curso: distingue una larga de una caída.
+		heartbeatAt: timestamp("heartbeat_at"),
 		finishedAt: timestamp("finished_at"),
 		dryRun: boolean("dry_run").notNull().default(false),
 		status: varchar("status", { length: 20 }).notNull().default("running"),

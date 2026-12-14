@@ -399,11 +399,19 @@ export async function purgeExpiredAccountRemovals(
 	return removed.length;
 }
 
-/** Último acceso autenticado, en su propio campo (`user.last_login_at`). */
+/**
+ * Último acceso autenticado, en su propio campo (`user.last_login_at`). No
+ * escribe en una cuenta ya dada de baja: la baja purga ese dato y un acceso
+ * que llegue a la vez no debe volver a dejarlo (el `deleted_at` lo fija la
+ * misma transacción bajo el bloqueo de la fila).
+ */
 export async function touchUserLastLogin(
 	db: DrizzleDB,
 	userId: string,
 	at: Date = new Date(),
 ): Promise<void> {
-	await db.update(user).set({ lastLoginAt: at }).where(eq(user.id, userId));
+	await db
+		.update(user)
+		.set({ lastLoginAt: at })
+		.where(and(eq(user.id, userId), isNull(user.deletedAt)));
 }

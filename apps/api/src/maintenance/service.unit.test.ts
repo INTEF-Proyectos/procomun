@@ -172,6 +172,38 @@ describe("ejecución del mantenimiento (#664)", () => {
 		expect(email.messages).toHaveLength(1);
 	});
 
+	test("sin aviso enviado no se elimina el recurso retirado", async () => {
+		const owner = await makeUser("titular");
+		const resource = await makeResource("retirado sin aviso", {
+			createdBy: owner,
+			status: "draft",
+		});
+		await db
+			.update(schema.resources)
+			.set({ autoWithdrawnAt: addDays(NOW, -120) })
+			.where(eq(schema.resources.id, resource.id));
+		const settings = { launchDate: LAUNCH, accountRemovalEnabled: false };
+
+		// Lleva 120 días retirado, pero el correo nunca salió: no se borra.
+		email.fail = true;
+		await runMaintenancePolicy({ db, email, now: NOW, settings });
+		expect((await resourceRow(resource.id))?.deletedAt).toBeNull();
+
+		// Sale el aviso: el plazo vuelve a ser de 90 días desde hoy.
+		email.fail = false;
+		await runMaintenancePolicy({ db, email, now: NOW, settings });
+		expect(email.messages).toHaveLength(1);
+		expect((await resourceRow(resource.id))?.deletedAt).toBeNull();
+
+		await runMaintenancePolicy({
+			db,
+			email,
+			now: addDays(NOW, 90),
+			settings,
+		});
+		expect((await resourceRow(resource.id))?.deletedAt).not.toBeNull();
+	});
+
 	test("la baja de cuentas está desactivada por defecto", async () => {
 		await makeUser("inactiva", { lastLoginAt: addDays(NOW, -200) });
 		const report = await runMaintenancePolicy({

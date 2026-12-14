@@ -36,6 +36,7 @@ import {
 import { resources } from "../schema/resources.ts";
 import { resourceViewCounts } from "../schema/social.ts";
 import { markAccountRemovalPurged } from "./analytics.ts";
+import { lockCommunityAdminGuard } from "./community-members.ts";
 import { deleteResource } from "./resources.ts";
 import type { DrizzleDB } from "./shared.ts";
 import { purgeUserPersonalData, softDeleteUserInTransaction } from "./users.ts";
@@ -47,8 +48,9 @@ export type MaintenanceRunStatus = "completed" | "failed";
 
 /**
  * Abre una ejecución y toma el bloqueo. Devuelve null si ya hay otra pasada en
- * curso; una que lleva demasiado tiempo «running» (proceso caído) se marca
- * abandonada y no bloquea.
+ * curso; una que lleva demasiado tiempo sin latido (proceso caído) se marca
+ * abandonada y no bloquea. El latido, no el arranque, es lo que mide la vida:
+ * una pasada larga pero viva lo renueva con `touchMaintenanceRun`.
  */
 export async function startMaintenanceRun(
 	db: DrizzleDB,
@@ -62,7 +64,7 @@ export async function startMaintenanceRun(
 			and(
 				eq(maintenanceRuns.status, "running"),
 				lt(
-					maintenanceRuns.startedAt,
+					sql`coalesce(${maintenanceRuns.heartbeatAt}, ${maintenanceRuns.startedAt})`,
 					new Date(input.now.getTime() - staleAfterMs),
 				),
 			),
@@ -73,6 +75,7 @@ export async function startMaintenanceRun(
 		.values({
 			id,
 			startedAt: input.now,
+			heartbeatAt: input.now,
 			dryRun: input.dryRun,
 			status: "running",
 			counts: {},
@@ -80,6 +83,25 @@ export async function startMaintenanceRun(
 		.onConflictDoNothing()
 		.returning({ id: maintenanceRuns.id });
 	return inserted[0]?.id ?? null;
+}
+
+/**
+ * Renueva el latido de la pasada. Devuelve false si otra ejecución ya la marcó
+ * abandonada: a partir de ahí no debe seguir tocando datos.
+ */
+export async function touchMaintenanceRun(
+	db: DrizzleDB,
+	runId: string,
+	now: Date,
+): Promise<boolean> {
+	const rows = await db
+		.update(maintenanceRuns)
+		.set({ heartbeatAt: now })
+		.where(
+			and(eq(maintenanceRuns.id, runId), eq(maintenanceRuns.status, "running")),
+		)
+		.returning({ id: maintenanceRuns.id });
+	return rows.length > 0;
 }
 
 export async function finishMaintenanceRun(
@@ -217,10 +239,15 @@ export async function withdrawResourceForInactivity(
 		) {
 			return null;
 		}
+		// Bloquea el contador de visitas: una visita a medio confirmar (que ya
+		// tiene la fila) termina antes de decidir y su fecha nueva cancela la
+		// retirada. Una primera visita que aún no tiene fila no la ve este
+		// bloqueo; cerrar ese hueco exige bloquear el recurso también al visitar.
 		const [views] = await tx
 			.select({ lastViewedAt: resourceViewCounts.lastViewedAt })
 			.from(resourceViewCounts)
-			.where(eq(resourceViewCounts.resourceId, resource.id));
+			.where(eq(resourceViewCounts.resourceId, resource.id))
+			.for("update");
 		if (
 			!isResourceInactive({
 				lastViewedAt: views?.lastViewedAt ?? null,
@@ -334,7 +361,11 @@ export type DraftDeletionRow = {
 	title: string;
 };
 
-/** Regla 2: borradores retirados automáticamente que cumplen 90 días. */
+/**
+ * Regla 2: borradores retirados automáticamente que cumplen 90 días desde la
+ * retirada o desde el aviso, el que sea posterior. Sin aviso enviado no son
+ * candidatos: no se elimina lo que el titular no sabe que va a perderse.
+ */
 export async function listAutoWithdrawnDraftsForDeletion(
 	db: DrizzleDB,
 	input: { now: Date; limit: number; graceDays?: number },
@@ -351,7 +382,11 @@ export async function listAutoWithdrawnDraftsForDeletion(
 				isNull(resources.deletedAt),
 				eq(resources.editorialStatus, "draft"),
 				isNotNull(resources.autoWithdrawnAt),
-				lte(resources.autoWithdrawnAt, cutoff),
+				isNotNull(resources.autoWithdrawalNotifiedAt),
+				lte(
+					sql`greatest(${resources.autoWithdrawnAt}, ${resources.autoWithdrawalNotifiedAt})`,
+					cutoff,
+				),
 			),
 		)
 		.orderBy(asc(resources.autoWithdrawnAt), asc(resources.id))
@@ -406,6 +441,7 @@ export async function deleteDraftForMaintenance(
 				createdAt: resources.createdAt,
 				publishedAt: resources.publishedAt,
 				autoWithdrawnAt: resources.autoWithdrawnAt,
+				autoWithdrawalNotifiedAt: resources.autoWithdrawalNotifiedAt,
 			})
 			.from(resources)
 			.where(eq(resources.id, input.id))
@@ -417,6 +453,7 @@ export async function deleteDraftForMaintenance(
 				!resource.autoWithdrawnAt ||
 				!isAutoWithdrawnDraftExpired({
 					autoWithdrawnAt: resource.autoWithdrawnAt,
+					notifiedAt: resource.autoWithdrawalNotifiedAt,
 					publishedAt: resource.publishedAt,
 					now: input.now,
 					graceDays: input.graceDays,
@@ -554,6 +591,10 @@ export async function removeAccountForMaintenance(
 	},
 ): Promise<AccountRemovalOutcome> {
 	return db.transaction(async (tx) => {
+		// Primero el guardián global de administradores de comunidad, como en
+		// `setUserBlocked` y en cualquier otra transacción que lo use: tomarlo
+		// después de la fila de la cuenta invierte el orden y forma un ciclo.
+		await lockCommunityAdminGuard(tx);
 		const [account] = await tx
 			.select({
 				id: user.id,

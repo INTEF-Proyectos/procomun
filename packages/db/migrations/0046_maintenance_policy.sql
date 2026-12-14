@@ -26,6 +26,7 @@ CREATE INDEX IF NOT EXISTS resources_auto_withdrawn_at_idx ON resources(auto_wit
 CREATE TABLE IF NOT EXISTS "maintenance_runs" (
 	id TEXT PRIMARY KEY,
 	started_at TIMESTAMP NOT NULL DEFAULT NOW(),
+	heartbeat_at TIMESTAMP,
 	finished_at TIMESTAMP,
 	dry_run BOOLEAN NOT NULL DEFAULT false,
 	status VARCHAR(20) NOT NULL DEFAULT 'running',
