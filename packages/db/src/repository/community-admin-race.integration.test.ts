@@ -246,7 +246,10 @@ describe.skipIf(!baseUrl)(
 			await holder.done;
 			await blocking;
 
-			expect(await assignment).toMatchObject({ name: "CommunityError", status: 409 });
+			expect(await assignment).toMatchObject({
+				name: "CommunityError",
+				status: 409,
+			});
 			expect(
 				await getCommunityMembership(db, destination.id, target),
 			).toBeNull();
@@ -264,13 +267,7 @@ describe.skipIf(!baseUrl)(
 				createdBy: destinationAdmin,
 			});
 			await approveCommunity(db, destination.id, reviewer);
-			await addCommunityMember(
-				db,
-				destination.id,
-				target,
-				"member",
-				reviewer,
-			);
+			await addCommunityMember(db, destination.id, target, "member", reviewer);
 			const managed = await createCommunityRequest(db, {
 				title: "Comunidad gestionada",
 				description: "Descripción",
@@ -302,7 +299,10 @@ describe.skipIf(!baseUrl)(
 			await holder.done;
 			await blocking;
 
-			expect(await promotion).toMatchObject({ name: "CommunityError", status: 409 });
+			expect(await promotion).toMatchObject({
+				name: "CommunityError",
+				status: 409,
+			});
 			expect(
 				(await getCommunityMembership(db, destination.id, target))?.role,
 			).toBe("member");
