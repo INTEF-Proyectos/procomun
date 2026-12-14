@@ -29,11 +29,25 @@ borradores. La respuesta de recursos se recorta a los campos que pinta la ficha.
 Una cuenta dada de baja no aparece: `getUserById` y `listUsers` excluyen las
 bajas lógicas, y las rutas de la ficha responden 404.
 
-## Sin migración
+## Sin migración de datos
 
-La 0048 estaba reservada para esta issue, pero no se usa: el esquema de #717
-(0043) ya tiene `last_login_at`, `activity_events` y `resources.created_by`.
-Añadir una migración vacía solo complicaría el journal de Drizzle.
+El esquema de #717 (0043) ya tiene `last_login_at`, `activity_events` y
+`resources.created_by`, así que no se añade ninguna tabla ni columna nueva.
+
+## Migración 0049 (actualizado 2026-12-14)
+
+Sí se añade una migración, pero solo de índice:
+`0049_activity_events_user_index.sql` crea
+`idx_activity_events_user_created ON activity_events(user_id, created_at DESC)`,
+que existía solo en `setup.ts` (PGlite) y faltaba en PostgreSQL real. La ficha
+de usuario y el informe de cuentas más activas filtran y ordenan por cuenta y
+fecha.
+
+Nació como 0047 con el mismo `when` que la 0048 de #737, así que una de las dos
+se saltaba en silencio según el orden de despliegue. Se renumera a 0049 con
+`when` 1795800000000, por detrás de todas las migraciones en vuelo (la última es
+la 0048 de #737, 1795600000000). Es idempotente (`CREATE INDEX IF NOT EXISTS`),
+así que una base de desarrollo que ya la aplicara como 0047 no se rompe.
 
 ## Frontend
 

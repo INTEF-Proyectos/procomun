@@ -2152,17 +2152,17 @@ describe("0041_community_legacy_relations (#495, ADR-0050)", () => {
 describe("migración del índice de actividad por usuario (#719)", () => {
 	const INDEX = "idx_activity_events_user_created";
 
-	test("registra la migración 0047 y crea el índice de forma idempotente", async () => {
+	test("registra la migración 0049 y crea el índice de forma idempotente", async () => {
 		const journal = JSON.parse(
 			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
 		) as { entries: Array<{ tag: string }> };
 		expect(journal.entries.map((entry) => entry.tag)).toContain(
-			"0047_activity_events_user_index",
+			"0049_activity_events_user_index",
 		);
 
 		const migration = (
 			await readFile(
-				path.join(migrationsDir, "0047_activity_events_user_index.sql"),
+				path.join(migrationsDir, "0049_activity_events_user_index.sql"),
 				"utf8",
 			)
 		).replaceAll("--> statement-breakpoint", "");
