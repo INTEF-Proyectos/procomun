@@ -335,22 +335,17 @@ export function HomeDataIsland() {
 		void (async () => {
 			try {
 				const api = await getApiClient();
-				const [
-					resResult,
-					colResult,
-					config,
-					platformStats,
-					announcementConfig,
-				] = await Promise.all([
-					api.listResources({ limit: 20 }),
-					// Sin colecciones la portada sigue mostrando los recursos.
-					api
-						.listPublicCollections({ limit: 8 })
-						.catch(() => ({ data: [], total: 0 })),
-					api.getBadgeConfig().catch(() => null),
-					api.getPlatformStats().catch(() => ({ users: 0 })),
-					api.getAnnouncement().catch(() => null),
-				]);
+				const [resResult, colResult, config, platformStats] = await Promise.all(
+					[
+						api.listResources({ limit: 20 }),
+						// Sin colecciones la portada sigue mostrando los recursos.
+						api
+							.listPublicCollections({ limit: 8 })
+							.catch(() => ({ data: [], total: 0 })),
+						api.getBadgeConfig().catch(() => null),
+						api.getPlatformStats().catch(() => ({ users: 0 })),
+					],
+				);
 				setFeatured(resResult.data);
 				setCollections(colResult.data);
 				setLatest(resResult.data.slice(0, 4));
@@ -360,11 +355,24 @@ export function HomeDataIsland() {
 					collections: colResult.total,
 				});
 				if (config) setBadgeConfig(config);
-				if (announcementConfig) setAnnouncement(announcementConfig);
 			} catch {
 				// silently ignore — UI already shows fallback
 			} finally {
 				setLoaded(true);
+			}
+		})();
+	}, []);
+
+	// El aviso se carga aparte: si el catálogo falla, sigue visible durante la
+	// incidencia (#724).
+	useEffect(() => {
+		void (async () => {
+			try {
+				const api = await getApiClient();
+				const announcementConfig = await api.getAnnouncement();
+				if (announcementConfig) setAnnouncement(announcementConfig);
+			} catch {
+				// El aviso es opcional: la portada se muestra sin él.
 			}
 		})();
 	}, []);
