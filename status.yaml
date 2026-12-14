@@ -6148,3 +6148,10 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+  T-2026-12-14-08555236:
+    date: 2026-12-14
+    agent: "devops-sre"
+    task: "Actualizaciones nativas de Bun sin pull_request_target"
+    status: In Progress
+    related: ["ADR-0056"]
+    notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
