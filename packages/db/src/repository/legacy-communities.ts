@@ -549,7 +549,8 @@ export async function importLegacyCommunity(
 
 	if (!existing) {
 		const hasAdmin = adminTargets.length > 0;
-		const plannedStatus = community.published && hasAdmin ? "published" : "draft";
+		const plannedStatus =
+			community.published && hasAdmin ? "published" : "draft";
 		const plannedNotices: LegacyCommunityNotice[] = hasAdmin
 			? []
 			: ["no_admin"];
@@ -585,12 +586,7 @@ export async function importLegacyCommunity(
 				? await tx
 						.select({ id: user.id })
 						.from(user)
-						.where(
-							and(
-								inArray(user.id, adminTargets),
-								activeAccountSql,
-							),
-						)
+						.where(and(inArray(user.id, adminTargets), activeAccountSql))
 				: [];
 			status =
 				community.published && activeAdminTargets.length > 0
