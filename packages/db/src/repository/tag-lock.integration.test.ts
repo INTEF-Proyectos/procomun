@@ -300,3 +300,67 @@ test.skipIf(!url)(
 	},
 	60000,
 );
+
+test.skipIf(!url)(
+	"fusionar el origen ya enlazado al recurso que se edita no se interbloquea (#711)",
+	async () => {
+		await withDatabase(async (db, client, databaseUrl) => {
+			const { id: resourceId } = await newResource(db, "Recurso enlazado");
+			const first = await ensureTag(db, "enlazado a");
+			const second = await ensureTag(db, "enlazado b");
+			const [low, high] =
+				first.id < second.id ? [first, second] : [second, first];
+			// El recurso ya lleva el término que se fusiona: al mover el enlace,
+			// la clave foránea de resource_tags pide el recurso bloqueado.
+			await setResourceTagsByLabels(db, resourceId, [high.label]);
+
+			const gate = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+			await gate.unsafe("SELECT pg_advisory_lock(948272)");
+			try {
+				await client.unsafe(`
+					CREATE FUNCTION pause_merge_link() RETURNS trigger LANGUAGE plpgsql AS $$
+					BEGIN
+						IF NEW.tag_id = '${low.id}' THEN
+							PERFORM pg_advisory_xact_lock(948272);
+						END IF;
+						RETURN NEW;
+					END;
+					$$;
+					CREATE TRIGGER pause_merge_link BEFORE INSERT ON resource_tags
+					FOR EACH ROW EXECUTE FUNCTION pause_merge_link();
+				`);
+
+				const merge = mergeTags(db, high.id, low.id).catch(
+					(error: unknown) => error,
+				);
+				await waitForLock(db, "wait_event = 'advisory'");
+				const edit = setResourceTagsByLabels(db, resourceId, [
+					low.label,
+					high.label,
+				]).catch((error: unknown) => error);
+				await waitForLock(db, "query ILIKE '%for no key update%'");
+				await gate.unsafe("SELECT pg_advisory_unlock(948272)");
+
+				const [mergeResult, editResult] = await Promise.all([merge, edit]);
+				expect(mergeResult).not.toBeInstanceOf(Error);
+				expect(editResult).not.toBeInstanceOf(Error);
+			} finally {
+				await gate.end();
+			}
+
+			const rows = await db
+				.select({ id: schema.tags.id, usageCount: schema.tags.usageCount })
+				.from(schema.tags)
+				.where(inArray(schema.tags.id, [low.id, high.id]));
+			expect(rows).toHaveLength(2);
+			for (const row of rows) {
+				const [links] = await db
+					.select({ n: sql<number>`count(*)::int` })
+					.from(schema.resourceTags)
+					.where(eq(schema.resourceTags.tagId, row.id));
+				expect(row.usageCount).toBe(Number(links?.n ?? 0));
+			}
+		});
+	},
+	60000,
+);

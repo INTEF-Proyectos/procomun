@@ -325,11 +325,14 @@ export async function setResourceTagsByLabels(
 ): Promise<TagRecord[]> {
 	return db.transaction(async (tx: DrizzleDB) => {
 		// Mismo orden que restoreResourceVersion, antes de calcular las diferencias (#709).
+		// NO KEY UPDATE, no FOR UPDATE: sigue serializando con la restauración y
+		// con otra edición, pero no choca con el KEY SHARE que la clave foránea
+		// de resource_tags pide en el recurso durante una fusión (#711).
 		await tx
 			.select({ id: resources.id })
 			.from(resources)
 			.where(eq(resources.id, resourceId))
-			.for("update");
+			.for("no key update");
 		// Orden estable por slug (desempate por etiqueta): dos guardados que
 		// crean las mismas etiquetas nuevas las resuelven en el mismo orden y
 		// no se interbloquean en el índice único (#711).
@@ -382,11 +385,12 @@ export async function setResourceTagsByLabels(
 
 			const now = new Date();
 			for (const tag of toAdd) {
-				await tx.insert(resourceTags).values({
-					resourceId,
-					tagId: tag.id,
-					createdAt: now,
-				});
+				// La fusión pudo mover el mismo enlace mientras esperábamos su
+				// bloqueo: el enlace ya existe y no hay nada que insertar (#711).
+				await tx
+					.insert(resourceTags)
+					.values({ resourceId, tagId: tag.id, createdAt: now })
+					.onConflictDoNothing();
 			}
 
 			if (opts.markContentChanged !== false) {
