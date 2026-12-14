@@ -17,7 +17,7 @@
 		"cheerio": "^1.2.0",
 		"drizzle-orm": "0.45.4",
 		"feed": "^6.0.0",
-		"hono": "4.13.23",
+		"hono": "5.0.1",
 		"mammoth": "^1.13.1",
 		"nodemailer": "^10.6.6",
 		"pdf-parse": "^2.4.5"
