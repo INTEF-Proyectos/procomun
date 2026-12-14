@@ -94,7 +94,8 @@ async function createComplete(app: App): Promise<string> {
 }
 
 function changeStatus(app: App, id: string, status: string) {
-	// #496: aprobar desde revisión exige la lista de comprobación editorial.
+	// #496: aprobar desde revisión exige la lista de comprobación editorial y
+	// archivar exige motivo (RF-2, ADR-0049 punto 2).
 	const body: Record<string, unknown> = { status };
 	if (status === "published") {
 		body.checklist = {
@@ -103,6 +104,7 @@ function changeStatus(app: App, id: string, status: string) {
 			accessibility: true,
 		};
 	}
+	if (status === "archived") body.reason = "Retirada del catálogo";
 	return app.request(`/api/admin/resources/${id}/status`, {
 		method: "PATCH",
 		headers: { "Content-Type": "application/json" },
@@ -209,6 +211,18 @@ describe("cuándo se pone el sello (#420)", () => {
 
 	test("archivar lo conserva y restaurar a borrador lo quita", async () => {
 		const { id, curator } = await approvedByCurator();
+
+		// RF-2: archivar es una decisión y exige motivo.
+		const withoutReason = await curator.app.request(
+			`/api/admin/resources/${id}/status`,
+			{
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ status: "archived" }),
+			},
+		);
+		expect(withoutReason.status).toBe(400);
+		expect((await stored(id)).editorialStatus).toBe("published");
 
 		expect((await changeStatus(curator.app, id, "archived")).status).toBe(200);
 		expect((await stored(id)).validatedAt).toBeInstanceOf(Date);

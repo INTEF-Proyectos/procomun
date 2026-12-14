@@ -591,7 +591,8 @@ export const TRANSITION_RULES: Record<string, TransitionRule[]> = {
 	changes_requested: [{ to: "review", roles: ["author"], creatorOnly: true }],
 	// Rechazado es definitivo (#496, 2026-12-14): sin salidas.
 	rejected: [],
-	published: [{ to: "archived", minRole: "curator" }],
+	// Archivar es una decisión editorial con motivo (RF-2 y ADR-0049 punto 2).
+	published: [{ to: "archived", minRole: "curator", reason: "required" }],
 	archived: [{ to: "draft", minRole: "curator" }],
 };
 
