@@ -6161,3 +6161,10 @@ tasks:
       comparte los campos extraídos a CollectionFormFields. Sin migración.
       Pruebas unitarias de la página, de los campos y del CRUD, y el e2e de
       «Mis colecciones» adaptado a la página.
+  T-2026-12-14-08555236:
+    date: 2026-12-14
+    agent: "devops-sre"
+    task: "Actualizaciones nativas de Bun sin pull_request_target"
+    status: In Progress
+    related: ["ADR-0056"]
+    notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
