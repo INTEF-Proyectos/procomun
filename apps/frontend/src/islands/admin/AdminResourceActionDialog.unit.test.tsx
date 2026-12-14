@@ -4,6 +4,7 @@ import type { Resource } from "../../lib/api-client.ts";
 import {
 	AdminResourceActionDialog,
 	actionRequiresChecklist,
+	bulkRequestIds,
 	eligibleForAction,
 } from "./AdminResourceActionDialog.tsx";
 
@@ -104,6 +105,17 @@ describe("AdminResourceActionDialog (#718)", () => {
 			published,
 		]);
 		expect(eligibleForAction([inReview], "published", "author")).toEqual([]);
+	});
+
+	test("solo se envían los recursos elegibles que anuncia el diálogo", () => {
+		expect(
+			bulkRequestIds([inReview, published], "published", "curator"),
+		).toEqual([inReview.id]);
+		// El borrado no filtra por transición: se envía toda la selección.
+		expect(bulkRequestIds([inReview, published], "delete", "curator")).toEqual([
+			inReview.id,
+			published.id,
+		]);
 	});
 
 	test("avisa de cuántos seleccionados no permiten la acción", () => {

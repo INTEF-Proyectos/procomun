@@ -9,6 +9,8 @@ import {
 	buildAdminResourceColumns,
 	buildAdminResourceListParams,
 	EMPTY_ADMIN_RESOURCE_FILTERS,
+	summarizeBulkDelete,
+	summarizeBulkStatus,
 } from "./AdminResourcesSection.tsx";
 
 function resource(
@@ -308,5 +310,63 @@ describe("AdminResourcesSection — filtros y acciones del panel (#718)", () => 
 		expect(html).toContain("Correo del autor");
 		expect(html).toContain("Creado desde");
 		expect(html).toContain("Creado hasta");
+	});
+});
+
+describe("resumen de las operaciones masivas (#718)", () => {
+	const titles = { r1: "Fracciones", r2: "Ecosistemas" };
+
+	test("el cambio de estado nombra lo que falló y por qué", () => {
+		const message = summarizeBulkStatus(
+			{
+				results: [
+					{ id: "r1", ok: true, status: "published" },
+					{ id: "r2", ok: false, error: "Permisos insuficientes" },
+				],
+				succeeded: 1,
+				failed: 1,
+			},
+			"published",
+			titles,
+		);
+
+		expect(message).toContain("1 recurso publicado");
+		expect(message).toContain("«Ecosistemas»");
+		expect(message).toContain("Permisos insuficientes");
+		expect(message).not.toContain("«Fracciones»");
+	});
+
+	test("el borrado nombra lo que falló y por qué", () => {
+		const message = summarizeBulkDelete(
+			{
+				results: [
+					{ id: "r1", ok: true },
+					{ id: "r2", ok: false, error: "Recurso no encontrado" },
+				],
+				succeeded: 1,
+				failed: 1,
+			},
+			titles,
+		);
+
+		expect(message).toContain("1 recurso eliminado");
+		expect(message).toContain("«Ecosistemas»");
+		expect(message).toContain("Recurso no encontrado");
+	});
+
+	test("sin título conocido usa el id y resume los fallos de más", () => {
+		const results = Array.from({ length: 7 }, (_, index) => ({
+			id: `x-${index}`,
+			ok: false,
+			error: "Error",
+		}));
+		const message = summarizeBulkStatus(
+			{ results, succeeded: 0, failed: 7 },
+			"published",
+			{},
+		);
+
+		expect(message).toContain("x-0");
+		expect(message).toContain("y 2 más");
 	});
 });

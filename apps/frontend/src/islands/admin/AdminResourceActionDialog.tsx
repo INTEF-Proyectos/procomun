@@ -49,6 +49,21 @@ export function eligibleForAction(
 	);
 }
 
+/**
+ * Ids que viajan a la API para la acción: solo los elegibles que anuncia el
+ * diálogo. El servidor vuelve a validar cada uno, pero no se le mandan recursos
+ * que la propia interfaz ya sabe que no admiten la acción.
+ */
+export function bulkRequestIds(
+	resources: Resource[],
+	action: AdminResourceAction,
+	role: string,
+): string[] {
+	return eligibleForAction(resources, action, role).map(
+		(resource) => resource.id,
+	);
+}
+
 /** Aprobar desde revisión exige la lista de comprobación editorial (#496). */
 export function actionRequiresChecklist(
 	resources: Resource[],

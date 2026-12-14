@@ -19,6 +19,7 @@ import { AccessibleFeedback } from "../shared/AccessibleFeedback.tsx";
 import {
 	type AdminResourceAction,
 	AdminResourceActionDialog,
+	bulkRequestIds,
 } from "./AdminResourceActionDialog.tsx";
 import { AdminTable, type Column } from "./AdminTable.tsx";
 
@@ -117,10 +118,32 @@ const STATUS_VERBS: Record<string, [string, string]> = {
 	archived: ["despublicado", "despublicados"],
 };
 
+/** Tope de fallos que se listan en el resumen; el resto se cuenta. */
+const MAX_FAILURES_IN_SUMMARY = 5;
+
+/**
+ * Fallos de un lote con su título y su error, para que el usuario sepa qué
+ * revisar y no solo cuántos fallaron.
+ */
+function failureSummary(
+	results: Array<{ id: string; ok: boolean; error?: string }>,
+	titles: Record<string, string> = {},
+): string {
+	const failures = results.filter((result) => !result.ok);
+	if (failures.length === 0) return "";
+	const shown = failures.slice(0, MAX_FAILURES_IN_SUMMARY).map((failure) => {
+		const who = titles[failure.id] ? `«${titles[failure.id]}»` : failure.id;
+		return `${who} (${failure.error ?? "sin detalle"})`;
+	});
+	const rest = failures.length - MAX_FAILURES_IN_SUMMARY;
+	return `${shown.join(", ")}${rest > 0 ? ` y ${rest} más` : ""}`;
+}
+
 /** Resumen legible del resultado de un cambio de estado en lote (#718). */
 export function summarizeBulkStatus(
 	result: BulkStatusResult,
 	status: string,
+	titles: Record<string, string> = {},
 ): string {
 	const [one, many] = STATUS_VERBS[status] ?? ["actualizado", "actualizados"];
 	const done =
@@ -128,25 +151,30 @@ export function summarizeBulkStatus(
 			? `1 recurso ${one}`
 			: `${result.succeeded} recursos ${many}`;
 	if (result.failed === 0) return `${done} correctamente.`;
+	const detail = failureSummary(result.results, titles);
 	return `${done}. ${
 		result.failed === 1
 			? "1 recurso no cambió"
 			: `${result.failed} recursos no cambiaron`
-	}: revisa permisos o estado.`;
+	}: ${detail || "revisa permisos o estado"}.`;
 }
 
 /** Resumen legible del resultado de un borrado en lote (#718). */
-export function summarizeBulkDelete(result: BulkDeleteResult): string {
+export function summarizeBulkDelete(
+	result: BulkDeleteResult,
+	titles: Record<string, string> = {},
+): string {
 	const done =
 		result.succeeded === 1
 			? "1 recurso eliminado"
 			: `${result.succeeded} recursos eliminados`;
 	if (result.failed === 0) return `${done}.`;
+	const detail = failureSummary(result.results, titles);
 	return `${done}. ${
 		result.failed === 1
 			? "1 recurso no se pudo eliminar"
 			: `${result.failed} recursos no se pudieron eliminar`
-	}.`;
+	}: ${detail || "revisa permisos o estado"}.`;
 }
 
 function formatDate(d: Resource["createdAt"]): string {
@@ -477,15 +505,31 @@ export function AdminResourcesSection() {
 		checklist?: ReviewChecklistInput;
 	}) {
 		if (!pendingAction) return;
+		// Solo viaja lo que el diálogo ha anunciado como elegible.
+		const ids = bulkRequestIds(
+			pendingAction.resources,
+			pendingAction.action,
+			user?.role ?? "reader",
+		);
+		if (ids.length === 0) {
+			setPendingAction(null);
+			setFeedback({
+				variant: "error",
+				message: "Ningún recurso seleccionado permite esta acción.",
+			});
+			return;
+		}
+		const titles = Object.fromEntries(
+			pendingAction.resources.map((resource) => [resource.id, resource.title]),
+		);
 		setActionBusy(true);
 		try {
 			const api = await getApiClient();
-			const ids = pendingAction.resources.map((r) => r.id);
 			if (pendingAction.action === "delete") {
 				const result = await api.bulkDeleteResources(ids);
 				setFeedback({
 					variant: result.failed > 0 ? "error" : "success",
-					message: summarizeBulkDelete(result),
+					message: summarizeBulkDelete(result, titles),
 				});
 			} else {
 				const result = await api.bulkUpdateResourceStatus({
@@ -495,7 +539,7 @@ export function AdminResourcesSection() {
 				});
 				setFeedback({
 					variant: result.failed > 0 ? "error" : "success",
-					message: summarizeBulkStatus(result, pendingAction.action),
+					message: summarizeBulkStatus(result, pendingAction.action, titles),
 				});
 			}
 			const affected = pendingAction.resources.length;
