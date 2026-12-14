@@ -8,19 +8,22 @@
  * máximo ya aplicado, así que una base vacía aborta o se salta migraciones en
  * silencio.
  *
- * Por eso, antes de migrar:
- * - si el journal ya tiene filas, se migra normal (actualización de una base
- *   existente);
- * - si no hay journal y la base está vacía, se crea el esquema actual desde
- *   TypeScript (`SCHEMA_STATEMENTS`) y se escribe una línea base en el journal;
- * - si no hay journal pero ya hay tablas de la aplicación (arranque por
- *   `seed`, que crea el esquema desde TypeScript), solo se escribe la línea
- *   base.
+ * Antes de migrar, dentro de una transacción:
+ * - si el journal ya tiene filas, no se toca nada (actualización normal);
+ * - si la base está vacía, se crea el esquema actual desde TypeScript
+ *   (`SCHEMA_STATEMENTS`) y se escribe una línea base;
+ * - si no hay journal pero ya hay tablas, NO se acepta por existir `"user"`:
+ *   se construye el esquema esperado en un esquema temporal con las mismas
+ *   definiciones de arranque, se introspecciona el catálogo y solo se escribe
+ *   la línea base si columnas, índices y restricciones están todos presentes.
+ *   Si no coinciden, aborta con un diagnóstico sin modificar nada.
  *
  * La línea base se sitúa en el `when` máximo del journal de la carpeta, que es
- * la versión del esquema que corresponde al código actual. Las migraciones
- * posteriores (con `when` mayor) se aplican normalmente. Nunca se reescribe
- * una migración ya aplicada ni se marca nada fuera de este mecanismo.
+ * la versión del esquema que corresponde al código actual: `SCHEMA_STATEMENTS`
+ * refleja todas las migraciones de la carpeta (hay una regresión que detecta la
+ * deriva en `migrations.unit.test.ts`). Las migraciones posteriores (con
+ * `when` mayor) se aplican normalmente. Nunca se reescribe una migración ya
+ * aplicada ni se marca nada fuera de este mecanismo.
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -29,9 +32,14 @@ import { SCHEMA_STATEMENTS } from "./setup.ts";
 /** Acceso mínimo a la base, válido para postgres-js y para PGlite. */
 export interface MigrationExecutor {
 	/** Filas de una consulta. */
-	query<T extends Record<string, unknown>>(sql: string): Promise<T[]>;
+	query<T extends Record<string, unknown>>(
+		sql: string,
+		params?: unknown[],
+	): Promise<T[]>;
 	/** Ejecuta una sentencia sin leer filas. */
 	exec(sql: string): Promise<unknown>;
+	/** Ejecuta `fn` en una transacción (PostgreSQL y PGlite admiten DDL transaccional). */
+	transaction<T>(fn: (tx: MigrationExecutor) => Promise<T>): Promise<T>;
 }
 
 export type BaselineOutcome =
@@ -51,17 +59,197 @@ export async function readMigrationJournal(
 	return JSON.parse(raw) as Journal;
 }
 
+/** Esquema temporal donde se materializa el esquema esperado para compararlo. */
+const EXPECTED_SCHEMA = "__baseline_expected";
+
+type TableShape = {
+	columns: Map<string, { udt: string; nullable: boolean }>;
+	/** "único|col1,col2" o "índice|col1,col2". */
+	indexes: Set<string>;
+	/** "p|col", "u|col" o "f|col->tabla.col". */
+	constraints: Set<string>;
+};
+type SchemaShape = Map<string, TableShape>;
+
 async function countRows(
 	executor: MigrationExecutor,
 	sql: string,
+	params?: unknown[],
 ): Promise<number> {
-	const [row] = await executor.query<{ n: number }>(sql);
+	const [row] = await executor.query<{ n: number }>(sql, params);
 	return Number(row?.n ?? 0);
 }
 
+/** Forma comparable del catálogo de un esquema (sin nombres generados). */
+async function readSchema(
+	executor: MigrationExecutor,
+	schema: string,
+): Promise<SchemaShape> {
+	const shape: SchemaShape = new Map();
+	const tables = await executor.query<{ table_name: string }>(
+		`SELECT table_name FROM information_schema.tables
+		 WHERE table_schema = $1 AND table_type = 'BASE TABLE'`,
+		[schema],
+	);
+	for (const { table_name } of tables) {
+		shape.set(table_name, {
+			columns: new Map(),
+			indexes: new Set(),
+			constraints: new Set(),
+		});
+	}
+	const columns = await executor.query<{
+		table_name: string;
+		column_name: string;
+		udt_name: string;
+		is_nullable: string;
+	}>(
+		`SELECT table_name, column_name, udt_name, is_nullable
+		 FROM information_schema.columns WHERE table_schema = $1`,
+		[schema],
+	);
+	for (const column of columns) {
+		shape.get(column.table_name)?.columns.set(column.column_name, {
+			udt: column.udt_name,
+			nullable: column.is_nullable === "YES",
+		});
+	}
+	// Índices por conjunto ordenado de columnas; los de expresión (attnum 0)
+	// quedan con lista vacía y no se distingue su expresión.
+	const indexes = await executor.query<{
+		table_name: string;
+		is_unique: boolean;
+		columns: string;
+	}>(
+		`SELECT c.relname AS table_name,
+		        ix.indisunique AS is_unique,
+		        coalesce(array_to_string(
+		          array_agg(a.attname ORDER BY k.ord) FILTER (WHERE k.attnum <> 0),
+		          ','), '') AS columns
+		 FROM pg_index ix
+		 JOIN pg_class i ON i.oid = ix.indexrelid
+		 JOIN pg_class c ON c.oid = ix.indrelid
+		 JOIN pg_namespace n ON n.oid = c.relnamespace
+		 JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY AS k(attnum, ord) ON true
+		 LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
+		 WHERE n.nspname = $1 AND c.relkind = 'r'
+		 GROUP BY c.relname, i.relname, ix.indisunique`,
+		[schema],
+	);
+	for (const index of indexes) {
+		shape
+			.get(index.table_name)
+			?.indexes.add(`${index.is_unique ? "único" : "índice"}|${index.columns}`);
+	}
+	// Claves primarias, únicas y foráneas por columnas (el texto de pg_get_constraintdef
+	// cualifica el esquema y no sería comparable entre el temporal y el público).
+	const constraints = await executor.query<{
+		contype: string;
+		table_name: string;
+		columns: string;
+		ref_table: string | null;
+		ref_columns: string | null;
+	}>(
+		`SELECT con.contype::text AS contype, c.relname AS table_name,
+		        (SELECT array_to_string(array_agg(a.attname ORDER BY k.ord), ',')
+		           FROM unnest(con.conkey) WITH ORDINALITY k(attnum, ord)
+		           JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum) AS columns,
+		        ref.relname AS ref_table,
+		        (SELECT array_to_string(array_agg(a.attname ORDER BY k.ord), ',')
+		           FROM unnest(con.confkey) WITH ORDINALITY k(attnum, ord)
+		           JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum) AS ref_columns
+		 FROM pg_constraint con
+		 JOIN pg_class c ON c.oid = con.conrelid
+		 JOIN pg_namespace n ON n.oid = c.relnamespace
+		 LEFT JOIN pg_class ref ON ref.oid = con.confrelid
+		 WHERE n.nspname = $1 AND con.contype IN ('p','u','f')`,
+		[schema],
+	);
+	for (const constraint of constraints) {
+		const prefix =
+			constraint.contype === "f"
+				? `f|${constraint.columns}->${constraint.ref_table}.${constraint.ref_columns}`
+				: `${constraint.contype}|${constraint.columns}`;
+		shape.get(constraint.table_name)?.constraints.add(prefix);
+	}
+	return shape;
+}
+
+const MAX_DETAILS = 10;
+
+/** Diferencias donde falta algo del esquema esperado (lo extra no molesta). */
+export function compareSchemas(
+	expected: SchemaShape,
+	actual: SchemaShape,
+): string[] {
+	const missing: string[] = [];
+	for (const [table, expectedTable] of expected) {
+		const actualTable = actual.get(table);
+		if (!actualTable) {
+			missing.push(`tabla ${table}`);
+			continue;
+		}
+		for (const [column, definition] of expectedTable.columns) {
+			const found = actualTable.columns.get(column);
+			if (!found) {
+				missing.push(`columna ${table}.${column}`);
+			} else if (
+				found.udt !== definition.udt ||
+				found.nullable !== definition.nullable
+			) {
+				missing.push(
+					`columna ${table}.${column} (${definition.udt}${definition.nullable ? "" : " NOT NULL"} esperado, ${found.udt}${found.nullable ? "" : " NOT NULL"} encontrado)`,
+				);
+			}
+		}
+		for (const index of expectedTable.indexes) {
+			if (!actualTable.indexes.has(index)) {
+				missing.push(`índice ${table} (${index})`);
+			}
+		}
+		for (const constraint of expectedTable.constraints) {
+			if (!actualTable.constraints.has(constraint)) {
+				missing.push(`restricción ${table} (${constraint})`);
+			}
+		}
+	}
+	return missing;
+}
+
+/** Materializa el esquema esperado en un esquema temporal y lo devuelve. */
+async function expectedSchema(tx: MigrationExecutor): Promise<SchemaShape> {
+	await tx.exec(`DROP SCHEMA IF EXISTS "${EXPECTED_SCHEMA}" CASCADE`);
+	await tx.exec(`CREATE SCHEMA "${EXPECTED_SCHEMA}"`);
+	await tx.exec(`SET LOCAL search_path TO "${EXPECTED_SCHEMA}"`);
+	for (const statement of SCHEMA_STATEMENTS) {
+		await tx.exec(statement);
+	}
+	const shape = await readSchema(tx, EXPECTED_SCHEMA);
+	await tx.exec(`DROP SCHEMA IF EXISTS "${EXPECTED_SCHEMA}" CASCADE`);
+	return shape;
+}
+
+async function writeBaseline(
+	executor: MigrationExecutor,
+	maxWhen: number,
+): Promise<void> {
+	await executor.exec(`CREATE SCHEMA IF NOT EXISTS drizzle`);
+	await executor.exec(
+		`CREATE TABLE IF NOT EXISTS drizzle.__drizzle_migrations (
+			id SERIAL PRIMARY KEY,
+			"hash" text NOT NULL,
+			created_at bigint
+		)`,
+	);
+	await executor.exec(
+		`INSERT INTO drizzle.__drizzle_migrations ("hash", created_at)
+		 VALUES ('baseline:${maxWhen}', ${maxWhen})`,
+	);
+}
+
 /**
- * Deja la base lista para `migrate()` (drizzle-orm). Devuelve qué hizo para
- * poder registrarlo y probarlo.
+ * Deja la base lista para `migrate()` (drizzle-orm) de forma atómica: o queda
+ * el esquema completo con su línea base, o no queda nada. Devuelve qué hizo.
  */
 export async function prepareMigrationBaseline(
 	executor: MigrationExecutor,
@@ -81,41 +269,35 @@ export async function prepareMigrationBaseline(
 		if (applied > 0) return "upgrade";
 	}
 
-	const tables = await countRows(
-		executor,
-		`SELECT count(*)::int AS n FROM information_schema.tables
-		 WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`,
-	);
-
-	let outcome: BaselineOutcome;
-	if (tables === 0) {
-		for (const statement of SCHEMA_STATEMENTS) {
-			await executor.exec(statement);
-		}
-		outcome = "baselined-empty";
-	} else {
-		const [appUser] = await executor.query<{ t: string | null }>(
-			`SELECT to_regclass('public."user"')::text AS t`,
+	return executor.transaction(async (tx) => {
+		const tables = await countRows(
+			tx,
+			`SELECT count(*)::int AS n FROM information_schema.tables
+			 WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`,
 		);
-		if (!appUser?.t) {
+		if (tables === 0) {
+			for (const statement of SCHEMA_STATEMENTS) {
+				await tx.exec(statement);
+			}
+			await writeBaseline(tx, maxWhen);
+			return "baselined-empty";
+		}
+
+		const expected = await expectedSchema(tx);
+		const actual = await readSchema(tx, "public");
+		const missing = compareSchemas(expected, actual);
+		if (missing.length) {
+			const shown = missing.slice(0, MAX_DETAILS).join("; ");
+			const rest =
+				missing.length > MAX_DETAILS
+					? `; y ${missing.length - MAX_DETAILS} más`
+					: "";
 			throw new Error(
-				'La base tiene tablas pero no parece un esquema de Procomún (falta "user"): no se aplica una línea base a ciegas',
+				`El esquema existente no coincide con el actual y no se registra una línea base: faltan ${shown}${rest}. ` +
+					"Crea la base desde cero o aplica las migraciones pendientes con una instalación conocida.",
 			);
 		}
-		outcome = "baselined-existing";
-	}
-
-	await executor.exec(`CREATE SCHEMA IF NOT EXISTS drizzle`);
-	await executor.exec(
-		`CREATE TABLE IF NOT EXISTS drizzle.__drizzle_migrations (
-			id SERIAL PRIMARY KEY,
-			"hash" text NOT NULL,
-			created_at bigint
-		)`,
-	);
-	await executor.exec(
-		`INSERT INTO drizzle.__drizzle_migrations ("hash", created_at)
-		 VALUES ('baseline:${maxWhen}', ${maxWhen})`,
-	);
-	return outcome;
+		await writeBaseline(tx, maxWhen);
+		return "baselined-existing";
+	});
 }

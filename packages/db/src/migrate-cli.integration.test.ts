@@ -47,9 +47,28 @@ describe.skipIf(!baseUrl)("instalación sobre PostgreSQL vacío (#751)", () => {
 
 	function executor(): MigrationExecutor {
 		return {
-			query: async <T extends Record<string, unknown>>(sql: string) =>
-				(await client.unsafe(sql)) as T[],
-			exec: (sql) => client.unsafe(sql),
+			...baseExecutor((sql, params) => client.unsafe(sql, params as never[])),
+			transaction: (fn) =>
+				client.begin((tx) =>
+					fn({
+						...baseExecutor((sql, params) => tx.unsafe(sql, params as never[])),
+						transaction: () => {
+							throw new Error("transacción anidada no soportada en el test");
+						},
+					}),
+				),
+		};
+	}
+
+	function baseExecutor(
+		unsafe: (sql: string, params?: unknown[]) => Promise<unknown>,
+	): Omit<MigrationExecutor, "transaction"> {
+		return {
+			query: async <T extends Record<string, unknown>>(
+				sql: string,
+				params: unknown[] = [],
+			) => (await unsafe(sql, params)) as T[],
+			exec: (sql) => unsafe(sql),
 		};
 	}
 
@@ -110,6 +129,86 @@ describe.skipIf(!baseUrl)("instalación sobre PostgreSQL vacío (#751)", () => {
 			expect(Number(journal?.n)).toBe(1);
 		} finally {
 			await cliClient.end();
+		}
+	}, 120_000);
+
+	test("un esquema incompleto sin journal se rechaza sin registrar línea base", async () => {
+		const otherName = `incomplete_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+		await admin.unsafe(`CREATE DATABASE ${otherName}`);
+		const url = new URL(baseUrl as string);
+		url.pathname = `/${otherName}`;
+		const incomplete = postgres(url.toString(), { max: 1, onnotice: () => {} });
+		try {
+			await incomplete.unsafe(
+				`CREATE TABLE "user" (id TEXT PRIMARY KEY, email TEXT)`,
+			);
+			const txExecutor: MigrationExecutor = {
+				query: async <T extends Record<string, unknown>>(
+					sql: string,
+					params: unknown[] = [],
+				) => (await incomplete.unsafe(sql, params as never[])) as T[],
+				exec: (sql) => incomplete.unsafe(sql),
+				transaction: <T>(fn: (tx: MigrationExecutor) => Promise<T>) =>
+					incomplete.begin((tx) =>
+						fn({
+							query: async <U extends Record<string, unknown>>(
+								sql: string,
+								params: unknown[] = [],
+							) => (await tx.unsafe(sql, params as never[])) as U[],
+							exec: (sql) => tx.unsafe(sql),
+							transaction: () => {
+								throw new Error("transacción anidada no soportada en el test");
+							},
+						}),
+					) as Promise<T>,
+			};
+			await expect(
+				prepareMigrationBaseline(txExecutor, migrationsDir),
+			).rejects.toThrow("no coincide con el actual");
+			const [t] = await incomplete`
+				SELECT to_regclass('drizzle.__drizzle_migrations')::text AS t`;
+			expect(t?.t).toBeNull();
+		} finally {
+			await incomplete.end();
+			await admin.unsafe(`DROP DATABASE IF EXISTS ${otherName} WITH (FORCE)`);
+		}
+	}, 120_000);
+
+	test("dos procesos del CLI a la vez inicializan una sola vez", async () => {
+		const concurrentName = `fresh_conc_${crypto.randomUUID().replaceAll("-", "").slice(0, 10)}`;
+		await admin.unsafe(`CREATE DATABASE ${concurrentName}`);
+		const url = new URL(baseUrl as string);
+		url.pathname = `/${concurrentName}`;
+		try {
+			const run = () =>
+				Bun.spawn(["bun", "src/migrate-cli.ts"], {
+					cwd: path.resolve(import.meta.dir, ".."),
+					env: { ...process.env, DATABASE_URL: url.toString() },
+					stdout: "pipe",
+					stderr: "pipe",
+				});
+			const [a, b] = [run(), run()];
+			const [outA, outB] = await Promise.all([
+				new Response(a.stdout).text(),
+				new Response(b.stdout).text(),
+			]);
+			expect(await a.exited).toBe(0);
+			expect(await b.exited).toBe(0);
+			const baselines = `${outA}${outB}`.split("Base vacía").length - 1;
+			expect(baselines).toBe(1);
+
+			const check = postgres(url.toString(), { max: 1, onnotice: () => {} });
+			try {
+				const [journal] = await check`
+					SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations`;
+				expect(Number(journal?.n)).toBe(1);
+			} finally {
+				await check.end();
+			}
+		} finally {
+			await admin.unsafe(
+				`DROP DATABASE IF EXISTS ${concurrentName} WITH (FORCE)`,
+			);
 		}
 	}, 120_000);
 });

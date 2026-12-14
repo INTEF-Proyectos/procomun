@@ -165,3 +165,18 @@ La cadena histórica de migraciones no se puede reproducir desde cero. La `0000`
 * Las bases existentes conservan su journal y solo reciben las pendientes: no se reescribe ni se reaplica ninguna migración.
 * No se marca ninguna migración a mano fuera de este mecanismo documentado; no se usa un esquema reseteado ni se borra ninguna base.
 * Regresiones: `packages/db/src/migrate.unit.test.ts` (PGlite, en CI) y `migrate.integration.test.ts` (PostgreSQL 17 real, con `TEST_DATABASE_URL`).
+
+## Actualización 2026-12-14 (2) — endurecimiento de la línea base (#751)
+
+### Contexto
+La primera versión de la línea base aceptaba un esquema existente solo porque existiera `"user"`, no era atómica, no impedía dos inicializaciones simultáneas y no detectaba la deriva entre las migraciones y el arranque.
+
+### Decisión
+* **Validación real del esquema.** Antes de registrar la línea base se materializa el esquema esperado en un esquema temporal con las mismas `SCHEMA_STATEMENTS` y se compara con el catálogo de `public`: tablas, columnas (tipo y nulabilidad), índices y claves primarias, únicas y foráneas. Si falta algo, se aborta con un diagnóstico accionable y sin registrar nada. No se comparan expresiones de índices ni textos de `CHECK` (limitación conocida).
+* **Atomicidad.** La comprobación, la creación del esquema y la escritura de la línea base ocurren en una única transacción (PostgreSQL y PGlite admiten DDL transaccional). Un fallo no deja esquema parcial ni línea base, y la siguiente ejecución se recupera.
+* **Concurrencia.** `bun run db:migrate` toma un bloqueo asesor de sesión (`hashtext('procomun:drizzle-migrations')`) que cubre la detección, la línea base y la migración; dos procesos concurrentes inicializan una sola vez.
+* **Consistencia con el arranque.** Una regresión recorre el journal y comprueba que cada tabla y columna que dejan las migraciones existe en `SCHEMA_STATEMENTS`. Encontró que `api_access_logs` faltaba en el arranque y se ha añadido.
+
+### Consecuencias
+* Un esquema antiguo o incompleto nunca recibe una línea base actual: se rechaza con los objetos que faltan.
+* Regresiones: `migrate.unit.test.ts` (PGlite, CI) y `migrate-cli.integration.test.ts` (PostgreSQL 17 real, dos conexiones, CLI concurrente).
