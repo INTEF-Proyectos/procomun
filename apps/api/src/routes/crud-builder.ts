@@ -240,7 +240,7 @@ export function buildCrudRoutes<TEntity>(
 		const create = config.create;
 		const handler = async (c: Context<AuthEnv>) => {
 			const user = getCurrentUser(c);
-			const body = await c.req.json();
+			const body = await c.req.json<Record<string, unknown>>();
 			if (config.validateCreate) {
 				const v = config.validateCreate(body);
 				if (!v.valid)
@@ -289,7 +289,7 @@ export function buildCrudRoutes<TEntity>(
 			if (config.canManage && !config.canManage(user, entity)) {
 				return c.json({ error: "Permisos insuficientes" }, 403);
 			}
-			const body = await c.req.json();
+			const body = await c.req.json<Record<string, unknown>>();
 			const forbidden = config.forbiddenUpdate?.(entity, body, user);
 			if (forbidden) return c.json({ error: forbidden }, 403);
 			if (config.validateUpdate) {

@@ -21,7 +21,7 @@ devRoutes.use("*", requireAuth);
 devRoutes.use("*", requireRole("admin"));
 
 devRoutes.post("/seed-resources", async (c) => {
-	const body = await c.req.json();
+	const body = await c.req.json<Record<string, unknown>>();
 	const count = Number(body.count ?? 10);
 	const clean = body.clean === true;
 
