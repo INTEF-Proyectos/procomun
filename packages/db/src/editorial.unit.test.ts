@@ -6,6 +6,7 @@ import {
 	MAX_REVIEW_REASON_LENGTH,
 	transitionReasonRequirement,
 	transitionRequiresReviewChecklist,
+	validateOptionalReviewReason,
 	validateReviewChecklist,
 	validateReviewComment,
 	validateReviewReason,
@@ -96,11 +97,14 @@ describe("validateEditorialTransition", () => {
 });
 
 describe("requisitos de cada transición", () => {
-	test("motivo obligatorio al pedir correcciones y al rechazar", () => {
+	test("motivo obligatorio al pedir correcciones, rechazar y archivar", () => {
 		expect(transitionReasonRequirement("review", "changes_requested")).toBe(
 			"required",
 		);
 		expect(transitionReasonRequirement("review", "rejected")).toBe("required");
+		expect(transitionReasonRequirement("published", "archived")).toBe(
+			"required",
+		);
 		expect(transitionReasonRequirement("draft", "review")).toBe("none");
 		expect(transitionReasonRequirement("review", "draft")).toBe("optional");
 	});
@@ -119,6 +123,19 @@ describe("requisitos de cada transición", () => {
 		expect(
 			validateReviewReason("Falta la licencia de las imágenes").valid,
 		).toBe(true);
+	});
+
+	test("validateOptionalReviewReason: vacío vale, pero el texto largo no", () => {
+		expect(validateOptionalReviewReason(undefined).valid).toBe(true);
+		expect(validateOptionalReviewReason(null).valid).toBe(true);
+		expect(validateOptionalReviewReason("   ").valid).toBe(true);
+		expect(validateOptionalReviewReason("Motivo breve").valid).toBe(true);
+		expect(validateOptionalReviewReason(42).valid).toBe(false);
+		const tooLong = validateOptionalReviewReason(
+			"x".repeat(MAX_REVIEW_REASON_LENGTH + 1),
+		);
+		expect(tooLong.valid).toBe(false);
+		expect(tooLong.errors[0]?.field).toBe("reason");
 	});
 
 	test("validateReviewChecklist exige los tres criterios marcados", () => {

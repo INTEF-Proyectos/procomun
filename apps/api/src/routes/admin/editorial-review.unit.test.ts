@@ -120,6 +120,22 @@ describe("PATCH /api/admin/resources/:id/status — revisión del author (#496)"
 		expect((await storedResource(id)).editorialStatus).toBe("review");
 	});
 
+	test("retirar con un motivo demasiado largo responde 400, no 500", async () => {
+		const author = await appFor("author");
+		const id = await createComplete(author);
+		await changeStatus(author, id, { status: "review" });
+
+		const res = await changeStatus(author, id, {
+			status: "draft",
+			reason: "x".repeat(5001),
+		});
+
+		expect(res.status).toBe(400);
+		const body = (await res.json()) as { details: { field: string }[] };
+		expect(body.details[0]?.field).toBe("reason");
+		expect((await storedResource(id)).editorialStatus).toBe("review");
+	});
+
 	test("aprobar exige la lista de comprobación y pone el sello", async () => {
 		const author = await appFor("author");
 		const id = await createComplete(author);

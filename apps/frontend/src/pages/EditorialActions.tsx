@@ -86,6 +86,8 @@ const EDITORIAL_ACTIONS: Record<string, EditorialAction[]> = {
 			label: "Archivar",
 			icon: "archive",
 			cssClass: "edit-wf-btn-outline",
+			// RF-2: archivar pide motivo al servidor.
+			reason: true,
 		},
 	],
 	archived: [

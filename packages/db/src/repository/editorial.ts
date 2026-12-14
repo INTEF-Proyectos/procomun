@@ -3,6 +3,7 @@ import {
 	editorialActionFor,
 	transitionReasonRequirement,
 	transitionRequiresReviewChecklist,
+	validateOptionalReviewReason,
 	validateReviewChecklist,
 	validateReviewReason,
 } from "../editorial.ts";
@@ -74,11 +75,15 @@ export async function applyEditorialTransition(
 		);
 		if (!transition.valid) throw new EditorialTransitionError(transition);
 
-		if (
-			transitionReasonRequirement(current.editorialStatus, input.toStatus) ===
-			"required"
-		) {
-			const reason = validateReviewReason(input.reason);
+		const reasonRequirement = transitionReasonRequirement(
+			current.editorialStatus,
+			input.toStatus,
+		);
+		if (reasonRequirement !== "none") {
+			const reason =
+				reasonRequirement === "required"
+					? validateReviewReason(input.reason)
+					: validateOptionalReviewReason(input.reason);
 			if (!reason.valid) throw new EditorialTransitionError(reason);
 		}
 

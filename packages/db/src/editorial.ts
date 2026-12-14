@@ -160,6 +160,38 @@ export function validateReviewReason(reason: unknown): ValidationResult {
 }
 
 /**
+ * Motivo de una transición que lo admite pero no lo exige (#496): vacío vale
+ * como sin motivo, y si viene texto se aplica el mismo límite que al
+ * obligatorio para no romper el CHECK de la migración 0045.
+ */
+export function validateOptionalReviewReason(
+	reason: unknown,
+): ValidationResult {
+	if (reason === undefined || reason === null) {
+		return { valid: true, errors: [] };
+	}
+	if (typeof reason !== "string") {
+		return {
+			valid: false,
+			errors: [{ field: "reason", message: "El motivo debe ser texto" }],
+		};
+	}
+	if (reason.trim().length === 0) return { valid: true, errors: [] };
+	if (reason.trim().length > MAX_REVIEW_REASON_LENGTH) {
+		return {
+			valid: false,
+			errors: [
+				{
+					field: "reason",
+					message: `El motivo no puede superar ${MAX_REVIEW_REASON_LENGTH} caracteres`,
+				},
+			],
+		};
+	}
+	return { valid: true, errors: [] };
+}
+
+/**
  * Lista de comprobación de la aprobación: metadatos (#408), licencia y
  * accesibilidad. Hay que marcarlo todo para publicar desde revisión.
  */

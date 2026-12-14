@@ -3,6 +3,7 @@ import {
 	canAccessReviewThread,
 	transitionReasonRequirement,
 	transitionRequiresReviewChecklist,
+	validateOptionalReviewReason,
 	validateReviewChecklist,
 	validateReviewComment,
 	validateReviewReason,
@@ -126,12 +127,18 @@ async function changeResourceStatus(
 		};
 	}
 
-	// #496: pedir correcciones o rechazar exige motivo.
-	if (
-		transitionReasonRequirement(existing.editorialStatus, input.status) ===
-		"required"
-	) {
-		const reason = validateReviewReason(input.reason);
+	// #496: pedir correcciones, rechazar o archivar exige motivo; retirar lo
+	// admite. El opcional también se acota para que el CHECK de la 0045 no
+	// acabe en un 500.
+	const reasonRequirement = transitionReasonRequirement(
+		existing.editorialStatus,
+		input.status,
+	);
+	if (reasonRequirement !== "none") {
+		const reason =
+			reasonRequirement === "required"
+				? validateReviewReason(input.reason)
+				: validateOptionalReviewReason(input.reason);
 		if (!reason.valid) {
 			return {
 				ok: false,

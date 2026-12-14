@@ -98,6 +98,8 @@ async function applyStatus(
 						},
 					}
 				: {}),
+			// RF-2: archivar exige motivo.
+			...(status === "archived" ? { reason: "Retirada del catálogo" } : {}),
 		}),
 	});
 	expect(change.status).toBe(200);
@@ -182,7 +184,10 @@ describe("Social — Valoraciones solo en publicados (#461)", () => {
 		await adminApp.request(`/api/admin/resources/${id}/status`, {
 			method: "PATCH",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ status: "archived" }),
+			body: JSON.stringify({
+				status: "archived",
+				reason: "Retirada del catálogo",
+			}),
 		});
 
 		expect((await rate(adminApp, slug, 1)).status).toBe(404);

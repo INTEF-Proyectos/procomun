@@ -102,6 +102,22 @@ describe("revisión editorial", () => {
 		);
 	});
 
+	test("retirar con un motivo demasiado largo no llega a la base de datos", async () => {
+		await submit();
+
+		await expect(
+			applyEditorialTransition(db, {
+				resourceId,
+				toStatus: "draft",
+				actor: author(),
+				reason: "x".repeat(5001),
+			}),
+		).rejects.toThrow(EditorialTransitionError);
+		expect((await getResourceById(db, resourceId))?.editorialStatus).toBe(
+			"review",
+		);
+	});
+
 	test("pedir correcciones exige motivo y lo guarda en el evento", async () => {
 		await submit();
 		await expect(
