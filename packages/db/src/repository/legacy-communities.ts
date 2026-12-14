@@ -521,11 +521,41 @@ function pendingList(
 	);
 }
 
+/** Otra importación simultánea creó la comunidad entre la lectura y la escritura. */
+class ConcurrentLegacyCommunityImport extends Error {}
+
 /**
  * Crea o actualiza una comunidad importada, en su propia transacción. Ver el
  * comentario del módulo para las reglas.
+ *
+ * Dos pasadas simultáneas de la misma comunidad leen `existing` a la vez y las
+ * dos entran por el camino de creación; el asesor las serializa, pero la
+ * segunda ya no puede insertar. Se reintenta: la siguiente pasada ve la
+ * comunidad creada y actualiza.
  */
 export async function importLegacyCommunity(
+	db: DrizzleDB,
+	community: MappedLegacyCommunity,
+	options: {
+		dryRun: boolean;
+		keywordIndex?: ReturnType<typeof keywordIndex>;
+	},
+): Promise<ImportLegacyCommunityResult> {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			return await importLegacyCommunityOnce(db, community, options);
+		} catch (error) {
+			if (
+				!(error instanceof ConcurrentLegacyCommunityImport) ||
+				attempt >= 2
+			) {
+				throw error;
+			}
+		}
+	}
+}
+
+async function importLegacyCommunityOnce(
 	db: DrizzleDB,
 	community: MappedLegacyCommunity,
 	options: {
@@ -617,6 +647,19 @@ export async function importLegacyCommunity(
 			// quedar inactivo. Con este bloqueo, la comprobación de abajo ya no
 			// puede quedar obsoleta.
 			await lockCommunityAdminGuard(tx);
+			// Otra importación pudo crear la comunidad mientras esta esperaba el
+			// asesor: se reintenta fuera, ya por el camino de actualización.
+			const [concurrent] = await tx
+				.select({ id: communities.id })
+				.from(communities)
+				.where(
+					and(
+						eq(communities.importSource, community.importSource),
+						eq(communities.externalId, community.externalId),
+					),
+				)
+				.for("update");
+			if (concurrent) throw new ConcurrentLegacyCommunityImport();
 			await revalidateAccounts(tx, plans);
 			const activeAdminTargets = [
 				...new Set(

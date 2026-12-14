@@ -392,5 +392,47 @@ describe.skipIf(!baseUrl)(
 			]);
 			expect((await getCommunity(id))?.status).toBe("draft");
 		}, 60_000);
+
+		test("dos importaciones simultáneas de la misma comunidad no chocan (#738)", async () => {
+			const uid = "84";
+			const account = `legacy-procomun:user:${uid}`;
+			const email = `${account.replace(/[^a-zA-Z0-9]/g, "")}@ejemplo.test`;
+			await newUser(account);
+			const community = mapped({
+				id: 905,
+				idElasticSearch: "EsSintetico905",
+				published: 1,
+				admins: { [uid]: email },
+			});
+
+			const [first, second] = await Promise.all([
+				importLegacyCommunity(db, community, { dryRun: false }),
+				importLegacyCommunity(db, community, { dryRun: false }),
+			]);
+			expect([first.outcome, second.outcome].sort()).toEqual([
+				"created",
+				"unchanged",
+			]);
+
+			const rows = await db
+				.select()
+				.from(schema.communities)
+				.where(eq(schema.communities.externalId, community.externalId));
+			expect(rows).toHaveLength(1);
+			expect(await memberRows(rows[0]?.id as string)).toEqual([
+				{ userId: account, role: "admin" },
+			]);
+			const relations = await db
+				.select()
+				.from(schema.communityLegacyRelations)
+				.where(
+					eq(
+						schema.communityLegacyRelations.communityId,
+						rows[0]?.id as string,
+					),
+				);
+			expect(relations).toHaveLength(1);
+			expect(relations[0]).toMatchObject({ status: "applied" });
+		}, 60_000);
 	},
 );
