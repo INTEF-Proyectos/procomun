@@ -451,15 +451,20 @@ export class HttpApiClient implements ApiClient {
 		}
 	}
 
-	async signInOidc(): Promise<SignInResult> {
+	async signInOidc(returnPath?: string): Promise<SignInResult> {
 		// Desde Better Auth 1.7 el proveedor genérico usa el flujo social: no
 		// existe /sign-in/oauth2 y la vuelta llega a /api/auth/callback/oidc
 		// (#527, ADR-0007).
+		// Solo rutas internas: el destino vuelve del parámetro `volver`.
+		const callbackURL =
+			returnPath?.startsWith("/") && !returnPath.startsWith("//")
+				? returnPath
+				: "/admin";
 		const res = await fetch("/api/auth/sign-in/social", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			credentials: "include",
-			body: JSON.stringify({ provider: "oidc", callbackURL: "/admin" }),
+			body: JSON.stringify({ provider: "oidc", callbackURL }),
 			redirect: "manual",
 		});
 		const location = res.headers.get("location");
