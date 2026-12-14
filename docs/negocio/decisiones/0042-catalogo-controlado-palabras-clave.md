@@ -104,3 +104,15 @@ Cubre el apartado 5 de #384, en el PR apilado sobre #397.
 * Los términos que pasan a ser áreas de conocimiento (#448, ADR-0045) se retiran con `tags.retired_at`: no salen en la búsqueda del catálogo ni se pueden añadir a un recurso, y los recursos que ya los tienen los conservan al volver a guardar.
 * Un término retirado sigue ocupando su denominación: dar de alta otro igual devuelve el existente como duplicado.
 * La retirada se hace con `catalog:area-keywords`, en seco por defecto.
+
+## Actualización 2026-12-14 — gestión del catálogo (#721)
+
+Cubre la pantalla de gestión que quedaba pendiente en las consecuencias de esta ADR. Sin migración: usa `tags.retired_at` (`0014`) y `tag_aliases` (`0011`).
+
+* **Pantalla y API.** Sección «Palabras clave» en Administrar. `GET /api/admin/keywords` lista el catálogo con alias, recursos, colecciones, sinónimos y estado, incluidas las retiradas. `PATCH /api/admin/keywords/:id` edita denominación, alias o estado; `POST /api/admin/keywords/merge` fusiona; `DELETE /api/admin/keywords/:id` borra.
+* **Permisos (apartado 8 de #384).** Consultar y dar de alta es curator+; modificar, fusionar, retirar y borrar entradas existentes es admin. La ruta lo comprueba además del gate del router.
+* **Renombrar.** Conserva el id, el slug y las asociaciones (los enlaces existentes usan el slug). Los alias se sustituyen por la lista enviada, normalizados y sin repetidos; un alias igual a la denominación se descarta.
+* **Fusionar.** Es la forma de «borrar» un término en uso: mueve recursos, colecciones y alias al destino y deja el origen como sinónimo, fuera del autocompletado. `mergeTags` mueve también los alias, que antes se quedaban apuntando a la fila oculta.
+* **Retirar.** Deja de ofrecerse y conserva las asociaciones. Reactivar no se permite si ya hay un área de conocimiento activa con la misma denominación (#448); el resto sí se puede reactivar.
+* **Borrar.** Solo cuando no hay recursos, colecciones ni sinónimos apuntándole. Si está en uso, la API responde 409 y la pantalla ofrece fusionar o retirar.
+* **Etiquetas.** El panel genérico de etiquetas ya no renombra ni borra términos del catálogo: todo pasa por esta gestión para no perder el historial.

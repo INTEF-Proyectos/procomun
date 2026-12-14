@@ -1,9 +1,11 @@
 import type {
+	AdminCatalogKeyword,
 	ApiClient,
 	ApiTokenRecord,
 	ApiTokenStats,
 	AppConfig,
 	CatalogKeyword,
+	CatalogKeywordUpdate,
 	CollectionDetailRecord,
 	CollectionRecord,
 	CollectionResourceRecord,
@@ -147,6 +149,51 @@ export class HttpApiClient implements ApiClient {
 		return res.status === 201
 			? { status: 201, keyword: body as CatalogKeyword }
 			: { status: res.status, error: body.error, keyword: body.keyword };
+	}
+
+	async listAdminCatalogKeywords(): Promise<AdminCatalogKeyword[]> {
+		const res = await fetch("/api/admin/keywords", {
+			credentials: "include",
+		});
+		if (!res.ok) throw await res.json().catch(() => ({}));
+		const body = await res.json();
+		return Array.isArray(body.data) ? body.data : [];
+	}
+
+	async updateAdminCatalogKeyword(
+		id: string,
+		input: CatalogKeywordUpdate,
+	): Promise<AdminCatalogKeyword> {
+		const res = await fetch(`/api/admin/keywords/${encodeURIComponent(id)}`, {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify(input),
+		});
+		if (!res.ok) throw await res.json().catch(() => ({}));
+		return res.json();
+	}
+
+	async mergeAdminCatalogKeywords(
+		sourceId: string,
+		targetId: string,
+	): Promise<{ target: AdminCatalogKeyword; reassigned: number }> {
+		const res = await fetch("/api/admin/keywords/merge", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify({ sourceId, targetId }),
+		});
+		if (!res.ok) throw await res.json().catch(() => ({}));
+		return res.json();
+	}
+
+	async deleteAdminCatalogKeyword(id: string): Promise<void> {
+		const res = await fetch(`/api/admin/keywords/${encodeURIComponent(id)}`, {
+			method: "DELETE",
+			credentials: "include",
+		});
+		if (!res.ok) throw await res.json().catch(() => ({}));
 	}
 
 	async getPublicAuthor(

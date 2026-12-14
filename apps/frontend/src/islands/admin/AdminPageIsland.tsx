@@ -6,6 +6,7 @@ import { AdminApiTokensSection } from "./AdminApiTokensSection.tsx";
 import { AdminCategoriesSection } from "./AdminCategoriesSection.tsx";
 import { AdminCollectionsSection } from "./AdminCollectionsSection.tsx";
 import { AdminDashboardSection } from "./AdminDashboardSection.tsx";
+import { AdminKeywordsSection } from "./AdminKeywordsSection.tsx";
 import { AdminKnowledgeAreasSection } from "./AdminKnowledgeAreasSection.tsx";
 import { AdminReportsSection } from "./AdminReportsSection.tsx";
 import { AdminResourcesSection } from "./AdminResourcesSection.tsx";
@@ -21,6 +22,7 @@ export type AdminSection =
 	| "collections"
 	| "categories"
 	| "knowledge-areas"
+	| "keywords"
 	| "tags"
 	| "reports"
 	| "users"
@@ -115,6 +117,7 @@ export function AdminPageIsland() {
 				{section === "knowledge-areas" && canManageCategories && (
 					<AdminKnowledgeAreasSection />
 				)}
+				{section === "keywords" && canManageTags && <AdminKeywordsSection />}
 				{section === "tags" && canManageTags && <AdminTagsSection />}
 				{section === "reports" && userLevel >= ROLE_LEVELS.curator && (
 					<AdminReportsSection />

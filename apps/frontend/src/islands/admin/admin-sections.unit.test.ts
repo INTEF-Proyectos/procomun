@@ -23,6 +23,9 @@ describe("resolveAdminSection (DEF-021)", () => {
 		expect(resolveAdminSection("knowledge-areas", ROLE_LEVELS.curator)).toBe(
 			"knowledge-areas",
 		);
+		expect(resolveAdminSection("keywords", ROLE_LEVELS.curator)).toBe(
+			"keywords",
+		);
 	});
 
 	test("api-tokens solo es accesible para admin", () => {
@@ -46,6 +49,7 @@ describe("resolveAdminSection (DEF-021)", () => {
 		expect(SECTION_MIN_ROLE.users).toBe(ROLE_LEVELS.admin);
 		expect(SECTION_MIN_ROLE["api-tokens"]).toBe(ROLE_LEVELS.admin);
 		expect(SECTION_MIN_ROLE.dashboard).toBe(ROLE_LEVELS.curator);
+		expect(SECTION_MIN_ROLE.keywords).toBe(ROLE_LEVELS.curator);
 		expect(SECTION_MIN_ROLE.tags).toBe(ROLE_LEVELS.curator);
 	});
 });

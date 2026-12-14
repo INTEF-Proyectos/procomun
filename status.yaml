@@ -65,6 +65,20 @@ blocking_adrs:
     notes: "Todavía no documentada. ADR pendiente de formalización."
 
 tasks:
+  T-2026-12-14-08203780:
+    date: 2026-12-14
+    agent: "frontend-ux-accesibilidad + backend-api-servicios + metadatos-y-curacion + qa-validacion"
+    task: "Pantalla de gestión del catálogo de palabras clave (#721)"
+    status: In Progress
+    related: ["#721", "#384", "#448", "#655", "ADR-0042", "ADR-0045"]
+    notes: >
+      Sección «Palabras clave» en Administrar: curator la consulta; admin edita
+      denominación y alias, fusiona, retira/reactiva y borra. Renombrar conserva
+      id, slug y asociaciones; fusionar mueve recursos, colecciones y alias;
+      borrar solo si no quedan asociaciones ni sinónimos; retirar conserva el
+      historial y no se reactiva un término que ya es área (#448). El panel de
+      etiquetas deja de renombrar o borrar términos del catálogo. Sin migración:
+      usa tags.retired_at (0014) y tag_aliases (0011).
 
   T-2026-10-21-07530473:
     date: 2026-10-21

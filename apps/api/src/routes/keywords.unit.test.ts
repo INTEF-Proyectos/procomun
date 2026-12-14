@@ -214,4 +214,121 @@ describe("Catálogo de palabras clave (#384)", () => {
 		const neighbour = signals.find((row) => row.id === other.id);
 		expect(Number(neighbour?.shared_keywords)).toBe(1);
 	});
+
+	test("la gestión lista, edita, fusiona y borra sin perder asociaciones (#721)", async () => {
+		const marker = crypto.randomUUID().slice(0, 8);
+		const created = await send(admin, "POST", "/api/admin/keywords", {
+			label: `Gestión ${marker}`,
+			aliases: [`alias ${marker}`],
+			confirm: true,
+		});
+		expect(created.status).toBe(201);
+		const keyword = await created.json();
+		const target = await (
+			await send(admin, "POST", "/api/admin/keywords", {
+				label: `Destino ${marker}`,
+				confirm: true,
+			})
+		).json();
+
+		const resource = await send(admin, "POST", "/api/admin/resources", {
+			...resourceBody,
+			title: `Recurso de gestión ${marker}`,
+			keywordIds: [keyword.id],
+		});
+		expect(resource.status).toBe(201);
+		const { id: resourceId } = await resource.json();
+
+		const list = await admin.request("/api/admin/keywords");
+		expect(list.status).toBe(200);
+		const listed = (await list.json()).data.find(
+			(item: { id: string }) => item.id === keyword.id,
+		);
+		expect(listed).toMatchObject({
+			resources: 1,
+			retired: false,
+			aliases: [`alias ${marker}`],
+		});
+
+		const forbidden = await send(
+			curator,
+			"PATCH",
+			`/api/admin/keywords/${keyword.id}`,
+			{ label: "No permitido" },
+		);
+		expect(forbidden.status).toBe(403);
+
+		const renamed = await send(
+			admin,
+			"PATCH",
+			`/api/admin/keywords/${keyword.id}`,
+			{
+				label: `Gestión renombrada ${marker}`,
+				aliases: [`otro alias ${marker}`],
+			},
+		);
+		expect(renamed.status).toBe(200);
+		expect(await renamed.json()).toMatchObject({
+			id: keyword.id,
+			label: `Gestión renombrada ${marker}`,
+			aliases: [`otro alias ${marker}`],
+		});
+
+		const duplicate = await send(
+			admin,
+			"PATCH",
+			`/api/admin/keywords/${keyword.id}`,
+			{ label: target.label },
+		);
+		expect(duplicate.status).toBe(409);
+
+		const retired = await send(
+			admin,
+			"PATCH",
+			`/api/admin/keywords/${keyword.id}`,
+			{ retired: true },
+		);
+		expect((await retired.json()).retired).toBe(true);
+		const detail = await (
+			await admin.request(`/api/admin/resources/${resourceId}`)
+		).json();
+		expect(
+			detail.catalogKeywords.map((item: { id: string }) => item.id),
+		).toEqual([keyword.id]);
+
+		const merged = await send(admin, "POST", "/api/admin/keywords/merge", {
+			sourceId: keyword.id,
+			targetId: target.id,
+		});
+		expect(merged.status).toBe(200);
+		expect((await merged.json()).target.id).toBe(target.id);
+		const afterMerge = await (
+			await admin.request(`/api/admin/resources/${resourceId}`)
+		).json();
+		expect(
+			afterMerge.catalogKeywords.map((item: { id: string }) => item.id),
+		).toEqual([target.id]);
+
+		const inUse = await admin.request(`/api/admin/keywords/${target.id}`, {
+			method: "DELETE",
+		});
+		expect(inUse.status).toBe(409);
+		expect((await inUse.json()).error).toContain("en uso");
+
+		const unused = await send(admin, "POST", "/api/admin/keywords", {
+			label: `Borrable ${marker}`,
+			confirm: true,
+		});
+		const unusedKeyword = await unused.json();
+		const deleted = await admin.request(
+			`/api/admin/keywords/${unusedKeyword.id}`,
+			{ method: "DELETE" },
+		);
+		expect(deleted.status).toBe(200);
+		const missing = await admin.request(
+			`/api/admin/keywords/${unusedKeyword.id}`,
+			{ method: "DELETE" },
+		);
+		expect(missing.status).toBe(404);
+	});
 });

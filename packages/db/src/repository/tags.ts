@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { collectionKeywords } from "../schema/collections.ts";
 import { resources } from "../schema/resources.ts";
-import { resourceTags, tags } from "../schema/tags.ts";
+import { resourceTags, tagAliases, tags } from "../schema/tags.ts";
 import {
 	findSimilarTags,
 	normalizeTagLabel,
@@ -525,6 +525,27 @@ async function mergeTagAssignments(
 		await db
 			.delete(collectionKeywords)
 			.where(eq(collectionKeywords.tagId, sourceId));
+	}
+
+	// Los alias de búsqueda siguen al término canónico: si se quedaran en el
+	// sinónimo, dejarían de encontrar nada al ocultarse su fila (ADR-0042).
+	const aliases = await db
+		.select({ alias: tagAliases.alias, normalized: tagAliases.normalized })
+		.from(tagAliases)
+		.where(eq(tagAliases.tagId, sourceId));
+	if (aliases.length > 0) {
+		await db
+			.insert(tagAliases)
+			.values(
+				aliases.map(({ alias, normalized }) => ({
+					id: `${targetId}:${normalized}`,
+					tagId: targetId,
+					alias,
+					normalized,
+				})),
+			)
+			.onConflictDoNothing();
+		await db.delete(tagAliases).where(eq(tagAliases.tagId, sourceId));
 	}
 
 	await db
