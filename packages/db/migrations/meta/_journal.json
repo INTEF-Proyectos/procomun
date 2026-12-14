@@ -215,6 +215,13 @@
 		{
 			"idx": 30,
 			"version": "7",
+			"when": 1795000000000,
+			"tag": "0041_community_legacy_relations",
+			"breakpoints": true
+		},
+		{
+			"idx": 31,
+			"version": "7",
 			"when": 1795100000000,
 			"tag": "0042_legacy_area_reviews",
 			"breakpoints": true

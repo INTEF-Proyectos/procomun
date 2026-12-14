@@ -1959,3 +1959,138 @@ describe("0040_communities (#493, ADR-0050)", () => {
 		}
 	});
 });
+
+describe("0041_community_legacy_relations (#495, ADR-0050)", () => {
+	async function readLegacyRelationsMigration() {
+		return readFile(
+			path.join(migrationsDir, "0041_community_legacy_relations.sql"),
+			"utf8",
+		);
+	}
+
+	test("contiene las mismas sentencias que COMMUNITY_LEGACY_SCHEMA de setup.ts", async () => {
+		const migration = await readLegacyRelationsMigration();
+		const { COMMUNITY_LEGACY_SCHEMA } = await import("./setup.ts");
+		const statements = migration
+			.split("\n")
+			.filter((line) => !line.startsWith("-- "))
+			.join("\n")
+			.split("--> statement-breakpoint")
+			.map((statement) => statement.trim().replace(/;$/, ""));
+		expect(statements).toEqual(COMMUNITY_LEGACY_SCHEMA);
+		expect(SCHEMA_STATEMENTS).toEqual(
+			expect.arrayContaining(COMMUNITY_LEGACY_SCHEMA),
+		);
+	});
+
+	test("se puede aplicar dos veces, una sola relación por clave y una sola resolución vigente", async () => {
+		const communities = await readFile(
+			path.join(migrationsDir, "0040_communities.sql"),
+			"utf8",
+		);
+		const migration = await readLegacyRelationsMigration();
+		const db = new PGlite();
+		try {
+			await db.exec(`
+				CREATE TABLE "user" (id TEXT PRIMARY KEY);
+				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				CREATE TABLE tags (id TEXT PRIMARY KEY);
+				CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
+				INSERT INTO "user" VALUES ('a'), ('admin');
+			`);
+			await db.exec(communities);
+			await db.exec(migration);
+			await db.exec(migration);
+			await db.exec(`
+				INSERT INTO communities (id, slug, title, description) VALUES ('c1', 'c1', 'T', 'D');
+				INSERT INTO community_legacy_relations (id, community_id, kind, legacy_id, status, reason)
+					VALUES ('r1', 'c1', 'admin', 'legacy-procomun:user:1', 'pending', 'identity_conflict');
+				INSERT INTO community_legacy_resolutions (id, community_id, kind, legacy_id, user_id, resolved_by)
+					VALUES ('s1', 'c1', 'admin', 'legacy-procomun:user:1', 'a', 'admin');
+			`);
+			for (const invalid of [
+				"INSERT INTO community_legacy_relations (id, community_id, kind, legacy_id, status) VALUES ('r2', 'c1', 'admin', 'legacy-procomun:user:1', 'pending')",
+				"INSERT INTO community_legacy_relations (id, community_id, kind, legacy_id, status) VALUES ('r3', 'c1', 'owner', 'x', 'pending')",
+				"INSERT INTO community_legacy_relations (id, community_id, kind, legacy_id, status) VALUES ('r4', 'c1', 'ode', '1', 'done')",
+				"INSERT INTO community_legacy_resolutions (id, community_id, kind, legacy_id, user_id) VALUES ('s2', 'c1', 'admin', 'legacy-procomun:user:1', 'a')",
+				"INSERT INTO community_legacy_resolutions (id, community_id, kind, legacy_id, user_id) VALUES ('s3', 'c1', 'ode', '1', 'a')",
+				// La nota nunca guarda un correo (R-7).
+				"INSERT INTO community_legacy_resolutions (id, community_id, kind, legacy_id, user_id, note) VALUES ('s4', 'c1', 'member', 'legacy-procomun:user:2', 'a', 'era x@ejemplo.es')",
+			]) {
+				await expect(db.exec(invalid)).rejects.toThrow();
+			}
+			// Revocada la vigente, se puede registrar otra.
+			await db.exec(`
+				UPDATE community_legacy_resolutions SET revoked_at = NOW() WHERE id = 's1';
+				INSERT INTO community_legacy_resolutions (id, community_id, kind, legacy_id, user_id)
+					VALUES ('s5', 'c1', 'admin', 'legacy-procomun:user:1', 'a');
+			`);
+			// Borrar la cuenta confirmada borra sus resoluciones: no valen para
+			// otra cuenta que reciba después el mismo ID.
+			await db.exec(`DELETE FROM "user" WHERE id = 'a'`);
+			const { rows } = await db.query<{ count: number }>(
+				"SELECT count(*)::int AS count FROM community_legacy_resolutions",
+			);
+			expect(rows[0]?.count).toBe(0);
+		} finally {
+			await db.close();
+		}
+	});
+});
+
+describe("orden de las migraciones 0041 y 0042", () => {
+	test("Drizzle añade las relaciones de comunidades y las revisiones de áreas después de la 0040", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ idx: number; tag: string; when: number }> };
+		const previous = journal.entries.find(
+			({ tag }) => tag === "0040_communities",
+		);
+		if (!previous) throw new Error("Falta la migración 0040 en el journal");
+		const next = journal.entries.slice(
+			journal.entries.indexOf(previous) + 1,
+			journal.entries.indexOf(previous) + 3,
+		);
+		expect(next.map(({ idx, tag }) => ({ idx, tag }))).toEqual([
+			{ idx: previous.idx + 1, tag: "0041_community_legacy_relations" },
+			{ idx: previous.idx + 2, tag: "0042_legacy_area_reviews" },
+		]);
+
+		const db = new PGlite();
+		try {
+			await db.exec(`
+				CREATE TABLE "user" (id TEXT PRIMARY KEY);
+				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				CREATE TABLE tags (id TEXT PRIMARY KEY);
+				CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
+				CREATE SCHEMA drizzle;
+				CREATE TABLE drizzle.__drizzle_migrations (
+					id SERIAL PRIMARY KEY, hash TEXT NOT NULL, created_at BIGINT
+				);
+			`);
+			await db.exec(
+				await readFile(path.join(migrationsDir, `${previous.tag}.sql`), "utf8"),
+			);
+			await db.query(
+				"INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)",
+				[previous.tag, previous.when],
+			);
+
+			await migrateThrough(db, "0042_legacy_area_reviews");
+			const applied = await db.query<{ timestamp: string }>(
+				"SELECT created_at::text AS timestamp FROM drizzle.__drizzle_migrations ORDER BY id",
+			);
+			expect(applied.rows.map(({ timestamp }) => timestamp)).toEqual(
+				[previous, ...next].map(({ when }) => String(when)),
+			);
+			expect(
+				(await db.query("SELECT id FROM community_legacy_relations")).rows,
+			).toEqual([]);
+			expect(
+				(await db.query("SELECT resource_id FROM legacy_area_reviews")).rows,
+			).toEqual([]);
+		} finally {
+			await db.close();
+		}
+	});
+});
