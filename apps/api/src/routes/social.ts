@@ -351,7 +351,7 @@ socialRoutes.patch("/users/me/profile", requireAuth, async (c) => {
 		role: currentUser.role ?? "reader",
 	});
 
-	const body = await c.req.json().catch(() => null);
+	const body = await c.req.json<Record<string, unknown>>().catch(() => null);
 	if (!body || typeof body !== "object" || Array.isArray(body)) {
 		return c.json({ error: "Cuerpo de la petición inválido" }, 400);
 	}

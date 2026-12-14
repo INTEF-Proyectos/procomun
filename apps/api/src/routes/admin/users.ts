@@ -57,7 +57,7 @@ userRoutes.post("/", async (c) => {
 		return c.json({ error: "Permisos insuficientes" }, 403);
 	}
 
-	const body = await c.req.json().catch(() => null);
+	const body = await c.req.json<Record<string, unknown>>().catch(() => null);
 	if (!body || typeof body !== "object") {
 		return c.json({ error: "Cuerpo de la petición inválido" }, 400);
 	}
@@ -141,7 +141,7 @@ userRoutes.patch("/:id", async (c) => {
 	const existing = await repo.getUserById(getDb().db, id);
 	if (!existing) return c.json({ error: "Usuario no encontrado" }, 404);
 
-	const body = await c.req.json().catch(() => null);
+	const body = await c.req.json<Record<string, unknown>>().catch(() => null);
 	if (!body || typeof body !== "object" || Array.isArray(body)) {
 		return c.json({ error: "Cuerpo de la petición inválido" }, 400);
 	}
