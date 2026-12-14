@@ -29,6 +29,7 @@ import { ResourceGrid } from "../../ui/ResourceGrid.tsx";
 import { Skeleton } from "../../ui/Skeleton.tsx";
 import { Tabs } from "../../ui/Tabs.tsx";
 import { UserAvatar } from "../../ui/UserAvatar.tsx";
+import { MyCommunitiesTab } from "../communities/MyCommunitiesTab.tsx";
 import { CollectionsCrudIsland } from "../crud/CollectionsCrudIsland.tsx";
 import { AccountTab } from "./AccountTab.tsx";
 import { ApiKeysTab } from "./ApiKeysTab.tsx";
@@ -121,6 +122,7 @@ export const PROFILE_TABS: readonly string[] = [
 	"resources",
 	"collections",
 	"favorites",
+	"communities",
 	"ratings",
 	"activity",
 	"api-keys",
@@ -766,6 +768,13 @@ export function PublicDashboardIsland() {
 					badgeConfig={badgeConfig}
 				/>
 			),
+		},
+		{
+			// #493 F2: para todas las cuentas; cualquiera puede pertenecer.
+			id: "communities",
+			label: m.community_my_communities(),
+			icon: "groups",
+			content: <MyCommunitiesTab />,
 		},
 		{
 			id: "ratings",
