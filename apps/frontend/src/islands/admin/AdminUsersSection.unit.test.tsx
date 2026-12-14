@@ -6,6 +6,7 @@ import type {
 	UserResourceRecord,
 } from "../../lib/api-client.ts";
 import {
+	createLatestRequestGuard,
 	UserDetailContent,
 	type UserDetailData,
 	userStatusQuery,
@@ -54,6 +55,17 @@ describe("ficha de usuario del panel (#719)", () => {
 		expect(userStatusQuery("")).toBeUndefined();
 		expect(userStatusQuery("active")).toBe("active");
 		expect(userStatusQuery("blocked")).toBe("blocked");
+	});
+
+	test("solo la última petición del listado puede pintar su respuesta", () => {
+		const guard = createLatestRequestGuard();
+		const first = guard.begin();
+		expect(guard.isLatest(first)).toBe(true);
+
+		// Mientras la primera sigue en vuelo, un filtro nuevo lanza la segunda.
+		const second = guard.begin();
+		expect(guard.isLatest(first)).toBe(false);
+		expect(guard.isLatest(second)).toBe(true);
 	});
 
 	test("la ficha muestra el último acceso autenticado", () => {

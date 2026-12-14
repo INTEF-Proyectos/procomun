@@ -48,6 +48,22 @@ export function userStatusQuery(
 	return filter === "" ? undefined : filter;
 }
 
+/**
+ * Última petición del listado (#719): los filtros se pueden cambiar antes de
+ * que responda la petición anterior y, sin esta guarda, la respuesta vieja
+ * pisa a la nueva y deja filas que no corresponden al filtro visible.
+ */
+export function createLatestRequestGuard() {
+	let latest = 0;
+	return {
+		begin: () => {
+			latest += 1;
+			return latest;
+		},
+		isLatest: (token: number) => token === latest,
+	};
+}
+
 function roleLabel(role: string): string {
 	return ROLE_OPTIONS.find((o) => o.value === role)?.label ?? role;
 }
@@ -573,6 +589,7 @@ export function AdminUsersSection() {
 		null,
 	);
 	const [detailUserId, setDetailUserId] = useState<string | null>(null);
+	const requestGuard = useRef(createLatestRequestGuard());
 
 	const loadUsers = useCallback(
 		async (
@@ -581,6 +598,7 @@ export function AdminUsersSection() {
 			nextRole: string,
 			nextStatus: UserStatusFilter,
 		) => {
+			const token = requestGuard.current.begin();
 			setLoading(true);
 			try {
 				const api = await getApiClient();
@@ -592,15 +610,18 @@ export function AdminUsersSection() {
 					offset: (nextPage - 1) * PAGE_SIZE,
 				});
 				startTransition(() => {
+					if (!requestGuard.current.isLatest(token)) return;
 					setRows(result.data);
 					setTotal(result.total);
 					setPage(nextPage);
 				});
 			} catch {
-				setRows([]);
-				setTotal(0);
+				if (requestGuard.current.isLatest(token)) {
+					setRows([]);
+					setTotal(0);
+				}
 			} finally {
-				setLoading(false);
+				if (requestGuard.current.isLatest(token)) setLoading(false);
 			}
 		},
 		[],
