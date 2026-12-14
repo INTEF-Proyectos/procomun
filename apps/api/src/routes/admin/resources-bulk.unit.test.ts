@@ -1,0 +1,321 @@
+import { describe, expect, test } from "bun:test";
+import * as repo from "@procomun/db/repository";
+import { resources as resourcesTable } from "@procomun/db/schema";
+import { eq } from "drizzle-orm";
+import { Hono } from "hono";
+import type { AuthEnv } from "../../auth/middleware.ts";
+import { getDb } from "../../db.ts";
+import { adminRoutes } from "./index.ts";
+
+// Filtros del listado y operaciones masivas del panel de recursos (#718).
+
+type App = Hono<AuthEnv>;
+
+async function sessionUser(role: string) {
+	const id = `${role}-${crypto.randomUUID()}`;
+	const user = { id, role, email: `${id}@local.invalid`, name: `User ${id}` };
+	await repo.ensureUser(getDb().db, user);
+	return user;
+}
+
+function appFor(user: {
+	id: string;
+	role: string;
+	email: string;
+	name: string;
+}): App {
+	const app = new Hono<AuthEnv>();
+	app.use("*", async (c, next) => {
+		c.set("user", user as AuthEnv["Variables"]["user"]);
+		c.set("session", { id: "s" } as AuthEnv["Variables"]["session"]);
+		await next();
+	});
+	app.route("/api/admin", adminRoutes);
+	return app;
+}
+
+let resourceCounter = 0;
+
+async function createResource(
+	createdBy: string,
+	partial: {
+		title?: string;
+		language?: string;
+		license?: string;
+		resourceType?: string;
+		editorialStatus?: string;
+		createdAt?: Date;
+	} = {},
+) {
+	resourceCounter += 1;
+	const title = partial.title ?? `Recurso ${resourceCounter}`;
+	const created = await repo.createResource(getDb().db, {
+		title,
+		description: "Descripción completa del recurso",
+		language: partial.language ?? "es",
+		license: partial.license ?? "cc-by",
+		resourceType: partial.resourceType ?? "documento",
+		author: "Autora de prueba",
+		createdBy,
+		editorialStatus: partial.editorialStatus ?? "draft",
+		knowledgeAreaIds: ["matematicas"],
+	});
+	if (partial.createdAt) {
+		await getDb()
+			.db.update(resourcesTable)
+			.set({ createdAt: partial.createdAt })
+			.where(eq(resourcesTable.id, created.id));
+	}
+	return created;
+}
+
+async function storedStatus(id: string) {
+	return (await repo.getResourceById(getDb().db, id))?.editorialStatus;
+}
+
+async function bulkStatus(
+	app: App,
+	body: Record<string, unknown>,
+): Promise<Response> {
+	return app.request("/api/admin/resources/bulk-status", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(body),
+	});
+}
+
+async function bulkDelete(
+	app: App,
+	body: Record<string, unknown>,
+): Promise<Response> {
+	return app.request("/api/admin/resources/bulk-delete", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(body),
+	});
+}
+
+const checklist = { metadata: true, license: true, accessibility: true };
+
+describe("GET /api/admin/resources — filtros del panel (#718)", () => {
+	test("pasa tipo, idioma, licencia, correo del autor y fecha de creación", async () => {
+		const admin = await sessionUser("admin");
+		const app = appFor(admin);
+		await createResource(admin.id, {
+			title: "Documento viejo",
+			resourceType: "documento",
+			language: "es",
+			license: "cc-by",
+			createdAt: new Date("2026-01-05T10:00:00.000Z"),
+		});
+		const target = await createResource(admin.id, {
+			title: "Vídeo reciente",
+			resourceType: "video",
+			language: "en",
+			license: "cc-by-sa",
+			createdAt: new Date("2026-04-10T10:00:00.000Z"),
+		});
+
+		const res = await app.request(
+			`/api/admin/resources?resourceType=video&language=en&license=cc-by-sa&authorEmail=${encodeURIComponent(admin.email.toUpperCase())}&createdFrom=2026-04-01&createdTo=2026-04-30`,
+		);
+
+		expect(res.status).toBe(200);
+		const body = (await res.json()) as {
+			data: { id: string }[];
+			total: number;
+		};
+		expect(body.total).toBe(1);
+		expect(body.data[0]?.id).toBe(target.id);
+	});
+});
+
+describe("POST /api/admin/resources/bulk-status (#718)", () => {
+	test("el curator publica varios recursos en revisión con la lista de comprobación", async () => {
+		const curator = await sessionUser("curator");
+		const first = await createResource(curator.id, {
+			editorialStatus: "review",
+		});
+		const second = await createResource(curator.id, {
+			editorialStatus: "review",
+		});
+		const app = appFor(curator);
+
+		const res = await bulkStatus(app, {
+			ids: [first.id, second.id],
+			status: "published",
+			checklist,
+		});
+
+		expect(res.status).toBe(200);
+		const body = (await res.json()) as {
+			results: { id: string; ok: boolean; status?: string }[];
+			succeeded: number;
+			failed: number;
+		};
+		expect(body.succeeded).toBe(2);
+		expect(body.failed).toBe(0);
+		expect(body.results.map((r) => r.ok)).toEqual([true, true]);
+		expect(await storedStatus(first.id)).toBe("published");
+		expect(await storedStatus(second.id)).toBe("published");
+	});
+
+	test("sin la lista de comprobación no publica desde revisión y lo dice por recurso", async () => {
+		const curator = await sessionUser("curator");
+		const res1 = await createResource(curator.id, {
+			editorialStatus: "review",
+		});
+		const app = appFor(curator);
+
+		const res = await bulkStatus(app, {
+			ids: [res1.id],
+			status: "published",
+		});
+
+		expect(res.status).toBe(200);
+		const body = (await res.json()) as {
+			results: { ok: boolean; error?: string }[];
+			succeeded: number;
+			failed: number;
+		};
+		expect(body.succeeded).toBe(0);
+		expect(body.failed).toBe(1);
+		expect(body.results[0]?.ok).toBe(false);
+		expect(body.results[0]?.error).toBe("Validación fallida");
+		expect(await storedStatus(res1.id)).toBe("review");
+	});
+
+	test("un author no publica su borrador: falla ese recurso y no cambia nada", async () => {
+		const author = await sessionUser("author");
+		const own = await createResource(author.id);
+		const app = appFor(author);
+
+		const res = await bulkStatus(app, {
+			ids: [own.id],
+			status: "published",
+		});
+
+		expect(res.status).toBe(200);
+		const body = (await res.json()) as {
+			results: { ok: boolean; error?: string }[];
+			failed: number;
+		};
+		expect(body.failed).toBe(1);
+		expect(body.results[0]?.error).toBe("Transición no permitida");
+		expect(await storedStatus(own.id)).toBe("draft");
+	});
+
+	test("no gestiona recursos ajenos aunque el rol pueda publicar", async () => {
+		const author = await sessionUser("author");
+		const otherAuthor = await sessionUser("author");
+		const foreign = await createResource(otherAuthor.id, {
+			editorialStatus: "review",
+		});
+		const app = appFor(author);
+
+		const res = await bulkStatus(app, {
+			ids: [foreign.id],
+			status: "published",
+			checklist,
+		});
+
+		const body = (await res.json()) as {
+			results: { ok: boolean; error?: string }[];
+			failed: number;
+		};
+		expect(body.failed).toBe(1);
+		expect(body.results[0]?.error).toBe("Permisos insuficientes");
+		expect(await storedStatus(foreign.id)).toBe("review");
+	});
+
+	test("mezcla éxitos y fallos sin abortar el lote", async () => {
+		const curator = await sessionUser("curator");
+		const ok = await createResource(curator.id, { editorialStatus: "review" });
+		const incomplete = await repo.createResource(getDb().db, {
+			title: "Sin descripción",
+			description: " ",
+			language: "es",
+			license: "cc-by",
+			resourceType: "documento",
+			createdBy: curator.id,
+			editorialStatus: "review",
+		});
+		const app = appFor(curator);
+
+		const res = await bulkStatus(app, {
+			ids: [ok.id, incomplete.id, "no-existe"],
+			status: "published",
+			checklist,
+		});
+
+		const body = (await res.json()) as {
+			results: { id: string; ok: boolean; error?: string }[];
+			succeeded: number;
+			failed: number;
+		};
+		expect(body.succeeded).toBe(1);
+		expect(body.failed).toBe(2);
+		expect(await storedStatus(ok.id)).toBe("published");
+		expect(await storedStatus(incomplete.id)).toBe("review");
+		expect(body.results.find((r) => r.id === "no-existe")?.error).toBe(
+			"Recurso no encontrado",
+		);
+	});
+
+	test("un estado no válido o un lote vacío responden 400", async () => {
+		const curator = await sessionUser("curator");
+		const app = appFor(curator);
+
+		expect(
+			(await bulkStatus(app, { ids: ["x"], status: "inventado" })).status,
+		).toBe(400);
+		expect(
+			(await bulkStatus(app, { ids: [], status: "published" })).status,
+		).toBe(400);
+		expect(
+			(await bulkStatus(app, { ids: "x", status: "published" })).status,
+		).toBe(400);
+	});
+});
+
+describe("POST /api/admin/resources/bulk-delete (#718)", () => {
+	test("borra en lote lo que el usuario gestiona y reporta lo que no", async () => {
+		const admin = await sessionUser("admin");
+		const own = await createResource(admin.id);
+		const other = await createResource(admin.id);
+		const app = appFor(admin);
+
+		const res = await bulkDelete(app, { ids: [own.id, other.id, "no-existe"] });
+
+		expect(res.status).toBe(200);
+		const body = (await res.json()) as {
+			results: { id: string; ok: boolean; error?: string }[];
+			succeeded: number;
+			failed: number;
+		};
+		expect(body.succeeded).toBe(2);
+		expect(body.failed).toBe(1);
+		expect(await repo.getResourceById(getDb().db, own.id)).toBeNull();
+		expect(await repo.getResourceById(getDb().db, other.id)).toBeNull();
+		expect(body.results.find((r) => r.id === "no-existe")?.error).toBe(
+			"Recurso no encontrado",
+		);
+	});
+
+	test("un author no borra recursos ajenos", async () => {
+		const author = await sessionUser("author");
+		const otherAuthor = await sessionUser("author");
+		const foreign = await createResource(otherAuthor.id);
+		const app = appFor(author);
+
+		const res = await bulkDelete(app, { ids: [foreign.id] });
+
+		const body = (await res.json()) as {
+			results: { ok: boolean; error?: string }[];
+			failed: number;
+		};
+		expect(body.failed).toBe(1);
+		expect(body.results[0]?.error).toBe("Permisos insuficientes");
+		expect(await repo.getResourceById(getDb().db, foreign.id)).not.toBeNull();
+	});
+});

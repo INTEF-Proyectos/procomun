@@ -11,8 +11,41 @@ import { getDb } from "../../db.ts";
 type GuardFailure = { response: Response };
 type GuardSuccess<T> = { data: T };
 
+/** Usuario de sesión tal como lo entrega `getCurrentUser`. */
+type SessionUser = {
+	id: string;
+	role?: string;
+	name?: string;
+	email?: string;
+};
+
 export async function parseJsonBodyOrNull<T>(c: Context<AuthEnv>) {
 	return (await c.req.json().catch(() => null)) as T | null;
+}
+
+/**
+ * Resultado de comprobar que el usuario puede gestionar un recurso, sin
+ * acoplarlo a una respuesta HTTP: lo comparten las rutas individuales y las
+ * operaciones masivas (#718).
+ */
+export type ManageableResource =
+	| { error: { message: string; status: 404 | 403 } }
+	| {
+			data: NonNullable<Awaited<ReturnType<typeof repo.getResourceById>>>;
+	  };
+
+export async function loadManageableResource(
+	user: SessionUser,
+	resourceId: string,
+): Promise<ManageableResource> {
+	const resource = await repo.getResourceById(getDb().db, resourceId);
+	if (!resource) {
+		return { error: { message: "Recurso no encontrado", status: 404 } };
+	}
+	if (!canManageResource(user, resource)) {
+		return { error: { message: "Permisos insuficientes", status: 403 } };
+	}
+	return { data: resource };
 }
 
 export async function requireManageableResource(
@@ -23,14 +56,13 @@ export async function requireManageableResource(
 	| GuardSuccess<NonNullable<Awaited<ReturnType<typeof repo.getResourceById>>>>
 > {
 	const user = getCurrentUser(c);
-	const resource = await repo.getResourceById(getDb().db, resourceId);
-	if (!resource) {
-		return { response: c.json({ error: "Recurso no encontrado" }, 404) };
+	const result = await loadManageableResource(user, resourceId);
+	if ("error" in result) {
+		return {
+			response: c.json({ error: result.error.message }, result.error.status),
+		};
 	}
-	if (!canManageResource(user, resource)) {
-		return { response: c.json({ error: "Permisos insuficientes" }, 403) };
-	}
-	return { data: resource };
+	return result;
 }
 
 export async function requireManageableCollection(

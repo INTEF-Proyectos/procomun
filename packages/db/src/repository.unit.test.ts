@@ -1258,3 +1258,129 @@ describe("legacy import repository (epic-004-migracion-legacy-procomun)", () => 
 		);
 	});
 });
+
+describe("listResources — filtros del panel de administración (#718)", () => {
+	let db: DrizzleDB;
+	let pglite: PGlite;
+
+	async function seedAdminFilters() {
+		await ensureUser(db, {
+			id: "author-ana",
+			email: "ana@example.org",
+			name: "Ana Autora",
+			role: "author",
+		});
+		await ensureUser(db, {
+			id: "author-luis",
+			email: "luis@otro.example",
+			name: "Luis Autor",
+			role: "author",
+		});
+		const base = {
+			description: "Descripción de prueba",
+			createdBy: "author-ana",
+		};
+		const doc = await createResource(db, {
+			...base,
+			title: "Documento en español",
+			language: "es",
+			license: "cc-by",
+			resourceType: "documento",
+		});
+		const video = await createResource(db, {
+			...base,
+			title: "Vídeo en inglés",
+			language: "en",
+			license: "cc-by-sa",
+			resourceType: "video",
+		});
+		const luisVideo = await createResource(db, {
+			title: "Vídeo de Luis",
+			description: "Otra descripción",
+			language: "es",
+			license: "cc-by",
+			resourceType: "video",
+			createdBy: "author-luis",
+		});
+		await db
+			.update(schema.resources)
+			.set({ createdAt: new Date("2026-01-10T12:00:00.000Z") })
+			.where(eq(schema.resources.id, doc.id));
+		await db
+			.update(schema.resources)
+			.set({ createdAt: new Date("2026-03-15T12:00:00.000Z") })
+			.where(eq(schema.resources.id, video.id));
+		await db
+			.update(schema.resources)
+			.set({ createdAt: new Date("2026-05-20T12:00:00.000Z") })
+			.where(eq(schema.resources.id, luisVideo.id));
+		return { doc, video, luisVideo };
+	}
+
+	beforeEach(async () => {
+		pglite = new PGlite();
+		await createTables(pglite);
+		db = drizzle(pglite, { schema });
+	});
+
+	afterEach(async () => {
+		await pglite.close();
+	});
+
+	test("filtra por correo del autor, parcial y sin distinguir mayúsculas", async () => {
+		await seedAdminFilters();
+
+		const result = await listResources(db, {
+			authorEmail: "ANA@EXAMPLE",
+			limit: 20,
+		});
+
+		expect(result.data.map((r) => r.title)).toEqual([
+			"Vídeo en inglés",
+			"Documento en español",
+		]);
+		expect(result.total).toBe(2);
+	});
+
+	test("filtra por rango de fecha de creación, ambos extremos inclusive", async () => {
+		await seedAdminFilters();
+
+		const result = await listResources(db, {
+			createdFrom: "2026-03-15",
+			createdTo: "2026-05-20",
+			limit: 20,
+		});
+
+		expect(result.data.map((r) => r.title).sort()).toEqual([
+			"Vídeo de Luis",
+			"Vídeo en inglés",
+		]);
+		expect(result.total).toBe(2);
+	});
+
+	test("una fecha inválida no filtra ni rompe el listado", async () => {
+		await seedAdminFilters();
+
+		const result = await listResources(db, {
+			createdFrom: "no-es-fecha",
+			createdTo: "2026-13-45",
+			limit: 20,
+		});
+
+		expect(result.total).toBe(3);
+	});
+
+	test("combina tipo, idioma y licencia con el resto de filtros", async () => {
+		await seedAdminFilters();
+
+		const result = await listResources(db, {
+			resourceType: "video",
+			language: "es",
+			license: "cc-by",
+			limit: 20,
+		});
+
+		expect(result.data.map((r) => r.title)).toEqual(["Vídeo de Luis"]);
+		expect(result.total).toBe(1);
+	});
+});

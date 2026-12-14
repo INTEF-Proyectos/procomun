@@ -6162,3 +6162,17 @@ tasks:
       (migración 0045). Sin validación de lo publicado (H2/H3), sin
       notificaciones y sin IA, según la decisión de @juanda del 2026-12-14.
       Anotada la adenda en ADR-0049 y en requirements, design y tasks.
+  T-2026-12-14-09494625:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion + documentacion-y-roadmap"
+    task: "Filtros y operaciones masivas de recursos en el panel (#718)"
+    status: In Progress
+    related: ["#718", "#655", "#496", "#729"]
+    notes: >
+      Listado del panel con filtros de tipo, idioma, licencia, correo del autor
+      y rango de fecha de creación (repositorio y API), columna Creado,
+      selección múltiple, publicar/despublicar por fila y en lote, y borrado
+      masivo. Las operaciones masivas reutilizan la misma función de cambio de
+      estado que la ruta individual (permisos, transición por rol, campos
+      obligatorios, motivo y lista de comprobación de #496) y reportan el
+      resultado por recurso. Sin migración nueva.

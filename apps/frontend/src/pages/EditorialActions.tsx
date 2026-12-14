@@ -1,12 +1,12 @@
 import {
 	REVIEW_CHECKLIST_ITEMS,
 	type ReviewChecklist,
-	type ReviewChecklistItem,
 	validateReviewChecklist,
 	validateReviewReason,
 } from "@procomun/db/editorial";
 import { canTransition } from "@procomun/db/validation";
 import { useState } from "react";
+import { REVIEW_CHECKLIST_LABELS } from "../islands/shared/review-checklist-labels.ts";
 
 /** Botón de cambio de estado editorial en la edición de un recurso. */
 export interface EditorialAction {
@@ -128,13 +128,6 @@ export function validateEditorialActionInput(
 	return null;
 }
 
-const CHECKLIST_LABELS: Record<ReviewChecklistItem, string> = {
-	metadata: "Los metadatos describen bien el recurso (#408)",
-	license: "La licencia es coherente con el contenido y las fuentes",
-	accessibility:
-		"Accesibilidad básica: texto alternativo, subtítulos y contraste",
-};
-
 interface EditorialActionsProps {
 	status: string;
 	role: string;
@@ -244,7 +237,7 @@ export function EditorialActions({
 											}))
 										}
 									/>
-									{CHECKLIST_LABELS[item]}
+									{REVIEW_CHECKLIST_LABELS[item]}
 								</label>
 							))}
 						</fieldset>

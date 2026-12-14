@@ -7,6 +7,8 @@ import {
 	ADMIN_RESOURCE_STATUS_FILTERS,
 	AdminResourcesSection,
 	buildAdminResourceColumns,
+	buildAdminResourceListParams,
+	EMPTY_ADMIN_RESOURCE_FILTERS,
 } from "./AdminResourcesSection.tsx";
 
 function resource(
@@ -39,11 +41,11 @@ const curator = user("curator-1", "curator");
 function renderColumn(
 	who: SessionUser,
 	item: Resource,
-	key: "title" | "actions",
+	key: "title" | "actions" | "createdAt",
 ): string {
 	const columns = buildAdminResourceColumns({
 		user: who,
-		busyDelete: false,
+		busyAction: false,
 		onDelete: () => undefined,
 	});
 	const column = columns.find((entry) => entry.key === key);
@@ -180,5 +182,131 @@ describe("AdminResourcesSection — el curator abre el listado (#399)", () => {
 		expect(actionsHtml).toContain(`aria-label="Editar ${published.title}"`);
 		expect(actionsHtml).toContain(`aria-label="Eliminar ${published.title}"`);
 		expect(actionsHtml).not.toContain("Solo lectura");
+	});
+});
+
+describe("AdminResourcesSection — filtros y acciones del panel (#718)", () => {
+	test("buildAdminResourceListParams traduce los filtros y recorta la búsqueda", () => {
+		const params = buildAdminResourceListParams(
+			{
+				search: "  fracciones  ",
+				status: "review",
+				resourceType: "video",
+				language: "es",
+				license: "cc-by",
+				authorEmail: "  ana@example.org ",
+				createdFrom: "2026-01-01",
+				createdTo: "2026-01-31",
+			},
+			2,
+			10,
+		);
+
+		expect(params).toEqual({
+			q: "fracciones",
+			status: "review",
+			resourceType: "video",
+			language: "es",
+			license: "cc-by",
+			authorEmail: "ana@example.org",
+			createdFrom: "2026-01-01",
+			createdTo: "2026-01-31",
+			limit: 10,
+			offset: 10,
+		});
+	});
+
+	test("los filtros vacíos no viajan a la API", () => {
+		expect(
+			buildAdminResourceListParams(EMPTY_ADMIN_RESOURCE_FILTERS, 1, 10),
+		).toEqual({ limit: 10, offset: 0 });
+	});
+
+	test("el listado pinta la columna de fecha de creación", () => {
+		const html = renderColumn(
+			curator,
+			resource({
+				id: "res-created",
+				slug: "creado",
+				title: "Creado en marzo",
+				editorialStatus: "published",
+				createdAt: "2026-03-01T00:00:00.000Z",
+			}),
+			"createdAt",
+		);
+
+		expect(html).toContain("2026");
+		expect(html).toContain("mar");
+	});
+
+	test("el curator publica desde revisión y despublica desde publicado", () => {
+		const inReview = resource({
+			id: "res-review",
+			slug: "en-revision",
+			title: "Pendiente",
+			editorialStatus: "review",
+		});
+		const published = resource({
+			id: "res-published",
+			slug: "publicado",
+			title: "Publicado",
+			editorialStatus: "published",
+			assignedCuratorId: curator.id,
+		});
+
+		const reviewHtml = renderColumn(curator, inReview, "actions");
+		expect(reviewHtml).toContain(`aria-label="Publicar ${inReview.title}"`);
+		expect(reviewHtml).not.toContain(
+			`aria-label="Despublicar ${inReview.title}"`,
+		);
+
+		const publishedHtml = renderColumn(curator, published, "actions");
+		expect(publishedHtml).toContain(
+			`aria-label="Despublicar ${published.title}"`,
+		);
+		expect(publishedHtml).not.toContain(
+			`aria-label="Publicar ${published.title}"`,
+		);
+	});
+
+	test("un author no ve publicar en su propio borrador", () => {
+		const author = user("author-1", "author");
+		const ownDraft = resource({
+			id: "res-draft",
+			slug: "borrador",
+			title: "Mi borrador",
+			editorialStatus: "draft",
+			createdBy: author.id,
+		});
+
+		const html = renderColumn(author, ownDraft, "actions");
+		expect(html).not.toContain("Publicar");
+		expect(html).toContain(`aria-label="Editar ${ownDraft.title}"`);
+	});
+
+	test("un editor publica un borrador completo", () => {
+		const editor = user("editor-1", "editor");
+		const draft = resource({
+			id: "res-draft-2",
+			slug: "borrador-2",
+			title: "Borrador del editor",
+			editorialStatus: "draft",
+			createdBy: editor.id,
+		});
+
+		expect(renderColumn(editor, draft, "actions")).toContain(
+			`aria-label="Publicar ${draft.title}"`,
+		);
+	});
+
+	test("el shell del panel expone los filtros nuevos", () => {
+		const html = renderToStaticMarkup(<AdminResourcesSection />);
+
+		expect(html).toContain("Tipo de recurso");
+		expect(html).toContain("Idioma");
+		expect(html).toContain("Licencia");
+		expect(html).toContain("Correo del autor");
+		expect(html).toContain("Creado desde");
+		expect(html).toContain("Creado hasta");
 	});
 });

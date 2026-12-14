@@ -1,8 +1,11 @@
 import type {
+	AdminResourceListOptions,
 	ApiClient,
 	ApiTokenRecord,
 	ApiTokenStats,
 	AppConfig,
+	BulkDeleteResult,
+	BulkStatusResult,
 	CatalogKeyword,
 	CollectionDetailRecord,
 	CollectionRecord,
@@ -25,6 +28,7 @@ import type {
 	ReportRecord,
 	Resource,
 	ResourceListResult,
+	ReviewChecklistInput,
 	ReviewCommentRecord,
 	SessionData,
 	SignInResult,
@@ -472,17 +476,20 @@ export class HttpApiClient implements ApiClient {
 		});
 	}
 
-	async listAdminResources(opts?: {
-		q?: string;
-		limit?: number;
-		offset?: number;
-		status?: string;
-	}): Promise<ResourceListResult> {
+	async listAdminResources(
+		opts?: AdminResourceListOptions,
+	): Promise<ResourceListResult> {
 		const params = new URLSearchParams();
 		if (opts?.q) params.set("q", opts.q);
 		if (opts?.limit != null) params.set("limit", String(opts.limit));
 		if (opts?.offset != null) params.set("offset", String(opts.offset));
 		if (opts?.status) params.set("status", opts.status);
+		if (opts?.resourceType) params.set("resourceType", opts.resourceType);
+		if (opts?.language) params.set("language", opts.language);
+		if (opts?.license) params.set("license", opts.license);
+		if (opts?.authorEmail) params.set("authorEmail", opts.authorEmail);
+		if (opts?.createdFrom) params.set("createdFrom", opts.createdFrom);
+		if (opts?.createdTo) params.set("createdTo", opts.createdTo);
 		const qs = params.toString();
 		const res = await fetch(`/api/admin/resources${qs ? `?${qs}` : ""}`, {
 			credentials: "include",
@@ -564,11 +571,7 @@ export class HttpApiClient implements ApiClient {
 		status: string,
 		options?: {
 			reason?: string;
-			checklist?: {
-				metadata: boolean;
-				license: boolean;
-				accessibility: boolean;
-			};
+			checklist?: ReviewChecklistInput;
 		},
 	): Promise<{ id: string; status: string }> {
 		const res = await fetch(`/api/admin/resources/${id}/status`, {
@@ -580,6 +583,39 @@ export class HttpApiClient implements ApiClient {
 		if (!res.ok) {
 			const err = await res.json().catch(() => ({}));
 			throw err;
+		}
+		return res.json();
+	}
+
+	async bulkUpdateResourceStatus(input: {
+		ids: string[];
+		status: string;
+		reason?: string;
+		checklist?: ReviewChecklistInput;
+	}): Promise<BulkStatusResult> {
+		const res = await fetch("/api/admin/resources/bulk-status", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify(input),
+		});
+		if (!res.ok) {
+			const err = (await res.json().catch(() => ({}))) as { error?: string };
+			throw new Error(err.error ?? "No se pudo cambiar el estado en lote");
+		}
+		return res.json();
+	}
+
+	async bulkDeleteResources(ids: string[]): Promise<BulkDeleteResult> {
+		const res = await fetch("/api/admin/resources/bulk-delete", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify({ ids }),
+		});
+		if (!res.ok) {
+			const err = (await res.json().catch(() => ({}))) as { error?: string };
+			throw new Error(err.error ?? "No se pudieron eliminar los recursos");
 		}
 		return res.json();
 	}
