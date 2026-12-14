@@ -84,6 +84,9 @@ tasks:
       misma transacción con FOR UPDATE para no perder un enlace confirmado en
       paralelo; renombrar un término activo valida el solapamiento con áreas
       aunque no cambie retired.
+      Revisión conjunta con #711: se elimina la ayuda local lockCatalogTags y
+      se importa lockTagsInIdOrder de tags.ts (orden ascendente de id, FOR NO
+      KEY UPDATE), validada con ambas ramas integradas en PostgreSQL 17.
   T-2026-12-14-09384254:
     date: 2026-12-14
     agent: "qa-validacion"

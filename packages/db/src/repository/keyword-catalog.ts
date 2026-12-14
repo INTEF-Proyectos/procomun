@@ -28,6 +28,7 @@ import { normalizeTagLabel, tagSlugFromLabel } from "../tags/normalize.ts";
 import type { DrizzleDB } from "./shared.ts";
 import {
 	allocateUniqueSlug,
+	lockTagsInIdOrder,
 	mergeTags,
 	recomputeUsageCount,
 	TagMergeError,
@@ -238,28 +239,6 @@ export async function assertCatalogKeywordIds(
 }
 
 /**
- * Bloquea las filas de `tags` indicadas en orden ascendente de id con
- * FOR NO KEY UPDATE y devuelve los ids ordenados. Es la misma convención de
- * #711 (allí vive en `tags.ts`): un orden fijo de adquisición evita
- * interbloqueos entre edición, fusión, borrado y contadores, y NO KEY UPDATE
- * no choca con el KEY SHARE de las claves foráneas.
- */
-async function lockCatalogTags(
-	db: DrizzleDB,
-	ids: Iterable<string>,
-): Promise<string[]> {
-	const ordered = [...new Set(ids)].sort();
-	if (ordered.length === 0) return ordered;
-	await db
-		.select({ id: tags.id })
-		.from(tags)
-		.where(inArray(tags.id, ordered))
-		.orderBy(asc(tags.id))
-		.for("no key update");
-	return ordered;
-}
-
-/**
  * Valida y bloquea la selección en una sola llamada, para las rutas que ya
  * están dentro de una transacción (colecciones, comunidades): el bloqueo va
  * antes de decidir, en orden de id, y una fusión o un borrado concurrente se
@@ -275,7 +254,7 @@ export async function lockAndAssertCatalogKeywordIds(
 	if (!selection.ok) {
 		throw Object.assign(new Error(selection.message), { status: 400 });
 	}
-	await lockCatalogTags(db, [...keep, ...selection.ids]);
+	await lockTagsInIdOrder(db, [...keep, ...selection.ids]);
 	return assertCatalogKeywordIds(db, keywordIds, keep);
 }
 
@@ -303,7 +282,7 @@ export async function setResourceCatalogKeywords(
 		const current = (await listResourceCatalogKeywords(tx, resourceId)).map(
 			(keyword) => keyword.id,
 		);
-		await lockCatalogTags(tx, [...current, ...selection.ids]);
+		await lockTagsInIdOrder(tx, [...current, ...selection.ids]);
 		// Tras la espera, el estado puede haber cambiado (enlaces movidos por
 		// una fusión, término borrado): se relee y se valida ya con el bloqueo.
 		const currentNow = (await listResourceCatalogKeywords(tx, resourceId)).map(

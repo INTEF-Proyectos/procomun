@@ -253,6 +253,34 @@ export async function listResourceTags(
 	return rows;
 }
 
+/**
+ * Bloquea filas de `tags` en orden ascendente de id (FOR NO KEY UPDATE) y
+ * devuelve los ids ya ordenados.
+ *
+ * Todas las rutas que cambian enlaces o contadores de etiquetas deben tomar
+ * sus bloqueos así antes de tocar nada: el orden fijo evita los interbloqueos
+ * entre la edición de un recurso, la fusión, el borrado y el recálculo de
+ * contadores (#709, #711). NO KEY UPDATE no choca con el KEY SHARE que
+ * PostgreSQL toma en las claves foráneas de `resource_tags`, así que insertar
+ * enlaces desde otra transacción no se queda esperando.
+ */
+export async function lockTagsInIdOrder(
+	db: DrizzleDB,
+	ids: Iterable<string>,
+): Promise<string[]> {
+	const ordered = [...new Set(ids)].sort();
+	if (ordered.length === 0) return ordered;
+	// ORDER BY + FOR: el nodo LockRows bloquea después de ordenar, de modo que
+	// las filas se adquieren siempre en el mismo orden.
+	await db
+		.select({ id: tags.id })
+		.from(tags)
+		.where(inArray(tags.id, ordered))
+		.orderBy(asc(tags.id))
+		.for("no key update");
+	return ordered;
+}
+
 export async function recomputeUsageCount(db: DrizzleDB, tagId: string) {
 	const countRows = await db
 		.select({ count: sql<number>`count(*)` })
