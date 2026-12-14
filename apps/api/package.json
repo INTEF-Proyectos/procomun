@@ -10,6 +10,7 @@
 	},
 	"dependencies": {
 		"@electric-sql/pglite": "0.6.3",
+		"@hono/bun": "1.0.2",
 		"@procomun/db": "workspace:*",
 		"@tus/file-store": "2.1.2",
 		"@tus/server": "2.4.7",
