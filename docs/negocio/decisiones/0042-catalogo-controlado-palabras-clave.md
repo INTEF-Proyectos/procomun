@@ -116,3 +116,14 @@ Cubre la pantalla de gestión que quedaba pendiente en las consecuencias de esta
 * **Retirar.** Deja de ofrecerse y conserva las asociaciones. Reactivar no se permite si ya hay un área de conocimiento activa con la misma denominación (#448); el resto sí se puede reactivar.
 * **Borrar.** Solo cuando no hay recursos, colecciones ni sinónimos apuntándole. Si está en uso, la API responde 409 y la pantalla ofrece fusionar o retirar.
 * **Etiquetas.** El panel genérico de etiquetas ya no renombra ni borra términos del catálogo: todo pasa por esta gestión para no perder el historial.
+
+## Actualización 2026-12-14 — concurrencia de la gestión (#721, revisión con #711)
+
+La revisión integrada con el orden de bloqueos de #711 encontró carreras que PGlite no reproduce y que se confirmaron con PostgreSQL real y dos conexiones:
+
+* **Guardar la selección de un recurso** validaba antes de bloquear y fuera de una transacción: una palabra clave borrada o fusionada entre la validación y el enlace acababa en un error de clave foránea sin traducir o en un enlace colgando de un sinónimo. Ahora `setResourceCatalogKeywords` va en una transacción, bloquea en orden de id las palabras actuales y las pedidas, relee el estado y valida ya con el bloqueo. Un término fusionado se sustituye por su destino si el destino ya está asociado; si no, se rechaza con un 400 explicado.
+* **Colecciones y comunidades** validaban sin bloquear: se aplica la misma regla con `lockAndAssertCatalogKeywordIds`, dentro de sus transacciones.
+* **Alta simultánea** de dos denominaciones distintas que comparten slug: el índice de slug rechazaba una con un error genérico. El alta reintenta con sufijo; el duplicado real lo decide la denominación normalizada.
+* **Renombrado simultáneo** a la misma denominación: la comprobación previa no ve la fila de la otra transacción y el índice único abortaba con 23505. Se traduce a `duplicate` para responder 409.
+
+El índice único de denominación no cubre todo lo que normaliza `normalizeKeywordKey` (quita `#` y tildes que el índice no pliega): la comprobación de negocio sigue siendo la consulta normalizada y el índice solo cubre la carrera de denominaciones idénticas.

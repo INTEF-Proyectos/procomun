@@ -8,6 +8,7 @@ import {
 	type SQLWrapper,
 	sql,
 } from "drizzle-orm";
+import { describeDbError } from "../db-errors.ts";
 import { collectionKeywords } from "../schema/collections.ts";
 import { communityTags } from "../schema/communities.ts";
 import { knowledgeAreas } from "../schema/knowledge-areas.ts";
@@ -34,6 +35,27 @@ import {
 } from "./tags.ts";
 
 export type CatalogKeyword = { id: string; slug: string; label: string };
+
+/**
+ * Primer término del catálogo (activo, retirado o fusionado) cuya
+ * denominación normalizada coincide con `key`. Los índices únicos son más
+ * estrictos en unos casos y más laxos en otros, así que esta comprobación es
+ * la regla de negocio: el índice solo cubre la carrera.
+ */
+async function findCatalogDuplicate(
+	db: DrizzleDB,
+	key: string,
+	excludeId?: string,
+): Promise<CatalogKeyword | undefined> {
+	const rows = await db
+		.select({ id: tags.id, slug: tags.slug, label: tags.label })
+		.from(tags)
+		.where(eq(tags.catalog, true));
+	return rows.find(
+		(entry) =>
+			entry.id !== excludeId && normalizeKeywordKey(entry.label) === key,
+	);
+}
 
 /**
  * Denominaciones de catálogo de un recurso, separadas por comas. Es lo que
@@ -83,7 +105,8 @@ export async function searchCatalogKeywords(
 /**
  * Alta de un término (admin/curator, ruta protegida). Rechaza una
  * denominación normalizada repetida; el índice tags_catalog_label_unique
- * cubre dos altas simultáneas.
+ * cubre dos altas simultáneas. El slug único se reintenta: dos altas a la vez
+ * con denominaciones distintas que comparten slug no deben fallar.
  */
 export async function createCatalogKeyword(
 	db: DrizzleDB,
@@ -96,7 +119,8 @@ export async function createCatalogKeyword(
 	const key = label ? normalizeKeywordKey(label) : "";
 	if (!label || !key) return { status: "invalid" };
 
-	// Incluye los retirados: su denominación sigue ocupando el índice único.
+	// Incluye los retirados y los fusionados: su denominación sigue ocupando
+	// el índice único y no se reintroduce por esta vía.
 	const findDuplicate = async (): Promise<CatalogKeyword | undefined> => {
 		const rows = await db
 			.select({ id: tags.id, slug: tags.slug, label: tags.label })
@@ -107,37 +131,41 @@ export async function createCatalogKeyword(
 	const existing = await findDuplicate();
 	if (existing) return { status: "duplicate", keyword: existing };
 
-	const keyword = {
-		id: crypto.randomUUID(),
-		slug: await allocateUniqueSlug(db, tagSlugFromLabel(label)),
-		label,
-	};
-	const inserted = await db
-		.insert(tags)
-		.values({ ...keyword, catalog: true, createdBy: input.createdBy })
-		.onConflictDoNothing()
-		.returning({ id: tags.id });
-	if (inserted.length === 0) {
-		// Otra alta simultánea ganó el índice único.
-		const raced = await findDuplicate();
-		if (!raced) throw new Error("No se pudo crear la palabra clave");
-		return { status: "duplicate", keyword: raced };
-	}
+	const id = crypto.randomUUID();
+	for (;;) {
+		const keyword = {
+			id,
+			slug: await allocateUniqueSlug(db, tagSlugFromLabel(label)),
+			label,
+		};
+		const inserted = await db
+			.insert(tags)
+			.values({ ...keyword, catalog: true, createdBy: input.createdBy })
+			.onConflictDoNothing()
+			.returning({ id: tags.id });
+		if (inserted.length === 0) {
+			// Otra alta simultánea ganó el índice único de denominación…
+			const raced = await findDuplicate();
+			if (raced) return { status: "duplicate", keyword: raced };
+			// …o el de slug con otra denominación: se reintenta con sufijo.
+			continue;
+		}
 
-	const seen = new Set([key]);
-	for (const raw of input.aliases ?? []) {
-		const alias = normalizeTagLabel(raw);
-		const normalized = alias ? normalizeKeywordKey(alias) : "";
-		if (!alias || !normalized || seen.has(normalized)) continue;
-		seen.add(normalized);
-		await db.insert(tagAliases).values({
-			id: `${keyword.id}:${normalized}`,
-			tagId: keyword.id,
-			alias,
-			normalized,
-		});
+		const seen = new Set([key]);
+		for (const raw of input.aliases ?? []) {
+			const alias = normalizeTagLabel(raw);
+			const normalized = alias ? normalizeKeywordKey(alias) : "";
+			if (!alias || !normalized || seen.has(normalized)) continue;
+			seen.add(normalized);
+			await db.insert(tagAliases).values({
+				id: `${keyword.id}:${normalized}`,
+				tagId: keyword.id,
+				alias,
+				normalized,
+			});
+		}
+		return { status: "created", keyword };
 	}
-	return { status: "created", keyword };
 }
 
 export async function listResourceCatalogKeywords(
@@ -154,9 +182,9 @@ export async function listResourceCatalogKeywords(
 
 /**
  * Valida una selección: lista de ids del catálogo, sin duplicados y como
- * máximo 5. Un término retirado (#448) solo vale si ya estaba en `keep` (las
- * palabras clave actuales del recurso). Lanza un Error con `status: 400`,
- * que las rutas CRUD convierten en respuesta.
+ * máximo 5. Un término retirado (#448) o fusionado en otro solo vale si ya
+ * estaba en `keep` (las palabras clave actuales del recurso). Lanza un Error
+ * con `status: 400`, que las rutas CRUD convierten en respuesta.
  */
 export async function assertCatalogKeywordIds(
 	db: DrizzleDB,
@@ -169,7 +197,12 @@ export async function assertCatalogKeywordIds(
 	}
 	if (selection.ids.length > 0) {
 		const found = await db
-			.select({ id: tags.id, label: tags.label, retiredAt: tags.retiredAt })
+			.select({
+				id: tags.id,
+				label: tags.label,
+				retiredAt: tags.retiredAt,
+				canonicalTagId: tags.canonicalTagId,
+			})
 			.from(tags)
 			.where(and(inArray(tags.id, selection.ids), eq(tags.catalog, true)));
 		if (found.length !== selection.ids.length) {
@@ -189,45 +222,134 @@ export async function assertCatalogKeywordIds(
 				{ status: 400 },
 			);
 		}
+		const merged = found.find(
+			(row) => row.canonicalTagId !== null && !keep.includes(row.id),
+		);
+		if (merged) {
+			throw Object.assign(
+				new Error(
+					`La palabra clave «${merged.label}» se ha fusionado con otra: recarga el formulario`,
+				),
+				{ status: 400 },
+			);
+		}
 	}
 	return selection.ids;
 }
 
 /**
+ * Bloquea las filas de `tags` indicadas en orden ascendente de id con
+ * FOR NO KEY UPDATE y devuelve los ids ordenados. Es la misma convención de
+ * #711 (allí vive en `tags.ts`): un orden fijo de adquisición evita
+ * interbloqueos entre edición, fusión, borrado y contadores, y NO KEY UPDATE
+ * no choca con el KEY SHARE de las claves foráneas.
+ */
+async function lockCatalogTags(
+	db: DrizzleDB,
+	ids: Iterable<string>,
+): Promise<string[]> {
+	const ordered = [...new Set(ids)].sort();
+	if (ordered.length === 0) return ordered;
+	await db
+		.select({ id: tags.id })
+		.from(tags)
+		.where(inArray(tags.id, ordered))
+		.orderBy(asc(tags.id))
+		.for("no key update");
+	return ordered;
+}
+
+/**
+ * Valida y bloquea la selección en una sola llamada, para las rutas que ya
+ * están dentro de una transacción (colecciones, comunidades): el bloqueo va
+ * antes de decidir, en orden de id, y una fusión o un borrado concurrente se
+ * resuelve como un 400 explicado o como un uso confirmado, nunca como una
+ * clave foránea rota (#711, #721).
+ */
+export async function lockAndAssertCatalogKeywordIds(
+	db: DrizzleDB,
+	keywordIds: unknown,
+	keep: readonly string[] = [],
+): Promise<string[]> {
+	const selection = validateKeywordSelection(keywordIds);
+	if (!selection.ok) {
+		throw Object.assign(new Error(selection.message), { status: 400 });
+	}
+	await lockCatalogTags(db, [...keep, ...selection.ids]);
+	return assertCatalogKeywordIds(db, keywordIds, keep);
+}
+
+/**
  * Sustituye las palabras clave de catálogo del recurso. No toca las
  * etiquetas libres ni el texto de `keywords`.
+ *
+ * Todo va en una transacción y los términos se bloquean antes de decidir
+ * (#711): así una fusión o un borrado concurrente no deja el enlace colgando
+ * de un sinónimo ni provoca una violación de clave foránea sin traducir.
  */
 export async function setResourceCatalogKeywords(
 	db: DrizzleDB,
 	resourceId: string,
 	keywordIds: unknown,
 ): Promise<void> {
-	const current = (await listResourceCatalogKeywords(db, resourceId)).map(
-		(keyword) => keyword.id,
-	);
-	const desired = await assertCatalogKeywordIds(db, keywordIds, current);
-	const toRemove = current.filter((id) => !desired.includes(id));
-	const toAdd = desired.filter((id) => !current.includes(id));
+	return db.transaction(async (tx: DrizzleDB) => {
+		const selection = validateKeywordSelection(keywordIds);
+		if (!selection.ok) {
+			throw Object.assign(new Error(selection.message), { status: 400 });
+		}
+		// Se bloquean las palabras actuales y las pedidas en orden de id: el
+		// guardado del recurso puede cambiar las dos clases en la misma
+		// transacción y comparte orden con la edición de etiquetas libres.
+		const current = (await listResourceCatalogKeywords(tx, resourceId)).map(
+			(keyword) => keyword.id,
+		);
+		await lockCatalogTags(tx, [...current, ...selection.ids]);
+		// Tras la espera, el estado puede haber cambiado (enlaces movidos por
+		// una fusión, término borrado): se relee y se valida ya con el bloqueo.
+		const currentNow = (await listResourceCatalogKeywords(tx, resourceId)).map(
+			(keyword) => keyword.id,
+		);
+		// Un término pedido que ya se fusionó se sustituye por su destino si el
+		// destino ya está asociado (el enlace es el mismo): así un guardado en
+		// curso no falla por una fusión que ya movió la asociación. Si el
+		// destino no está, la validación lo rechaza con un mensaje en vez de
+		// crear un enlace colgando del sinónimo.
+		const rows = await tx
+			.select({ id: tags.id, canonicalTagId: tags.canonicalTagId })
+			.from(tags)
+			.where(inArray(tags.id, selection.ids));
+		const requested = [
+			...new Set(
+				selection.ids.map((id) => {
+					const canonical = rows.find((row) => row.id === id)?.canonicalTagId;
+					return canonical && currentNow.includes(canonical) ? canonical : id;
+				}),
+			),
+		];
+		const desired = await assertCatalogKeywordIds(tx, requested, currentNow);
+		const toRemove = currentNow.filter((id) => !desired.includes(id));
+		const toAdd = desired.filter((id) => !currentNow.includes(id));
 
-	if (toRemove.length > 0) {
-		await db
-			.delete(resourceTags)
-			.where(
-				and(
-					eq(resourceTags.resourceId, resourceId),
-					inArray(resourceTags.tagId, toRemove),
-				),
-			);
-	}
-	if (toAdd.length > 0) {
-		await db
-			.insert(resourceTags)
-			.values(toAdd.map((tagId) => ({ resourceId, tagId })))
-			.onConflictDoNothing();
-	}
-	for (const tagId of [...toRemove, ...toAdd]) {
-		await recomputeUsageCount(db, tagId);
-	}
+		if (toRemove.length > 0) {
+			await tx
+				.delete(resourceTags)
+				.where(
+					and(
+						eq(resourceTags.resourceId, resourceId),
+						inArray(resourceTags.tagId, toRemove),
+					),
+				);
+		}
+		if (toAdd.length > 0) {
+			await tx
+				.insert(resourceTags)
+				.values(toAdd.map((tagId) => ({ resourceId, tagId })))
+				.onConflictDoNothing();
+		}
+		for (const tagId of [...new Set([...currentNow, ...desired])].sort()) {
+			await recomputeUsageCount(tx, tagId);
+		}
+	});
 }
 
 export type LegacyKeywordReport = {
@@ -481,6 +603,7 @@ export async function updateCatalogKeyword(
 	if (!current) return { status: "not_found" };
 
 	let label: string | undefined;
+	let key: string | undefined;
 	if (input.label !== undefined) {
 		if (typeof input.label !== "string") {
 			return {
@@ -495,14 +618,8 @@ export async function updateCatalogKeyword(
 				message: KEYWORD_ADMIN_MESSAGES.labelRequired,
 			};
 		}
-		const key = normalizeKeywordKey(normalized);
-		const catalog = await db
-			.select({ id: tags.id, slug: tags.slug, label: tags.label })
-			.from(tags)
-			.where(eq(tags.catalog, true));
-		const duplicate = catalog.find(
-			(entry) => entry.id !== id && normalizeKeywordKey(entry.label) === key,
-		);
+		key = normalizeKeywordKey(normalized);
+		const duplicate = await findCatalogDuplicate(db, key, id);
 		if (duplicate) return { status: "duplicate", keyword: duplicate };
 		label = normalized;
 	}
@@ -565,33 +682,45 @@ export async function updateCatalogKeyword(
 		}
 	}
 
-	await db.transaction(async (tx: DrizzleDB) => {
-		const patch: {
-			label?: string;
-			retiredAt?: Date | null;
-			updatedAt: Date;
-		} = { updatedAt: new Date() };
-		if (label !== undefined) patch.label = label;
-		if (retiredAt !== undefined) patch.retiredAt = retiredAt;
-		await tx.update(tags).set(patch).where(eq(tags.id, id));
+	try {
+		await db.transaction(async (tx: DrizzleDB) => {
+			const patch: {
+				label?: string;
+				retiredAt?: Date | null;
+				updatedAt: Date;
+			} = { updatedAt: new Date() };
+			if (label !== undefined) patch.label = label;
+			if (retiredAt !== undefined) patch.retiredAt = retiredAt;
+			await tx.update(tags).set(patch).where(eq(tags.id, id));
 
-		if (aliases !== undefined) {
-			await tx.delete(tagAliases).where(eq(tagAliases.tagId, id));
-			if (aliases.length > 0) {
-				await tx
-					.insert(tagAliases)
-					.values(
-						aliases.map((alias) => ({
-							id: `${id}:${normalizeKeywordKey(alias)}`,
-							tagId: id,
-							alias,
-							normalized: normalizeKeywordKey(alias),
-						})),
-					)
-					.onConflictDoNothing();
+			if (aliases !== undefined) {
+				await tx.delete(tagAliases).where(eq(tagAliases.tagId, id));
+				if (aliases.length > 0) {
+					await tx
+						.insert(tagAliases)
+						.values(
+							aliases.map((alias) => ({
+								id: `${id}:${normalizeKeywordKey(alias)}`,
+								tagId: id,
+								alias,
+								normalized: normalizeKeywordKey(alias),
+							})),
+						)
+						.onConflictDoNothing();
+				}
 			}
+		});
+	} catch (error) {
+		// Dos renombrados simultáneos a la misma denominación: la comprobación
+		// previa no ve la fila de la otra transacción y el índice único decide.
+		// Se traduce a duplicado en vez de dejar un 23505 sin explicar.
+		const summary = describeDbError(error);
+		if (summary?.sqlState === "23505" && key !== undefined) {
+			const duplicate = await findCatalogDuplicate(db, key, id);
+			if (duplicate) return { status: "duplicate", keyword: duplicate };
 		}
-	});
+		throw error;
+	}
 
 	const keyword = (await listAdminCatalogKeywords(db)).find(
 		(entry) => entry.id === id,
