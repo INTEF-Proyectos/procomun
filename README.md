@@ -131,6 +131,15 @@ y sale con error si encuentra alguna.
 bun run --filter '@procomun/cli' cli -- communities:check
 ```
 
+Las invitaciones a comunidades caducan a los 14 días. La API las cierra al
+leerlas o usarlas; este comando cierra el resto y borra su correo y el hash
+del token (R-3 de la épica 006). Imprime solo cuántas ha caducado. Conviene
+ejecutarlo a diario desde el cron.
+
+```sh
+bun run --filter '@procomun/cli' cli -- communities:expire-invitations
+```
+
 ### Variables importantes
 
 - `DATABASE_URL`: activa PostgreSQL real en lugar de PGlite
