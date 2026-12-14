@@ -17,6 +17,9 @@ const ColeccionesPage = lazy(() => import("./pages/ColeccionesPage.tsx"));
 const TagPage = lazy(() => import("./pages/TagPage.tsx"));
 const AutorPage = lazy(() => import("./pages/AutorPage.tsx"));
 const EditarPage = lazy(() => import("./pages/EditarPage.tsx"));
+const EditarColeccionPage = lazy(
+	() => import("./pages/EditarColeccionPage.tsx"),
+);
 const NuevoPage = lazy(() => import("./pages/NuevoPage.tsx"));
 
 const VALID_LOCALES = new Set(["en", "ca", "gl", "eu"]);
@@ -56,6 +59,8 @@ function AppRoutes() {
 			<Route path="tags/:slug" element={<TagPage />} />
 			<Route path="autor/:id" element={<AutorPage />} />
 			<Route path="editar" element={<EditarPage />} />
+			{/* #646: edición de colecciones en página propia, como «Editar recurso». */}
+			<Route path="editar-coleccion" element={<EditarColeccionPage />} />
 			<Route path="nuevo" element={<NuevoPage />} />
 		</>
 	);

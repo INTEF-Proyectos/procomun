@@ -6148,3 +6148,16 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+  T-2026-12-14-08284285:
+    date: 2026-12-14
+    agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"
+    task: "Edición de colecciones en página propia con secciones (#646)"
+    status: Done
+    related: ["#646"]
+    notes: >
+      Sustituye el modal de edición del CRUD por EditarColeccionPage
+      (/editar-coleccion?id=), con secciones como «Editar recurso»: datos,
+      clasificación, recursos y publicación. El alta sigue en el CRUD y
+      comparte los campos extraídos a CollectionFormFields. Sin migración.
+      Pruebas unitarias de la página, de los campos y del CRUD, y el e2e de
+      «Mis colecciones» adaptado a la página.
