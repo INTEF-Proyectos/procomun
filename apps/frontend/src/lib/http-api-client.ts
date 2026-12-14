@@ -778,7 +778,10 @@ export class HttpApiClient implements ApiClient {
 			`/api/admin/collections/${collectionId}/resources`,
 			{ credentials: "include" },
 		);
-		if (!res.ok) return [];
+		// #646: un error no puede confundirse con una colección sin recursos.
+		if (!res.ok) {
+			throw new Error(`listCollectionResources failed: ${res.status}`);
+		}
 		return res.json();
 	}
 

@@ -516,9 +516,10 @@ describe("HttpApiClient", () => {
 		await expect(client.listCollectionResources("c1")).resolves.toMatchObject([
 			{ resourceId: "r1" },
 		]);
-		await expect(
-			client.listCollectionResources("missing"),
-		).resolves.toMatchObject([]);
+		// #646: un error de la API no puede confundirse con una colección vacía.
+		await expect(client.listCollectionResources("missing")).rejects.toThrow(
+			"listCollectionResources failed: 404",
+		);
 		await expect(
 			client.createCollection({ title: "C", description: "D" }),
 		).resolves.toMatchObject({ id: "c2" });

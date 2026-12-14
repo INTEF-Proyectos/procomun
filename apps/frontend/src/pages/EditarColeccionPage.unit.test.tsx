@@ -13,6 +13,7 @@ import {
 import {
 	type CollectionEditorProps,
 	CollectionEditView,
+	collectionBackTarget,
 } from "./EditarColeccionPage.tsx";
 
 const collection: CollectionRecord = {
@@ -74,6 +75,8 @@ function render(overrides: Partial<CollectionEditorProps> = {}): string {
 		metadata: EMPTY_COLLECTION_METADATA,
 		setMetadata: () => undefined,
 		catalog: null,
+		resourcesStatus: "ready",
+		onRetryResources: () => undefined,
 		resources: [linked],
 		resourceSearch: "",
 		onResourceSearchChange: () => undefined,
@@ -156,5 +159,90 @@ describe("EditarColeccionPage (#646)", () => {
 		});
 		expect(html).toContain("No se pudo guardar");
 		expect(html).toContain("Cambios guardados");
+	});
+
+	test("un fallo al cargar los recursos se avisa y ofrece reintentar", () => {
+		const html = render({ resourcesStatus: "error", resources: [] });
+		expect(html).toContain(
+			"No se han podido cargar los recursos de la colección.",
+		);
+		expect(html).toContain("Reintentar");
+		expect(html).not.toContain(
+			"La colección todavía no tiene recursos asociados.",
+		);
+	});
+
+	test("una respuesta correcta sin recursos sí anuncia la colección vacía", () => {
+		const html = render({ resourcesStatus: "ready", resources: [] });
+		expect(html).toContain("La colección todavía no tiene recursos asociados.");
+		expect(html).not.toContain("Reintentar");
+	});
+
+	test("mientras cargan los recursos no se anuncia la colección como vacía", () => {
+		const html = render({ resourcesStatus: "loading", resources: [] });
+		expect(html).not.toContain(
+			"La colección todavía no tiene recursos asociados.",
+		);
+	});
+});
+
+describe("collectionBackTarget (#646)", () => {
+	const origin = "https://procomun.example";
+
+	test("una navegación dentro de la aplicación vuelve atrás", () => {
+		expect(
+			collectionBackTarget({ origin, historyState: { idx: 3 }, referrer: "" }),
+		).toBe("history");
+	});
+
+	test("una pestaña nueva abierta directamente va al listado", () => {
+		expect(
+			collectionBackTarget({
+				origin,
+				historyState: { idx: 0 },
+				referrer: "",
+				navigationIndex: 1,
+				navigationEntries: [
+					{ url: "about:blank" },
+					{ url: `${origin}/editar-coleccion?id=c1` },
+				],
+			}),
+		).toBe("collections");
+	});
+
+	test("tras una carga completa vuelve si la entrada anterior es de Procomún", () => {
+		expect(
+			collectionBackTarget({
+				origin,
+				historyState: { idx: 0 },
+				referrer: `${origin}/perfil?tab=collections`,
+				navigationIndex: 2,
+				navigationEntries: [
+					{ url: `${origin}/` },
+					{ url: `${origin}/perfil?tab=collections` },
+					{ url: `${origin}/editar-coleccion?id=c1` },
+				],
+			}),
+		).toBe("history");
+	});
+
+	test("sin Navigation API usa el referente: externo o vacío va al listado", () => {
+		expect(
+			collectionBackTarget({ origin, historyState: null, referrer: "" }),
+		).toBe("collections");
+		expect(
+			collectionBackTarget({
+				origin,
+				historyState: null,
+				referrer: "https://example.org/otra-pagina",
+			}),
+		).toBe("collections");
+		expect(
+			collectionBackTarget({
+				origin,
+				historyState: null,
+				referrer: `${origin}/colecciones`,
+			}),
+		).toBe("history");
 	});
 });

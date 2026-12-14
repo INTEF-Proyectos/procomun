@@ -52,11 +52,65 @@ const RESOURCE_SEARCH_LIMIT = 8;
 
 type BusyAction =
 	| "edit"
+	| "resource-load"
 	| "resource-search"
 	| "resource-add"
 	| "resource-remove"
 	| "resource-reorder"
 	| null;
+
+/** Estado de la carga de los recursos enlazados con la colección. */
+export type CollectionResourcesStatus = "loading" | "ready" | "error";
+
+/** Destino de «Volver»: la página anterior o el listado de colecciones. */
+export type CollectionBackTarget = "history" | "collections";
+
+/**
+ * Índice de la entrada actual en el historial de React Router. La primera
+ * entrada de la pestaña es 0.
+ */
+function appHistoryIndex(historyState: unknown): number {
+	const index = (historyState as { idx?: unknown } | null)?.idx;
+	return typeof index === "number" && index > 0 ? index : 0;
+}
+
+function sameOrigin(urlValue: string, origin: string): boolean {
+	if (!urlValue) return false;
+	try {
+		return new URL(urlValue).origin === origin;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Decide a dónde lleva «Volver» (#646): a la página anterior solo si la
+ * pestaña tiene una entrada anterior dentro de Procomún; si no (enlace abierto
+ * directamente, pestaña nueva, marcador...), al listado de colecciones.
+ *
+ * React Router numera sus entradas en `history.state`, pero una carga completa
+ * (el enlace «Editar» del perfil es un `<a>` normal) reinicia el contador. La
+ * Navigation API permite entonces mirar la URL de la entrada anterior, y el
+ * referente es el último recurso en navegadores que no la implementan.
+ */
+export function collectionBackTarget(input: {
+	origin: string;
+	historyState: unknown;
+	referrer: string;
+	navigationIndex?: number;
+	navigationEntries?: { url: string | null }[];
+}): CollectionBackTarget {
+	if (appHistoryIndex(input.historyState) > 0) return "history";
+
+	const previous = input.navigationEntries?.[(input.navigationIndex ?? 0) - 1];
+	if (previous) {
+		return previous.url && sameOrigin(previous.url, input.origin)
+			? "history"
+			: "collections";
+	}
+
+	return sameOrigin(input.referrer, input.origin) ? "history" : "collections";
+}
 
 interface Feedback {
 	message: string;
@@ -90,6 +144,8 @@ export interface CollectionEditorProps {
 	setMetadata: Dispatch<SetStateAction<CollectionMetadata>>;
 	catalog: PublicKnowledgeAreaCatalog | null;
 	onCatalogRetry?: () => void;
+	resourcesStatus: CollectionResourcesStatus;
+	onRetryResources: () => void;
 	resources: CollectionResourceRecord[];
 	resourceSearch: string;
 	onResourceSearchChange: (value: string) => void;
@@ -121,6 +177,8 @@ export function CollectionEditView({
 	setMetadata,
 	catalog,
 	onCatalogRetry,
+	resourcesStatus,
+	onRetryResources,
 	resources,
 	resourceSearch,
 	onResourceSearchChange,
@@ -365,7 +423,26 @@ export function CollectionEditView({
 										</tr>
 									</thead>
 									<tbody>
-										{resources.length === 0 ? (
+										{resourcesStatus === "loading" ? (
+											<tr className="admin-empty-row">
+												<td colSpan={4}>{m.common_loading()}</td>
+											</tr>
+										) : resourcesStatus === "error" ? (
+											<tr className="admin-empty-row">
+												<td colSpan={4}>
+													<p className="catalog-multiselect-error" role="alert">
+														{m.collection_resources_load_error()}{" "}
+														<button
+															type="button"
+															onClick={onRetryResources}
+															disabled={busyAction === "resource-load"}
+														>
+															{m.common_retry()}
+														</button>
+													</p>
+												</td>
+											</tr>
+										) : resources.length === 0 ? (
 											<tr className="admin-empty-row">
 												<td colSpan={4}>{m.collection_resources_empty()}</td>
 											</tr>
@@ -562,6 +639,8 @@ export default function EditarColeccionPage() {
 	);
 	const [catalogFailed, setCatalogFailed] = useState(false);
 	const [resources, setResources] = useState<CollectionResourceRecord[]>([]);
+	const [resourcesStatus, setResourcesStatus] =
+		useState<CollectionResourcesStatus>("loading");
 	const [resourceSearch, setResourceSearch] = useState("");
 	const [resourceResults, setResourceResults] = useState<Resource[]>([]);
 	const [resourceFeedback, setResourceFeedback] = useState<Feedback>({
@@ -622,8 +701,18 @@ export default function EditarColeccionPage() {
 				);
 				setState("ready");
 
-				const [linked] = await Promise.all([
-					api.listCollectionResources(loaded.id).catch(() => []),
+				await Promise.all([
+					api
+						.listCollectionResources(loaded.id)
+						.then((items) => {
+							if (cancelled) return;
+							setResources(items);
+							setResourcesStatus("ready");
+						})
+						// #646: un fallo se avisa con reintento; no es una colección vacía.
+						.catch(() => {
+							if (!cancelled) setResourcesStatus("error");
+						}),
 					api
 						.getKnowledgeAreaCatalog()
 						.then((value) => {
@@ -636,7 +725,6 @@ export default function EditarColeccionPage() {
 							if (!cancelled) setCatalogFailed(true);
 						}),
 				]);
-				if (!cancelled) setResources(linked);
 			} catch {
 				if (!cancelled) setState("notfound");
 			}
@@ -689,9 +777,27 @@ export default function EditarColeccionPage() {
 	async function reloadResources() {
 		if (!collection) return [];
 		const api = await getApiClient();
-		const items = await api.listCollectionResources(collection.id);
-		setResources(items);
-		return items;
+		try {
+			const items = await api.listCollectionResources(collection.id);
+			setResources(items);
+			setResourcesStatus("ready");
+			return items;
+		} catch {
+			// La lista se queda como estaba y la sección ofrece reintentar.
+			setResourcesStatus("error");
+			return resources;
+		}
+	}
+
+	async function retryResources() {
+		if (!collection) return;
+		setBusyAction("resource-load");
+		setResourcesStatus("loading");
+		try {
+			await reloadResources();
+		} finally {
+			setBusyAction(null);
+		}
 	}
 
 	async function handleAddResource(resourceId: string) {
@@ -894,6 +1000,8 @@ export default function EditarColeccionPage() {
 			setMetadata={setMetadata}
 			catalog={catalog}
 			onCatalogRetry={catalogFailed && !catalog ? loadCatalog : undefined}
+			resourcesStatus={resourcesStatus}
+			onRetryResources={() => void retryResources()}
 			resources={resources}
 			resourceSearch={resourceSearch}
 			onResourceSearchChange={setResourceSearch}
@@ -902,7 +1010,30 @@ export default function EditarColeccionPage() {
 			busyAction={busyAction}
 			errorMessage={errorMessage}
 			successMessage={successMessage}
-			onBack={() => navigate(-1)}
+			onBack={() => {
+				// #646: sin página anterior de la aplicación, «Volver» lleva al
+				// listado de colecciones en vez de salir de Procomún.
+				const navigation = (
+					window as Window & {
+						navigation?: {
+							currentEntry?: { index: number };
+							entries?: () => { url: string | null }[];
+						};
+					}
+				).navigation;
+				const target = collectionBackTarget({
+					origin: window.location.origin,
+					historyState: window.history.state,
+					referrer: document.referrer,
+					navigationIndex: navigation?.currentEntry?.index,
+					navigationEntries: navigation?.entries?.(),
+				});
+				if (target === "history") {
+					navigate(-1);
+					return;
+				}
+				navigate(url("colecciones"), { replace: true });
+			}}
 			onSubmit={handleSubmit}
 			onSearchResources={() => void searchResources(resourceSearch.trim())}
 			onAddResource={(resourceId) => void handleAddResource(resourceId)}
