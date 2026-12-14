@@ -6164,3 +6164,16 @@ tasks:
       histórico sin inventar fechas. Registro de bajas de ADR-0051 sin nombre ni
       correo, con retención y purga delegada al mantenimiento de #664.
       Migración 0043. Pendiente de revisión del PR.
+  T-2026-12-14-09154668:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + seguridad-privacidad-legal + qa-validacion"
+    task: "Filtros y ficha de detalle de usuarios en el panel (#719)"
+    status: In Progress
+    related: ["#719", "#655", "#717", "ADR-0037"]
+    notes: >
+      Filtro del listado por cuenta activa o bloqueada y ficha de detalle para
+      administración con último acceso autenticado, recursos asociados y
+      actividad paginada. Reutiliza el seguimiento de #717 (user.last_login_at,
+      activity_events y resources.created_by): no hay campos nuevos ni
+      migración, aunque la 0048 estaba reservada. Sin DNI ni apellidos
+      separados (ADR-0037). Pendiente de revisión del PR.

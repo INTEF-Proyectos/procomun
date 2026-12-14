@@ -1,0 +1,98 @@
+import { describe, expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import type {
+	UserActivityRecord,
+	UserRecord,
+	UserResourceRecord,
+} from "../../lib/api-client.ts";
+import {
+	UserDetailContent,
+	type UserDetailData,
+	userStatusQuery,
+} from "./AdminUsersSection.tsx";
+
+const user: UserRecord = {
+	id: "u-1",
+	email: "ana@example.test",
+	name: "Ana Pérez",
+	bio: null,
+	role: "author",
+	isActive: false,
+	lastLoginAt: "2026-06-01T08:30:00.000Z",
+	createdAt: "2026-01-01T00:00:00.000Z",
+};
+
+const activity: UserActivityRecord = {
+	id: "a-1",
+	type: "auth_login",
+	description: "Inicio de sesión",
+	resourceId: null,
+	resourceTitle: null,
+	resourceSlug: null,
+	createdAt: "2026-06-01T08:30:00.000Z",
+};
+
+const resource: UserResourceRecord = {
+	id: "r-1",
+	slug: "mi-recurso",
+	title: "Mi recurso",
+	resourceType: "documento",
+	editorialStatus: "draft",
+	createdAt: "2026-02-01T00:00:00.000Z",
+	updatedAt: "2026-02-02T00:00:00.000Z",
+};
+
+const data: UserDetailData = {
+	activity: [activity],
+	activityTotal: 1,
+	resources: [resource],
+	resourcesTotal: 1,
+};
+
+describe("ficha de usuario del panel (#719)", () => {
+	test("el filtro de estado se traduce al parámetro de la API", () => {
+		expect(userStatusQuery("")).toBeUndefined();
+		expect(userStatusQuery("active")).toBe("active");
+		expect(userStatusQuery("blocked")).toBe("blocked");
+	});
+
+	test("la ficha muestra el último acceso autenticado", () => {
+		const html = renderToStaticMarkup(
+			<UserDetailContent user={user} data={data} />,
+		);
+		expect(html).toContain("Último acceso autenticado");
+		expect(html).toContain("2026");
+		expect(html).not.toContain("Sin accesos registrados");
+	});
+
+	test("sin accesos registrados lo dice en vez de inventar una fecha", () => {
+		const html = renderToStaticMarkup(
+			<UserDetailContent user={{ ...user, lastLoginAt: null }} data={data} />,
+		);
+		expect(html).toContain("Sin accesos registrados");
+	});
+
+	test("la ficha lista los recursos asociados y enlaza a su edición", () => {
+		const html = renderToStaticMarkup(
+			<UserDetailContent user={user} data={data} />,
+		);
+		expect(html).toContain("Recursos asociados (1)");
+		expect(html).toContain("Mi recurso");
+		expect(html).toContain('href="/editar?id=r-1"');
+	});
+
+	test("la ficha lista la actividad disponible de la cuenta", () => {
+		const html = renderToStaticMarkup(
+			<UserDetailContent user={user} data={data} />,
+		);
+		expect(html).toContain("Actividad disponible (1)");
+		expect(html).toContain("Inicio de sesión");
+	});
+
+	test("el estado bloqueado se distingue en la cabecera", () => {
+		const html = renderToStaticMarkup(
+			<UserDetailContent user={user} data={data} />,
+		);
+		expect(html).toContain("Bloqueado");
+	});
+});

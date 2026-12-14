@@ -5,8 +5,13 @@ import {
 	useRef,
 	useState,
 } from "react";
-import type { UserRecord } from "../../lib/api-client.ts";
+import type {
+	UserActivityRecord,
+	UserRecord,
+	UserResourceRecord,
+} from "../../lib/api-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
+import { url } from "../../lib/paths.ts";
 import { AdminTable, type Column } from "./AdminTable.tsx";
 
 const PAGE_SIZE = 10;
@@ -21,6 +26,29 @@ const ROLE_OPTIONS = [
 
 const ROLE_FILTER_OPTIONS = [{ value: "", label: "Todos" }, ...ROLE_OPTIONS];
 
+/** #719: filtro del listado por cuenta activa o bloqueada. */
+export type UserStatusFilter = "" | "active" | "blocked";
+
+export const STATUS_FILTER_OPTIONS: {
+	value: UserStatusFilter;
+	label: string;
+}[] = [
+	{ value: "", label: "Todos" },
+	{ value: "active", label: "Activos" },
+	{ value: "blocked", label: "Bloqueados" },
+];
+
+/** Traduce el filtro de la interfaz al parámetro `status` de la API. */
+export function userStatusQuery(
+	filter: UserStatusFilter,
+): "active" | "blocked" | undefined {
+	return filter === "" ? undefined : filter;
+}
+
+function roleLabel(role: string): string {
+	return ROLE_OPTIONS.find((o) => o.value === role)?.label ?? role;
+}
+
 function formatDate(d: UserRecord["createdAt"]): string {
 	if (!d) return "-";
 	return new Date(d as string | number).toLocaleDateString("es-ES", {
@@ -29,6 +57,24 @@ function formatDate(d: UserRecord["createdAt"]): string {
 		year: "numeric",
 	});
 }
+
+function formatDateTime(d: UserRecord["lastLoginAt"]): string {
+	if (!d) return "Sin accesos registrados";
+	return new Date(d as string | number).toLocaleString("es-ES", {
+		day: "numeric",
+		month: "short",
+		year: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+	});
+}
+
+const RESOURCE_STATUS: Record<string, { label: string; className: string }> = {
+	published: { label: "Publicado", className: "status-published" },
+	review: { label: "En revisión", className: "status-review" },
+	draft: { label: "Borrador", className: "status-draft" },
+	archived: { label: "Archivado", className: "status-archived" },
+};
 
 interface UserDialogProps {
 	user?: UserRecord | null;
@@ -194,10 +240,332 @@ function UserDialog({ user, onClose, onSaved }: UserDialogProps) {
 	);
 }
 
+/** Datos de la ficha de usuario que carga la administración (#719). */
+export interface UserDetailData {
+	activity: UserActivityRecord[];
+	activityTotal: number;
+	resources: UserResourceRecord[];
+	resourcesTotal: number;
+}
+
+interface UserDetailContentProps {
+	user: UserRecord;
+	data: UserDetailData;
+	loading?: boolean;
+	activityPage?: number;
+	activityPageSize?: number;
+	resourcesPage?: number;
+	resourcesPageSize?: number;
+	onActivityPageChange?: (page: number) => void;
+	onResourcesPageChange?: (page: number) => void;
+}
+
+function initials(name: string): string {
+	return name
+		.split(/\s+/)
+		.map((w) => w[0] ?? "")
+		.slice(0, 2)
+		.join("")
+		.toUpperCase();
+}
+
+function MiniPager({
+	page,
+	pageSize,
+	total,
+	label,
+	onChange,
+}: {
+	page: number;
+	pageSize: number;
+	total: number;
+	label: string;
+	onChange?: (page: number) => void;
+}) {
+	const totalPages = Math.max(1, Math.ceil(total / pageSize));
+	if (!onChange || total <= pageSize) return null;
+	return (
+		<div className="admin-user-detail-pager">
+			<button
+				type="button"
+				disabled={page <= 1}
+				onClick={() => onChange(page - 1)}
+				aria-label={`Página anterior de ${label}`}
+			>
+				<span className="material-symbols-outlined">chevron_left</span>
+			</button>
+			<span>
+				Página {page} de {totalPages}
+			</span>
+			<button
+				type="button"
+				disabled={page >= totalPages}
+				onClick={() => onChange(page + 1)}
+				aria-label={`Página siguiente de ${label}`}
+			>
+				<span className="material-symbols-outlined">chevron_right</span>
+			</button>
+		</div>
+	);
+}
+
+/**
+ * #719: ficha de una cuenta para la administración. Solo los datos necesarios
+ * (ADR-0037): cuenta, último acceso autenticado, recursos asociados y actividad.
+ */
+export function UserDetailContent({
+	user,
+	data,
+	loading = false,
+	activityPage = 1,
+	activityPageSize = 5,
+	resourcesPage = 1,
+	resourcesPageSize = 5,
+	onActivityPageChange,
+	onResourcesPageChange,
+}: UserDetailContentProps) {
+	const displayName = user.name || user.email;
+	return (
+		<div className="admin-user-detail">
+			<div className="admin-user-detail-header">
+				<div className="admin-author-avatar">{initials(displayName)}</div>
+				<div className="admin-user-detail-identity">
+					<h2>{displayName}</h2>
+					<div className="admin-user-detail-muted">{user.email}</div>
+				</div>
+				<span
+					className={`admin-active-badge ${user.isActive ? "admin-active-badge--active" : "admin-active-badge--inactive"}`}
+				>
+					{user.isActive ? "Activo" : "Bloqueado"}
+				</span>
+			</div>
+
+			<dl className="admin-user-detail-meta">
+				<div>
+					<dt>Rol</dt>
+					<dd>{roleLabel(user.role)}</dd>
+				</div>
+				<div>
+					<dt>Registro</dt>
+					<dd>{formatDate(user.createdAt)}</dd>
+				</div>
+				<div>
+					<dt>Último acceso autenticado</dt>
+					<dd>{formatDateTime(user.lastLoginAt)}</dd>
+				</div>
+			</dl>
+
+			<section className="admin-user-detail-section">
+				<h3>Recursos asociados ({data.resourcesTotal})</h3>
+				{loading ? (
+					<p className="admin-user-detail-empty">Cargando...</p>
+				) : data.resources.length === 0 ? (
+					<p className="admin-user-detail-empty">
+						Esta cuenta todavía no ha creado recursos.
+					</p>
+				) : (
+					<ul className="admin-user-detail-list">
+						{data.resources.map((resource) => {
+							const status = RESOURCE_STATUS[resource.editorialStatus] ?? {
+								label: resource.editorialStatus,
+								className: "status-draft",
+							};
+							return (
+								<li key={resource.id} className="admin-user-detail-item">
+									<a
+										href={url(`editar?id=${resource.id}`)}
+										className="admin-user-detail-link"
+									>
+										{resource.title}
+									</a>
+									<span className={`status-badge ${status.className}`}>
+										<span className="status-badge-dot" />
+										{status.label}
+									</span>
+									<span className="admin-date-cell">
+										{formatDate(resource.updatedAt)}
+									</span>
+								</li>
+							);
+						})}
+					</ul>
+				)}
+				<MiniPager
+					page={resourcesPage}
+					pageSize={resourcesPageSize}
+					total={data.resourcesTotal}
+					label="recursos"
+					onChange={onResourcesPageChange}
+				/>
+			</section>
+
+			<section className="admin-user-detail-section">
+				<h3>Actividad disponible ({data.activityTotal})</h3>
+				{loading ? (
+					<p className="admin-user-detail-empty">Cargando...</p>
+				) : data.activity.length === 0 ? (
+					<p className="admin-user-detail-empty">
+						No hay actividad registrada para esta cuenta.
+					</p>
+				) : (
+					<ul className="admin-user-detail-list">
+						{data.activity.map((event) => (
+							<li key={event.id} className="admin-user-detail-item">
+								<div>
+									<strong>{event.description}</strong>
+									<div className="admin-user-detail-muted">
+										{event.type}
+										{event.resourceTitle ? ` · ${event.resourceTitle}` : ""}
+									</div>
+								</div>
+								<span className="admin-date-cell">
+									{formatDateTime(event.createdAt)}
+								</span>
+							</li>
+						))}
+					</ul>
+				)}
+				<MiniPager
+					page={activityPage}
+					pageSize={activityPageSize}
+					total={data.activityTotal}
+					label="actividad"
+					onChange={onActivityPageChange}
+				/>
+			</section>
+		</div>
+	);
+}
+
+const DETAIL_ACTIVITY_PAGE_SIZE = 5;
+const DETAIL_RESOURCES_PAGE_SIZE = 5;
+
+function UserDetailDialog({
+	userId,
+	onClose,
+}: {
+	userId: string;
+	onClose: () => void;
+}) {
+	const [user, setUser] = useState<UserRecord | null>(null);
+	const [userLoading, setUserLoading] = useState(true);
+	const [activityPage, setActivityPage] = useState(1);
+	const [resourcesPage, setResourcesPage] = useState(1);
+	const [data, setData] = useState<UserDetailData>({
+		activity: [],
+		activityTotal: 0,
+		resources: [],
+		resourcesTotal: 0,
+	});
+	const [loading, setLoading] = useState(true);
+	const dialogRef = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		let cancelled = false;
+		(async () => {
+			const api = await getApiClient();
+			const found = await api.getUserById(userId);
+			if (!cancelled) setUser(found);
+		})().finally(() => {
+			if (!cancelled) setUserLoading(false);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [userId]);
+
+	useEffect(() => {
+		let cancelled = false;
+		setLoading(true);
+		(async () => {
+			const api = await getApiClient();
+			const [activityResult, resourcesResult] = await Promise.all([
+				api.listUserActivity(userId, {
+					limit: DETAIL_ACTIVITY_PAGE_SIZE,
+					offset: (activityPage - 1) * DETAIL_ACTIVITY_PAGE_SIZE,
+				}),
+				api.listUserResources(userId, {
+					limit: DETAIL_RESOURCES_PAGE_SIZE,
+					offset: (resourcesPage - 1) * DETAIL_RESOURCES_PAGE_SIZE,
+				}),
+			]);
+			if (!cancelled) {
+				setData({
+					activity: activityResult.data,
+					activityTotal: activityResult.total,
+					resources: resourcesResult.data,
+					resourcesTotal: resourcesResult.total,
+				});
+			}
+		})().finally(() => {
+			if (!cancelled) setLoading(false);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [userId, activityPage, resourcesPage]);
+
+	useEffect(() => {
+		function handleMouseDown(e: MouseEvent) {
+			if (dialogRef.current && !dialogRef.current.contains(e.target as Node)) {
+				onClose();
+			}
+		}
+		document.addEventListener("mousedown", handleMouseDown);
+		return () => document.removeEventListener("mousedown", handleMouseDown);
+	}, [onClose]);
+
+	return (
+		<div className="admin-dialog-overlay">
+			<div
+				ref={dialogRef}
+				className="admin-dialog admin-dialog--wide"
+				role="dialog"
+				aria-modal="true"
+				aria-label="Ficha de usuario"
+			>
+				<div className="admin-dialog-header">
+					<h2>Ficha de usuario</h2>
+					<button
+						type="button"
+						className="admin-dialog-close"
+						onClick={onClose}
+						aria-label="Cerrar"
+					>
+						<span className="material-symbols-outlined">close</span>
+					</button>
+				</div>
+				<div className="admin-dialog-form">
+					{user ? (
+						<UserDetailContent
+							user={user}
+							data={data}
+							loading={loading}
+							activityPage={activityPage}
+							activityPageSize={DETAIL_ACTIVITY_PAGE_SIZE}
+							resourcesPage={resourcesPage}
+							resourcesPageSize={DETAIL_RESOURCES_PAGE_SIZE}
+							onActivityPageChange={setActivityPage}
+							onResourcesPageChange={setResourcesPage}
+						/>
+					) : (
+						<p className="admin-user-detail-empty">
+							{userLoading
+								? "Cargando ficha..."
+								: "No se ha podido cargar la cuenta."}
+						</p>
+					)}
+				</div>
+			</div>
+		</div>
+	);
+}
+
 export function AdminUsersSection() {
 	const [rows, setRows] = useState<UserRecord[]>([]);
 	const [search, setSearch] = useState("");
 	const [roleFilter, setRoleFilter] = useState("");
+	const [statusFilter, setStatusFilter] = useState<UserStatusFilter>("");
 	const [page, setPage] = useState(1);
 	const [total, setTotal] = useState(0);
 	const [loading, setLoading] = useState(true);
@@ -205,15 +573,22 @@ export function AdminUsersSection() {
 	const [dialogUser, setDialogUser] = useState<UserRecord | null | "create">(
 		null,
 	);
+	const [detailUserId, setDetailUserId] = useState<string | null>(null);
 
 	const loadUsers = useCallback(
-		async (nextPage: number, nextSearch: string, nextRole: string) => {
+		async (
+			nextPage: number,
+			nextSearch: string,
+			nextRole: string,
+			nextStatus: UserStatusFilter,
+		) => {
 			setLoading(true);
 			try {
 				const api = await getApiClient();
 				const result = await api.listUsers({
 					q: nextSearch || undefined,
 					role: nextRole || undefined,
+					status: userStatusQuery(nextStatus),
 					limit: PAGE_SIZE,
 					offset: (nextPage - 1) * PAGE_SIZE,
 				});
@@ -233,15 +608,19 @@ export function AdminUsersSection() {
 	);
 
 	useEffect(() => {
-		void loadUsers(1, "", "");
+		void loadUsers(1, "", "", "");
 	}, [loadUsers]);
 
 	function applySearch() {
-		void loadUsers(1, search.trim(), roleFilter);
+		void loadUsers(1, search.trim(), roleFilter, statusFilter);
 	}
 	function applyRoleFilter(role: string) {
 		setRoleFilter(role);
-		void loadUsers(1, search.trim(), role);
+		void loadUsers(1, search.trim(), role, statusFilter);
+	}
+	function applyStatusFilter(status: UserStatusFilter) {
+		setStatusFilter(status);
+		void loadUsers(1, search.trim(), roleFilter, status);
 	}
 
 	async function toggleActive(user: UserRecord) {
@@ -249,11 +628,9 @@ export function AdminUsersSection() {
 		try {
 			const api = await getApiClient();
 			await api.updateUser(user.id, { isActive: !user.isActive });
-			setRows((prev) =>
-				prev.map((u) =>
-					u.id === user.id ? { ...u, isActive: !u.isActive } : u,
-				),
-			);
+			// El estado cambia: si hay filtro por estado, la fila puede dejar de
+			// corresponder, así que se recarga el listado.
+			await loadUsers(page, search.trim(), roleFilter, statusFilter);
 		} finally {
 			setBusyId(null);
 		}
@@ -355,6 +732,14 @@ export function AdminUsersSection() {
 				<div className="admin-actions-cell">
 					<button
 						type="button"
+						className="admin-action-btn"
+						onClick={() => setDetailUserId(u.id)}
+						aria-label="Ver ficha"
+					>
+						<span className="material-symbols-outlined">visibility</span>
+					</button>
+					<button
+						type="button"
 						className="admin-action-btn admin-action-btn--primary"
 						onClick={() => setDialogUser(u)}
 						disabled={busyId === u.id}
@@ -436,6 +821,21 @@ export function AdminUsersSection() {
 							))}
 						</div>
 					</div>
+					<div className="admin-status-pills">
+						<span className="admin-filter-label">Filtrar por estado</span>
+						<div className="admin-status-pills-inner">
+							{STATUS_FILTER_OPTIONS.map((f) => (
+								<button
+									key={f.value}
+									type="button"
+									className={`admin-status-pill${statusFilter === f.value ? " admin-status-pill-active" : ""}`}
+									onClick={() => applyStatusFilter(f.value)}
+								>
+									{f.label}
+								</button>
+							))}
+						</div>
+					</div>
 					<div style={{ alignSelf: "flex-end" }}>
 						<button
 							type="button"
@@ -462,7 +862,9 @@ export function AdminUsersSection() {
 				total={total}
 				page={page}
 				pageSize={PAGE_SIZE}
-				onPageChange={(p) => void loadUsers(p, search.trim(), roleFilter)}
+				onPageChange={(p) =>
+					void loadUsers(p, search.trim(), roleFilter, statusFilter)
+				}
 				emptyMessage="No hay usuarios para los filtros actuales."
 			/>
 
@@ -470,7 +872,14 @@ export function AdminUsersSection() {
 				<UserDialog
 					user={dialogUser === "create" ? null : dialogUser}
 					onClose={() => setDialogUser(null)}
-					onSaved={() => void loadUsers(page, search, roleFilter)}
+					onSaved={() => void loadUsers(page, search, roleFilter, statusFilter)}
+				/>
+			)}
+
+			{detailUserId && (
+				<UserDetailDialog
+					userId={detailUserId}
+					onClose={() => setDetailUserId(null)}
 				/>
 			)}
 		</>

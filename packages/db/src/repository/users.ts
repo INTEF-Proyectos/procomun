@@ -31,6 +31,7 @@ const USER_COLUMNS = {
 	>`CASE WHEN ${userProfile.aboutEditedAt} IS NOT NULL THEN ${userProfile.about} END`,
 	role: user.role,
 	isActive: user.isActive,
+	lastLoginAt: user.lastLoginAt,
 	createdAt: user.createdAt,
 	updatedAt: user.updatedAt,
 } as const;
