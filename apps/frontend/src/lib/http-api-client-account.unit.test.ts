@@ -159,3 +159,41 @@ describe("hasPasswordAccount (#532)", () => {
 		expect(await client.hasPasswordAccount()).toBe(false);
 	});
 });
+
+// #570: al cambiar el idioma de la interfaz con la sesión iniciada, se guarda
+// en la cuenta para que los correos salgan en ese idioma. keepalive: la
+// navegación al idioma nuevo no debe cancelar la petición.
+describe("updateLanguage (#570)", () => {
+	test("manda el idioma a /update-user sin esperar a la navegación", async () => {
+		let capturedUrl = "";
+		let capturedInit: RequestInit | undefined;
+		globalThis.fetch = (async (
+			input: RequestInfo | URL,
+			init?: RequestInit,
+		) => {
+			capturedUrl = String(input);
+			capturedInit = init;
+			return new Response("{}", { status: 200 });
+		}) as unknown as typeof fetch;
+
+		await new HttpApiClient().updateLanguage("gl");
+
+		expect(capturedUrl).toBe("/api/auth/update-user");
+		expect(capturedInit?.method).toBe("POST");
+		expect(capturedInit?.credentials).toBe("include");
+		expect(capturedInit?.keepalive).toBe(true);
+		expect(JSON.parse(String(capturedInit?.body))).toEqual({
+			language: "gl",
+		});
+	});
+
+	test("un fallo de red no rompe el cambio de idioma de la interfaz", async () => {
+		globalThis.fetch = (async () => {
+			throw new Error("network");
+		}) as unknown as typeof fetch;
+
+		await expect(
+			new HttpApiClient().updateLanguage("en"),
+		).resolves.toBeUndefined();
+	});
+});

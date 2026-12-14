@@ -3,6 +3,7 @@ import "../../lib/paraglide-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
 import * as m from "../../paraglide/messages.js";
+import { getLocale } from "../../paraglide/runtime.js";
 import "./LoginIsland.css";
 
 export function LoginIsland() {
@@ -73,7 +74,7 @@ export function LoginIsland() {
 
 		try {
 			const api = await getApiClient();
-			const result = await api.signInOidc();
+			const result = await api.signInOidc(getLocale());
 
 			if (result.ok && result.redirectUrl) {
 				window.location.href = result.redirectUrl;

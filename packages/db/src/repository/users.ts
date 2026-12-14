@@ -101,6 +101,19 @@ export async function getUserByEmail(db: DrizzleDB, email: string) {
 	return rows[0] ?? null;
 }
 
+/**
+ * Idioma de los correos de la cuenta con ese correo (#570), o null si no hay
+ * cuenta. Sin traer el perfil: solo se usa para saludar en su idioma.
+ */
+export async function getUserLanguageByEmail(db: DrizzleDB, email: string) {
+	const rows = await db
+		.select({ language: user.language })
+		.from(user)
+		.where(eq(lowerEmail(user.email), email.trim().toLowerCase()))
+		.limit(1);
+	return rows[0]?.language ?? null;
+}
+
 export async function ensureUser(
 	db: DrizzleDB,
 	data: { id: string; email: string; name?: string | null; role?: string },

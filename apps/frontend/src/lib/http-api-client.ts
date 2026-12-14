@@ -288,12 +288,20 @@ export class HttpApiClient implements ApiClient {
 		email: string,
 		password: string,
 		callbackURL?: string,
+		language?: string,
 	): Promise<SignInResult> {
 		const res = await fetch("/api/auth/sign-up/email", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			credentials: "include",
-			body: JSON.stringify({ name, email, password, callbackURL }),
+			body: JSON.stringify({
+				name,
+				email,
+				password,
+				callbackURL,
+				// #570: la cuenta nace con el idioma de la interfaz.
+				...(language ? { language } : {}),
+			}),
 		});
 		if (res.ok) return { ok: true };
 		const data = await res.json().catch(() => null);
@@ -443,7 +451,7 @@ export class HttpApiClient implements ApiClient {
 		}
 	}
 
-	async signInOidc(): Promise<SignInResult> {
+	async signInOidc(language?: string): Promise<SignInResult> {
 		// Desde Better Auth 1.7 el proveedor genérico usa el flujo social: no
 		// existe /sign-in/oauth2 y la vuelta llega a /api/auth/callback/oidc
 		// (#527, ADR-0007).
@@ -451,7 +459,13 @@ export class HttpApiClient implements ApiClient {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			credentials: "include",
-			body: JSON.stringify({ provider: "oidc", callbackURL: "/admin" }),
+			// #570: el idioma de la interfaz viaja para que la cuenta nueva nazca
+			// en él (la API lo guarda en una cookie temporal hasta el callback).
+			body: JSON.stringify({
+				provider: "oidc",
+				callbackURL: "/admin",
+				...(language ? { language } : {}),
+			}),
 			redirect: "manual",
 		});
 		const location = res.headers.get("location");
@@ -468,6 +482,26 @@ export class HttpApiClient implements ApiClient {
 			method: "POST",
 			credentials: "include",
 		});
+	}
+
+	/**
+	 * #570: guarda en la cuenta el idioma de la interfaz para los correos.
+	 * keepalive: el selector navega al idioma nuevo justo después y la
+	 * petición no debe cancelarse con la navegación. Si falla (sin sesión o
+	 * sin red), el cambio de interfaz sigue adelante.
+	 */
+	async updateLanguage(language: string): Promise<void> {
+		try {
+			await fetch("/api/auth/update-user", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				credentials: "include",
+				body: JSON.stringify({ language }),
+				keepalive: true,
+			});
+		} catch {
+			// La preferencia de la cuenta se reintenta al siguiente cambio.
+		}
 	}
 
 	async listAdminResources(opts?: {

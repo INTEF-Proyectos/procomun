@@ -73,6 +73,7 @@ describe("HttpApiClient.signUp", () => {
 			"test@example.com",
 			"password123",
 			"/perfil?verified=1",
+			"en",
 		);
 
 		expect(result.ok).toBe(true);
@@ -84,6 +85,8 @@ describe("HttpApiClient.signUp", () => {
 		expect(body.email).toBe("test@example.com");
 		expect(body.password).toBe("password123");
 		expect(body.callbackURL).toBe("/perfil?verified=1");
+		// #570: la cuenta nace con el idioma de la interfaz.
+		expect(body.language).toBe("en");
 	});
 
 	test("returns error when sign-up fails (e.g. email already exists)", async () => {
@@ -279,7 +282,7 @@ describe("HttpApiClient", () => {
 			ok: false,
 			error: "Bad credentials",
 		});
-		await expect(client.signInOidc()).resolves.toMatchObject({
+		await expect(client.signInOidc("eu")).resolves.toMatchObject({
 			ok: true,
 			redirectUrl: "/admin",
 		});
@@ -306,6 +309,9 @@ describe("HttpApiClient", () => {
 		expect(bodyAsJson(getCall(calls, 5))).toEqual({
 			provider: "oidc",
 			callbackURL: "/admin",
+			// #570: el idioma de la interfaz viaja al acceso institucional para
+			// que la cuenta nueva nazca en ese idioma.
+			language: "eu",
 		});
 		expect(getCall(calls, 8)).toMatchObject({
 			url: "/api/auth/sign-out",

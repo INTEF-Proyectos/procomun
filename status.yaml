@@ -6148,3 +6148,17 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+  T-2026-12-14-08322782:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Correos transaccionales en el idioma de la cuenta (#570)"
+    status: In Progress
+    related: ["#570", "#494", "#551", "#552", "#664", "ADR-0031", "ADR-0014"]
+    notes: >
+      user.language (migración 0044) con es por defecto para las cuentas
+      importadas; alta con el idioma de la interfaz, acceso OIDC con cookie
+      temporal y actualización desde el selector con sesión. Los correos de
+      verificación, cambio de correo, recuperación e invitación usan el
+      catálogo Paraglide propio de la API (asunto y cuerpo en es, en, ca, gl,
+      eu, con español de respaldo). La recuperación conserva la misma
+      respuesta y el envío sin esperar al SMTP. Pendiente de revisión y mezcla.

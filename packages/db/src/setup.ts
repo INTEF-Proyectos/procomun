@@ -232,6 +232,19 @@ export const USER_BIO_TO_PROFILE = `DO $$ BEGIN
 		ALTER TABLE "user" DROP COLUMN "bio";
 	END IF;
 END $$`;
+
+/**
+ * #570: idioma preferido de los correos, uno de es, en, ca, gl, eu. Las
+ * cuentas que ya existen (importadas del Procomún antiguo) se quedan en
+ * español. La migración 0044_user_language contiene estas mismas sentencias.
+ */
+export const USER_LANGUAGE_SCHEMA = [
+	`ALTER TABLE "user" ADD COLUMN IF NOT EXISTS language VARCHAR(5) NOT NULL DEFAULT 'es'`,
+	`DO $$ BEGIN
+		ALTER TABLE "user" ADD CONSTRAINT user_language_check CHECK (language IN ('es', 'en', 'ca', 'gl', 'eu'));
+	EXCEPTION WHEN duplicate_object THEN NULL;
+	END $$`,
+] as const;
 /**
  * Catálogo inicial de palabras clave (issue #384, ADR-0042). Solo inserta si
  * aún no hay ningún término de catálogo: no reescribe etiquetas existentes ni
@@ -366,6 +379,7 @@ export const SCHEMA_STATEMENTS = [
 		name TEXT,
 		image TEXT,
 		role VARCHAR(50) NOT NULL DEFAULT 'reader',
+		language VARCHAR(5) NOT NULL DEFAULT 'es',
 		is_active BOOLEAN NOT NULL DEFAULT true,
 		banned BOOLEAN DEFAULT false,
 		ban_reason TEXT,
@@ -824,6 +838,7 @@ export const SCHEMA_STATEMENTS = [
 	END $$`,
 	...ELPX_THUMBNAIL_QUEUE_SCHEMA,
 	...THUMBNAIL_OWNER_INDEXES_SCHEMA,
+	...USER_LANGUAGE_SCHEMA,
 	`DO $$ BEGIN
 		ALTER TABLE "resources" ADD CONSTRAINT resources_current_version_id_fk
 			FOREIGN KEY (current_version_id) REFERENCES resource_versions(id) ON DELETE SET NULL;

@@ -24,7 +24,14 @@ export async function toNavUser(user: SessionUser): Promise<NavUser> {
 
 const HIGH_ROLES = new Set(["curator", "admin"]);
 
-function LanguageSwitcher() {
+function LanguageSwitcher({
+	signedIn,
+	accountLanguage,
+}: {
+	signedIn: boolean;
+	/** Idioma guardado en la cuenta (#570); no se reescribe si no cambia. */
+	accountLanguage?: string;
+}) {
 	const [open, setOpen] = useState(false);
 	const ref = useRef<HTMLDivElement>(null);
 	const currentLocale = getLocale();
@@ -48,6 +55,14 @@ function LanguageSwitcher() {
 
 	function switchLocale(locale: string) {
 		setOpen(false);
+		// #570: con sesión iniciada, el idioma elegido se guarda en la cuenta
+		// para los correos. keepalive en la petición: la navegación siguiente
+		// no la cancela.
+		if (signedIn && locale !== accountLanguage) {
+			void getApiClient()
+				.then((api) => api.updateLanguage(locale))
+				.catch(() => {});
+		}
 		const path = window.location.pathname;
 		const base =
 			(window as unknown as { __BASE_URL__?: string }).__BASE_URL__ || "/";
@@ -186,7 +201,7 @@ export function PublicNavIsland() {
 					</span>
 					{m.footer_help()}
 				</a>
-				<LanguageSwitcher />
+				<LanguageSwitcher signedIn={false} />
 				<div className="pnav-placeholder" aria-hidden="true" />
 			</div>
 		);
@@ -205,7 +220,7 @@ export function PublicNavIsland() {
 					</span>
 					{m.footer_help()}
 				</a>
-				<LanguageSwitcher />
+				<LanguageSwitcher signedIn={false} />
 				<a href={url("login")} className="pnav-btn-acceder">
 					{m.nav_login()}
 				</a>
@@ -254,7 +269,7 @@ export function PublicNavIsland() {
 				</a>
 			)}
 
-			<LanguageSwitcher />
+			<LanguageSwitcher signedIn accountLanguage={user.language} />
 
 			<div className="pnav-user" ref={menuRef}>
 				<button
