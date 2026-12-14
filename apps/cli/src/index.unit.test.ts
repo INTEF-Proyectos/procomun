@@ -13,6 +13,7 @@ describe("CLI dispatcher", () => {
 		expect(CLI_COMMANDS).toContain("catalog:area-keywords");
 		expect(CLI_COMMANDS).toContain("import:legacy-keywords");
 		expect(CLI_COMMANDS).toContain("communities:check");
+		expect(CLI_COMMANDS).toContain("communities:expire-invitations");
 		expect(CLI_COMMANDS).toContain("import:legacy-communities");
 	});
 
