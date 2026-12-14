@@ -79,6 +79,21 @@ tasks:
       historial y no se reactiva un término que ya es área (#448). El panel de
       etiquetas deja de renombrar o borrar términos del catálogo. Sin migración:
       usa tags.retired_at (0014) y tag_aliases (0011).
+  T-2026-12-14-09384254:
+    date: 2026-12-14
+    agent: "qa-validacion"
+    task: "Integrar main tras la fusión de F2 en la PR #693"
+    status: Done
+    related: ["#495", "#692", "#693"]
+    notes: "Resueltos los conflictos de diseño, tareas y validación conservando los cambios documentales de F2 y F4."
+
+  T-2026-12-14-06474781:
+    date: 2026-12-14
+    agent: "ingestas-y-migraciones"
+    task: "Integrar main en la PR #693"
+    status: Done
+    related: ["#495", "#693"]
+    notes: "Conflictos resueltos conservando las pruebas y la documentación de F3 y F4. La revisión de F4 detectó carreras al publicar y al aplicar resoluciones, y datos sin validar en el informe."
   T-2026-12-14-09193255:
     date: 2026-12-14
     agent: "qa-validacion"
@@ -6149,6 +6164,21 @@ tasks:
       Cinco componentes medidos en 4e5d2f6e. Repetidos los 19 tiempos de espera de miniaturas
       con un solo proceso. Pruebas nuevas para desempates de colecciones y user:list.
       Pendiente de revisión. No se activan umbrales.
+  T-2026-12-09-16083690:
+    date: 2026-12-09
+    agent: "ingestas-y-migraciones + backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
+    task: "Comunidades F4: importador de comunidades del Procomún antiguo (#495)"
+    status: In Progress
+    related: ["#495", "#493", "#578", "#543", "ADR-0050"]
+    notes: >
+      Comando import:legacy-communities con --dry-run, --limit, --only y
+      --report-dir, y subcomandos resolve y revoke para los identity_conflict
+      (R-7). Migración 0041_community_legacy_relations con
+      community_legacy_relations y community_legacy_resolutions. Identidad por
+      UID sin guardar correos (R-5), relaciones pending/applied que no deshacen
+      lo decidido en la plataforma (R-1) y borrador sin administrador. Pruebas
+      con datos sintéticos de los cinco casos de #495. Va sobre la rama de F1
+      (#689).
   T-2026-12-09-14564674:
     date: 2026-12-09
     agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
@@ -6170,6 +6200,21 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+  T-2026-12-14-07554184:
+    date: 2026-12-14
+    agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
+    task: "Revisión #693: carreras del importador de comunidades"
+    status: In Progress
+    related: ["#693", "#495", R-2, R-7]
+    notes: >
+      Tres puntos de la revisión de F4. Publicar toma el mismo cerrojo que la
+      baja y el bloqueo y revalida al administrador dentro de la transacción.
+      Las resoluciones se revalidan con FOR SHARE en la transacción de escritura:
+      una revocación confirmada antes no se aplica. Los IDs con forma de correo
+      se redactan como [omitido] en consola e informe. Regresiones con
+      PostgreSQL real y dos conexiones para las dos carreras, y unitaria de la
+      CLI; las tres fallan sin el arreglo. 677 pruebas de db, 244 de CLI y tipos
+      limpios. Pendiente de revisión.
   T-2026-12-09-15325423:
     date: 2026-12-09
     agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"
