@@ -29,7 +29,7 @@ Diseñar una base desplegable, observable y recuperable usando contenedores y he
 | **Observabilidad** | Grafana + Prometheus, Loki (logs), Sentry (errores) |
 | **Backups** | pg_dump automatizado a disco local o NAS |
 | **CDN** | Cloudflare, BunnyCDN |
-| **Calidad de código** | Biome (formatter + linter + imports) |
+| **Calidad de código** | Bun nativo (`bun fmt`, `bun lint`, `bun check`) |
 
 ## Biome: configuración y CI
 

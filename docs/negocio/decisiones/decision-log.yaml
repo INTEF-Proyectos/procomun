@@ -485,3 +485,14 @@ ADR-0056:
   date: 2026-12-14
   file: 0056-dependabot-bun-nativo.md
   notes: "Actualiza la ADR-0040 y retira la sincronización privilegiada."
+
+ADR-0057:
+  title: "Toolchain de desarrollo nativo de Bun 1.5"
+  status: Aceptado
+  date: 2026-12-15
+  file: 0057-toolchain-nativo-bun-1-5.md
+  notes: >
+    `bun lint`, `bun fmt` y `bun check` sustituyen a Biome y a `tsc`; la
+    configuración pasa a bunfig.toml. Bun 1.5 aún no es estable: el job de
+    calidad de CI usa canary temporal y el resto queda en 1.4.5. Vite se
+    mantiene ejecutado bajo Bun; Playwright y Stryker también.

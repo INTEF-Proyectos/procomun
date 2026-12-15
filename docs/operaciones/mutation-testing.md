@@ -26,13 +26,13 @@ Fallow y mizchi/mutator se evaluaron como alternativas el 2026-12-09 y se descar
 
 ### Compatibilidad con Bun y TypeScript
 
-* Bun 1.4 o posterior (CI fija la 1.4.5) para los tests. Node 22 o posterior para Stryker.
-* El proyecto sigue en TypeScript 7.0.2. Stryker solo usa `typescript` para leer `tsconfig.json`, y la API que necesita ya no existe en la 7. Por eso `tools/mutation` trae TypeScript 6.0.3, que Stryker resuelve desde su propia carpeta. `make check-types` usa el 7, como antes.
+* Bun 1.4.5 o posterior para los tests y para Stryker, que se lanza con el mismo runtime que `scripts/run-mutation.ts`. Ya no hace falta Node.js. El job de calidad de CI usa canary de 1.5 para `bun lint` hasta que haya release estable (ADR-0057).
+* Stryker solo usa `typescript` para leer `tsconfig.json`, y la API que necesita no existe en la TypeScript 7 que incorpora `bun check`. Por eso `tools/mutation` trae TypeScript 6.0.3, que Stryker resuelve desde su propia carpeta. `make check-types` no necesita TypeScript instalado: lo trae Bun.
 * No hay checker de tipos de Stryker (`@stryker-mutator/typescript-checker`): un mutante que no compilaría se ejecuta igual, porque Bun no comprueba tipos, y lo matan los tests. Activarlo requeriría la API de TypeScript 6 o el modo experimental de la 7.
 
 ## Ejecución local
 
-Requisitos: `bun install` hecho en la raíz y `node --version` ≥ 22.
+Requisitos: `bun install` hecho en la raíz.
 
 ```bash
 make test-mutation              # todos los componentes habilitados, uno tras otro

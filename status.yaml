@@ -6231,3 +6231,23 @@ tasks:
     status: In Progress
     related: ["ADR-0056"]
     notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
+  T-2026-12-15-21525716:
+    date: 2026-12-15
+    agent: "devops-sre + backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Toolchain de desarrollo unificado en Bun 1.5 (ADR-0057)"
+    status: In Progress
+    related: ["ADR-0057", "#489", "#564"]
+    notes: >
+      Biome y tsc fuera: `bun lint`, `bun fmt` y `bun check` nativos, con la
+      configuración en bunfig.toml. Se retiran @biomejs/biome, biome.json,
+      typescript (raíz y frontend) y scripts/check-types.ts con sus tests.
+      Vite se mantiene y se ejecuta con el runtime de Bun (bunx --bun);
+      Playwright pasa a bunx --bun salvo --ui (sin watch bajo Bun); Stryker se
+      lanza con el mismo runtime que el orquestador (Bun) y mutation-testing.md
+      ya no exige Node. Bun 1.5 aún no es estable: el job quality de CI usa
+      canary temporal y el resto sigue en 1.4.5 exacta (Docker incluido).
+      Validación: lint y format:check limpios; bun check 0 errores; unit 2803,
+      integration 118 (4 skip), ui 324 y coverage 93.85 % (≥ 90 %); e2e
+      chromium 94 pasan y firefox 92 pasan (quedan fallos de contraste axe y
+      flaky conocidos); Docker target app construido; mutación de
+      thumbnailer/config.ts 92,11 %. Pendiente de revisión.

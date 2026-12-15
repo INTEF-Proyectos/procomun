@@ -51,7 +51,8 @@ No hace falta PostgreSQL instalado para arrancar el proyecto en local. Por defec
 
 ### Requisitos
 
-- Bun
+- Bun 1.4.5 o posterior. `bun lint` necesita Bun 1.5, todavía sin release
+  estable (ver [ADR-0057](docs/negocio/decisiones/0057-toolchain-nativo-bun-1-5.md)).
 - Docker, solo si quieres usar PostgreSQL real o los flujos dockerizados
 
 ### Arranque rápido
@@ -93,6 +94,18 @@ make test-e2e-firefox
 make test-e2e-postgres
 make lint
 make format
+```
+
+### Lint, formato y tipos
+
+El toolchain es nativo de Bun (ADR-0057); la configuración vive en
+[`bunfig.toml`](bunfig.toml):
+
+```bash
+bun run lint           # bun lint
+bun run format         # bun fmt
+bun run format:check   # bun fmt --check
+bun run check-types    # compila Paraglide y ejecuta bun check
 ```
 
 ### Limpieza de miniaturas huérfanas
@@ -276,7 +289,7 @@ bun run test:e2e
 
 ### Pruebas de mutación
 
-Miden si los tests detectan cambios en el código, no solo si lo ejecutan. Usan StrykerJS desde un entorno aislado en `tools/mutation` y necesitan Node.js 22 o posterior. No forman parte de `make test`: tardan de minutos a horas.
+Miden si los tests detectan cambios en el código, no solo si lo ejecutan. Usan StrykerJS desde un entorno aislado en `tools/mutation`, ejecutado con Bun. No forman parte de `make test`: tardan de minutos a horas.
 
 ```bash
 make test-mutation              # todos los componentes habilitados
