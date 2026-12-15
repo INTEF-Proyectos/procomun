@@ -423,9 +423,8 @@ describe("migración 0014_knowledge_areas", () => {
 				"utf8",
 			)
 		).replaceAll("--> statement-breakpoint", "");
-		const { KNOWLEDGE_AREA_SEED_SQL, KNOWLEDGE_AREA_SEED } = await import(
-			"./knowledge-areas.ts"
-		);
+		const { KNOWLEDGE_AREA_SEED_SQL, KNOWLEDGE_AREA_SEED } =
+			await import("./knowledge-areas.ts");
 		const { SCHEMA_STATEMENTS } = await import("./setup.ts");
 		expect(migration).toContain(KNOWLEDGE_AREA_SEED_SQL);
 		expect(SCHEMA_STATEMENTS).toContain(KNOWLEDGE_AREA_SEED_SQL);
@@ -652,9 +651,8 @@ describe("migración 0020_elpx_thumbnail_queue", () => {
 			path.join(migrationsDir, "0020_elpx_thumbnail_queue.sql"),
 			"utf8",
 		);
-		const { ELPX_THUMBNAIL_QUEUE_SCHEMA, SCHEMA_STATEMENTS } = await import(
-			"./setup.ts"
-		);
+		const { ELPX_THUMBNAIL_QUEUE_SCHEMA, SCHEMA_STATEMENTS } =
+			await import("./setup.ts");
 		const statements = migration
 			.replace(/^--[^\n]*\n/, "")
 			.split("--> statement-breakpoint")
@@ -722,9 +720,8 @@ describe("migración 0021_thumbnail_owner_indexes", () => {
 			path.join(migrationsDir, "0021_thumbnail_owner_indexes.sql"),
 			"utf8",
 		);
-		const { THUMBNAIL_OWNER_INDEXES_SCHEMA, SCHEMA_STATEMENTS } = await import(
-			"./setup.ts"
-		);
+		const { THUMBNAIL_OWNER_INDEXES_SCHEMA, SCHEMA_STATEMENTS } =
+			await import("./setup.ts");
 		const statements = migration
 			.replace(/^--[^\n]*\n/, "")
 			.split("--> statement-breakpoint")
@@ -1497,9 +1494,8 @@ test("la migración 0036 coincide con setup.ts y conserva las colecciones (#615)
 		path.join(migrationsDir, "0036_collection_legacy_imported_metadata.sql"),
 		"utf8",
 	);
-	const { COLLECTION_LEGACY_IMPORTED_METADATA_SCHEMA } = await import(
-		"./setup.ts"
-	);
+	const { COLLECTION_LEGACY_IMPORTED_METADATA_SCHEMA } =
+		await import("./setup.ts");
 	expect([migration.trim().replace(/;$/, "")]).toEqual(
 		COLLECTION_LEGACY_IMPORTED_METADATA_SCHEMA,
 	);

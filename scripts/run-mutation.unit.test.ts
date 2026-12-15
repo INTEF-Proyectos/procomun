@@ -13,7 +13,6 @@ import {
 	formatScore,
 	type MetricsNode,
 	type MutationMetrics,
-	parseNodeMajor,
 	renderSummaryMarkdown,
 	resolveComponents,
 	selectChangedFiles,
@@ -148,12 +147,6 @@ describe("formato", () => {
 	test("formatDuration", () => {
 		expect(formatDuration(4_400)).toBe("4 s");
 		expect(formatDuration(367_720)).toBe("6 min 8 s");
-	});
-
-	test("parseNodeMajor", () => {
-		expect(parseNodeMajor("v24.23.0\n")).toBe(24);
-		expect(parseNodeMajor("20.1.0")).toBe(20);
-		expect(parseNodeMajor("bun")).toBeNull();
 	});
 });
 

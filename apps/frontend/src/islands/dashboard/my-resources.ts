@@ -7,11 +7,7 @@ import { familyFilterFor } from "../../lib/knowledge-area-field.ts";
 
 /** Estados editoriales que se pueden filtrar en «Mis recursos»; vacío es «todos». */
 export type MyResourcesStatus =
-	| ""
-	| "published"
-	| "draft"
-	| "review"
-	| "archived";
+	"" | "published" | "draft" | "review" | "archived";
 
 export interface MyResourcesFilters {
 	status: MyResourcesStatus;
@@ -80,11 +76,11 @@ export function myResourcesRequest(
 export function hasActiveFilters(filters: MyResourcesFilters): boolean {
 	return Boolean(
 		filters.query.trim() ||
-			filters.resourceType ||
-			filters.tag ||
-			filters.educationalCategory ||
-			filters.knowledgeAreas.length ||
-			filters.professionalFamilies.length,
+		filters.resourceType ||
+		filters.tag ||
+		filters.educationalCategory ||
+		filters.knowledgeAreas.length ||
+		filters.professionalFamilies.length,
 	);
 }
 

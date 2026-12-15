@@ -48,7 +48,7 @@ jobs:
       run: bun install --frozen-lockfile
 
     - name: Install Playwright browsers (Chromium)
-      run: bunx playwright install --with-deps chromium
+      run: bunx --bun playwright install --with-deps chromium
 
     - name: Seed database
       run: bun run --filter '@procomun/cli' cli -- seed
@@ -144,7 +144,7 @@ jobs:
       run: bun install --frozen-lockfile
 
     - name: Install Playwright browsers
-      run: bunx playwright install --with-deps ${{ matrix.browser }}
+      run: bunx --bun playwright install --with-deps ${{ matrix.browser }}
 
     - name: Seed database
       run: bun run --filter '@procomun/cli' cli -- seed

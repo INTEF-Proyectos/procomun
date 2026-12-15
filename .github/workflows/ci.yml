@@ -29,6 +29,28 @@ permissions:
   contents: read
 
 jobs:
+  # Lint y formato nativos de Bun (`bun lint`, `bun fmt --check`). `bun lint`
+  # solo existe desde Bun 1.5, aún sin release estable: este job usa canary
+  # mientras tanto. Es el único sitio con canary; en cuanto salga 1.5 estable
+  # se cambia por la versión exacta y desaparece la excepción (ver ADR-0057).
+  quality:
+    runs-on: ${{ vars.USE_SELFHOSTED_RUNNER == 'true' && 'self-hosted' || 'ubuntu-latest' }}
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+
+    - name: Setup Bun (canary, temporal)
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: canary
+
+    - name: Install dependencies
+      run: bun install --frozen-lockfile
+
+    - name: Lint & Format Check
+      run: make lint
+
   build:
     # Dónde corre lo decide la variable USE_SELFHOSTED_RUNNER del repositorio:
     # `true` usa el runner propio (gordobot); `false` o sin definir, los de
@@ -53,9 +75,6 @@ jobs:
     - name: Install dependencies
       run: bun install --frozen-lockfile
 
-    - name: Biome Check
-      run: make lint
-
     # Regla 16 de AGENTS.md: todo .ts productivo nuevo va con su test. Existía
     # como script pero solo corría en local, vía `bun run test`; CI llama a
     # check-coverage y se la saltaba.
@@ -75,8 +94,8 @@ jobs:
 
     # Antes esto era `bunx tsc --noEmit` con `continue-on-error: true`: GitHub
     # reescribía la conclusión a success y el paso salía en verde emitiendo 617
-    # errores. Ahora se compara contra una línea base: la deuda existente se
-    # tolera, pero no puede crecer (ver scripts/check-types.ts).
+    # errores. Ahora `bun check` (el comprobador nativo) falla con cualquier
+    # error: la línea base es cero.
     - name: Type Check
       run: make check-types
 
@@ -103,7 +122,7 @@ jobs:
 
   docker:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, e2e]
+    needs: [quality, build, e2e]
     runs-on: ${{ vars.USE_SELFHOSTED_RUNNER == 'true' && 'self-hosted' || 'ubuntu-latest' }}
 
     strategy:

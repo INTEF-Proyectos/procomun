@@ -474,9 +474,8 @@ export default function EditarPage() {
 		> = null;
 		void (async () => {
 			const api = await getApiClient();
-			const { initResourceUploader } = await import(
-				"../lib/resource-uploader.ts"
-			);
+			const { initResourceUploader } =
+				await import("../lib/resource-uploader.ts");
 			if (cancelled) return;
 			uploader = await initResourceUploader({
 				resourceId: id,
@@ -505,10 +504,10 @@ export default function EditarPage() {
 	// #657: referencia para guardar solo lo editado. Se lee del formulario ya
 	// pintado, con la misma normalización que al guardar. También cuando un
 	// alta pasa a edición sin recargar.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: solo al cargar, no en cada edición.
 	useEffect(() => {
 		if (state !== "ready" || isNew || !resource) return;
 		loadedPayloadRef.current = readFormPayload(resource);
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cargar, no en cada edición.
 	}, [state, isNew]);
 
 	/**

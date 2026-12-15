@@ -31,18 +31,24 @@
 	},
 	// El editor de eXeLearning es código de terceros que descarga
 	// `make download-exelearning-editor` y que no está versionado (.gitignore:32).
-	// Sin esta exclusión tsc lo analizaba en local pero no en CI, así que la
-	// cuenta de errores dependía de si habías ejecutado la descarga: 665 en local
-	// contra 617 en CI. Con la línea base de scripts/check-types.ts eso importa,
-	// porque una puerta calibrada con un número que cambia según tu máquina no
-	// mide nada.
+	// Sin esta exclusión el comprobador de tipos lo analizaba en local pero no en
+	// CI, así que la cuenta de errores dependía de si habías ejecutado la
+	// descarga: 665 en local contra 617 en CI. Una puerta calibrada con un número
+	// que cambia según tu máquina no mide nada.
 	// node_modules se lista explícitamente: declarar `exclude` anula el valor por
 	// defecto de TypeScript.
 	// local-data tampoco está versionado (.gitignore:19): guarda los .elpx que se
 	// extraen en local, con su JavaScript, y tsc daba errores que el CI no ve.
+	// .mutation guarda los sandboxes e informes de Stryker (gitignored): sin
+	// excluirlo, el recuento de ficheros comprobados cambia tras cada campaña.
 	"exclude": [
 		"node_modules",
 		"apps/api/static/exelearning-editor",
-		"local-data"
+		"local-data",
+		".mutation",
+		".coverage",
+		"playwright-report",
+		"test-results",
+		"apps/frontend/dist"
 	]
 }

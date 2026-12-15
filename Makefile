@@ -47,8 +47,11 @@ clean:
 format:
 	$(BUN) run format
 
+# Biome comprobaba lint y formato a la vez (`biome check .`); con las
+# herramientas nativas son dos comandos y la puerta mantiene las dos partes.
 lint:
 	$(BUN) run lint
+	$(BUN) run format:check
 
 check-tracking:
 	$(BUN) run check-tracking

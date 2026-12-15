@@ -23,7 +23,7 @@ export function ResourceCommunitiesList({
 			<h3 className="meta-section-title">{m.community_in_communities()}</h3>
 			<ul
 				className="meta-tags community-chip-list"
-				/* biome-ignore lint/a11y/noRedundantRoles: Safari requiere el rol en listas con display flex. */
+				/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari requiere el rol en listas con display flex. */
 				role="list"
 			>
 				{communities.map((community) => (

@@ -55,7 +55,7 @@ export function CommunityCard({ community }: { community: CommunitySummary }) {
 				<p>{truncate(community.description ?? "", 180)}</p>
 				<ul
 					className="community-card-meta"
-					/* biome-ignore lint/a11y/noRedundantRoles: Safari requiere el rol en listas con display flex. */
+					/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari requiere el rol en listas con display flex. */
 					role="list"
 				>
 					<li>

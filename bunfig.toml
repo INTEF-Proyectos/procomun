@@ -1,3 +1,59 @@
 [test]
 # Tests unitarios en apps/, e2e en e2e/ (se ejecutan con playwright, no con bun test)
 preload = ["./apps/api/src/test-setup.ts"]
+
+# Lint y formato nativos de Bun (sustituyen a Biome, ver ADR-0057).
+[lint]
+# jsx-a11y viene incorporado en Bun: no instala ningún paquete.
+plugins = ["jsx-a11y"]
+# Directorios que no son código propio o que no se revisan: los copia de
+# worktrees (.claude), los genera la herramienta (paraglide) o son artefactos.
+ignorePatterns = [
+	"node_modules/",
+	"dist/",
+	"build/",
+	".coverage/",
+	"playwright-report/",
+	"test-results/",
+	"local-data/",
+	"apps/api/static/",
+	"apps/frontend/src/paraglide/",
+	".claude/",
+	".cursor/",
+	".grok/",
+	".omc/",
+]
+
+[lint.rules]
+# Biome la traía activada en su preset recomendado y había cinco supresiones
+# justificadas (Safari pierde la semántica de lista con display: flex). Bun no
+# la activa por defecto al cargar jsx-a11y, así que se activa aquí para no
+# perder la comprobación; las supresiones se migraron a eslint-disable.
+"jsx-a11y/no-redundant-roles" = "warn"
+
+[fmt]
+useTabs = true
+# Biome no formateaba Markdown, YAML ni HTML (estaban desactivados en
+# biome.json). Se mantiene para no reformatear documentación, workflows ni
+# plantillas en este cambio. sortImports tampoco se activa: el orden de imports
+# del proyecto es el que dejó Biome y el de Bun difiere en cientos de ficheros.
+ignorePatterns = [
+	"**/*.md",
+	"**/*.mdx",
+	"**/*.yml",
+	"**/*.yaml",
+	"**/*.html",
+	"node_modules/",
+	"dist/",
+	"build/",
+	".coverage/",
+	"playwright-report/",
+	"test-results/",
+	"local-data/",
+	"apps/api/static/",
+	"apps/frontend/src/paraglide/",
+	".claude/",
+	".cursor/",
+	".grok/",
+	".omc/",
+]

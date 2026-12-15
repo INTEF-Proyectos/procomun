@@ -490,7 +490,7 @@ export function MyResourcesTab({
 		return () => clearTimeout(handle);
 	}, [searchText, filters.query]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey fuerza la recarga tras borrar.
+	// reloadKey fuerza la recarga tras borrar.
 	useEffect(() => {
 		const requestId = requestIdRef.current + 1;
 		requestIdRef.current = requestId;

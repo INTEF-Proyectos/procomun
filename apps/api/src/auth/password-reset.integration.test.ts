@@ -224,8 +224,7 @@ describe("sin transporte de correo no hay recuperación (#551)", () => {
 			SMTP_HOST: "",
 		});
 		const options = auth.options.emailAndPassword as
-			| { sendResetPassword?: unknown }
-			| undefined;
+			{ sendResetPassword?: unknown } | undefined;
 		expect(options?.sendResetPassword).toBeUndefined();
 	});
 });

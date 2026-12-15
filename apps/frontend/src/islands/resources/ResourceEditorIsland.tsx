@@ -155,9 +155,8 @@ export function ResourceEditorIsland() {
 		void (async () => {
 			try {
 				const api = await getApiClient();
-				const { initResourceUploader } = await import(
-					"../../lib/resource-uploader.ts"
-				);
+				const { initResourceUploader } =
+					await import("../../lib/resource-uploader.ts");
 				if (cancelled || !uploadPanelRef.current) return;
 				uploaderInstanceRef.current?.destroy();
 				uploaderInstanceRef.current = await initResourceUploader({

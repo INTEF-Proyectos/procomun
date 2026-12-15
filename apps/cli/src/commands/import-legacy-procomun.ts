@@ -1689,7 +1689,7 @@ export async function runImportLegacyProcomun(
 		}
 
 		const { pair } = resolved;
-		// biome-ignore lint/style/noNonNullAssertion: !parseError garantiza json presente (ver iterateResolvedPairs)
+		// !parseError garantiza json presente (ver iterateResolvedPairs)
 		const json = resolved.json!;
 		const elpxFilename = path.basename(pair.elpxPath);
 
@@ -2116,7 +2116,7 @@ async function persistImportedResource(params: {
 				uploadId,
 				// El paquete lo sube el importador, aunque el recurso sea del autor
 				// (#456): así no consume la cuota de subida de su cuenta.
-				// biome-ignore lint/style/noNonNullAssertion: systemUser existe siempre fuera de dry-run
+				// systemUser existe siempre fuera de dry-run
 				ownerId: systemUser!.id,
 				fileSize: fileStat.size,
 				mimeType: "application/zip",

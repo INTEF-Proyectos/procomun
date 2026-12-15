@@ -2,8 +2,10 @@
 import { type InputHTMLAttributes, type ReactNode, useId } from "react";
 import "./Input.css";
 
-export interface InputProps
-	extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
+export interface InputProps extends Omit<
+	InputHTMLAttributes<HTMLInputElement>,
+	"size"
+> {
 	label: string;
 	error?: string;
 	description?: string;

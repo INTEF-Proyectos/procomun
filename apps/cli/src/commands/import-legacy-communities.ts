@@ -378,8 +378,7 @@ export async function runImportLegacyCommunities(
 	const db = deps.getDb().db;
 	if (!options.dryRun) await deps.ensureLegacyImportSystemUser(db);
 	let keywordIndex:
-		| Awaited<ReturnType<Deps["loadLegacyCommunityKeywordIndex"]>>
-		| undefined;
+		Awaited<ReturnType<Deps["loadLegacyCommunityKeywordIndex"]>> | undefined;
 
 	const selected = raw
 		.map((legacy: unknown, index: number) => ({ legacy, index }))
