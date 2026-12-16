@@ -222,26 +222,33 @@
 		{
 			"idx": 31,
 			"version": "7",
+			"when": 1795100000000,
+			"tag": "0042_legacy_area_reviews",
+			"breakpoints": true
+		},
+		{
+			"idx": 32,
+			"version": "7",
 			"when": 1795200000000,
 			"tag": "0043_admin_reports_activity",
 			"breakpoints": true
 		},
 		{
-			"idx": 32,
+			"idx": 33,
 			"version": "7",
 			"when": 1795300000000,
 			"tag": "0044_user_language",
 			"breakpoints": true
 		},
 		{
-			"idx": 33,
+			"idx": 34,
 			"version": "7",
 			"when": 1795500000000,
 			"tag": "0046_maintenance_policy",
 			"breakpoints": true
 		},
 		{
-			"idx": 34,
+			"idx": 35,
 			"version": "7",
 			"when": 1795600000000,
 			"tag": "0048_maintenance_resource_purges",
