@@ -36,6 +36,7 @@ import type {
 	SignInResult,
 	TagRecord,
 	TaxonomyRecord,
+	UpdateLanguageResult,
 	UpdateResourceInput,
 	UploadConfig,
 	UploadSessionRecord,
@@ -343,12 +344,20 @@ export class HttpApiClient implements ApiClient {
 		email: string,
 		password: string,
 		callbackURL?: string,
+		language?: string,
 	): Promise<SignInResult> {
 		const res = await fetch("/api/auth/sign-up/email", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			credentials: "include",
-			body: JSON.stringify({ name, email, password, callbackURL }),
+			body: JSON.stringify({
+				name,
+				email,
+				password,
+				callbackURL,
+				// #570: la cuenta nace con el idioma de la interfaz.
+				...(language ? { language } : {}),
+			}),
 		});
 		if (res.ok) return { ok: true };
 		const data = await res.json().catch(() => null);
@@ -498,7 +507,10 @@ export class HttpApiClient implements ApiClient {
 		}
 	}
 
-	async signInOidc(returnPath?: string): Promise<SignInResult> {
+	async signInOidc(
+		returnPath?: string,
+		language?: string,
+	): Promise<SignInResult> {
 		// Desde Better Auth 1.7 el proveedor genérico usa el flujo social: no
 		// existe /sign-in/oauth2 y la vuelta llega a /api/auth/callback/oidc
 		// (#527, ADR-0007).
@@ -511,7 +523,13 @@ export class HttpApiClient implements ApiClient {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			credentials: "include",
-			body: JSON.stringify({ provider: "oidc", callbackURL }),
+			// #570: el idioma de la interfaz viaja para que la cuenta nueva nazca
+			// en él (la API lo guarda en una cookie temporal hasta el callback).
+			body: JSON.stringify({
+				provider: "oidc",
+				callbackURL,
+				...(language ? { language } : {}),
+			}),
 			redirect: "manual",
 		});
 		const location = res.headers.get("location");
@@ -528,6 +546,34 @@ export class HttpApiClient implements ApiClient {
 			method: "POST",
 			credentials: "include",
 		});
+	}
+
+	/**
+	 * #570: guarda en la cuenta el idioma de la interfaz para los correos.
+	 * keepalive: aunque el selector espere la respuesta, cerrar o recargar la
+	 * pestaña no debe cancelar la petición.
+	 *
+	 * Revisión de la PR #728: una respuesta 5xx se resolvía como éxito y el
+	 * selector no avisaba; ahora cualquier estado no exitoso se devuelve como
+	 * fallo para que la interfaz lo muestre y permita reintentar.
+	 */
+	async updateLanguage(language: string): Promise<UpdateLanguageResult> {
+		try {
+			const res = await fetch("/api/auth/update-user", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				credentials: "include",
+				body: JSON.stringify({ language }),
+				keepalive: true,
+			});
+			if (res.ok) return { ok: true };
+			const data = (await res.json().catch(() => null)) as {
+				message?: string;
+			} | null;
+			return data?.message ? { ok: false, error: data.message } : { ok: false };
+		} catch {
+			return { ok: false };
+		}
 	}
 
 	async listAdminResources(opts?: {

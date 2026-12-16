@@ -508,6 +508,8 @@ export interface SessionUser {
 	email: string;
 	name: string;
 	role: string;
+	/** Idioma de los correos de la cuenta (#570), uno de es, en, ca, gl, eu. */
+	language?: string;
 }
 
 export interface SessionData {
@@ -570,6 +572,12 @@ export interface SignInResult {
 	/** Código de better-auth, p. ej. `BANNED_USER` para una cuenta bloqueada. */
 	code?: string;
 	redirectUrl?: string;
+}
+
+/** #570: resultado de guardar el idioma de los correos en la cuenta. */
+export interface UpdateLanguageResult {
+	ok: boolean;
+	error?: string;
 }
 
 export interface CreateResourceInput {
@@ -683,6 +691,7 @@ export interface ApiClient {
 		email: string,
 		password: string,
 		callbackURL?: string,
+		language?: string,
 	): Promise<SignInResult>;
 	signIn(email: string, password: string): Promise<SignInResult>;
 	/** #531: respuesta genérica, exista o no una cuenta con ese correo. */
@@ -697,7 +706,9 @@ export interface ApiClient {
 	changeEmail(newEmail: string): Promise<SignInResult>;
 	/** #532: false en las cuentas solo de acceso institucional (OIDC). */
 	hasPasswordAccount(): Promise<boolean>;
-	signInOidc(returnPath?: string): Promise<SignInResult>;
+	signInOidc(returnPath?: string, language?: string): Promise<SignInResult>;
+	/** #570: guarda en la cuenta el idioma de la interfaz. */
+	updateLanguage(language: string): Promise<UpdateLanguageResult>;
 	signOut(): Promise<void>;
 
 	// Admin

@@ -2201,3 +2201,45 @@ describe("orden de las migraciones 0041 y 0042", () => {
 		}
 	});
 });
+
+// #570: el idioma preferido de los correos se guarda en la cuenta. Las cuentas
+// que ya existen (importadas del Procomún antiguo) empiezan en español.
+describe("migración del idioma de la cuenta (#570)", () => {
+	test("registra la 0044 y añade language con español por defecto", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ idx: number; tag: string; when: number }> };
+		const reports = journal.entries.find(
+			(entry) => entry.tag === "0043_admin_reports_activity",
+		);
+		const language = journal.entries.find(
+			(entry) => entry.tag === "0044_user_language",
+		);
+		expect(reports).toBeDefined();
+		expect(language?.idx).toBeGreaterThan(reports?.idx ?? -1);
+		expect(language?.when).toBeGreaterThan(reports?.when ?? 0);
+
+		const migration = (
+			await readFile(path.join(migrationsDir, "0044_user_language.sql"), "utf8")
+		).replaceAll("--> statement-breakpoint", "");
+		const db = new PGlite();
+		try {
+			await db.exec('CREATE TABLE "user" (id TEXT PRIMARY KEY)');
+			await db.exec(`INSERT INTO "user" (id) VALUES ('importada')`);
+			await db.exec(migration);
+			await db.exec(migration); // idempotente
+
+			const { rows } = await db.query<{ language: string }>(
+				`SELECT language FROM "user" WHERE id = 'importada'`,
+			);
+			expect(rows[0]?.language).toBe("es");
+			// Solo los idiomas de la interfaz: un valor inventado no entra.
+			await expect(
+				db.exec(`UPDATE "user" SET language = 'fr' WHERE id = 'importada'`),
+			).rejects.toThrow();
+			await db.exec(`UPDATE "user" SET language = 'eu' WHERE id = 'importada'`);
+		} finally {
+			await db.close();
+		}
+	});
+});
