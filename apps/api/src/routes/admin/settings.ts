@@ -23,18 +23,14 @@ settingsRoutes.put("/", async (c) => {
 		return c.json({ error: "Se requiere al menos una configuración" }, 400);
 	}
 
-	const current = await repo.getAllSettings(getDb().db);
 	let entries: { key: string; value: string }[];
 	try {
-		// #720: los avisos de portada se validan antes de guardarse; el resto de
-		// claves (umbrales de badges) pasan tal cual.
+		// #720: los avisos de portada se normalizan antes de guardarse; el resto
+		// de claves (umbrales de badges) pasan tal cual.
 		entries = rawEntries.map(([key, value]) => ({
 			key,
 			value: normalizeAnnouncementSetting(key, String(value)),
 		}));
-		const merged = { ...current };
-		for (const entry of entries) merged[entry.key] = entry.value;
-		assertAnnouncementConsistency(merged);
 	} catch (error) {
 		return c.json(
 			{
@@ -45,9 +41,23 @@ settingsRoutes.put("/", async (c) => {
 		);
 	}
 
-	await repo.upsertSettings(getDb().db, entries);
-	const updated = await repo.getAllSettings(getDb().db);
-	return c.json(updated);
+	try {
+		// #724: la lectura, la validación del aviso resultante y la escritura van
+		// en una transacción serializada por el repositorio. Una lectura pública
+		// concurrente ve el aviso anterior entero o el nuevo entero, y dos
+		// guardados a la vez se aplican uno tras otro, no sobre el mismo estado.
+		const updated = await repo.updateSettings(
+			getDb().db,
+			entries,
+			assertAnnouncementConsistency,
+		);
+		return c.json(updated);
+	} catch (error) {
+		if (error instanceof repo.SettingsValidationError) {
+			return c.json({ error: error.message }, 400);
+		}
+		throw error;
+	}
 });
 
 export { settingsRoutes };
