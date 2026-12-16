@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { DEFAULT_ANNOUNCEMENT } from "../../lib/announcement.ts";
 import type {
+	AnnouncementConfig,
 	BadgeConfig,
 	CollectionRecord,
 	Resource,
@@ -9,6 +11,7 @@ import { url } from "../../lib/paths.ts";
 import { resourceCardMedia } from "../../lib/resource-card-media.ts";
 import { DEFAULT_BADGE_CONFIG, timeAgo } from "../../lib/shared-utils.ts";
 import { CardTypeMarker } from "../../ui/CardTypeMarker.tsx";
+import { AnnouncementBanner } from "./AnnouncementBanner.tsx";
 import "./HomeDataIsland.css";
 
 // ---------------------------------------------------------------------------
@@ -324,6 +327,8 @@ export function HomeDataIsland() {
 	});
 	const [badgeConfig, setBadgeConfig] =
 		useState<BadgeConfig>(DEFAULT_BADGE_CONFIG);
+	const [announcement, setAnnouncement] =
+		useState<AnnouncementConfig>(DEFAULT_ANNOUNCEMENT);
 	const [loaded, setLoaded] = useState(false);
 
 	useEffect(() => {
@@ -354,6 +359,20 @@ export function HomeDataIsland() {
 				// silently ignore — UI already shows fallback
 			} finally {
 				setLoaded(true);
+			}
+		})();
+	}, []);
+
+	// El aviso se carga aparte: si el catálogo falla, sigue visible durante la
+	// incidencia (#724).
+	useEffect(() => {
+		void (async () => {
+			try {
+				const api = await getApiClient();
+				const announcementConfig = await api.getAnnouncement();
+				if (announcementConfig) setAnnouncement(announcementConfig);
+			} catch {
+				// El aviso es opcional: la portada se muestra sin él.
 			}
 		})();
 	}, []);
@@ -394,6 +413,7 @@ export function HomeDataIsland() {
 						<div className="home-stat-label">Novedades</div>
 					</div>
 				</div>
+				<AnnouncementBanner announcement={announcement} />
 			</section>
 
 			{/* Featured Resources */}

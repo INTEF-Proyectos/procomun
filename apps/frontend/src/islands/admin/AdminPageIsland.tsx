@@ -3,11 +3,13 @@ import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
 import { ROLE_LEVELS, roleLevelOf } from "../../lib/shared-utils.ts";
 import { AdminAnalyticsSection } from "./AdminAnalyticsSection.tsx";
+import { AdminAnnouncementsSection } from "./AdminAnnouncementsSection.tsx";
 import { AdminApiTokensSection } from "./AdminApiTokensSection.tsx";
 import { AdminCategoriesSection } from "./AdminCategoriesSection.tsx";
 import { AdminCollectionsSection } from "./AdminCollectionsSection.tsx";
 import { AdminCommunitiesSection } from "./AdminCommunitiesSection.tsx";
 import { AdminDashboardSection } from "./AdminDashboardSection.tsx";
+import { AdminKeywordsSection } from "./AdminKeywordsSection.tsx";
 import { AdminKnowledgeAreasSection } from "./AdminKnowledgeAreasSection.tsx";
 import { AdminReportsSection } from "./AdminReportsSection.tsx";
 import { AdminResourcesSection } from "./AdminResourcesSection.tsx";
@@ -23,12 +25,14 @@ export type AdminSection =
 	| "collections"
 	| "categories"
 	| "knowledge-areas"
+	| "keywords"
 	| "tags"
 	| "reports"
 	| "analytics"
 	| "users"
 	| "communities"
-	| "api-tokens";
+	| "api-tokens"
+	| "announcements";
 
 export function AdminPageIsland() {
 	const [section, setSection] = useState<AdminSection>("dashboard");
@@ -119,6 +123,7 @@ export function AdminPageIsland() {
 				{section === "knowledge-areas" && canManageCategories && (
 					<AdminKnowledgeAreasSection />
 				)}
+				{section === "keywords" && canManageTags && <AdminKeywordsSection />}
 				{section === "tags" && canManageTags && <AdminTagsSection />}
 				{section === "reports" && userLevel >= ROLE_LEVELS.curator && (
 					<AdminReportsSection />
@@ -134,6 +139,9 @@ export function AdminPageIsland() {
 				)}
 				{section === "api-tokens" && userLevel >= ROLE_LEVELS.admin && (
 					<AdminApiTokensSection />
+				)}
+				{section === "announcements" && userLevel >= ROLE_LEVELS.admin && (
+					<AdminAnnouncementsSection />
 				)}
 			</main>
 		</div>

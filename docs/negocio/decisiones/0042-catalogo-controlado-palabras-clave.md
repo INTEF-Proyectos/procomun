@@ -104,3 +104,35 @@ Cubre el apartado 5 de #384, en el PR apilado sobre #397.
 * Los términos que pasan a ser áreas de conocimiento (#448, ADR-0045) se retiran con `tags.retired_at`: no salen en la búsqueda del catálogo ni se pueden añadir a un recurso, y los recursos que ya los tienen los conservan al volver a guardar.
 * Un término retirado sigue ocupando su denominación: dar de alta otro igual devuelve el existente como duplicado.
 * La retirada se hace con `catalog:area-keywords`, en seco por defecto.
+
+## Actualización 2026-12-14 — gestión del catálogo (#721)
+
+Cubre la pantalla de gestión que quedaba pendiente en las consecuencias de esta ADR. Sin migración: usa `tags.retired_at` (`0014`) y `tag_aliases` (`0011`).
+
+* **Pantalla y API.** Sección «Palabras clave» en Administrar. `GET /api/admin/keywords` lista el catálogo con alias, recursos, colecciones, sinónimos y estado, incluidas las retiradas. `PATCH /api/admin/keywords/:id` edita denominación, alias o estado; `POST /api/admin/keywords/merge` fusiona; `DELETE /api/admin/keywords/:id` borra.
+* **Permisos (apartado 8 de #384).** Consultar y dar de alta es curator+; modificar, fusionar, retirar y borrar entradas existentes es admin. La ruta lo comprueba además del gate del router.
+* **Renombrar.** Conserva el id, el slug y las asociaciones (los enlaces existentes usan el slug). Los alias se sustituyen por la lista enviada, normalizados y sin repetidos; un alias igual a la denominación se descarta.
+* **Fusionar.** Es la forma de «borrar» un término en uso: mueve recursos, colecciones y alias al destino y deja el origen como sinónimo, fuera del autocompletado. `mergeTags` mueve también los alias, que antes se quedaban apuntando a la fila oculta.
+* **Retirar.** Deja de ofrecerse y conserva las asociaciones. Reactivar no se permite si ya hay un área de conocimiento activa con la misma denominación (#448); el resto sí se puede reactivar.
+* **Borrar.** Solo cuando no hay recursos, colecciones ni sinónimos apuntándole. Si está en uso, la API responde 409 y la pantalla ofrece fusionar o retirar.
+* **Etiquetas.** El panel genérico de etiquetas ya no renombra ni borra términos del catálogo: todo pasa por esta gestión para no perder el historial.
+
+## Actualización 2026-12-14 — concurrencia de la gestión (#721, revisión con #711)
+
+La revisión integrada con el orden de bloqueos de #711 encontró carreras que PGlite no reproduce y que se confirmaron con PostgreSQL real y dos conexiones:
+
+* **Guardar la selección de un recurso** validaba antes de bloquear y fuera de una transacción: una palabra clave borrada o fusionada entre la validación y el enlace acababa en un error de clave foránea sin traducir o en un enlace colgando de un sinónimo. Ahora `setResourceCatalogKeywords` va en una transacción, bloquea en orden de id las palabras actuales y las pedidas, relee el estado y valida ya con el bloqueo. Un término fusionado se sustituye por su destino si el destino ya está asociado; si no, se rechaza con un 400 explicado.
+* **Colecciones y comunidades** validaban sin bloquear: se aplica la misma regla con `lockAndAssertCatalogKeywordIds`, dentro de sus transacciones.
+* **Alta simultánea** de dos denominaciones distintas que comparten slug: el índice de slug rechazaba una con un error genérico. El alta reintenta con sufijo; el duplicado real lo decide la denominación normalizada.
+* **Renombrado simultáneo** a la misma denominación: la comprobación previa no ve la fila de la otra transacción y el índice único abortaba con 23505. Se traduce a `duplicate` para responder 409.
+
+El índice único de denominación no cubre todo lo que normaliza `normalizeKeywordKey` (quita `#` y tildes que el índice no pliega): la comprobación de negocio sigue siendo la consulta normalizada y el índice solo cubre la carrera de denominaciones idénticas.
+
+## Actualización 2026-12-16 — carreras de fusión y edición (#725, revisión)
+
+Dos casos de la revisión sobre `7aeaf37`, reproducidos con PostgreSQL real y dos conexiones:
+
+* **La fusión podía borrar un enlace confirmado durante la fusión.** `mergeTagAssignments` leía las asociaciones sin bloquear las filas de `tags`: un guardado podía confirmar un enlace al término de origen entre la lectura y el borrado, y la fusión lo eliminaba sin moverlo al destino. Ahora la fusión bloquea en una sola pasada ascendente el origen, el destino y sus sinónimos con `FOR NO KEY UPDATE` (mismo modo y orden que #711) antes de leer ninguna asociación: el guardado que respeta el protocolo espera, y después o mueve el enlace al término canónico o recibe un 400 explicado. Si al revalidar aparecen sinónimos con id menor que el mayor bloqueado, se deshace la transacción y se reintenta desde cero (máximo 3).
+* **Renombrar y reactivar a la vez eludía la validación de áreas.** La comprobación de solapamiento con áreas activas usaba la fila leída antes de la transacción: una sesión renombraba un término retirado al nombre de un área mientras otra lo reactivaba, y ambas escrituras se aceptaban. Ahora la edición bloquea (`FOR NO KEY UPDATE`) y relee la fila dentro de la transacción, y valida el estado resultante (denominación y retirada combinadas) antes de escribir.
+
+Regresiones en `keyword-admin-concurrency.integration.test.ts` con PostgreSQL y dos conexiones más una pausa por disparador: fallan antes del arreglo (el enlace confirmado desaparece; el término queda activo con el nombre del área) y pasan después.

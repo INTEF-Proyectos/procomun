@@ -14,6 +14,14 @@ import { onPublicContentChanged } from "../../resources/validation-seal.ts";
 
 const tagAdminRoutes = new Hono<AuthEnv>();
 
+/**
+ * Las palabras clave del catálogo tienen su propia gestión (#721): conserva
+ * el id y el slug al renombrar, mueve las asociaciones al fusionar y no borra
+ * términos en uso. Desde etiquetas se podía perder ese historial.
+ */
+const CATALOG_TAG_ERROR =
+	"Las palabras clave del catálogo se gestionan en la sección «Palabras clave»";
+
 tagAdminRoutes.get("/", async (c) => {
 	const { limit, offset, search } = parsePagination(c);
 	return c.json(
@@ -165,6 +173,9 @@ tagAdminRoutes.patch("/:id", async (c) => {
 		description?: string | null;
 	} | null;
 	if (!body) return c.json({ error: "Invalid JSON body" }, 400);
+	if ((await repo.getTagById(getDb().db, id))?.catalog) {
+		return c.json({ error: CATALOG_TAG_ERROR }, 400);
+	}
 
 	try {
 		const updated = await repo.updateTag(getDb().db, id, body);
@@ -193,6 +204,9 @@ tagAdminRoutes.delete("/:id", async (c) => {
 	}
 	const id = c.req.param("id");
 	if (!id) return c.json({ error: "Missing id" }, 400);
+	if ((await repo.getTagById(getDb().db, id))?.catalog) {
+		return c.json({ error: CATALOG_TAG_ERROR }, 400);
+	}
 	const reassignTo = c.req.query("reassignTo") ?? undefined;
 
 	try {
