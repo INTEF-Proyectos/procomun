@@ -4,6 +4,7 @@ import { safeReturnPath } from "../../lib/communities.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
 import * as m from "../../paraglide/messages.js";
+import { getLocale } from "../../paraglide/runtime.js";
 import "./LoginIsland.css";
 
 export function LoginIsland() {
@@ -84,7 +85,12 @@ export function LoginIsland() {
 			const back = safeReturnPath(
 				new URLSearchParams(window.location.search).get("volver"),
 			);
-			const result = await api.signInOidc(back ? url(back) : undefined);
+			// #570: el idioma de la interfaz viaja para que la cuenta nueva
+			// nazca en él.
+			const result = await api.signInOidc(
+				back ? url(back) : undefined,
+				getLocale(),
+			);
 
 			if (result.ok && result.redirectUrl) {
 				window.location.href = result.redirectUrl;

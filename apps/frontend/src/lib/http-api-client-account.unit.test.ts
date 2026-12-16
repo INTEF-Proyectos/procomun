@@ -159,3 +159,55 @@ describe("hasPasswordAccount (#532)", () => {
 		expect(await client.hasPasswordAccount()).toBe(false);
 	});
 });
+
+// #570: al cambiar el idioma de la interfaz con la sesión iniciada, se guarda
+// en la cuenta para que los correos salgan en ese idioma. keepalive: la
+// navegación al idioma nuevo no debe cancelar la petición.
+describe("updateLanguage (#570)", () => {
+	test("manda el idioma a /update-user sin esperar a la navegación", async () => {
+		let capturedUrl = "";
+		let capturedInit: RequestInit | undefined;
+		globalThis.fetch = (async (
+			input: RequestInfo | URL,
+			init?: RequestInit,
+		) => {
+			capturedUrl = String(input);
+			capturedInit = init;
+			return new Response("{}", { status: 200 });
+		}) as unknown as typeof fetch;
+
+		const result = await new HttpApiClient().updateLanguage("gl");
+
+		expect(result).toEqual({ ok: true });
+		expect(capturedUrl).toBe("/api/auth/update-user");
+		expect(capturedInit?.method).toBe("POST");
+		expect(capturedInit?.credentials).toBe("include");
+		expect(capturedInit?.keepalive).toBe(true);
+		expect(JSON.parse(String(capturedInit?.body))).toEqual({
+			language: "gl",
+		});
+	});
+
+	// Revisión de la PR #728: un 503 se resolvía como éxito y el selector no
+	// avisaba de nada; la cuenta conservaba el idioma anterior.
+	test("un 503 se devuelve como fallo con el mensaje del servidor", async () => {
+		const { client } = withFetch(
+			() => new Response('{"message":"Service unavailable"}', { status: 503 }),
+		);
+
+		expect(await client.updateLanguage("ca")).toEqual({
+			ok: false,
+			error: "Service unavailable",
+		});
+	});
+
+	test("un fallo de red se devuelve como fallo en vez de lanzar", async () => {
+		globalThis.fetch = (async () => {
+			throw new Error("network");
+		}) as unknown as typeof fetch;
+
+		await expect(new HttpApiClient().updateLanguage("en")).resolves.toEqual({
+			ok: false,
+		});
+	});
+});
