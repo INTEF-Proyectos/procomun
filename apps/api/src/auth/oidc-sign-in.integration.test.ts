@@ -266,7 +266,7 @@ describe("acceso institucional OIDC de principio a fin (#527)", () => {
 
 		// 1. El botón: el mismo cliente que usa LoginIsland.
 		const start = await browser.runFrontend(() =>
-			new HttpApiClient().signInOidc(),
+			new HttpApiClient().signInOidc(undefined, "eu"),
 		);
 		expect(start).toMatchObject({ ok: true });
 		const authorizeUrl = new URL(start.redirectUrl ?? "");
@@ -298,8 +298,13 @@ describe("acceso institucional OIDC de principio a fin (#527)", () => {
 		const session = await browser.visitApp("/api/auth/get-session", {
 			method: "GET",
 		});
-		const body = (await session.json()) as { user?: { email?: string } };
+		const body = (await session.json()) as {
+			user?: { email?: string; language?: string };
+		};
 		expect(body.user?.email).toBe(email);
+		// #570: la cuenta nace con el idioma de la interfaz que inició el acceso
+		// institucional (lo lleva una cookie temporal), no con el del proveedor.
+		expect(body.user?.language).toBe("eu");
 
 		const accounts = await browser.visitApp("/api/auth/list-accounts", {
 			method: "GET",

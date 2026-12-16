@@ -30,6 +30,27 @@ describe("buildVerificationEmail", () => {
 		expect(message.subject).toContain("Verifica");
 		expect(message.text).toContain("token=abc");
 	});
+
+	// #570: asunto y cuerpo en el idioma guardado en la cuenta, no en el del
+	// navegador que pide el correo. Sin traducción conocida, español.
+	test("usa el idioma de la cuenta y cae al español", () => {
+		const params = {
+			email: "alguien@example.com",
+			url: "https://procomun.test/verify?token=abc",
+		};
+		const english = buildVerificationEmail({ ...params, language: "en" });
+		expect(english.subject).toBe("Verify your email address at Procomún");
+		expect(english.text).toContain("Confirm your email address");
+
+		const catalan = buildVerificationEmail({ ...params, language: "ca" });
+		expect(catalan.subject).toContain("Verifica el teu correu");
+
+		for (const language of ["fr", "", null]) {
+			expect(buildVerificationEmail({ ...params, language }).subject).toBe(
+				"Verifica tu correo electrónico en Procomún",
+			);
+		}
+	});
 });
 
 describe("LogEmailTransport", () => {
@@ -440,6 +461,28 @@ describe("buildPasswordResetEmail (#531)", () => {
 
 		expect(message.text).not.toContain("autora@ejemplo.test");
 	});
+
+	// #570: sale en el idioma de la cuenta, no en el del navegador que pide el
+	// restablecimiento (que puede ser otro).
+	test("usa el idioma de la cuenta también en la caducidad", () => {
+		const english = buildPasswordResetEmail({
+			email: "author@example.test",
+			url: "https://procomun.test/reset?token=abc",
+			expiresIn: 7200,
+			language: "en",
+		});
+		expect(english.subject).toBe("Reset your password at Procomún");
+		expect(english.text).toContain("2 hours");
+		expect(english.text).toContain("only be used once");
+
+		const basque = buildPasswordResetEmail({
+			email: "author@example.test",
+			url: "https://procomun.test/reset?token=abc",
+			expiresIn: 60,
+			language: "eu",
+		});
+		expect(basque.text).toContain("minutu 1");
+	});
 });
 
 describe("resolvePasswordResetConfig (#531)", () => {
@@ -740,6 +783,19 @@ describe("buildChangeEmailConfirmationEmail (#532)", () => {
 		// Que alguien pida el cambio desde su sesion significa que la tiene.
 		expect(message.text.toLowerCase()).toContain("no has pedido");
 		expect(message.text.toLowerCase()).toContain("contraseña");
+	});
+
+	// #570: el aviso va en el idioma de la cuenta que lo pide.
+	test("usa el idioma de la cuenta", () => {
+		const english = buildChangeEmailConfirmationEmail({
+			email: "old@example.test",
+			newEmail: "new@example.test",
+			url: "https://procomun.test/verify?token=conf",
+			language: "en",
+		});
+		expect(english.subject).toBe("Confirm your email change at Procomún");
+		expect(english.text).toContain("new@example.test");
+		expect(english.text).toContain("Nothing has changed yet");
 	});
 });
 
