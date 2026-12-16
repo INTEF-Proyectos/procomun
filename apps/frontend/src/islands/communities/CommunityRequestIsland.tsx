@@ -55,6 +55,10 @@ export function CommunityRequestEditor({
 	onSaved: (slug: string) => void;
 }) {
 	const rejected = detail.status === "rejected";
+	// El alias que confirma el servidor manda sobre la ficha: tras un PATCH
+	// correcto su recarga puede seguir pendiente y `detail.slug` todavía sería
+	// el anterior, así que el siguiente guardado acabaría en un 404 (#734).
+	const slugRef = useRef(detail.slug);
 	return (
 		<>
 			<div className="community-actions">
@@ -82,7 +86,8 @@ export function CommunityRequestEditor({
 					rejected ? m.community_resubmit() : m.community_save_request()
 				}
 				onSubmit={async (payload) => {
-					const updated = await communityApi.update(detail.slug, payload);
+					const updated = await communityApi.update(slugRef.current, payload);
+					slugRef.current = updated.slug;
 					if (rejected) {
 						try {
 							await communityApi.resubmit(updated.slug);
