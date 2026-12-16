@@ -78,10 +78,7 @@ function FeaturedSection({
 						<img src={heroMedia.url} alt="" />
 					) : (
 						<div className="home-featured-placeholder">
-							<CardTypeMarker
-								icon={heroMedia.icon}
-								style={{ fontSize: "4rem", opacity: 0.3 }}
-							/>
+							<CardTypeMarker icon={heroMedia.icon} />
 						</div>
 					)}
 				</div>
@@ -126,7 +123,6 @@ function FeaturedSection({
 							<div className="home-featured-placeholder">
 								<CardTypeMarker
 									icon={secMedia?.kind === "empty" ? secMedia.icon : null}
-									style={{ fontSize: "3rem", opacity: 0.3 }}
 								/>
 							</div>
 						)}
@@ -296,10 +292,7 @@ function NewsSection({ resources }: { resources: Resource[] }) {
 								<img src={media.url} alt="" />
 							) : (
 								<div className="home-news-placeholder">
-									<CardTypeMarker
-										icon={media.icon}
-										style={{ fontSize: "2rem", opacity: 0.3 }}
-									/>
+									<CardTypeMarker icon={media.icon} />
 								</div>
 							)}
 						</div>

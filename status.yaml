@@ -6362,3 +6362,15 @@ tasks:
       reintenta la transacción si tendría que pedir un id menor que uno
       retenido. Dos regresiones nuevas con PostgreSQL y dos conexiones más una
       pausa controlada en la fusión. Pendiente de revisión.
+
+  T-2026-12-16-14424834:
+    date: 2026-12-16
+    agent: "frontend-ux-accesibilidad"
+    task: "Corregir el contraste de los iconos sin miniatura de la portada"
+    status: Done
+    related: ["#727"]
+    notes: >
+      Las tarjetas de novedades y destacados usan un color de superficie para
+      el icono sin reducir su opacidad. La prueba de regresión reproduce
+      el fallo de axe en Chromium con una novedad sin miniatura y con la
+      fuente de iconos bloqueada.
