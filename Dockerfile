@@ -82,6 +82,10 @@ COPY --from=install /app/apps/cli/node_modules ./apps/cli/node_modules
 COPY --from=install /app/packages/db/node_modules ./packages/db/node_modules
 COPY --from=exelearning-editor /exelearning-editor ./apps/api/static/exelearning-editor
 
+# Mensajes de los correos (#570): apps/api/src/paraglide es generado y no está
+# en git. Sin este paso la API no arranca (importa las plantillas).
+RUN bun run paraglide:compile:api
+
 ENV NODE_ENV=production
 EXPOSE 3000/tcp
 
@@ -170,6 +174,10 @@ COPY --from=install /app/packages/db/node_modules ./packages/db/node_modules
 COPY --from=exelearning-editor /exelearning-editor ./apps/api/static/exelearning-editor
 COPY --from=frontend-build /app/apps/frontend/dist ./frontend-dist
 COPY docker-entrypoint.sh ./
+
+# Mensajes de los correos (#570): la API los importa desde
+# apps/api/src/paraglide, que es generado y no está en git.
+RUN bun run paraglide:compile:api
 
 ENV NODE_ENV=production
 ENV SERVE_FRONTEND=./frontend-dist

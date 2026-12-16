@@ -74,6 +74,7 @@ const ACTION_BY_TRANSITION: Record<string, string> = {
 	"draft→review": "submit",
 	"changes_requested→review": "resubmit",
 	"review→draft": "withdraw",
+	"changes_requested→draft": "withdraw",
 	"review→changes_requested": "request_changes",
 	"review→rejected": "reject",
 	"review→published": "approve",

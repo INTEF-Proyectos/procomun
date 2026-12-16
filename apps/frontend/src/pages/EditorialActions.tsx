@@ -78,6 +78,14 @@ const EDITORIAL_ACTIONS: Record<string, EditorialAction[]> = {
 			icon: "send",
 			cssClass: "edit-wf-btn-gold",
 		},
+		// Review de #729: salida a borrador para que un cambio de rol no deje
+		// el recurso atrapado. No habilita el reenvío a revisión.
+		{
+			to: "draft",
+			label: "Volver a borrador",
+			icon: "undo",
+			cssClass: "edit-wf-btn-outline",
+		},
 	],
 	rejected: [],
 	published: [

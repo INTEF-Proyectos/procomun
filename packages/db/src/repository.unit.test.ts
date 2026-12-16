@@ -25,6 +25,7 @@ import {
 	getTaxonomyById,
 	getUserByEmail,
 	getUserById,
+	getUserLanguageByEmail,
 	importLegacyResourceWithElpx,
 	listCollectionResources,
 	listCollections,
@@ -528,6 +529,24 @@ describe("repository — gestión de usuarios (alta y baja)", () => {
 
 		const missing = await getUserByEmail(db, "nope@example.com");
 		expect(missing).toBeNull();
+	});
+
+	test("getUserLanguageByEmail devuelve el idioma de la cuenta o null (#570)", async () => {
+		await ensureUser(db, {
+			id: "u-lang",
+			email: "Lang@Example.com",
+			name: "Lang",
+			role: "author",
+		});
+		expect(await getUserLanguageByEmail(db, "lang@example.com")).toBe("es");
+
+		await db
+			.update(schema.user)
+			.set({ language: "gl" })
+			.where(eq(schema.user.id, "u-lang"));
+		expect(await getUserLanguageByEmail(db, " LANG@example.com ")).toBe("gl");
+
+		expect(await getUserLanguageByEmail(db, "nadie@example.com")).toBeNull();
 	});
 
 	test("updateUser persiste el campo bio y getUserById lo devuelve (DEF-004 / #201)", async () => {

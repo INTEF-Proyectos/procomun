@@ -66,6 +66,34 @@ describe("validateEditorialTransition", () => {
 		).toBe(false);
 	});
 
+	// Review de #729: un cambio de rol (author → editor) no puede dejar el
+	// recurso atrapado en correcciones. La salida a borrador existe para todos
+	// los roles que gestionan el recurso; el reenvío sigue siendo del author.
+	test("en correcciones el editor creador vuelve a borrador pero no reenvía", () => {
+		expect(
+			validateEditorialTransition(
+				"changes_requested",
+				"draft",
+				"editor",
+				creator,
+			).valid,
+		).toBe(true);
+		expect(
+			validateEditorialTransition(
+				"changes_requested",
+				"review",
+				"editor",
+				creator,
+			).valid,
+		).toBe(false);
+		expect(
+			validateEditorialTransition("changes_requested", "draft", "admin", {
+				userId: "u9",
+				createdBy: "u1",
+			}).valid,
+		).toBe(true);
+	});
+
 	test("curator y admin piden correcciones, rechazan y aprueban", () => {
 		for (const role of ["curator", "admin"]) {
 			for (const to of ["changes_requested", "rejected", "published"]) {
@@ -212,7 +240,7 @@ describe("allowedEditorialActions", () => {
 		).toEqual(["draft"]);
 	});
 
-	test("en correcciones solo el author reenvía; en rechazado no hay nada", () => {
+	test("en correcciones queda salida a borrador; en rechazado no hay nada", () => {
 		const changes = {
 			createdBy: "u1",
 			editorialStatus: "changes_requested",
@@ -221,10 +249,19 @@ describe("allowedEditorialActions", () => {
 			allowedEditorialActions({ id: "u1", role: "author" }, changes).map(
 				(action) => action.to,
 			),
-		).toEqual(["review"]);
+		).toEqual(["review", "draft"]);
+		// Review de #729: el editor creador no queda atrapado, pero tampoco
+		// gana el reenvío a revisión.
 		expect(
-			allowedEditorialActions({ id: "u1", role: "editor" }, changes),
-		).toEqual([]);
+			allowedEditorialActions({ id: "u1", role: "editor" }, changes).map(
+				(action) => action.to,
+			),
+		).toEqual(["draft"]);
+		expect(
+			allowedEditorialActions({ id: "u9", role: "admin" }, changes).map(
+				(action) => action.to,
+			),
+		).toEqual(["draft"]);
 		expect(
 			allowedEditorialActions(
 				{ id: "u9", role: "admin" },

@@ -163,14 +163,22 @@ describe("transiciones por rol (#506, #496)", () => {
 	// el editor publica directamente; curator y admin deciden.
 	const allowed: Record<string, string[]> = {
 		reader: [],
-		author: ["draft→review", "review→draft", "changes_requested→review"],
-		editor: ["draft→published"],
+		author: [
+			"draft→review",
+			"review→draft",
+			"changes_requested→draft",
+			"changes_requested→review",
+		],
+		// Review de #729: el editor creador conserva la salida a borrador si un
+		// cambio de rol lo deja en correcciones, pero no reenvía a revisión.
+		editor: ["draft→published", "changes_requested→draft"],
 		curator: [
 			"draft→published",
 			"review→draft",
 			"review→changes_requested",
 			"review→rejected",
 			"review→published",
+			"changes_requested→draft",
 			"published→archived",
 			"archived→draft",
 		],
@@ -180,6 +188,7 @@ describe("transiciones por rol (#506, #496)", () => {
 			"review→changes_requested",
 			"review→rejected",
 			"review→published",
+			"changes_requested→draft",
 			"published→archived",
 			"archived→draft",
 		],

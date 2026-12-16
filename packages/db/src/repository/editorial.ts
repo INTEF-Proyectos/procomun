@@ -47,6 +47,46 @@ export interface EditorialTransitionInput {
 	details?: unknown;
 }
 
+export interface EditorialEventInput {
+	resourceId: string;
+	action: string;
+	fromStatus: string;
+	toStatus: string;
+	actorId: string | null;
+	actorRole?: string | null;
+	reason?: string | null;
+	details?: unknown;
+}
+
+/**
+ * Escribe un evento del historial editorial append-only (#496). Lo usan las
+ * transiciones y las rutas que cambian el estado fuera de ellas (moderación de
+ * denuncias): el evento va siempre en la misma transacción que el cambio.
+ */
+export async function recordEditorialEvent(
+	db: DrizzleDB,
+	input: EditorialEventInput,
+) {
+	const [event] = await db
+		.insert(resourceEditorialEvents)
+		.values({
+			id: crypto.randomUUID(),
+			resourceId: input.resourceId,
+			action: input.action,
+			fromStatus: input.fromStatus,
+			toStatus: input.toStatus,
+			actorId: input.actorId,
+			actorRole: input.actorRole ?? null,
+			reason:
+				typeof input.reason === "string" && input.reason.trim()
+					? input.reason.trim()
+					: null,
+			details: input.details ?? null,
+		})
+		.returning();
+	return event;
+}
+
 /**
  * Aplica una transición editorial con todas sus comprobaciones en el
  * servidor: rol y relación con el recurso, motivo obligatorio y lista de
@@ -121,23 +161,16 @@ export async function applyEditorialTransition(
 			},
 		);
 
-		const [event] = await tx
-			.insert(resourceEditorialEvents)
-			.values({
-				id: crypto.randomUUID(),
-				resourceId: input.resourceId,
-				action: editorialActionFor(current.editorialStatus, input.toStatus),
-				fromStatus: current.editorialStatus,
-				toStatus: input.toStatus,
-				actorId: input.actor.id,
-				actorRole: role,
-				reason:
-					typeof input.reason === "string" && input.reason.trim()
-						? input.reason.trim()
-						: null,
-				details: Object.keys(details).length > 0 ? details : null,
-			})
-			.returning();
+		const event = await recordEditorialEvent(txDb, {
+			resourceId: input.resourceId,
+			action: editorialActionFor(current.editorialStatus, input.toStatus),
+			fromStatus: current.editorialStatus,
+			toStatus: input.toStatus,
+			actorId: input.actor.id,
+			actorRole: role,
+			reason: input.reason,
+			details: Object.keys(details).length > 0 ? details : undefined,
+		});
 
 		const resource = await getResourceById(txDb, input.resourceId);
 		return { resource, event };
