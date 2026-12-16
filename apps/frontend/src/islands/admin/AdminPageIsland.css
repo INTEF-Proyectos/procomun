@@ -1708,3 +1708,21 @@ a.admin-resource-title:focus-visible,
 	opacity: 0.5;
 	cursor: not-allowed;
 }
+
+.area-curation,
+.area-curation form,
+.area-curation article {
+	display: grid;
+	gap: 0.75rem;
+	grid-template-columns: minmax(0, 1fr);
+	overflow-wrap: anywhere;
+}
+
+.area-curation,
+.admin-section-header + .admin-form-btn {
+	margin-bottom: 1.5rem;
+}
+
+.area-curation .admin-form-btn {
+	justify-self: start;
+}
