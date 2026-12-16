@@ -6268,3 +6268,16 @@ tasks:
     status: In Progress
     related: ["ADR-0056"]
     notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
+  T-2026-12-16-12404223:
+    date: 2026-12-16
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #725: carreras de la fusión y de la edición del catálogo"
+    status: In Progress
+    related: ["#725", "#721", "#711", "ADR-0042"]
+    notes: >
+      La fusión bloquea origen, destino y sinónimos en orden de id (FOR NO KEY
+      UPDATE) antes de leer asociaciones: un guardado confirmado a la vez o se
+      mueve al destino o recibe un 400 explicado. La edición bloquea y relee la
+      fila dentro de la transacción y valida el estado resultante frente a las
+      áreas activas. Regresiones de concurrencia con PostgreSQL real; pendiente
+      de revisión.

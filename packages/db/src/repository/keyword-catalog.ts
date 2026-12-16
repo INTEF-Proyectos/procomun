@@ -572,17 +572,9 @@ export async function updateCatalogKeyword(
 	id: string,
 	input: { label?: unknown; aliases?: unknown; retired?: unknown },
 ): Promise<CatalogKeywordUpdateResult> {
-	const [current] = await db
-		.select({ id: tags.id, label: tags.label, retiredAt: tags.retiredAt })
-		.from(tags)
-		.where(
-			and(eq(tags.id, id), eq(tags.catalog, true), isNull(tags.canonicalTagId)),
-		)
-		.limit(1);
-	if (!current) return { status: "not_found" };
-
+	// Validación de forma, sin tocar la base: lo que dependa del estado de la
+	// fila se decide dentro de la transacción, con la fila ya bloqueada.
 	let label: string | undefined;
-	let key: string | undefined;
 	if (input.label !== undefined) {
 		if (typeof input.label !== "string") {
 			return {
@@ -597,110 +589,134 @@ export async function updateCatalogKeyword(
 				message: KEYWORD_ADMIN_MESSAGES.labelRequired,
 			};
 		}
-		key = normalizeKeywordKey(normalized);
-		const duplicate = await findCatalogDuplicate(db, key, id);
-		if (duplicate) return { status: "duplicate", keyword: duplicate };
 		label = normalized;
 	}
-
-	let aliases: string[] | undefined;
-	if (input.aliases !== undefined) {
-		if (
-			!Array.isArray(input.aliases) ||
-			input.aliases.some((alias) => typeof alias !== "string")
-		) {
-			return {
-				status: "invalid",
-				message: KEYWORD_ADMIN_MESSAGES.aliasesInvalid,
-			};
-		}
-		const seen = new Set([normalizeKeywordKey(label ?? current.label)]);
-		aliases = [];
-		for (const raw of input.aliases as string[]) {
-			const alias = normalizeTagLabel(raw);
-			const key = alias ? normalizeKeywordKey(alias) : "";
-			if (!alias || !key || seen.has(key)) continue;
-			seen.add(key);
-			aliases.push(alias);
-		}
+	if (
+		input.aliases !== undefined &&
+		(!Array.isArray(input.aliases) ||
+			input.aliases.some((alias) => typeof alias !== "string"))
+	) {
+		return {
+			status: "invalid",
+			message: KEYWORD_ADMIN_MESSAGES.aliasesInvalid,
+		};
 	}
-
-	let retiredAt: Date | null | undefined;
-	if (input.retired !== undefined) {
-		if (typeof input.retired !== "boolean") {
-			return {
-				status: "invalid",
-				message: KEYWORD_ADMIN_MESSAGES.retiredInvalid,
-			};
-		}
-		retiredAt = input.retired ? new Date() : null;
+	if (input.retired !== undefined && typeof input.retired !== "boolean") {
+		return {
+			status: "invalid",
+			message: KEYWORD_ADMIN_MESSAGES.retiredInvalid,
+		};
 	}
+	const retiredAt =
+		input.retired === undefined ? undefined : input.retired ? new Date() : null;
 
-	// #448: un término que ya es área no se ofrece como palabra clave, ni al
-	// reactivarlo ni al renombrarlo mientras siga activo. Da igual que la
-	// edición cambie o no `retired`: lo que decide es el estado resultante.
-	const willBeRetired =
-		retiredAt !== undefined ? retiredAt !== null : current.retiredAt !== null;
-	const labelChanged =
-		label !== undefined &&
-		normalizeKeywordKey(label) !== normalizeKeywordKey(current.label);
-	if (!willBeRetired && (labelChanged || retiredAt === null)) {
-		const areas = await db
-			.select({ label: knowledgeAreas.label })
-			.from(knowledgeAreas)
-			.where(eq(knowledgeAreas.active, true));
-		const labelKey = normalizeKeywordKey(label ?? current.label);
-		const overlap = areas.find(
-			(area) => normalizeKeywordKey(area.label) === labelKey,
-		);
-		if (overlap) {
-			return {
-				status: "invalid",
-				message: `«${overlap.label}» ${KEYWORD_ADMIN_MESSAGES.areaOverlap}`,
-			};
-		}
-	}
-
+	let outcome: CatalogKeywordUpdateResult | { status: "ok" };
 	try {
-		await db.transaction(async (tx: DrizzleDB) => {
-			const patch: {
-				label?: string;
-				retiredAt?: Date | null;
-				updatedAt: Date;
-			} = { updatedAt: new Date() };
-			if (label !== undefined) patch.label = label;
-			if (retiredAt !== undefined) patch.retiredAt = retiredAt;
-			await tx.update(tags).set(patch).where(eq(tags.id, id));
+		outcome = await db.transaction(
+			async (
+				tx: DrizzleDB,
+			): Promise<CatalogKeywordUpdateResult | { status: "ok" }> => {
+				// Bloquear y releer la fila DENTRO de la transacción: renombrar y
+				// reactivar a la vez no pueden validar cada uno el estado previo y
+				// dejar activo un término con el nombre de un área activa (#448).
+				const [current] = await tx
+					.select({ id: tags.id, label: tags.label, retiredAt: tags.retiredAt })
+					.from(tags)
+					.where(
+						and(
+							eq(tags.id, id),
+							eq(tags.catalog, true),
+							isNull(tags.canonicalTagId),
+						),
+					)
+					.for("no key update")
+					.limit(1);
+				if (!current) return { status: "not_found" };
 
-			if (aliases !== undefined) {
-				await tx.delete(tagAliases).where(eq(tagAliases.tagId, id));
-				if (aliases.length > 0) {
-					await tx
-						.insert(tagAliases)
-						.values(
-							aliases.map((alias) => ({
-								id: `${id}:${normalizeKeywordKey(alias)}`,
-								tagId: id,
-								alias,
-								normalized: normalizeKeywordKey(alias),
-							})),
-						)
-						.onConflictDoNothing();
+				const nextLabel = label ?? current.label;
+				const nextKey = normalizeKeywordKey(nextLabel);
+				if (nextKey !== normalizeKeywordKey(current.label)) {
+					const duplicate = await findCatalogDuplicate(tx, nextKey, id);
+					if (duplicate) return { status: "duplicate", keyword: duplicate };
 				}
-			}
-		});
+
+				// #448: un término que ya es área no se ofrece como palabra clave,
+				// ni al reactivarlo ni al renombrarlo mientras siga activo. Da
+				// igual qué campo cambie la edición: decide el estado resultante.
+				const nextRetired =
+					retiredAt !== undefined
+						? retiredAt !== null
+						: current.retiredAt !== null;
+				if (!nextRetired) {
+					const areas = await tx
+						.select({ label: knowledgeAreas.label })
+						.from(knowledgeAreas)
+						.where(eq(knowledgeAreas.active, true));
+					const overlap = areas.find(
+						(area) => normalizeKeywordKey(area.label) === nextKey,
+					);
+					if (overlap) {
+						return {
+							status: "invalid",
+							message: `«${overlap.label}» ${KEYWORD_ADMIN_MESSAGES.areaOverlap}`,
+						};
+					}
+				}
+
+				const patch: {
+					label?: string;
+					retiredAt?: Date | null;
+					updatedAt: Date;
+				} = { updatedAt: new Date() };
+				if (label !== undefined) patch.label = label;
+				if (retiredAt !== undefined) patch.retiredAt = retiredAt;
+				await tx.update(tags).set(patch).where(eq(tags.id, id));
+
+				if (input.aliases !== undefined) {
+					const seen = new Set([nextKey]);
+					const aliases: string[] = [];
+					for (const raw of input.aliases as string[]) {
+						const alias = normalizeTagLabel(raw);
+						const aliasKey = alias ? normalizeKeywordKey(alias) : "";
+						if (!alias || !aliasKey || seen.has(aliasKey)) continue;
+						seen.add(aliasKey);
+						aliases.push(alias);
+					}
+					await tx.delete(tagAliases).where(eq(tagAliases.tagId, id));
+					if (aliases.length > 0) {
+						await tx
+							.insert(tagAliases)
+							.values(
+								aliases.map((alias) => ({
+									id: `${id}:${normalizeKeywordKey(alias)}`,
+									tagId: id,
+									alias,
+									normalized: normalizeKeywordKey(alias),
+								})),
+							)
+							.onConflictDoNothing();
+					}
+				}
+				return { status: "ok" };
+			},
+		);
 	} catch (error) {
 		// Dos renombrados simultáneos a la misma denominación: la comprobación
 		// previa no ve la fila de la otra transacción y el índice único decide.
 		// Se traduce a duplicado en vez de dejar un 23505 sin explicar.
 		const summary = describeDbError(error);
-		if (summary?.sqlState === "23505" && key !== undefined) {
-			const duplicate = await findCatalogDuplicate(db, key, id);
+		if (summary?.sqlState === "23505" && label !== undefined) {
+			const duplicate = await findCatalogDuplicate(
+				db,
+				normalizeKeywordKey(label),
+				id,
+			);
 			if (duplicate) return { status: "duplicate", keyword: duplicate };
 		}
 		throw error;
 	}
 
+	if (outcome.status !== "ok") return outcome;
 	const keyword = (await listAdminCatalogKeywords(db)).find(
 		(entry) => entry.id === id,
 	);

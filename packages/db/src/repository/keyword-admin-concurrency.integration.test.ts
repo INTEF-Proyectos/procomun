@@ -462,4 +462,124 @@ describe.skipIf(!baseUrl)("carreras de la gestión del catálogo (#721)", () => 
 			.where(eq(schema.resourceTags.resourceId, resourceId));
 		expect(links).toEqual([]);
 	}, 60_000);
+
+	test("un enlace confirmado durante la fusión no se borra sin moverlo al destino", async () => {
+		const resourceA = await newResource("Recurso ya enlazado al origen");
+		const resourceB = await newResource("Recurso que asocia durante la fusión");
+		const source = await newKeyword("fusión con enlace origen");
+		const target = await newKeyword("fusión con enlace destino");
+		// A ya tiene el término de origen: la fusión moverá ese enlace y el
+		// disparador puede pausarla justo en el alta del enlace al destino.
+		await setResourceCatalogKeywords(db, resourceA, [source.id]);
+
+		let saveResult: { ok: true } | { ok: false; error: unknown } | undefined;
+		await withGate(948380, async (gate) => {
+			await client.unsafe(`
+				${triggerFunction(
+					"pause_merge_link",
+					`BEGIN
+						IF NEW.tag_id = '${target.id}' AND NEW.resource_id = '${resourceA}' THEN
+							PERFORM pg_advisory_xact_lock(948380);
+						END IF;
+						RETURN NEW;
+					END;`,
+				)}
+				CREATE TRIGGER pause_merge_link BEFORE INSERT ON resource_tags
+				FOR EACH ROW EXECUTE FUNCTION pause_merge_link();
+			`);
+			try {
+				const merging = mergeCatalogKeywords(db, source.id, target.id);
+				await waitForActivity(db, "wait_event = 'advisory'", "la fusión");
+				// B guarda y confirma un enlace al término de origen mientras la
+				// fusión está pausada. Con la coordinación de bloqueos espera a
+				// que la fusión acabe; sin ella se confirma y la fusión lo borra.
+				const saving = setResourceCatalogKeywords(db, resourceB, [
+					source.id,
+				]).then(
+					() => ({ ok: true as const }),
+					(error: unknown) => ({ ok: false as const, error }),
+				);
+				await Bun.sleep(300);
+				await gate.unsafe("SELECT pg_advisory_unlock(948380)");
+				await merging;
+				saveResult = await saving;
+			} finally {
+				await client.unsafe(
+					"DROP TRIGGER IF EXISTS pause_merge_link ON resource_tags; DROP FUNCTION IF EXISTS pause_merge_link();",
+				);
+			}
+		});
+
+		const linksB = await db
+			.select({ tagId: schema.resourceTags.tagId })
+			.from(schema.resourceTags)
+			.where(eq(schema.resourceTags.resourceId, resourceB));
+		if (saveResult?.ok) {
+			// Si el guardado confirma, el enlace tiene que sobrevivir con la
+			// canónica: mover al destino, no borrarlo.
+			expect(linksB.map((row) => row.tagId)).toEqual([target.id]);
+		} else {
+			// O bien recibe un conflicto explícito antes de confirmar.
+			expect((saveResult?.error as { status?: number })?.status).toBe(400);
+			expect(linksB).toEqual([]);
+		}
+	}, 60_000);
+
+	test("renombrar y reactivar a la vez no deja activo un término con el nombre de un área", async () => {
+		const suffix = crypto.randomUUID().slice(0, 8);
+		const areaLabel = `Área de prueba ${suffix}`;
+		await db.insert(schema.knowledgeAreas).values({
+			id: `area-${suffix}`,
+			label: areaLabel,
+			blockId: "general",
+			active: true,
+		});
+		const keyword = await newKeyword(`término retirado ${suffix}`);
+		expect(
+			await updateCatalogKeyword(db, keyword.id, { retired: true }),
+		).toMatchObject({ status: "updated" });
+
+		await withGate(948381, async (gate) => {
+			await client.unsafe(`
+				${triggerFunction(
+					"pause_keyword_area_rename",
+					`BEGIN
+						IF NEW.id = '${keyword.id}' AND NEW.label = '${areaLabel}' THEN
+							PERFORM pg_advisory_xact_lock(948381);
+						END IF;
+						RETURN NEW;
+					END;`,
+				)}
+				CREATE TRIGGER pause_keyword_area_rename AFTER UPDATE ON tags
+				FOR EACH ROW EXECUTE FUNCTION pause_keyword_area_rename();
+			`);
+			try {
+				// La sesión que renombra ya ha validado (el término sigue
+				// retirado) y se queda pausada con la fila bloqueada. La otra
+				// reactiva: debe validar el estado resultante, no el previo.
+				const renaming = updateCatalogKeyword(db, keyword.id, {
+					label: areaLabel,
+				});
+				await waitForActivity(db, "wait_event = 'advisory'", "el renombrado");
+				const reactivating = updateCatalogKeyword(db, keyword.id, {
+					retired: false,
+				});
+				await Bun.sleep(300);
+				await gate.unsafe("SELECT pg_advisory_unlock(948381)");
+				await Promise.all([renaming, reactivating]);
+			} finally {
+				await client.unsafe(
+					"DROP TRIGGER IF EXISTS pause_keyword_area_rename ON tags; DROP FUNCTION IF EXISTS pause_keyword_area_rename();",
+				);
+			}
+		});
+
+		const [row] = await db
+			.select({ label: schema.tags.label, retiredAt: schema.tags.retiredAt })
+			.from(schema.tags)
+			.where(eq(schema.tags.id, keyword.id));
+		// Las dos escrituras nunca pueden dejar un término activo con el nombre
+		// de un área activa: o sigue retirado o conservó su antigua denominación.
+		expect(row?.retiredAt !== null || row?.label !== areaLabel).toBe(true);
+	}, 60_000);
 });

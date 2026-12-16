@@ -58,6 +58,20 @@ export class TagMergeError extends Error {
 	}
 }
 
+/**
+ * Señal interna: al revalidar los sinónimos de una fusión tras los bloqueos
+ * aparece un id menor que el mayor retenido; pedirlo rompería el orden
+ * ascendente global, así que se deshace la transacción y se reintenta.
+ */
+class TagMergeRetryError extends Error {
+	constructor() {
+		super("Tag locks changed while waiting");
+		this.name = "TagMergeRetryError";
+	}
+}
+
+const TAG_MERGE_MAX_ATTEMPTS = 3;
+
 export async function allocateUniqueSlug(
 	db: DrizzleDB,
 	baseSlug: string,
@@ -479,7 +493,21 @@ export async function mergeTags(
 	sourceId: string,
 	targetId: string,
 ): Promise<{ target: TagRecord; reassigned: number }> {
-	return db.transaction((tx) => mergeTagAssignments(tx, sourceId, targetId));
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await db.transaction((tx) =>
+				mergeTagAssignments(tx, sourceId, targetId),
+			);
+		} catch (error) {
+			if (
+				error instanceof TagMergeRetryError &&
+				attempt < TAG_MERGE_MAX_ATTEMPTS
+			) {
+				continue;
+			}
+			throw error;
+		}
+	}
 }
 
 async function mergeTagAssignments(
@@ -490,6 +518,35 @@ async function mergeTagAssignments(
 	if (sourceId === targetId) {
 		throw new TagMergeError("Cannot merge a tag into itself");
 	}
+	// Origen, destino y sinónimos se bloquean juntos y en orden ascendente
+	// ANTES de leer ninguna asociación (#711, revisión de #725): el guardado de
+	// etiquetas toma esos mismos bloqueos, así que no puede confirmar un enlace
+	// nuevo entre nuestra lectura y el borrado de los enlaces del origen.
+	const involved = new Set<string>([sourceId, targetId]);
+	const synonymsOfSource = async () =>
+		(
+			await db
+				.select({ id: tags.id })
+				.from(tags)
+				.where(eq(tags.canonicalTagId, sourceId))
+		).map((row) => row.id);
+	// Primera lectura sin bloqueo solo para reunir el conjunto inicial; se
+	// revalida después de bloquear.
+	for (const id of await synonymsOfSource()) involved.add(id);
+	for (;;) {
+		await lockTagsInIdOrder(db, involved);
+		const pending = (await synonymsOfSource()).filter(
+			(id) => !involved.has(id),
+		);
+		if (pending.length === 0) break;
+		const maxLocked = [...involved].sort().at(-1);
+		if (maxLocked && pending.some((id) => id < maxLocked)) {
+			throw new TagMergeRetryError();
+		}
+		for (const id of pending) involved.add(id);
+	}
+	// Lecturas después de los bloqueos: ven lo ya confirmado y no cambian
+	// mientras la transacción los retiene.
 	const source = await getTagById(db, sourceId);
 	const target = await getTagById(db, targetId);
 	if (!source) throw new TagNotFoundError(sourceId);
@@ -621,20 +678,33 @@ export async function deleteTag(
 	id: string,
 	opts: { reassignToId?: string } = {},
 ): Promise<void> {
-	await db.transaction(async (tx) => {
-		if (opts.reassignToId) {
-			await mergeTagAssignments(tx, id, opts.reassignToId);
-		} else if (!(await getTagById(tx, id))) {
-			throw new TagNotFoundError(id);
-		}
+	for (let attempt = 1; ; attempt++) {
+		try {
+			await db.transaction(async (tx) => {
+				if (opts.reassignToId) {
+					await mergeTagAssignments(tx, id, opts.reassignToId);
+				} else if (!(await getTagById(tx, id))) {
+					throw new TagNotFoundError(id);
+				}
 
-		await tx.delete(resourceTags).where(eq(resourceTags.tagId, id));
-		await tx
-			.update(tags)
-			.set({ canonicalTagId: null })
-			.where(eq(tags.canonicalTagId, id));
-		await tx.delete(tags).where(eq(tags.id, id));
-	});
+				await tx.delete(resourceTags).where(eq(resourceTags.tagId, id));
+				await tx
+					.update(tags)
+					.set({ canonicalTagId: null })
+					.where(eq(tags.canonicalTagId, id));
+				await tx.delete(tags).where(eq(tags.id, id));
+			});
+			return;
+		} catch (error) {
+			if (
+				error instanceof TagMergeRetryError &&
+				attempt < TAG_MERGE_MAX_ATTEMPTS
+			) {
+				continue;
+			}
+			throw error;
+		}
+	}
 }
 
 export async function listSimilarTagsFor(

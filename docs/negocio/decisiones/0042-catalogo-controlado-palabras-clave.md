@@ -127,3 +127,12 @@ La revisión integrada con el orden de bloqueos de #711 encontró carreras que P
 * **Renombrado simultáneo** a la misma denominación: la comprobación previa no ve la fila de la otra transacción y el índice único abortaba con 23505. Se traduce a `duplicate` para responder 409.
 
 El índice único de denominación no cubre todo lo que normaliza `normalizeKeywordKey` (quita `#` y tildes que el índice no pliega): la comprobación de negocio sigue siendo la consulta normalizada y el índice solo cubre la carrera de denominaciones idénticas.
+
+## Actualización 2026-12-16 — carreras de fusión y edición (#725, revisión)
+
+Dos casos de la revisión sobre `7aeaf37`, reproducidos con PostgreSQL real y dos conexiones:
+
+* **La fusión podía borrar un enlace confirmado durante la fusión.** `mergeTagAssignments` leía las asociaciones sin bloquear las filas de `tags`: un guardado podía confirmar un enlace al término de origen entre la lectura y el borrado, y la fusión lo eliminaba sin moverlo al destino. Ahora la fusión bloquea en una sola pasada ascendente el origen, el destino y sus sinónimos con `FOR NO KEY UPDATE` (mismo modo y orden que #711) antes de leer ninguna asociación: el guardado que respeta el protocolo espera, y después o mueve el enlace al término canónico o recibe un 400 explicado. Si al revalidar aparecen sinónimos con id menor que el mayor bloqueado, se deshace la transacción y se reintenta desde cero (máximo 3).
+* **Renombrar y reactivar a la vez eludía la validación de áreas.** La comprobación de solapamiento con áreas activas usaba la fila leída antes de la transacción: una sesión renombraba un término retirado al nombre de un área mientras otra lo reactivaba, y ambas escrituras se aceptaban. Ahora la edición bloquea (`FOR NO KEY UPDATE`) y relee la fila dentro de la transacción, y valida el estado resultante (denominación y retirada combinadas) antes de escribir.
+
+Regresiones en `keyword-admin-concurrency.integration.test.ts` con PostgreSQL y dos conexiones más una pausa por disparador: fallan antes del arreglo (el enlace confirmado desaparece; el término queda activo con el nombre del área) y pasan después.
