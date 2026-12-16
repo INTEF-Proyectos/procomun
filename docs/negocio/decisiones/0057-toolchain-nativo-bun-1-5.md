@@ -26,7 +26,11 @@ La 1.5 aún no tiene release estable: la última estable es la 1.4.5
 
 Migrar a las herramientas nativas de Bun:
 
-* `bun lint` (con `jsx-a11y` incorporado) sustituye a `biome check`.
+* `bun lint` (con `jsx-a11y` incorporado) sustituye a `biome check`. Cargar el
+  plugin no activa sus reglas, así que `bunfig.toml` declara el conjunto
+  recomendado de `eslint-plugin-jsx-a11y` en `error`. El script se ejecuta con
+  `--max-warnings=0`, porque `bun lint` sale con 0 ante avisos y Biome sí
+  fallaba con sus reglas recomendadas.
 * `bun fmt` / `bun fmt --check` sustituyen al formateador de Biome.
 * `bun check` sustituye a `tsc --noEmit` y al script `scripts/check-types.ts`
   (la línea base de errores era 0; ahora cualquier error rompe CI).
@@ -76,5 +80,11 @@ La configuración de lint y formato vive en `bunfig.toml`.
 * Al salir Bun 1.5 estable: cambiar `bun-version: canary` por la 1.5.x en
   `ci.yml`, subir los pines exactos y la imagen `oven/bun` a la misma 1.5.x, y
   eliminar la excepción canary del test.
-* Comandos: `bun run lint`, `bun run format`, `bun run format:check`,
-  `bun run check-types`.
+* Comandos: `bun run lint:check`, `bun run format`, `bun run format:check`,
+  `bun run check-types` (o `make lint` para lint y formato juntos).
+* El script de lint no se llama `lint` a propósito: en Bun 1.4.5, sin el
+  comando nativo, `bun lint` ejecuta el script `lint`, y si este llama a
+  `bun lint` se relanza a sí mismo sin fin. Con otro nombre, en 1.4.5 falla al
+  momento.
+* `apps/api/static/` no se excluye entero: `elpx/embed-shim.js` es código
+  propio (ADR-0027). Solo se excluye `exelearning-editor/`, que es de terceros.

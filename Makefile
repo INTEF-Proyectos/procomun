@@ -50,7 +50,7 @@ format:
 # Biome comprobaba lint y formato a la vez (`biome check .`); con las
 # herramientas nativas son dos comandos y la puerta mantiene las dos partes.
 lint:
-	$(BUN) run lint
+	$(BUN) run lint:check
 	$(BUN) run format:check
 
 check-tracking:

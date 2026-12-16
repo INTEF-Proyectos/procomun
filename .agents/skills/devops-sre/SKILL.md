@@ -239,8 +239,8 @@ Esto permite:
 bun run dev              # Arranca todos los workspaces en paralelo
 bun run dev:api          # Solo la API
 bun run dev:frontend     # Solo el frontend
-bun run lint             # biome lint .
-bun run format           # biome format --write .
+bun run lint:check       # bun lint --max-warnings=0
+bun run format           # bun fmt
 bun run test             # unit + integration + coverage
 bun run test:unit        # Solo tests unitarios
 bun run test:e2e         # Playwright chromium

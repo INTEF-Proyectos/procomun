@@ -1062,6 +1062,7 @@ export default function EditarPage() {
 										? "Actualizar archivo .elpx"
 										: "Subir archivo .elpx directamente"}
 								</h3>
+								{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- arrastrar y soltar es un atajo; el selector de archivo de la zona es la alternativa de teclado. */}
 								<section
 									ref={dropzoneRef}
 									aria-label="Zona para arrastrar el archivo .elpx"
