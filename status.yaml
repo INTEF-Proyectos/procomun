@@ -87,6 +87,14 @@ tasks:
       Revisión conjunta con #711: se elimina la ayuda local lockCatalogTags y
       se importa lockTagsInIdOrder de tags.ts (orden ascendente de id, FOR NO
       KEY UPDATE), validada con ambas ramas integradas en PostgreSQL 17.
+  T-2026-12-14-10423165:
+    date: 2026-12-14
+    agent: "qa-validacion"
+    task: "Integrar main en la PR #712"
+    status: Done
+    related: ["#448", "#712"]
+    notes: "Resueltos los conflictos de diseño y del journal. La migración 0042 de revisión de áreas se aplica después de la 0041 de comunidades."
+
   T-2026-12-14-09384254:
     date: 2026-12-14
     agent: "qa-validacion"
@@ -6121,6 +6129,13 @@ tasks:
       el origen usa publicCollectionWhere (privada → 404) y las candidatas
       filtran visibility = 'public'. Regresiones en
       collection-service.unit.test.ts.
+  T-2026-12-11-22211956:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #448"
+    status: In Progress
+    related: ["#448"]
+    notes: "Fase 3 del catálogo, informe y curación de materias importadas. Pendiente de revisión."
 
   T-2026-12-10-20215907:
     date: 2026-12-10
