@@ -31,17 +31,32 @@ async function sessionUser(role: string) {
 	return user;
 }
 
-async function appFor(role: string): Promise<App> {
-	const user = await sessionUser(role);
+/** App con la sesión del usuario indicado (permite simular un cambio de rol). */
+async function appForUser(user: {
+	id: string;
+	role: string;
+	email?: string;
+	name?: string;
+}): Promise<App> {
+	const sessionUser = {
+		id: user.id,
+		role: user.role,
+		email: user.email ?? `${user.id}@local.invalid`,
+		name: user.name ?? `User ${user.id}`,
+	};
 	const app = new Hono<AuthEnv>();
 	app.use("*", async (c, next) => {
-		c.set("user", user as AuthEnv["Variables"]["user"]);
+		c.set("user", sessionUser as AuthEnv["Variables"]["user"]);
 		c.set("session", { id: "s" } as AuthEnv["Variables"]["session"]);
 		await next();
 	});
 	app.route("/api/admin", adminRoutes);
 	app.route("/api/v1", publicRoutes);
 	return app;
+}
+
+async function appFor(role: string): Promise<App> {
+	return appForUser(await sessionUser(role));
 }
 
 async function createComplete(app: App): Promise<string> {
@@ -118,6 +133,66 @@ describe("PATCH /api/admin/resources/:id/status — revisión del author (#496)"
 			200,
 		);
 		expect((await storedResource(id)).editorialStatus).toBe("review");
+	});
+
+	// Review de #729: un cambio de rol no puede dejar el recurso atrapado en
+	// «Correcciones solicitadas». Si el creador pasa a editor, conserva la
+	// salida a borrador, pero no gana el envío a revisión (#496, #506).
+	test("si el creador pasa a editor en correcciones, puede volver a borrador y no reenviar", async () => {
+		const authorUser = await sessionUser("author");
+		const author = await appForUser(authorUser);
+		const id = await createComplete(author);
+		expect((await changeStatus(author, id, { status: "review" })).status).toBe(
+			200,
+		);
+
+		const curator = await appFor("curator");
+		expect(
+			(
+				await changeStatus(curator, id, {
+					status: "changes_requested",
+					reason: "Falta la licencia de las imágenes",
+				})
+			).status,
+		).toBe(200);
+
+		// Un admin cambia el rol del creador de author a editor.
+		await repo.updateUser(getDb().db, authorUser.id, { role: "editor" });
+		const editorCreator = await appForUser({ ...authorUser, role: "editor" });
+
+		const seen = (await (await editorial(editorCreator, id)).json()) as {
+			allowedActions: { to: string }[];
+		};
+		const allowed = seen.allowedActions.map((action) => action.to);
+		expect(allowed).toContain("draft");
+		expect(allowed).not.toContain("review");
+
+		// El admin tampoco se queda sin salida.
+		const admin = await appFor("admin");
+		const seenByAdmin = (await (await editorial(admin, id)).json()) as {
+			allowedActions: { to: string }[];
+		};
+		expect(seenByAdmin.allowedActions.map((action) => action.to)).toContain(
+			"draft",
+		);
+
+		// El editor creador no puede reenviar a revisión...
+		expect(
+			(await changeStatus(editorCreator, id, { status: "review" })).status,
+		).toBe(403);
+		// ...pero sí volver a borrador, y queda el evento en el historial.
+		expect(
+			(await changeStatus(editorCreator, id, { status: "draft" })).status,
+		).toBe(200);
+		expect((await storedResource(id)).editorialStatus).toBe("draft");
+		const events = await repo.listEditorialEvents(getDb().db, id);
+		expect(events.at(-1)).toMatchObject({
+			action: "withdraw",
+			fromStatus: "changes_requested",
+			toStatus: "draft",
+			actorId: authorUser.id,
+			actorRole: "editor",
+		});
 	});
 
 	test("retirar con un motivo demasiado largo responde 400, no 500", async () => {

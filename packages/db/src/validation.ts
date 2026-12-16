@@ -588,7 +588,18 @@ export const TRANSITION_RULES: Record<string, TransitionRule[]> = {
 			reviewChecklist: true,
 		},
 	],
-	changes_requested: [{ to: "review", roles: ["author"], creatorOnly: true }],
+	changes_requested: [
+		{ to: "review", roles: ["author"], creatorOnly: true },
+		// Review de #729: si el rol del creador cambia (p. ej. author → editor),
+		// el recurso no puede quedarse atrapado. Volver a borrador sigue
+		// disponible, pero no concede el reenvío a revisión, que es solo del
+		// author creador (#496, #506).
+		{
+			to: "draft",
+			roles: ["author", "editor", "curator", "admin"],
+			reason: "optional",
+		},
+	],
 	// Rechazado es definitivo (#496, 2026-12-14): sin salidas.
 	rejected: [],
 	// Archivar es una decisión editorial con motivo (RF-2 y ADR-0049 punto 2).
