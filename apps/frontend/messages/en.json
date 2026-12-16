@@ -23,6 +23,8 @@
 	"lang_ca": "Català",
 	"lang_gl": "Galego",
 	"lang_eu": "Euskara",
+	"lang_save_error": "Could not save the language to your account.",
+	"lang_save_retry": "Retry",
 	"hero_title": "Find and share the best",
 	"hero_title_accent": "educational knowledge.",
 	"hero_subtitle": "Access over 100,000 learning objects, resources and collections created by and for teachers.",
