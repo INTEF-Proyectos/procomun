@@ -43,6 +43,16 @@ describe("resolveAdminSection (DEF-021)", () => {
 		);
 	});
 
+	test("los avisos de portada solo son accesibles para admin (#720)", () => {
+		expect(resolveAdminSection("announcements", ROLE_LEVELS.curator)).toBe(
+			"dashboard",
+		);
+		expect(resolveAdminSection("announcements", ROLE_LEVELS.admin)).toBe(
+			"announcements",
+		);
+		expect(SECTION_MIN_ROLE.announcements).toBe(ROLE_LEVELS.admin);
+	});
+
 	test("secciones desconocidas o vacías caen en el dashboard", () => {
 		expect(resolveAdminSection("loquesea", ROLE_LEVELS.admin)).toBe(
 			"dashboard",

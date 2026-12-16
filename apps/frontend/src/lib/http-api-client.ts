@@ -1404,8 +1404,19 @@ export class HttpApiClient implements ApiClient {
 		return res.json();
 	}
 
+	async getAnnouncement(): Promise<
+		import("./api-client.ts").AnnouncementConfig
+	> {
+		const res = await fetch("/api/v1/config/announcement");
+		return res.json();
+	}
+
 	async getSettings(): Promise<Record<string, string>> {
 		const res = await fetch("/api/admin/settings", { credentials: "include" });
+		if (!res.ok) {
+			const err = await res.json().catch(() => ({}));
+			throw new Error(err.error || "Error al cargar la configuración");
+		}
 		return res.json();
 	}
 
@@ -1418,6 +1429,10 @@ export class HttpApiClient implements ApiClient {
 			credentials: "include",
 			body: JSON.stringify(settings),
 		});
+		if (!res.ok) {
+			const err = await res.json().catch(() => ({}));
+			throw new Error(err.error || "Error al guardar la configuración");
+		}
 		return res.json();
 	}
 

@@ -65,6 +65,22 @@ blocking_adrs:
     notes: "Todavía no documentada. ADR pendiente de formalización."
 
 tasks:
+  T-2026-12-14-08143534:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Avisos configurables en la página principal (#720)"
+    status: Done
+    related: ["#720", "#655"]
+    notes: >
+      El aviso se guarda en platform_settings (announcement_enabled, _title,
+      _message y _variant) reutilizando GET/PUT /api/admin/settings, sin
+      migración. El PUT valida longitud (120/500), variante del catálogo y que
+      un aviso activo tenga título y mensaje. GET /api/v1/config/announcement
+      solo publica avisos activos y completos; el contenido es texto plano y
+      React lo escapa (sin HTML). Sección «Avisos» en el backoffice solo para
+      admin, con vista previa, y banner accesible en la portada (variantes
+      info, warning y maintenance, no solo color). Validación: check-types,
+      lint, check-test-files, test:unit, test:integration y test:ui en verde.
   T-2026-12-14-10423165:
     date: 2026-12-14
     agent: "qa-validacion"
