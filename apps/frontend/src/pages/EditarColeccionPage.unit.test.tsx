@@ -199,6 +199,42 @@ describe("EditarColeccionPage (#646)", () => {
 			"La colección todavía no tiene recursos asociados.",
 		);
 	});
+
+	test("una portada modificada que no es URL se marca con su mensaje", () => {
+		const html = render({
+			form: {
+				...EMPTY_COLLECTION_FORM,
+				title: collection.title,
+				description: collection.description,
+				coverImageUrl: "esto no es una URL",
+			},
+		});
+		expect(html).toContain('id="collection-edit-cover-error"');
+		expect(html).toContain(
+			"La portada tiene que ser una dirección http(s) o una ruta de la plataforma.",
+		);
+		expect(html).toContain('aria-invalid="true"');
+		expect(html).toContain('aria-describedby="collection-edit-cover-error"');
+	});
+
+	test("la portada guardada o vacía no se marca", () => {
+		expect(render()).not.toContain("collection-edit-cover-error");
+		expect(
+			render({
+				collection: { ...collection, coverImageUrl: null },
+				form: { ...EMPTY_COLLECTION_FORM, coverImageUrl: "" },
+			}),
+		).not.toContain("collection-edit-cover-error");
+	});
+
+	test("el estado editorial queda bloqueado mientras se guarda", () => {
+		const selectTag = (html: string) =>
+			html.match(/<select[^>]*id="collection-edit-status"[^>]*>/)?.[0] ?? "";
+		expect(selectTag(render({ user: curator, busyAction: "edit" }))).toContain(
+			"disabled",
+		);
+		expect(selectTag(render({ user: curator }))).not.toContain("disabled");
+	});
 });
 
 describe("collectionLoadOutcome (#646)", () => {

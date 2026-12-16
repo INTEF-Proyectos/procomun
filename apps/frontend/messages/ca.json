@@ -209,6 +209,7 @@
 	"collection_description": "Descripció",
 	"collection_cover": "Portada",
 	"collection_cover_url": "URL de la portada",
+	"collection_cover_url_error": "La portada ha de ser una adreça http(s) o una ruta de la plataforma.",
 	"collection_no_cover": "Sense portada",
 	"collection_has_cover": "Amb portada",
 	"collection_updated": "Actualitzat",

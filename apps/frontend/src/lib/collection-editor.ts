@@ -99,12 +99,37 @@ export function editPayload(
 	return {
 		title: form.title,
 		description: form.description,
-		coverImageUrl: form.coverImageUrl || null,
+		coverImageUrl: form.coverImageUrl.trim() || null,
 		editorialStatus: form.editorialStatus,
 		...(canChangeVisibility && { visibility: form.visibility }),
 		isOrdered: form.isOrdered,
 		...metadataPayload(metadata),
 	};
+}
+
+/** URL de portada admitida: http(s) o una ruta de la plataforma. */
+function isCoverUrl(value: string) {
+	if (value.startsWith("/") && !value.startsWith("//")) return true;
+	try {
+		const parsed = new URL(value);
+		return parsed.protocol === "http:" || parsed.protocol === "https:";
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * #726: la portada solo se valida cuando se modifica. Vacía vale (se quita) y
+ * el valor guardado no se revalida, para no bloquear datos anteriores. Misma
+ * regla que la imagen de las comunidades: http(s) o ruta de la plataforma.
+ */
+export function coverImageUrlInvalid(
+	value: string,
+	savedValue: string,
+): boolean {
+	const next = value.trim();
+	if (!next || next === savedValue.trim()) return false;
+	return !isCoverUrl(next);
 }
 
 /** Mensaje que da la API al rechazar el alta (p. ej. un catálogo no válido). */

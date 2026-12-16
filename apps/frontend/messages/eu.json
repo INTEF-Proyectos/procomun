@@ -209,6 +209,7 @@
 	"collection_description": "Deskribapena",
 	"collection_cover": "Azala",
 	"collection_cover_url": "Azalaren URLa",
+	"collection_cover_url_error": "Azalak http(s) helbide bat edo plataformaren bide bat izan behar du.",
 	"collection_no_cover": "Azalik gabe",
 	"collection_has_cover": "Azala du",
 	"collection_updated": "Eguneratua",

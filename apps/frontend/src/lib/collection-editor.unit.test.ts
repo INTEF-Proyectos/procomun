@@ -9,6 +9,7 @@ import {
 	collectionEditPath,
 	collectionFormFromRecord,
 	collectionMetadataFromRecord,
+	coverImageUrlInvalid,
 	createErrorMessage,
 	editPayload,
 	mergeResourceCandidates,
@@ -112,6 +113,53 @@ describe("editPayload (review de #661)", () => {
 
 	test("curator y admin sí la envían", () => {
 		expect(editPayload(form, metadata, true).visibility).toBe("public");
+	});
+
+	test("la portada se recorta y vacía se envía como null", () => {
+		expect(
+			editPayload(
+				{ ...form, coverImageUrl: " https://example.org/portada.jpg " },
+				metadata,
+				false,
+			).coverImageUrl,
+		).toBe("https://example.org/portada.jpg");
+		expect(
+			editPayload({ ...form, coverImageUrl: "   " }, metadata, false)
+				.coverImageUrl,
+		).toBeNull();
+	});
+});
+
+describe("coverImageUrlInvalid (#726)", () => {
+	const saved = "https://example.org/portada.jpg";
+
+	test("acepta http(s) y rutas de la plataforma", () => {
+		expect(coverImageUrlInvalid("https://example.org/otra.jpg", saved)).toBe(
+			false,
+		);
+		expect(coverImageUrlInvalid("http://example.org/otra.jpg", saved)).toBe(
+			false,
+		);
+		expect(coverImageUrlInvalid("/uploads/portada.png", saved)).toBe(false);
+	});
+
+	test("un texto que no es URL se rechaza", () => {
+		expect(coverImageUrlInvalid("esto no es una URL", saved)).toBe(true);
+		expect(coverImageUrlInvalid("javascript:alert(1)", saved)).toBe(true);
+		expect(coverImageUrlInvalid("//example.org/portada.jpg", saved)).toBe(true);
+	});
+
+	test("vaciar la portada es válido", () => {
+		expect(coverImageUrlInvalid("", saved)).toBe(false);
+		expect(coverImageUrlInvalid("   ", saved)).toBe(false);
+	});
+
+	test("el valor guardado no se revalida si no se toca", () => {
+		// Una portada antigua con un formato que hoy no se acepta sigue
+		// guardándose mientras nadie la modifique.
+		const legacy = "portada.jpg";
+		expect(coverImageUrlInvalid(legacy, legacy)).toBe(false);
+		expect(coverImageUrlInvalid(`${legacy} `, legacy)).toBe(false);
 	});
 });
 

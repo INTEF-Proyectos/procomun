@@ -209,6 +209,7 @@
 	"collection_description": "Descripción",
 	"collection_cover": "Portada",
 	"collection_cover_url": "URL de portada",
+	"collection_cover_url_error": "La portada tiene que ser una dirección http(s) o una ruta de la plataforma.",
 	"collection_no_cover": "Sin portada",
 	"collection_has_cover": "Con portada",
 	"collection_updated": "Actualizado",

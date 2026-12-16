@@ -48,15 +48,20 @@ const linkedResources = [
 ];
 
 /**
- * Inicia sesión como autora, como en `my-collections`, y devuelve el id de la
- * cuenta: el seed no tiene itinerarios importados que se puedan editar.
+ * Inicia sesión (como autora por defecto, como en `my-collections`) y devuelve
+ * el id de la cuenta: el seed no tiene itinerarios importados que se puedan
+ * editar.
  */
-async function openEditor(page: Page) {
-	await loginAs(page, "author");
+async function openEditor(page: Page, role: "author" | "curator" = "author") {
+	await loginAs(page, role);
 	const session = await (
 		await page.request.get("/api/auth/get-session")
 	).json();
 	return session.user.id as string;
+}
+
+function collectionWithCover(curatorId: string, coverImageUrl: string | null) {
+	return { ...collection(curatorId), coverImageUrl };
 }
 
 async function mockCollection(page: Page, curatorId: string) {
@@ -260,4 +265,78 @@ test("un fallo al refrescar tras reordenar conserva la lista de recursos (#646)"
 	await expect(
 		resources.getByText("Fracciones", { exact: true }),
 	).toBeVisible();
+});
+
+test("una portada que no es una URL no se guarda (#726)", async ({ page }) => {
+	const curatorId = await openEditor(page);
+	const patches: Record<string, unknown>[] = [];
+	await page.route(COLLECTION_URL, (route) => {
+		if (route.request().method() === "PATCH") {
+			patches.push(route.request().postDataJSON());
+			return route.fulfill({ json: { ok: true } });
+		}
+		return route.fulfill({
+			json: collectionWithCover(curatorId, "https://example.org/portada.jpg"),
+		});
+	});
+	await page.route(RESOURCES_URL, (route) => route.fulfill({ json: [] }));
+
+	await page.goto("/editar-coleccion?id=legacy-itinerary");
+	const cover = page.getByLabel("URL de portada");
+	await cover.fill("esto no es una URL");
+
+	const coverError = page.locator("#collection-edit-cover-error");
+	await expect(coverError).toContainText(
+		"La portada tiene que ser una dirección http(s) o una ruta de la plataforma.",
+	);
+	await page.getByRole("button", { name: "Guardar" }).click();
+
+	// El valor inválido no llega a la API y el foco vuelve al campo.
+	await expect(coverError).toBeVisible();
+	await expect(cover).toBeFocused();
+	expect(patches).toHaveLength(0);
+
+	// Vaciarla sí es válido: se quita la portada y el PATCH se envía.
+	await cover.fill("");
+	await expect(coverError).toHaveCount(0);
+	await page.getByRole("button", { name: "Guardar" }).click();
+	await expect(page.getByText("Cambios guardados correctamente")).toBeVisible();
+	expect(patches).toEqual([expect.objectContaining({ coverImageUrl: null })]);
+});
+
+test("el estado editorial no cambia mientras se guarda (#726)", async ({
+	page,
+}) => {
+	const curatorId = await openEditor(page, "curator");
+	let releasePatch: () => void = () => undefined;
+	const patchPending = new Promise<void>((resolve) => {
+		releasePatch = resolve;
+	});
+	await page.route(COLLECTION_URL, async (route) => {
+		if (route.request().method() === "PATCH") {
+			// Respuesta retrasada a propósito: el guardado sigue pendiente.
+			await patchPending;
+			return route.fulfill({ json: { ok: true } });
+		}
+		return route.fulfill({ json: collection(curatorId) });
+	});
+	await page.route(RESOURCES_URL, (route) => route.fulfill({ json: [] }));
+
+	await page.goto("/editar-coleccion?id=legacy-itinerary");
+	const status = page.locator("#collection-edit-status");
+	await status.selectOption("published");
+	await page.getByRole("button", { name: "Guardar" }).click();
+
+	// Mientras el PATCH está en vuelo no se puede cambiar el estado: al llegar
+	// la respuesta lo pisaría con el valor enviado.
+	await expect(
+		page.getByRole("button", { name: "Guardando..." }),
+	).toBeVisible();
+	await expect(status).toBeDisabled();
+	await expect(status).toHaveValue("published");
+
+	releasePatch();
+	await expect(page.getByText("Cambios guardados correctamente")).toBeVisible();
+	await expect(status).toBeEnabled();
+	await expect(status).toHaveValue("published");
 });

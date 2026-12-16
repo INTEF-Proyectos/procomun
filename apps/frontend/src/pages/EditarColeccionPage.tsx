@@ -34,6 +34,7 @@ import {
 	changedFields,
 	collectionFormFromRecord,
 	collectionMetadataFromRecord,
+	coverImageUrlInvalid,
 	EMPTY_COLLECTION_FORM,
 	EMPTY_COLLECTION_METADATA,
 	editPayload,
@@ -247,6 +248,11 @@ export function CollectionEditView({
 	const busySaving = busyAction === "edit";
 	const statusBadge = EDITORIAL_STATUS_BADGES[collection.editorialStatus] ?? "";
 	const updated = formatDate(collection.updatedAt);
+	// #726: la portada se valida solo si cambia; vaciarla es válido.
+	const coverInvalid = coverImageUrlInvalid(
+		form.coverImageUrl,
+		collection.coverImageUrl ?? "",
+	);
 
 	return (
 		<div id="collection-edit-page" className="edit-page">
@@ -332,6 +338,10 @@ export function CollectionEditView({
 								type="url"
 								placeholder="https://..."
 								value={form.coverImageUrl}
+								aria-invalid={coverInvalid ? "true" : undefined}
+								aria-describedby={
+									coverInvalid ? "collection-edit-cover-error" : undefined
+								}
 								onChange={(event) => {
 									const value = event.currentTarget.value;
 									setForm((current) => ({
@@ -340,7 +350,16 @@ export function CollectionEditView({
 									}));
 								}}
 							/>
-							{form.coverImageUrl && (
+							{coverInvalid && (
+								<span
+									id="collection-edit-cover-error"
+									className="edit-field-error"
+									role="alert"
+								>
+									{m.collection_cover_url_error()}
+								</span>
+							)}
+							{form.coverImageUrl && !coverInvalid && (
 								<img
 									className="collection-edit-cover-preview"
 									src={form.coverImageUrl}
@@ -637,6 +656,7 @@ export function CollectionEditView({
 								<select
 									id="collection-edit-status"
 									value={form.editorialStatus}
+									disabled={busySaving}
 									onChange={(event) => {
 										const value = event.currentTarget.value;
 										setForm((current) => ({
@@ -947,6 +967,14 @@ export default function EditarColeccionPage() {
 	async function handleSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (!collection || !user) return;
+		// #726: una portada modificada que no es URL no llega a la API. El
+		// mensaje en línea ya está visible; el foco lleva hasta él.
+		if (
+			coverImageUrlInvalid(form.coverImageUrl, collection.coverImageUrl ?? "")
+		) {
+			document.getElementById("collection-edit-cover")?.focus();
+			return;
+		}
 		const submitter = (event.nativeEvent as SubmitEvent).submitter;
 		const requestedStatus = hasMinRole(user.role, "curator")
 			? form.editorialStatus

@@ -209,6 +209,7 @@
 	"collection_description": "Description",
 	"collection_cover": "Cover",
 	"collection_cover_url": "Cover URL",
+	"collection_cover_url_error": "The cover must be an http(s) address or a platform path.",
 	"collection_no_cover": "No cover",
 	"collection_has_cover": "Has a cover",
 	"collection_updated": "Updated",
