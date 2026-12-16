@@ -59,6 +59,12 @@ const NAV_ITEMS: NavItem[] = [
 		icon: "flag",
 		minRole: ROLE_LEVELS.curator,
 	},
+	{
+		id: "analytics",
+		label: "Informes",
+		icon: "assessment",
+		minRole: ROLE_LEVELS.admin,
+	},
 	{ id: "users", label: "Usuarios", icon: "group", minRole: ROLE_LEVELS.admin },
 	{
 		id: "communities",
