@@ -264,6 +264,9 @@ communityMembershipRoutes.post("/:slug/invitations", requireAuth, async (c) => {
 			communityTitle: loaded.community.title,
 			token: created.token,
 			expiresAt: created.expiresAt,
+			// Si el destinatario ya tiene cuenta, la invitación va en su idioma
+			// (#570); si no, español.
+			language: await repo.getUserLanguageByEmail(getDb().db, email),
 		});
 		return c.json(
 			{ id: created.id, status: "pending", expiresAt: created.expiresAt },

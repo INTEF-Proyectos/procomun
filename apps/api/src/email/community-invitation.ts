@@ -1,4 +1,11 @@
 import { getFrontendUrl } from "../auth/urls.ts";
+import * as m from "../paraglide/messages.js";
+import {
+	buildLocalizedEmail,
+	EMAIL_LOCALE_TAGS,
+	type LocalizedEmailTemplate,
+	resolveEmailLocale,
+} from "./i18n.ts";
 import {
 	type EmailMessage,
 	type EmailPort,
@@ -18,38 +25,60 @@ type RuntimeEnv = Record<string, string | undefined>;
 export function communityInvitationLink(
 	token: string,
 	env: RuntimeEnv = process.env,
+	language?: string | null,
 ): string {
-	const url = new URL("/comunidades/invitacion", getFrontendUrl(env));
+	const url = new URL(getFrontendUrl(env));
+	const locale = resolveEmailLocale(language);
+	// Conserva la ruta base del despliegue y añade el prefijo de idioma, como
+	// paths.url() en el frontend (el español no lleva prefijo, ADR-0014).
+	const base = url.pathname.replace(/\/+$/, "");
+	url.pathname = `${base}${locale === "es" ? "" : `/${locale}`}/comunidades/invitacion`;
 	url.hash = new URLSearchParams({ token }).toString();
 	return url.href;
 }
+
+const COMMUNITY_INVITATION_TEMPLATE: LocalizedEmailTemplate<{
+	communityTitle: string;
+	url: string;
+	expiresAt: Date;
+}> = {
+	subject: ({ communityTitle }, locale) =>
+		m.email_community_invitation_subject({ communityTitle }, { locale }),
+	// Sin el nombre de quien invita: no hace falta para decidir y así el
+	// correo no reparte datos de otra persona.
+	text: ({ communityTitle, url, expiresAt }, locale) =>
+		m.email_community_invitation_body(
+			{
+				communityTitle,
+				url,
+				until: expiresAt.toLocaleDateString(EMAIL_LOCALE_TAGS[locale], {
+					timeZone: "Europe/Madrid",
+					day: "2-digit",
+					month: "2-digit",
+					year: "numeric",
+				}),
+			},
+			{ locale },
+		),
+};
 
 export function buildCommunityInvitationEmail(params: {
 	email: string;
 	communityTitle: string;
 	url: string;
 	expiresAt: Date;
+	/** Idioma de la cuenta del destinatario (#570); sin ella, español. */
+	language?: string | null;
 }): EmailMessage {
-	const until = params.expiresAt.toLocaleDateString("es-ES", {
-		timeZone: "Europe/Madrid",
-		day: "2-digit",
-		month: "2-digit",
-		year: "numeric",
-	});
-	return {
+	return buildLocalizedEmail(COMMUNITY_INVITATION_TEMPLATE, {
 		to: params.email,
-		subject: `Te han invitado a la comunidad «${params.communityTitle}» en Procomún`,
-		// Sin el nombre de quien invita: no hace falta para decidir y así el
-		// correo no reparte datos de otra persona.
-		text:
-			"Hola,\n\n" +
-			`Te han invitado a unirte a la comunidad «${params.communityTitle}» en Procomún. ` +
-			"Abre este enlace para aceptar o rechazar la invitación:\n" +
-			`${params.url}\n\n` +
-			`La invitación vale hasta el ${until}. Para aceptarla tienes que entrar ` +
-			"con una cuenta de Procomún con esta dirección de correo y el correo verificado.\n\n" +
-			"Si no esperabas esta invitación, ignora este mensaje.",
-	};
+		language: params.language,
+		data: {
+			communityTitle: params.communityTitle,
+			url: params.url,
+			expiresAt: params.expiresAt,
+		},
+	});
 }
 
 /**
@@ -63,6 +92,7 @@ export function sendCommunityInvitationEmail(
 		communityTitle: string;
 		token: string;
 		expiresAt: Date;
+		language?: string | null;
 	},
 	env: RuntimeEnv = process.env,
 	transport: (env: RuntimeEnv) => EmailPort = getEmailTransport,
@@ -73,8 +103,9 @@ export function sendCommunityInvitationEmail(
 		buildCommunityInvitationEmail({
 			email: params.email,
 			communityTitle: params.communityTitle,
-			url: communityInvitationLink(params.token, env),
+			url: communityInvitationLink(params.token, env, params.language),
 			expiresAt: params.expiresAt,
+			language: params.language,
 		}),
 	);
 	return true;
