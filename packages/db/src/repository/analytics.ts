@@ -497,7 +497,9 @@ export async function recordResourceView(
 				target: resourceViewCounts.resourceId,
 				set: {
 					viewCount: sql`${resourceViewCounts.viewCount} + 1`,
-					lastViewedAt: input.now,
+					// #717: atómico en la base de datos; una visita confirmada
+					// tarde no puede retrasar la última visita ya guardada.
+					lastViewedAt: sql`greatest(${resourceViewCounts.lastViewedAt}, excluded.last_viewed_at)`,
 					updatedAt: input.now,
 				},
 			});

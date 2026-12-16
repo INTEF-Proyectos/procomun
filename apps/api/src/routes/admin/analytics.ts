@@ -25,7 +25,11 @@ const analyticsRoutes = new Hono<AuthEnv>();
 // Solo administradores: ni curator ni editor consultan ni exportan.
 analyticsRoutes.use("*", requireRole("admin"));
 
-const CSV_PAGE_SIZE = 500;
+// Una página mayor que el tope de `normalizePagination` se recortaría en el
+// repositorio y el bucle del CSV creería haber llegado al final (era el
+// truncamiento a 100 filas). Se usa el mismo tope y, además, el bucle termina
+// solo con una página vacía.
+const CSV_PAGE_SIZE = repo.PAGE_LIMIT_MAX;
 
 function dateRange(c: Context<AuthEnv>): repo.DateRange | Response {
 	try {
@@ -65,11 +69,9 @@ function csvResponse<T>(
 				let offset = 0;
 				for (;;) {
 					const page = await fetchPage(CSV_PAGE_SIZE, offset);
-					if (page.data.length > 0) {
-						controller.enqueue(encoder.encode(csvRows(page.data.map(row))));
-					}
+					if (page.data.length === 0) break;
+					controller.enqueue(encoder.encode(csvRows(page.data.map(row))));
 					offset += page.data.length;
-					if (page.data.length < CSV_PAGE_SIZE) break;
 				}
 				controller.close();
 			} catch (error) {
@@ -255,7 +257,9 @@ const USER_REPORTS: {
 
 function userReportKind(c: Context<AuthEnv>): UserReportKind | null {
 	const kind = c.req.param("kind");
-	return kind && kind in USER_REPORTS ? (kind as UserReportKind) : null;
+	return kind && Object.hasOwn(USER_REPORTS, kind)
+		? (kind as UserReportKind)
+		: null;
 }
 
 async function serveUserReport<T>(

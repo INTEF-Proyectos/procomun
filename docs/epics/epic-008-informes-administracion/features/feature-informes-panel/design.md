@@ -38,9 +38,10 @@ visitas históricas siguen en `resource_view_counts.legacy_view_count` y en
 | `GET /users/removals[/export]` | Bajas por fecha |
 
 Las consultas devuelven `{ data, total, limit, offset }`. Las exportaciones
-recorren el resultado por páginas de 500 y lo emiten como `text/csv` en
-streaming. Cada exportación deja un evento `admin_report_exported` en
-`activity_events`, además del registro de `api_access_logs`.
+recorren el resultado por páginas del tope de paginación de la API y lo emiten
+como `text/csv` en streaming. Cada exportación deja un evento
+`admin_report_exported` en `activity_events`, además del registro de
+`api_access_logs`.
 
 ## Protección de datos
 

@@ -29,9 +29,11 @@ export function hashViewSession(sessionId: string): string {
 	return createHash("sha256").update(sessionId.toLowerCase()).digest("hex");
 }
 
-export async function getResourceViewCount(resourceId: string) {
-	const db = getDb().db;
-	const rows = await db
+export async function getResourceViewCount(
+	resourceId: string,
+	connection: repo.DrizzleDB = getDb().db,
+) {
+	const rows = await connection
 		.select({
 			// #667: en bigint, porque dos `integer` cerca del máximo desbordan.
 			total: sql<string>`${resourceViewCounts.viewCount}::bigint + coalesce(${resourceViewCounts.legacyViewCount}, 0)`,
@@ -45,16 +47,16 @@ export async function getResourceViewCount(resourceId: string) {
 export async function recordResourceView(
 	resourceId: string,
 	sessionId: string,
-	options: { now?: Date; windowMs?: number } = {},
+	options: { now?: Date; windowMs?: number; db?: repo.DrizzleDB } = {},
 ) {
-	const db = getDb().db;
+	const db = options.db ?? getDb().db;
 	await repo.recordResourceView(db, {
 		resourceId,
 		sessionHash: hashViewSession(sessionId),
 		now: options.now ?? new Date(),
 		windowMs: options.windowMs ?? VIEW_SESSION_WINDOW_MS,
 	});
-	return getResourceViewCount(resourceId);
+	return getResourceViewCount(resourceId, db);
 }
 
 /**

@@ -19,6 +19,20 @@ describe("csv (#717)", () => {
 		expect(escapeCsvCell("primera\nsegunda")).toBe('"primera\nsegunda"');
 	});
 
+	test("neutraliza también el salto de línea inicial (OWASP)", () => {
+		expect(escapeCsvCell("\n=SUM(A1)")).toBe('"\'\n=SUM(A1)"');
+		expect(escapeCsvCell("\n+1+1")).toBe('"\'\n+1+1"');
+	});
+
+	test("los números negativos legítimos no se convierten en texto", () => {
+		expect(escapeCsvCell(-5)).toBe("-5");
+		expect(escapeCsvCell(-1.5)).toBe("-1.5");
+		expect(escapeCsvCell("-1e5")).toBe("-1e5");
+		// Una expresión que empieza por menos sí puede ser una fórmula.
+		expect(escapeCsvCell("-2+3")).toBe("'-2+3");
+		expect(escapeCsvCell("-5+cmd|' /C calc'!A0")).toBe("'-5+cmd|' /C calc'!A0");
+	});
+
 	test("los valores normales no se tocan y los vacíos quedan vacíos", () => {
 		expect(escapeCsvCell("Matemáticas")).toBe("Matemáticas");
 		expect(escapeCsvCell(42)).toBe("42");

@@ -176,8 +176,9 @@ describe("updateLanguage (#570)", () => {
 			return new Response("{}", { status: 200 });
 		}) as unknown as typeof fetch;
 
-		await new HttpApiClient().updateLanguage("gl");
+		const result = await new HttpApiClient().updateLanguage("gl");
 
+		expect(result).toEqual({ ok: true });
 		expect(capturedUrl).toBe("/api/auth/update-user");
 		expect(capturedInit?.method).toBe("POST");
 		expect(capturedInit?.credentials).toBe("include");
@@ -187,13 +188,26 @@ describe("updateLanguage (#570)", () => {
 		});
 	});
 
-	test("un fallo de red no rompe el cambio de idioma de la interfaz", async () => {
+	// Revisión de la PR #728: un 503 se resolvía como éxito y el selector no
+	// avisaba de nada; la cuenta conservaba el idioma anterior.
+	test("un 503 se devuelve como fallo con el mensaje del servidor", async () => {
+		const { client } = withFetch(
+			() => new Response('{"message":"Service unavailable"}', { status: 503 }),
+		);
+
+		expect(await client.updateLanguage("ca")).toEqual({
+			ok: false,
+			error: "Service unavailable",
+		});
+	});
+
+	test("un fallo de red se devuelve como fallo en vez de lanzar", async () => {
 		globalThis.fetch = (async () => {
 			throw new Error("network");
 		}) as unknown as typeof fetch;
 
-		await expect(
-			new HttpApiClient().updateLanguage("en"),
-		).resolves.toBeUndefined();
+		await expect(new HttpApiClient().updateLanguage("en")).resolves.toEqual({
+			ok: false,
+		});
 	});
 });

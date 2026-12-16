@@ -1,18 +1,21 @@
 import { RESOURCE_TYPES } from "@procomun/db/resource-types";
 import { VALID_LICENSES } from "@procomun/db/validation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
 	AccountRemovalReportRow,
 	AnalyticsReportKind,
-	CollectionRecord,
 	MostActiveUserReportRow,
 	ResourceReportRow,
-	TagRecord,
 	UserLastAccessReportRow,
 	UserRegistrationReportRow,
 } from "../../lib/api-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { AdminTable, type Column } from "./AdminTable.tsx";
+import {
+	type FilterOptionsPage,
+	type FilterOptionsRequest,
+	FilterSelect,
+} from "./FilterSelect.tsx";
 
 const PAGE_SIZE = 20;
 
@@ -197,8 +200,6 @@ export function AdminAnalyticsSection() {
 	const [total, setTotal] = useState(0);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState("");
-	const [tags, setTags] = useState<TagRecord[]>([]);
-	const [collections, setCollections] = useState<CollectionRecord[]>([]);
 
 	const [resourceRows, setResourceRows] = useState<ResourceReportRow[]>([]);
 	const [registrationRows, setRegistrationRows] = useState<
@@ -214,23 +215,58 @@ export function AdminAnalyticsSection() {
 
 	const report: ReportKind = tab === "resources" ? "resources" : userKind;
 
-	useEffect(() => {
-		(async () => {
-			try {
-				const api = await getApiClient();
-				const [tagList, collectionList] = await Promise.all([
-					api.listAdminTags({ limit: 100 }),
-					api.listCollections({ limit: 100 }),
-				]);
-				setTags(tagList.data);
-				setCollections(collectionList.data);
-			} catch {
-				// Los filtros de etiqueta y colección quedan vacíos; el resto funciona.
-			}
-		})();
-	}, []);
+	const loadTagOptions = useCallback(
+		async ({
+			q,
+			limit,
+			offset,
+		}: FilterOptionsRequest): Promise<FilterOptionsPage> => {
+			const api = await getApiClient();
+			const result = await api.listAdminTags({
+				q: q || undefined,
+				limit,
+				offset,
+			});
+			return {
+				data: result.data.map((tag) => ({
+					value: tag.slug,
+					label: tag.label,
+				})),
+				total: result.total,
+			};
+		},
+		[],
+	);
+
+	const loadCollectionOptions = useCallback(
+		async ({
+			q,
+			limit,
+			offset,
+		}: FilterOptionsRequest): Promise<FilterOptionsPage> => {
+			const api = await getApiClient();
+			const result = await api.listCollections({
+				q: q || undefined,
+				limit,
+				offset,
+			});
+			return {
+				data: result.data.map((collection) => ({
+					value: collection.id,
+					label: collection.title,
+				})),
+				total: result.total,
+			};
+		},
+		[],
+	);
+
+	// Descarta la respuesta de una consulta anterior: si dos filtros se
+	// suceden rápido, la tabla (y lo que se exporta) deben ser los vigentes.
+	const requestSeq = useRef(0);
 
 	const load = useCallback(async () => {
+		const requestId = ++requestSeq.current;
 		setLoading(true);
 		setError("");
 		const range = {
@@ -239,6 +275,7 @@ export function AdminAnalyticsSection() {
 			limit: PAGE_SIZE,
 			offset: (page - 1) * PAGE_SIZE,
 		};
+		const isCurrent = () => requestId === requestSeq.current;
 		try {
 			const api = await getApiClient();
 			if (report === "resources") {
@@ -249,30 +286,36 @@ export function AdminAnalyticsSection() {
 					collectionId: filters.collectionId || undefined,
 					resourceType: filters.resourceType || undefined,
 				});
+				if (!isCurrent()) return;
 				setResourceRows(result.data);
 				setTotal(result.total);
 			} else if (report === "registrations") {
 				const result = await api.listUserRegistrationsReport(range);
+				if (!isCurrent()) return;
 				setRegistrationRows(result.data);
 				setTotal(result.total);
 			} else if (report === "last-access") {
 				const result = await api.listUserLastAccessReport(range);
+				if (!isCurrent()) return;
 				setLastAccessRows(result.data);
 				setTotal(result.total);
 			} else if (report === "most-active") {
 				const result = await api.listMostActiveUsersReport(range);
+				if (!isCurrent()) return;
 				setMostActiveRows(result.data);
 				setTotal(result.total);
 			} else {
 				const result = await api.listAccountRemovalsReport(range);
+				if (!isCurrent()) return;
 				setRemovalRows(result.data);
 				setTotal(result.total);
 			}
 		} catch {
+			if (!isCurrent()) return;
 			setError("No se pudo cargar el informe.");
 			setTotal(0);
 		} finally {
-			setLoading(false);
+			if (isCurrent()) setLoading(false);
 		}
 	}, [report, filters, page]);
 
@@ -452,47 +495,24 @@ export function AdminAnalyticsSection() {
 									))}
 								</select>
 							</div>
-							<div className="admin-filter-search">
-								<label className="admin-filter-label" htmlFor="analytics-tag">
-									Etiqueta
-								</label>
-								<select
-									id="analytics-tag"
-									className="admin-search-input"
-									value={filters.tag}
-									onChange={(event) => changeFilter("tag", event.target.value)}
-								>
-									<option value="">Todas</option>
-									{tags.map((tag) => (
-										<option key={tag.id} value={tag.slug}>
-											{tag.label}
-										</option>
-									))}
-								</select>
-							</div>
-							<div className="admin-filter-search">
-								<label
-									className="admin-filter-label"
-									htmlFor="analytics-collection"
-								>
-									Colección
-								</label>
-								<select
-									id="analytics-collection"
-									className="admin-search-input"
-									value={filters.collectionId}
-									onChange={(event) =>
-										changeFilter("collectionId", event.target.value)
-									}
-								>
-									<option value="">Todas</option>
-									{collections.map((collection) => (
-										<option key={collection.id} value={collection.id}>
-											{collection.title}
-										</option>
-									))}
-								</select>
-							</div>
+							<FilterSelect
+								id="analytics-tag"
+								label="Etiqueta"
+								emptyLabel="Todas"
+								searchPlaceholder="Buscar etiqueta..."
+								value={filters.tag}
+								onChange={(value) => changeFilter("tag", value)}
+								load={loadTagOptions}
+							/>
+							<FilterSelect
+								id="analytics-collection"
+								label="Colección"
+								emptyLabel="Todas"
+								searchPlaceholder="Buscar colección..."
+								value={filters.collectionId}
+								onChange={(value) => changeFilter("collectionId", value)}
+								load={loadCollectionOptions}
+							/>
 						</>
 					)}
 

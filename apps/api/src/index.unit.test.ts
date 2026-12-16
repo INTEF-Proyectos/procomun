@@ -1,10 +1,28 @@
-import { beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as repo from "@procomun/db/repository";
+import { platformSettings } from "@procomun/db/schema";
+import { inArray } from "drizzle-orm";
 import { getDb } from "./db.ts";
 import { app } from "./index.ts";
+
+// El aviso de portada vive en platform_settings y la suite comparte base de
+// datos: se borra al terminar para no romper el recuento de semillas de
+// test-pglite-snapshot.
+const ANNOUNCEMENT_SETTING_KEYS = [
+	"announcement_enabled",
+	"announcement_title",
+	"announcement_message",
+	"announcement_variant",
+];
+
+afterAll(async () => {
+	await getDb()
+		.db.delete(platformSettings)
+		.where(inArray(platformSettings.key, ANNOUNCEMENT_SETTING_KEYS));
+});
 
 let publishedSlug: string;
 let draftSlug: string;
@@ -202,6 +220,48 @@ describe("Config /api/v1/config", () => {
 		const body = await res.json();
 		expect(typeof body.oidcEnabled).toBe("boolean");
 		expect("oidcEndSessionUrl" in body).toBe(true);
+	});
+
+	test("GET /api/v1/config/announcement solo publica un aviso activo y completo (#720)", async () => {
+		const db = getDb().db;
+		const upsert = (entries: { key: string; value: string }[]) =>
+			repo.upsertSettings(db, entries);
+
+		await upsert([
+			{ key: "announcement_enabled", value: "false" },
+			{ key: "announcement_title", value: "Borrador sin publicar" },
+			{ key: "announcement_message", value: "No debe salir en la portada" },
+			{ key: "announcement_variant", value: "warning" },
+		]);
+		const off = await app.request("/api/v1/config/announcement");
+		expect(off.status).toBe(200);
+		expect(await off.json()).toEqual({
+			enabled: false,
+			title: "",
+			message: "",
+			variant: "info",
+		});
+
+		await upsert([
+			{ key: "announcement_enabled", value: "true" },
+			{ key: "announcement_title", value: "Mantenimiento programado" },
+			{ key: "announcement_message", value: "Volvemos en una hora." },
+			{ key: "announcement_variant", value: "maintenance" },
+		]);
+		const on = await app.request("/api/v1/config/announcement");
+		expect(await on.json()).toEqual({
+			enabled: true,
+			title: "Mantenimiento programado",
+			message: "Volvemos en una hora.",
+			variant: "maintenance",
+		});
+
+		await upsert([
+			{ key: "announcement_enabled", value: "false" },
+			{ key: "announcement_title", value: "" },
+			{ key: "announcement_message", value: "" },
+			{ key: "announcement_variant", value: "info" },
+		]);
 	});
 });
 

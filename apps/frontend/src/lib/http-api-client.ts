@@ -1,5 +1,6 @@
 import type {
 	AccountRemovalReportRow,
+	AdminCatalogKeyword,
 	AnalyticsFilters,
 	AnalyticsReportKind,
 	ApiClient,
@@ -7,6 +8,7 @@ import type {
 	ApiTokenStats,
 	AppConfig,
 	CatalogKeyword,
+	CatalogKeywordUpdate,
 	CollectionDetailRecord,
 	CollectionRecord,
 	CollectionResourceRecord,
@@ -34,6 +36,7 @@ import type {
 	SignInResult,
 	TagRecord,
 	TaxonomyRecord,
+	UpdateLanguageResult,
 	UpdateResourceInput,
 	UploadConfig,
 	UploadSessionRecord,
@@ -155,6 +158,51 @@ export class HttpApiClient implements ApiClient {
 		return res.status === 201
 			? { status: 201, keyword: body as CatalogKeyword }
 			: { status: res.status, error: body.error, keyword: body.keyword };
+	}
+
+	async listAdminCatalogKeywords(): Promise<AdminCatalogKeyword[]> {
+		const res = await fetch("/api/admin/keywords", {
+			credentials: "include",
+		});
+		if (!res.ok) throw await res.json().catch(() => ({}));
+		const body = await res.json();
+		return Array.isArray(body.data) ? body.data : [];
+	}
+
+	async updateAdminCatalogKeyword(
+		id: string,
+		input: CatalogKeywordUpdate,
+	): Promise<AdminCatalogKeyword> {
+		const res = await fetch(`/api/admin/keywords/${encodeURIComponent(id)}`, {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify(input),
+		});
+		if (!res.ok) throw await res.json().catch(() => ({}));
+		return res.json();
+	}
+
+	async mergeAdminCatalogKeywords(
+		sourceId: string,
+		targetId: string,
+	): Promise<{ target: AdminCatalogKeyword; reassigned: number }> {
+		const res = await fetch("/api/admin/keywords/merge", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify({ sourceId, targetId }),
+		});
+		if (!res.ok) throw await res.json().catch(() => ({}));
+		return res.json();
+	}
+
+	async deleteAdminCatalogKeyword(id: string): Promise<void> {
+		const res = await fetch(`/api/admin/keywords/${encodeURIComponent(id)}`, {
+			method: "DELETE",
+			credentials: "include",
+		});
+		if (!res.ok) throw await res.json().catch(() => ({}));
 	}
 
 	async getPublicAuthor(
@@ -502,21 +550,29 @@ export class HttpApiClient implements ApiClient {
 
 	/**
 	 * #570: guarda en la cuenta el idioma de la interfaz para los correos.
-	 * keepalive: el selector navega al idioma nuevo justo después y la
-	 * petición no debe cancelarse con la navegación. Si falla (sin sesión o
-	 * sin red), el cambio de interfaz sigue adelante.
+	 * keepalive: aunque el selector espere la respuesta, cerrar o recargar la
+	 * pestaña no debe cancelar la petición.
+	 *
+	 * Revisión de la PR #728: una respuesta 5xx se resolvía como éxito y el
+	 * selector no avisaba; ahora cualquier estado no exitoso se devuelve como
+	 * fallo para que la interfaz lo muestre y permita reintentar.
 	 */
-	async updateLanguage(language: string): Promise<void> {
+	async updateLanguage(language: string): Promise<UpdateLanguageResult> {
 		try {
-			await fetch("/api/auth/update-user", {
+			const res = await fetch("/api/auth/update-user", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				credentials: "include",
 				body: JSON.stringify({ language }),
 				keepalive: true,
 			});
+			if (res.ok) return { ok: true };
+			const data = (await res.json().catch(() => null)) as {
+				message?: string;
+			} | null;
+			return data?.message ? { ok: false, error: data.message } : { ok: false };
 		} catch {
-			// La preferencia de la cuenta se reintenta al siguiente cambio.
+			return { ok: false };
 		}
 	}
 
@@ -1528,8 +1584,19 @@ export class HttpApiClient implements ApiClient {
 		return res.json();
 	}
 
+	async getAnnouncement(): Promise<
+		import("./api-client.ts").AnnouncementConfig
+	> {
+		const res = await fetch("/api/v1/config/announcement");
+		return res.json();
+	}
+
 	async getSettings(): Promise<Record<string, string>> {
 		const res = await fetch("/api/admin/settings", { credentials: "include" });
+		if (!res.ok) {
+			const err = await res.json().catch(() => ({}));
+			throw new Error(err.error || "Error al cargar la configuración");
+		}
 		return res.json();
 	}
 
@@ -1542,6 +1609,10 @@ export class HttpApiClient implements ApiClient {
 			credentials: "include",
 			body: JSON.stringify(settings),
 		});
+		if (!res.ok) {
+			const err = await res.json().catch(() => ({}));
+			throw new Error(err.error || "Error al guardar la configuración");
+		}
 		return res.json();
 	}
 

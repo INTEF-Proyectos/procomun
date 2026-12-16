@@ -9,7 +9,13 @@
  */
 
 /** Primer carácter que una hoja de cálculo puede interpretar como fórmula. */
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const FORMULA_PREFIX = /^[=+\-@\t\r\n]/;
+
+/**
+ * Un número negativo es un dato, no una fórmula. Solo se exime la forma
+ * numérica exacta: `-2+3` o `-5+cmd|…` siguen neutralizándose.
+ */
+const NEGATIVE_NUMBER = /^-\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?$/;
 
 function csvValue(value: unknown): string {
 	if (value === null || value === undefined) return "";
@@ -19,7 +25,9 @@ function csvValue(value: unknown): string {
 
 export function escapeCsvCell(value: unknown): string {
 	let text = csvValue(value);
-	if (FORMULA_PREFIX.test(text)) text = `'${text}`;
+	if (FORMULA_PREFIX.test(text) && !NEGATIVE_NUMBER.test(text)) {
+		text = `'${text}`;
+	}
 	// Se entrecomilla lo que rompería las columnas o las filas.
 	if (/[",\r\n]/.test(text)) text = `"${text.replaceAll('"', '""')}"`;
 	return text;
