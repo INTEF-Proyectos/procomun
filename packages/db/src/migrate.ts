@@ -71,7 +71,7 @@ type TableShape = {
 	columns: Map<string, { udt: string; nullable: boolean }>;
 	/** "único|col1,col2" o "índice|col1,col2". */
 	indexes: Set<string>;
-	/** "p|col", "u|col" o "f|col->tabla.col". */
+	/** "p|col", "u|col", "f|col->tabla.col" o "c|definición". */
 	constraints: Set<string>;
 };
 type SchemaShape = Map<string, TableShape>;
@@ -150,14 +150,19 @@ async function readSchema(
 		].filter(Boolean);
 		shape.get(index.table_name)?.indexes.add(parts.join("|"));
 	}
-	// Claves primarias, únicas y foráneas por columnas (el texto de pg_get_constraintdef
-	// cualifica el esquema y no sería comparable entre el temporal y el público).
+	// Claves primarias, únicas, foráneas y CHECK. Para las CHECK se compara la
+	// definición deparseada (sin el nombre, que puede variar) y si está validada:
+	// una restricción `NOT VALID` no garantiza nada sobre las filas existentes.
+	// El texto de pg_get_expr no cualifica el esquema de la tabla, así que es
+	// comparable entre el esquema temporal y el público.
 	const constraints = await executor.query<{
 		contype: string;
 		table_name: string;
 		columns: string;
 		ref_table: string | null;
 		ref_columns: string | null;
+		definition: string | null;
+		validated: boolean;
 	}>(
 		`SELECT con.contype::text AS contype, c.relname AS table_name,
 		        (SELECT array_to_string(array_agg(a.attname ORDER BY k.ord), ',')
@@ -166,20 +171,27 @@ async function readSchema(
 		        ref.relname AS ref_table,
 		        (SELECT array_to_string(array_agg(a.attname ORDER BY k.ord), ',')
 		           FROM unnest(con.confkey) WITH ORDINALITY k(attnum, ord)
-		           JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum) AS ref_columns
+		           JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum) AS ref_columns,
+		        pg_get_expr(con.conbin, con.conrelid) AS definition,
+		        con.convalidated AS validated
 		 FROM pg_constraint con
 		 JOIN pg_class c ON c.oid = con.conrelid
 		 JOIN pg_namespace n ON n.oid = c.relnamespace
 		 LEFT JOIN pg_class ref ON ref.oid = con.confrelid
-		 WHERE n.nspname = $1 AND con.contype IN ('p','u','f')`,
+		 WHERE n.nspname = $1 AND con.contype IN ('p','u','f','c')`,
 		[schema],
 	);
 	for (const constraint of constraints) {
-		const prefix =
-			constraint.contype === "f"
-				? `f|${constraint.columns}->${constraint.ref_table}.${constraint.ref_columns}`
-				: `${constraint.contype}|${constraint.columns}`;
-		shape.get(constraint.table_name)?.constraints.add(prefix);
+		const notValid = constraint.validated ? "" : "| NOT VALID";
+		let key: string;
+		if (constraint.contype === "c") {
+			key = `c|${constraint.definition}${notValid}`;
+		} else if (constraint.contype === "f") {
+			key = `f|${constraint.columns}->${constraint.ref_table}.${constraint.ref_columns}${notValid}`;
+		} else {
+			key = `${constraint.contype}|${constraint.columns}${notValid}`;
+		}
+		shape.get(constraint.table_name)?.constraints.add(key);
 	}
 	return shape;
 }

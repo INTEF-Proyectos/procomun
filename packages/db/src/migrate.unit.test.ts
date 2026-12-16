@@ -282,6 +282,94 @@ describe("línea base de migraciones (#751)", () => {
 		}
 	});
 
+	test("CHECK ausente: lo rechaza y no registra la línea base", async () => {
+		const db = new PGlite();
+		try {
+			for (const statement of SCHEMA_STATEMENTS) await db.exec(statement);
+			await db.exec(
+				`ALTER TABLE community_invitations
+				 DROP CONSTRAINT community_invitations_closed_without_email`,
+			);
+
+			await expect(
+				prepareMigrationBaseline(executor(db), migrationsDir),
+			).rejects.toThrow("community_invitations");
+			expect(await journalTableExists(db)).toBeNull();
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("CHECK alterado por otro más débil: lo rechaza y no registra la línea base", async () => {
+		const db = new PGlite();
+		try {
+			for (const statement of SCHEMA_STATEMENTS) await db.exec(statement);
+			// Mismo nombre, misma tabla, pero ya no exige limpiar token_hash.
+			await db.exec(
+				`ALTER TABLE community_invitations
+				 DROP CONSTRAINT community_invitations_closed_without_email`,
+			);
+			await db.exec(
+				`ALTER TABLE community_invitations
+				 ADD CONSTRAINT community_invitations_closed_without_email
+				 CHECK (status = 'pending' OR email IS NULL)`,
+			);
+
+			await expect(
+				prepareMigrationBaseline(executor(db), migrationsDir),
+			).rejects.toThrow("community_invitations");
+			expect(await journalTableExists(db)).toBeNull();
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("CHECK equivalente y válido: lo acepta y escribe la línea base", async () => {
+		const db = new PGlite();
+		try {
+			for (const statement of SCHEMA_STATEMENTS) await db.exec(statement);
+			await db.exec(
+				`ALTER TABLE community_invitations
+				 DROP CONSTRAINT community_invitations_closed_without_email`,
+			);
+			await db.exec(
+				`ALTER TABLE community_invitations
+				 ADD CONSTRAINT community_invitations_closed_without_email
+				 CHECK (status = 'pending' OR (email IS NULL AND token_hash IS NULL))`,
+			);
+
+			expect(await prepareMigrationBaseline(executor(db), migrationsDir)).toBe(
+				"baselined-existing",
+			);
+			expect(await journalRows(db)).toMatchObject({ n: 1 });
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("CHECK no validado: lo rechaza y no registra la línea base", async () => {
+		const db = new PGlite();
+		try {
+			for (const statement of SCHEMA_STATEMENTS) await db.exec(statement);
+			await db.exec(
+				`ALTER TABLE community_invitations
+				 DROP CONSTRAINT community_invitations_closed_without_email`,
+			);
+			await db.exec(
+				`ALTER TABLE community_invitations
+				 ADD CONSTRAINT community_invitations_closed_without_email
+				 CHECK (status = 'pending' OR (email IS NULL AND token_hash IS NULL)) NOT VALID`,
+			);
+
+			await expect(
+				prepareMigrationBaseline(executor(db), migrationsDir),
+			).rejects.toThrow("community_invitations");
+			expect(await journalTableExists(db)).toBeNull();
+		} finally {
+			await db.close();
+		}
+	});
+
 	test("base existente en línea base: aplica exactamente las migraciones posteriores una vez", async () => {
 		const db = new PGlite();
 		const folder = await mkdtemp(path.join(tmpdir(), "migra-"));

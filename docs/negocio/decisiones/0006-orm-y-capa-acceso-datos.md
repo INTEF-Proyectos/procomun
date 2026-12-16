@@ -194,3 +194,18 @@ La revisión de la PR #752 encontró dos defectos en la validación del esquema 
 * Ninguna ejecución del migrador puede borrar un esquema o unos datos que no haya creado ella.
 * Un esquema con índices de expresión o parciales distintos se rechaza con diagnóstico y sin registrar la línea base.
 * Regresiones: tres unitarias nuevas en `migrate.unit.test.ts` (PGlite) y tres de integración en `migrate-cli.integration.test.ts` (PostgreSQL 17 real, las tres a través del CLI), todas fallan sin el arreglo. Sigue sin compararse el texto de los `CHECK` ni las clases de operador o colaciones de los índices.
+
+## Actualización 2026-12-16 (4) — comparación de restricciones CHECK en la línea base (#752)
+
+### Contexto
+La revisión de la PR #752 sobre `a79ed1dd` señaló que la validación del esquema existente solo comparaba restricciones de tipo `p`, `u` y `f`. Una base sin journal a la que le faltara, por ejemplo, `community_invitations_closed_without_email` conservaba las mismas tablas, columnas e índices, así que recibía la línea base aunque hubiera perdido la garantía que impide guardar el correo y el hash de una invitación cerrada. La limitación estaba documentada, pero cambia lo que la base garantiza.
+
+### Decisión
+* La consulta a `pg_constraint` incluye las restricciones `CHECK` (`contype = 'c'`) y compara su definición deparseada con `pg_get_expr(conbin, conrelid)` (sin el nombre, que puede variar entre el esquema real y el esperado) y su estado de validación (`convalidated`).
+* El estado de validación se compara también en el resto de restricciones comparadas: una clave foránea `NOT VALID` no garantiza nada sobre las filas existentes y se trata como incompatible.
+* Si falta un `CHECK`, su definición no coincide o no está validado, el migrador aborta con el diagnóstico y sin registrar la línea base ni modificar datos existentes. La comparación se hace en la misma transacción que ya contenía el resto de la validación.
+
+### Consecuencias
+* Una base que perdió o alteró una restricción `CHECK` ya no recibe una línea base; se rechaza con la tabla y la definición esperada en el mensaje.
+* Regresiones: cuatro unitarias nuevas en `migrate.unit.test.ts` (PGlite: `CHECK` ausente, alterado, equivalente válido y `NOT VALID`) y tres de integración en `migrate-cli.integration.test.ts` (PostgreSQL 17 real a través del CLI: ausente, alterado y equivalente válido); las de rechazo fallan sin el arreglo.
+* Limitaciones que siguen abiertas y no se han ampliado aquí para no meter cambios ajenos a la revisión: no se comparan las restricciones de exclusión (`x`) ni los disparadores de restricción (`t`) (el esquema actual no usa ninguno), las restricciones `NOT NULL` de PostgreSQL 17 (`n`) ya quedan cubiertas por la nulabilidad de las columnas, y siguen sin compararse los modificadores de tipo de columna (longitud de `varchar`, precisión numérica), los valores por defecto, ni las clases de operador o colaciones de los índices.

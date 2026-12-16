@@ -322,4 +322,82 @@ describe.skipIf(!baseUrl)("instalación sobre PostgreSQL vacío (#751)", () => {
 			await db.drop();
 		}
 	}, 120_000);
+
+	test("un CHECK ausente se rechaza sin línea base y sin tocar los datos", async () => {
+		const db = await createDatabase("check_missing");
+		try {
+			await seedSchema(db.client);
+			await db.client.unsafe(
+				`ALTER TABLE community_invitations
+				 DROP CONSTRAINT community_invitations_closed_without_email`,
+			);
+			await db.client.unsafe(
+				`INSERT INTO platform_settings (key, value) VALUES ('marcador', 'se conserva')`,
+			);
+
+			const result = await runCli(db.url);
+			expect(result.code, result.out + result.err).not.toBe(0);
+			expect(result.err).toContain("no coincide con el actual");
+			expect(result.err).toContain("community_invitations");
+			const [t] = await db.client`
+				SELECT to_regclass('drizzle.__drizzle_migrations')::text AS t`;
+			expect(t?.t).toBeNull();
+			const [marcador] = await db.client`
+				SELECT value FROM platform_settings WHERE key = 'marcador'`;
+			expect(marcador?.value).toBe("se conserva");
+		} finally {
+			await db.drop();
+		}
+	}, 120_000);
+
+	test("un CHECK alterado por otro más débil se rechaza sin línea base", async () => {
+		const db = await createDatabase("check_altered");
+		try {
+			await seedSchema(db.client);
+			// Mismo nombre, misma tabla, pero ya no exige limpiar token_hash.
+			await db.client.unsafe(
+				`ALTER TABLE community_invitations
+				 DROP CONSTRAINT community_invitations_closed_without_email`,
+			);
+			await db.client.unsafe(
+				`ALTER TABLE community_invitations
+				 ADD CONSTRAINT community_invitations_closed_without_email
+				 CHECK (status = 'pending' OR email IS NULL)`,
+			);
+
+			const result = await runCli(db.url);
+			expect(result.code, result.out + result.err).not.toBe(0);
+			expect(result.err).toContain("no coincide con el actual");
+			const [t] = await db.client`
+				SELECT to_regclass('drizzle.__drizzle_migrations')::text AS t`;
+			expect(t?.t).toBeNull();
+		} finally {
+			await db.drop();
+		}
+	}, 120_000);
+
+	test("un CHECK equivalente y válido se acepta y registra la línea base", async () => {
+		const db = await createDatabase("check_equivalent");
+		try {
+			await seedSchema(db.client);
+			await db.client.unsafe(
+				`ALTER TABLE community_invitations
+				 DROP CONSTRAINT community_invitations_closed_without_email`,
+			);
+			await db.client.unsafe(
+				`ALTER TABLE community_invitations
+				 ADD CONSTRAINT community_invitations_closed_without_email
+				 CHECK (status = 'pending' OR (email IS NULL AND token_hash IS NULL))`,
+			);
+
+			const result = await runCli(db.url);
+			expect(result.code, result.out + result.err).toBe(0);
+			expect(result.out).toContain("Esquema existente verificado");
+			const [journal] = await db.client`
+				SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations`;
+			expect(Number(journal?.n)).toBe(1);
+		} finally {
+			await db.drop();
+		}
+	}, 120_000);
 });
