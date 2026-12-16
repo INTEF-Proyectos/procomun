@@ -476,6 +476,12 @@ export interface SignInResult {
 	redirectUrl?: string;
 }
 
+/** #570: resultado de guardar el idioma de los correos en la cuenta. */
+export interface UpdateLanguageResult {
+	ok: boolean;
+	error?: string;
+}
+
 export interface CreateResourceInput {
 	title: string;
 	description: string;
@@ -592,7 +598,7 @@ export interface ApiClient {
 	hasPasswordAccount(): Promise<boolean>;
 	signInOidc(returnPath?: string, language?: string): Promise<SignInResult>;
 	/** #570: guarda en la cuenta el idioma de la interfaz. */
-	updateLanguage(language: string): Promise<void>;
+	updateLanguage(language: string): Promise<UpdateLanguageResult>;
 	signOut(): Promise<void>;
 
 	// Admin

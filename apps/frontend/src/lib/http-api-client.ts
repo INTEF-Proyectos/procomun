@@ -28,6 +28,7 @@ import type {
 	SignInResult,
 	TagRecord,
 	TaxonomyRecord,
+	UpdateLanguageResult,
 	UpdateResourceInput,
 	UploadConfig,
 	UploadSessionRecord,
@@ -494,21 +495,29 @@ export class HttpApiClient implements ApiClient {
 
 	/**
 	 * #570: guarda en la cuenta el idioma de la interfaz para los correos.
-	 * keepalive: el selector navega al idioma nuevo justo después y la
-	 * petición no debe cancelarse con la navegación. Si falla (sin sesión o
-	 * sin red), el cambio de interfaz sigue adelante.
+	 * keepalive: aunque el selector espere la respuesta, cerrar o recargar la
+	 * pestaña no debe cancelar la petición.
+	 *
+	 * Revisión de la PR #728: una respuesta 5xx se resolvía como éxito y el
+	 * selector no avisaba; ahora cualquier estado no exitoso se devuelve como
+	 * fallo para que la interfaz lo muestre y permita reintentar.
 	 */
-	async updateLanguage(language: string): Promise<void> {
+	async updateLanguage(language: string): Promise<UpdateLanguageResult> {
 		try {
-			await fetch("/api/auth/update-user", {
+			const res = await fetch("/api/auth/update-user", {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				credentials: "include",
 				body: JSON.stringify({ language }),
 				keepalive: true,
 			});
+			if (res.ok) return { ok: true };
+			const data = (await res.json().catch(() => null)) as {
+				message?: string;
+			} | null;
+			return data?.message ? { ok: false, error: data.message } : { ok: false };
 		} catch {
-			// La preferencia de la cuenta se reintenta al siguiente cambio.
+			return { ok: false };
 		}
 	}
 

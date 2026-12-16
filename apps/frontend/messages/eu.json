@@ -23,6 +23,8 @@
 	"lang_ca": "Català",
 	"lang_gl": "Galego",
 	"lang_eu": "Euskara",
+	"lang_save_error": "Ezin izan da hizkuntza zure kontuan gorde.",
+	"lang_save_retry": "Saiatu berriro",
 	"hero_title": "Aurkitu eta partekatu",
 	"hero_title_accent": "hezkuntza-ezagutza onena.",
 	"hero_subtitle": "100.000 ikaskuntza-objektu, baliabide eta bilduma baino gehiago eskuragarri, irakasleek irakasleentzat sortutakoak.",

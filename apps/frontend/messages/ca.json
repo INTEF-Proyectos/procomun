@@ -23,6 +23,8 @@
 	"lang_ca": "Català",
 	"lang_gl": "Galego",
 	"lang_eu": "Euskara",
+	"lang_save_error": "No s'ha pogut desar l'idioma al teu compte.",
+	"lang_save_retry": "Torna-ho a provar",
 	"hero_title": "Troba i comparteix el millor",
 	"hero_title_accent": "coneixement educatiu.",
 	"hero_subtitle": "Accedeix a més de 100.000 objectes d'aprenentatge, recursos i col·leccions creades per i per a docents.",
