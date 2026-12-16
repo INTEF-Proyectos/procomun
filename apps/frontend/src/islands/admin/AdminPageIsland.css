@@ -401,6 +401,20 @@
 	margin-left: 0.25rem;
 }
 
+/* Búsqueda y carga incremental de los selectores de filtro (#727). */
+.admin-options-status {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+}
+
+.admin-options-status .admin-action-btn {
+	padding: 0.35rem 0.75rem;
+	font-size: 0.75rem;
+}
+
 .admin-search-wrap {
 	position: relative;
 }
