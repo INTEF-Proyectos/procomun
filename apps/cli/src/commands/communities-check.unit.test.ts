@@ -67,6 +67,26 @@ test("communities:check falla y lista las publicadas sin administrador activo, s
 	expect(lines.join("\n")).not.toContain("@");
 });
 
+test("communities:check detecta a la administradora bloqueada aunque is_active siga en true (#715)", async () => {
+	const [community] = await db
+		.select({ id: schema.communities.id, slug: schema.communities.slug })
+		.from(schema.communities);
+	// Escritura directa con los flags incoherentes que puede dejar el alta
+	// administrativa de Better Auth: bloqueada, pero aún con is_active.
+	await db
+		.update(schema.user)
+		.set({ isActive: true, banned: true })
+		.where(eq(schema.user.id, "ana"));
+	const { lines, log } = capture();
+	await expect(runCommunitiesCheck(db, log)).rejects.toThrow(
+		/1 comunidad publicada sin administrador activo/,
+	);
+	const report = JSON.parse(lines.join("\n"));
+	expect(report.withoutActiveAdmin).toEqual([
+		{ id: community?.id, slug: community?.slug, title: "Con administración" },
+	]);
+});
+
 test("communities:check no admite argumentos", async () => {
 	await expect(communitiesCheck(["--fix"])).rejects.toThrow(
 		"Uso: communities:check",

@@ -21,10 +21,7 @@ const PAGE_SIZE = 20;
 
 type Tab = "resources" | "users";
 type UserReportKind =
-	| "registrations"
-	| "last-access"
-	| "most-active"
-	| "removals";
+	"registrations" | "last-access" | "most-active" | "removals";
 type ReportKind = "resources" | UserReportKind;
 
 export interface ReportFilters {
