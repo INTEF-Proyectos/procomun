@@ -1,4 +1,10 @@
 import { useEffect, useState } from "react";
+import {
+	type BadgeSettings,
+	badgeSettingsFromSettings,
+	badgeSettingsToSettings,
+	DEFAULT_BADGE_SETTINGS,
+} from "../../lib/badge-settings.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
 import type { AdminSection } from "./AdminPageIsland.tsx";
@@ -227,12 +233,9 @@ export function AdminDashboardSection({
 }
 
 function BadgeSettingsSection() {
-	const [settings, setSettings] = useState({
-		badge_novedad_days: "30",
-		badge_destacado_min_ratings: "3",
-		badge_destacado_min_avg: "4.0",
-		badge_destacado_min_favorites: "3",
-	});
+	const [settings, setSettings] = useState<BadgeSettings>(
+		DEFAULT_BADGE_SETTINGS,
+	);
 	// Sin una carga correcta no se puede guardar: si falla el GET, el formulario
 	// tendría los valores por defecto y guardarlos sobrescribiría los umbrales
 	// reales (#749).
@@ -255,7 +258,10 @@ function BadgeSettingsSection() {
 				const api = await getApiClient();
 				const all = await api.getSettings();
 				if (cancelled) return;
-				setSettings((prev) => ({ ...prev, ...all }));
+				// Solo los cuatro umbrales de badges: el resto de ajustes de la
+				// plataforma no entra en el formulario ni se reenvía al guardar
+				// (#750).
+				setSettings(badgeSettingsFromSettings(all));
 				setLoadState("ready");
 			} catch {
 				if (!cancelled) setLoadState("error");
@@ -272,7 +278,7 @@ function BadgeSettingsSection() {
 		setMessage(null);
 		try {
 			const api = await getApiClient();
-			await api.updateSettings(settings);
+			await api.updateSettings(badgeSettingsToSettings(settings));
 			setMessage({ kind: "success", text: "Configuracion guardada" });
 			setTimeout(() => setMessage(null), 3000);
 		} catch {
