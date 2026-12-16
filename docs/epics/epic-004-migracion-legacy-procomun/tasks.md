@@ -281,3 +281,10 @@ Los JSON/`.elpx` de `ode-export/` contienen datos personales reales (nombres y e
 - [x] El mapper lee `visits` de los ODE y de los artículos; un valor no válido se ignora con aviso.
 - [x] Al reimportar, las visitas de origen se actualizan sin tocar las contadas en la plataforma nueva ni la fecha de edición.
 - [x] El informe cuenta los recursos cuyas visitas de origen cambian (`legacyViewsUpdated`).
+
+## 2026-12-11 · Áreas del fondo importado (#448, fase 3)
+
+- [x] Conservar las materias, aplicar equivalencias y emitir el informe.
+- [x] Separar los recursos sin datos y los ambiguos. Registrar cuenta, fecha y selección de la última revisión.
+- [x] Ofrecer a curator y administración una cola filtrable y paginada en Áreas de conocimiento.
+- [ ] Revisar el informe en el entorno de migración antes de aplicar la clasificación al fondo real.

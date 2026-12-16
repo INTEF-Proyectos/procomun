@@ -420,7 +420,7 @@ describe("Catalog islands", () => {
 		expect(html).not.toContain(">es<");
 	});
 
-	test("cada materia y cada palabra libre buscan su valor completo", () => {
+	test("las materias de origen no se presentan en la ficha pública y las palabras libres sí buscan su valor", () => {
 		const html = renderDetail(
 			{
 				subjects: ["Matemáticas", "Lengua Castellana"],
@@ -428,11 +428,18 @@ describe("Catalog islands", () => {
 			},
 			"viewer",
 		);
-		expect(html).toContain(`${search("Matemáticas")}>Matemáticas</a>`);
-		expect(html).toContain(
-			`${search("Lengua Castellana")}>Lengua Castellana</a>`,
-		);
+		expect(html).not.toContain("Matemáticas");
+		expect(html).not.toContain("Lengua Castellana");
+		expect(html).not.toContain(search("Matemáticas"));
 		expect(html).toContain(`${search("cálculo mental")}`);
+	});
+
+	// #448: las materias históricas se conservan para la cola de curación,
+	// pero la ficha pública solo presenta las áreas del catálogo nuevo.
+	test("una materia histórica sin área nueva no se muestra como clasificación", () => {
+		const html = renderDetail({ subjects: ["Materia histórica"] }, "viewer");
+		expect(html).not.toContain("Materia histórica");
+		expect(html).not.toContain(">Materias<");
 	});
 
 	test("las etiquetas del catálogo mantienen el filtro exacto", () => {

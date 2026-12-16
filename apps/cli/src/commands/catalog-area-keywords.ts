@@ -142,3 +142,24 @@ export async function catalogAreaKeywords(args: string[]) {
 		await closeCliDb(db);
 	}
 }
+
+export async function migrateLegacyAreas(args: string[]) {
+	const { values } = parseArgs({
+		args,
+		options: { apply: { type: "boolean" } },
+	});
+	const { getDb, waitForDb } = await loadCatalogAreaKeywordsDependencies();
+	await waitForDb();
+	const db = getDb().db;
+	try {
+		const repo = await import("@procomun/db/repository");
+		console.log(
+			JSON.stringify({
+				dryRun: !values.apply,
+				...(await repo.migrateLegacyAreas(db, !!values.apply)),
+			}),
+		);
+	} finally {
+		await closeCliDb(db);
+	}
+}
