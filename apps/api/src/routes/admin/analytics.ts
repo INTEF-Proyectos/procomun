@@ -178,10 +178,7 @@ analyticsRoutes.get("/resources/export", async (c) => {
 // ---------------------------------------------------------------------------
 
 type UserReportKind =
-	| "registrations"
-	| "last-access"
-	| "most-active"
-	| "removals";
+	"registrations" | "last-access" | "most-active" | "removals";
 
 type UserReport<T> = {
 	label: string;
