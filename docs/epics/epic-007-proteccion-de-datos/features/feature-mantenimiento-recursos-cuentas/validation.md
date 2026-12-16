@@ -69,3 +69,13 @@ Nota (2026-12-14): la prueba de «aviso único e idempotente» cubre la secuenci
 | Programador: apagado por defecto, franja diaria, reintentos con límite, sin solaparse y con apagado seguro | `apps/api/src/maintenance/scheduler.unit.test.ts` |
 
 Las pruebas de concurrencia necesitan `TEST_DATABASE_URL` (PostgreSQL 17); sin ella se saltan. Ninguna toca datos reales.
+
+## Tercera revisión: marca exacta de cuenta anonimizada (2026-12-16)
+
+La lápida de una cuenta purgada es exactamente `deleted-<id>@invalid.local`. El listado de candidatas y la revalidación bajo bloqueo usaban condiciones distintas (patrón `LIKE` frente a prefijo `deleted-`): una cuenta real con correo `deleted-ejemplo@example.org` entraba en la pasada, se le purgaban los borradores y después se la descartaba sin anonimizar. Ahora ambas usan la misma marca exacta: un correo real con ese prefijo se anonimiza y una cuenta ya anonimizada no se vuelve a procesar.
+
+| Caso | Prueba |
+| --- | --- |
+| Un correo real que empieza por `deleted-` entra en la pasada y se anonimiza (correo, perfil y credenciales) | `packages/db/src/repository/users.unit.test.ts` |
+| Una cuenta ya anonimizada no se lista ni se vuelve a purgar | `users.unit.test.ts` |
+| Pasada completa: purga del borrador, anonimización y segunda pasada idempotente que no toca la cuenta ya anonimizada | `apps/api/src/maintenance/service.unit.test.ts` |

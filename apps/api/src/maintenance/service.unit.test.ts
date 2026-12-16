@@ -514,6 +514,67 @@ describe("ejecución del mantenimiento (#664)", () => {
 		expect(account?.email).toBe(`deleted-${userId}@invalid.local`);
 	});
 
+	test("la pasada completa distingue un correo deleted- real de la lápida y es idempotente", async () => {
+		// Regresión: el listado excluía deleted-%@invalid.local pero la
+		// revalidación descartaba cualquier correo que empezara por deleted-.
+		const real = await makeUser("baja con prefijo");
+		await db
+			.update(schema.user)
+			.set({
+				email: "deleted-ejemplo@example.org",
+				deletedAt: addDays(NOW, -31),
+			})
+			.where(eq(schema.user.id, real));
+		const draft = await makeResource("borrador de la baja", {
+			createdBy: real,
+			status: "draft",
+			createdAt: addDays(NOW, -1),
+		});
+
+		const anonymized = await makeUser("baja ya purgada");
+		await db
+			.update(schema.user)
+			.set({
+				email: `deleted-${anonymized}@invalid.local`,
+				deletedAt: addDays(NOW, -31),
+			})
+			.where(eq(schema.user.id, anonymized));
+		const orphanDraft = await makeResource("borrador ya anonimizado", {
+			createdBy: anonymized,
+			status: "draft",
+			createdAt: addDays(NOW, -1),
+		});
+
+		const settings = { launchDate: LAUNCH, accountRemovalEnabled: false };
+		const first = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings,
+			storage: new RecordingStorage(),
+		});
+		expect(first.counts.accountPersonalDataPurged).toBe(1);
+		expect(first.counts.unpublishedResourcesDeleted).toBe(1);
+		expect(await resourceRow(draft.id)).toBeUndefined();
+		// La cuenta ya anonimizada no se procesa otra vez.
+		expect(await resourceRow(orphanDraft.id)).toBeDefined();
+		const [account] = await db
+			.select()
+			.from(schema.user)
+			.where(eq(schema.user.id, real));
+		expect(account?.email).toBe(`deleted-${real}@invalid.local`);
+
+		const second = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings,
+			storage: new RecordingStorage(),
+		});
+		expect(second.counts.accountPersonalDataPurged).toBe(0);
+		expect(second.counts.unpublishedResourcesDeleted).toBe(0);
+	});
+
 	test("la configuración: baja apagada salvo «true» y fecha de lanzamiento", () => {
 		expect(resolveMaintenanceSettings({}, {}).accountRemovalEnabled).toBe(
 			false,

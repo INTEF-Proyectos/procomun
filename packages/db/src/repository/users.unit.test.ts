@@ -7,6 +7,7 @@ import * as schema from "../schema/index.ts";
 import { createTables } from "../setup.ts";
 import type { DrizzleDB } from "./shared.ts";
 import {
+	listAccountsPendingPersonalDataPurge,
 	purgeExpiredAccountPersonalData,
 	purgeUserPersonalData,
 	SYSTEM_ACCOUNT_USER_ID,
@@ -300,5 +301,68 @@ describe("supresión de datos personales de cuentas dadas de baja", () => {
 			.from(schema.user)
 			.where(eq(schema.user.id, recent));
 		expect(recentRow?.email).toContain("@example.test");
+	});
+
+	test("un correo real que empieza por deleted- no se confunde con la lápida", async () => {
+		// Regresión: la lápida es exactamente deleted-${id}@invalid.local. Un
+		// correo real con ese prefijo debe entrar en la pasada y anonimizarse.
+		const userId = await makeAccount("baja");
+		await db
+			.update(schema.user)
+			.set({
+				email: "deleted-ejemplo@example.org",
+				deletedAt: addDays(NOW, -31),
+			})
+			.where(eq(schema.user.id, userId));
+		await seedPersonalData(userId);
+
+		const pending = await listAccountsPendingPersonalDataPurge(db, {
+			now: NOW,
+			limit: 10,
+		});
+		expect(pending).toContain(userId);
+
+		expect(
+			await purgeExpiredAccountPersonalData(db, { userId, now: NOW }),
+		).toBe(true);
+
+		const [account] = await db
+			.select()
+			.from(schema.user)
+			.where(eq(schema.user.id, userId));
+		expect(account?.email).toBe(`deleted-${userId}@invalid.local`);
+		expect(account?.name).toBeNull();
+		expect(
+			await db
+				.select()
+				.from(schema.userProfile)
+				.where(eq(schema.userProfile.userId, userId)),
+		).toHaveLength(0);
+		expect(
+			await db
+				.select()
+				.from(schema.account)
+				.where(eq(schema.account.userId, userId)),
+		).toHaveLength(0);
+	});
+
+	test("una cuenta ya anonimizada no vuelve a entrar en la pasada", async () => {
+		const userId = await makeAccount("baja");
+		await db
+			.update(schema.user)
+			.set({
+				email: `deleted-${userId}@invalid.local`,
+				deletedAt: addDays(NOW, -31),
+			})
+			.where(eq(schema.user.id, userId));
+
+		const pending = await listAccountsPendingPersonalDataPurge(db, {
+			now: NOW,
+			limit: 10,
+		});
+		expect(pending).not.toContain(userId);
+		expect(
+			await purgeExpiredAccountPersonalData(db, { userId, now: NOW }),
+		).toBe(false);
 	});
 });

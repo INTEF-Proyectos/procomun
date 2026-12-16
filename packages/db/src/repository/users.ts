@@ -364,6 +364,24 @@ export const ACCOUNT_PERSONAL_DATA_RETENTION_DAYS = 30;
 export const SYSTEM_ACCOUNT_USER_ID = "00000000-0000-0000-0000-00000000e2c2";
 export const SYSTEM_ACCOUNT_USER_EMAIL = "cuenta-sistema@system.invalid";
 
+/**
+ * Marca de cuenta ya anonimizada: el correo lápida es exactamente
+ * `deleted-${id}@invalid.local`. No basta el prefijo `deleted-`: un correo real
+ * puede empezar así y la cuenta seguiría teniendo datos personales.
+ */
+const ANONYMIZED_EMAIL_PREFIX = "deleted-";
+const ANONYMIZED_EMAIL_SUFFIX = "@invalid.local";
+
+/** Correo lápida exacto de una cuenta anonimizada. */
+function anonymizedAccountEmail(id: string): string {
+	return `${ANONYMIZED_EMAIL_PREFIX}${id}${ANONYMIZED_EMAIL_SUFFIX}`;
+}
+
+/** ¿La fila ya tiene la lápida exacta de esa misma cuenta? */
+function isAnonymizedAccount(row: { id: string; email: string }): boolean {
+	return row.email === anonymizedAccountEmail(row.id);
+}
+
 /** Crea (si falta) la cuenta de sistema. Idempotente. */
 export async function ensureSystemAccount(db: DrizzleDB) {
 	await ensureUser(db, {
@@ -498,7 +516,7 @@ export async function purgeUserPersonalData(
 		.update(user)
 		.set({
 			// Único por cuenta y sin valor identificativo; el índice exige un correo.
-			email: `deleted-${id}@invalid.local`,
+			email: anonymizedAccountEmail(id),
 			name: null,
 			image: null,
 			lastLoginAt: null,
@@ -512,8 +530,9 @@ export async function purgeUserPersonalData(
 
 /**
  * Cuentas con baja lógica cuya retención de datos personales (30 días,
- * ADR-0051) ya venció y aún no se han purgado. Las que ya tienen el correo
- * lápida no vuelven a salir.
+ * ADR-0051) ya venció y aún no se han purgado. Solo quedan fuera las que ya
+ * llevan su correo lápida exacto (`deleted-<id>@invalid.local`): un correo real
+ * que empiece por `deleted-` sí entra.
  */
 export async function listAccountsPendingPersonalDataPurge(
 	db: DrizzleDB,
@@ -530,7 +549,7 @@ export async function listAccountsPendingPersonalDataPurge(
 			and(
 				sql`${user.deletedAt} IS NOT NULL`,
 				sql`${user.deletedAt} <= ${cutoff}`,
-				sql`${user.email} NOT LIKE 'deleted-%@invalid.local'`,
+				sql`${user.email} <> (${ANONYMIZED_EMAIL_PREFIX} || ${user.id} || ${ANONYMIZED_EMAIL_SUFFIX})`,
 				ne(user.id, SYSTEM_ACCOUNT_USER_ID),
 			),
 		)
@@ -565,7 +584,7 @@ export async function purgeExpiredAccountPersonalData(
 		if (!row?.deletedAt) return false;
 		if (
 			row.deletedAt.getTime() > cutoff.getTime() ||
-			row.email.startsWith("deleted-")
+			isAnonymizedAccount(row)
 		) {
 			return false;
 		}
