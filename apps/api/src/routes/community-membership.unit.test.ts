@@ -357,6 +357,15 @@ describe("invitaciones (RF-016, Q-4)", () => {
 				})
 			).status,
 		).toBe(201);
+		// El admin de la plataforma también invita en una privada, sin ser
+		// miembro: la regla se repite dentro de la transacción (#747).
+		expect(
+			(
+				await call("admin", "POST", `${base}/${slug}/invitations`, {
+					email: "admin-invita@ejemplo.test",
+				})
+			).status,
+		).toBe(201);
 		expect(
 			(
 				await call("ana", "POST", `${base}/${slug}/invitations`, {

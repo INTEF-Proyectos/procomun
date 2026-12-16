@@ -688,3 +688,7 @@ La fila «Invitar» de la tabla de permisos se lee con esta revisión: un miembr
 ### Resto de decisiones
 
 Las demás respuestas del 2026-12-14 coinciden con lo implementado y no cambian el diseño: visibilidad y acceso de los no miembros, lista de miembros solo para miembros, solicitudes rechazadas corregibles, enlace de recursos propios por miembros y de cualquiera por administradores, sin denuncias de comunidades y comunidad en borrador si no quedan administradores activos. La comprobación está en `validation.md`.
+
+### Permisos de invitación dentro de la transacción (#747)
+
+La ruta de invitación comprueba `canInviteToCommunity` antes de llamar al repositorio, pero esa comprobación queda fuera de la transacción: entre una cosa y otra la comunidad puede pasar a privada o cambiar el rol de quien invita. `createCommunityInvitation` repite la regla dentro de su transacción, con la fila de la comunidad bloqueada (`lockCommunity`), que es la que ya ordena los cambios de visibilidad, estado y membresía. Un rechazo es un `CommunityError` 403: no se crea la invitación ni su evento, y el correo solo se envía cuando la creación termina bien.

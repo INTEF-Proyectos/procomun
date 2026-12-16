@@ -383,4 +383,58 @@ describe("invitaciones (#493, F3)", () => {
 		const again = await invite("invitada@ejemplo.test");
 		expect((await row(again.id))?.status).toBe("pending");
 	});
+
+	describe("quien invita se decide con la comunidad bloqueada (RF-016, #747)", () => {
+		async function join(userId: string, target = communityId) {
+			await db.insert(schema.communityMembers).values({
+				communityId: target,
+				userId,
+				role: "member",
+			});
+		}
+
+		test("un miembro de una privada no la crea: 403 sin invitación ni evento", async () => {
+			await join("otra");
+			await expect(
+				createCommunityInvitation(db, {
+					communityId,
+					email: "invitada@ejemplo.test",
+					invitedBy: "otra",
+				}),
+			).rejects.toMatchObject({ status: 403 });
+			expect(await db.select().from(schema.communityInvitations)).toEqual([]);
+			expect(
+				await db
+					.select()
+					.from(schema.activityEvents)
+					.where(eq(schema.activityEvents.type, "community_invitation_sent")),
+			).toEqual([]);
+		});
+
+		test("el admin de la plataforma invita en una privada sin ser miembro", async () => {
+			const created = await createCommunityInvitation(db, {
+				communityId,
+				email: "invitada@ejemplo.test",
+				invitedBy: "plataforma",
+			});
+			expect((await row(created.id))?.status).toBe("pending");
+		});
+
+		test("un miembro de una pública publicada sí la crea", async () => {
+			const { id } = await createCommunityRequest(db, {
+				title: "Pública",
+				description: "D",
+				visibility: "public",
+				createdBy: "ana",
+			});
+			await approveCommunity(db, id, "plataforma");
+			await join("otra", id);
+			const created = await createCommunityInvitation(db, {
+				communityId: id,
+				email: "invitada@ejemplo.test",
+				invitedBy: "otra",
+			});
+			expect((await row(created.id))?.status).toBe("pending");
+		});
+	});
 });

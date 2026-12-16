@@ -184,3 +184,18 @@ Una cuenta bloqueada podía seguir contando como administradora activa: el alta 
 | Sin caminos con el criterio antiguo | La ficha, el filtro por administrador y la lista «Sin administrador» usan `activeAccountSql` | `packages/db/src/repository/communities.unit.test.ts` |
 
 Validación: `bun run test:unit` (2829 pruebas), `bun run test:integration` (118 pruebas, 8 omitidas), `bun run lint` y `bun run check-types` limpios.
+
+## Revisión de #747: permisos de invitación dentro de la transacción
+
+La revisión de #747 señaló que la ruta comprobaba rol y visibilidad antes de llamar a `createCommunityInvitation`, y que la transacción del repositorio solo miraba el estado editorial: una invitación que empezaba con la comunidad pública podía confirmarse después de que otro cambio la hiciera privada, y el correo salía igual.
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| La decisión se repite dentro de la transacción, con la visibilidad y la membresía vigentes | Carrera determinista con PostgreSQL real: se sujeta la fila de la comunidad, la invitación de un miembro de una pública espera al bloqueo, se cambia la visibilidad a privada y se suelta. Sin el arreglo se crea la invitación; con él, 403 y sin invitación ni evento. Repetida 5 veces | `packages/db/src/repository/community-invitation-race.integration.test.ts` |
+| Un miembro de una privada no crea la invitación: 403 sin fila ni evento | `createCommunityInvitation` con un miembro de una privada | `packages/db/src/repository/community-invitations.unit.test.ts` |
+| Las reglas no cambian: el admin de la plataforma invita en una privada y el miembro en una pública publicada | Misma matriz en el repositorio y en la ruta (`admin` y `ana`: 201 en la privada; `miembro`: 201 en la pública) | `packages/db/src/repository/community-invitations.unit.test.ts`, `apps/api/src/routes/community-membership.unit.test.ts` |
+| El 403 del repositorio llega a la API como 403 | `communityErrorResponse` con un `CommunityError` 403 | `apps/api/src/routes/communities.unit.test.ts` |
+
+El correo solo se envía después de que `createCommunityInvitation` termine bien, así que un rechazo no lo manda. El bloqueo que ordena la decisión es el de la fila de la comunidad: los cambios de visibilidad (`updateCommunity`), de estado y de membresía lo toman primero, y no se toma el asesor porque aquí no se toca ninguna cuenta.
+
+Validación: `TEST_DATABASE_URL=postgres://… bun test packages/db/src/repository/community-invitation-race.integration.test.ts` (3 pruebas, 5 repeticiones), `bun test` de las suites afectadas de `packages/db`, `apps/api` y `apps/cli`, `bun run check-types`, `bun run lint` y `bun run check-test-files`.
