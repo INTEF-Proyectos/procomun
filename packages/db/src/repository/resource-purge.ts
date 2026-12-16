@@ -73,9 +73,7 @@ export async function assertMaintenanceRunOwned(
 }
 
 export type ResourcePurgeKind =
-	| "auto-withdrawn"
-	| "never-published"
-	| "account-removal";
+	"auto-withdrawn" | "never-published" | "account-removal";
 
 export type DraftDeletionRow = {
 	id: string;

@@ -13,9 +13,11 @@ import {
 	communityMembers,
 } from "../schema/communities.ts";
 import {
+	activeAccountSql,
 	CommunityError,
 	getCommunityMembership,
 	lockCommunity,
+	lockCommunityAdminGuard,
 	recordCommunityEvent,
 } from "./community-members.ts";
 import type { DrizzleDB } from "./shared.ts";
@@ -209,8 +211,11 @@ async function eligibleInvitations(
 				eq(account.id, accountId),
 				sql`lower(trim(${account.email})) = ${communityInvitations.email}`,
 				eq(account.emailVerified, true),
+				// Mismo criterio de cuenta activa que `activeAccountSql` (#715):
+				// aquí la tabla va con alias, así que se repite con el alias.
 				eq(account.isActive, true),
 				sql`${account.deletedAt} is null`,
+				sql`coalesce(${account.banned}, false) = false`,
 			),
 		)
 		.innerJoin(
@@ -248,6 +253,22 @@ export async function getCommunityInvitationForAccount(
 }
 
 /**
+ * Bloquea la fila de la cuenta invitada hasta el final de la transacción
+ * (R-6): un cambio de cuenta (bloqueo, baja, correo o verificación) no puede
+ * confirmarse entre la comprobación de elegibilidad y el alta de la membresía.
+ * La comparte con `lockCommunityAdminGuard`, que serializa con el bloqueo y la
+ * baja de cuentas; el bloqueo de la fila cubre los cambios de correo y de
+ * verificación, que no pasan por el bloqueo asesor.
+ */
+async function lockInvitedAccount(tx: DrizzleDB, accountId: string) {
+	await tx
+		.select({ id: user.id })
+		.from(user)
+		.where(and(eq(user.id, accountId), activeAccountSql))
+		.for("share");
+}
+
+/**
  * Aceptar o rechazar, por el enlace o por «Mis comunidades». Repite la
  * comprobación de R-6 dentro de la transacción, con la comunidad bloqueada:
  * aceptar es una escritura. Al aceptar crea la membresía como `member`.
@@ -263,7 +284,9 @@ export async function respondToCommunityInvitation(
 	if (!candidate) throw notFound();
 	const status = action === "accept" ? "accepted" : "declined";
 	await db.transaction(async (tx: DrizzleDB) => {
+		await lockCommunityAdminGuard(tx);
 		const community = await lockCommunity(tx, candidate.community.id);
+		await lockInvitedAccount(tx, accountId);
 		const [invitation] = await eligibleInvitations(tx, accountId, {
 			id: candidate.id,
 		});
