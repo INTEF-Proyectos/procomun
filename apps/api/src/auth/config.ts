@@ -77,25 +77,39 @@ export function createAuth(env: NodeJS.ProcessEnv = process.env) {
 		databaseHooks: {
 			user: {
 				create: {
-					before: async (user, ctx) => ({
-						data: {
-							...user,
-							email: user.email.trim().toLowerCase(),
-							// El registro no elige rol (#515): ver registration-role.ts.
-							role: resolveNewUserRole(
-								(user as { role?: unknown }).role,
-								ctx?.path,
-							),
-							// #570: idioma de los correos. En el acceso OIDC manda
-							// el de la interfaz (cookie temporal), no el perfil del
-							// proveedor.
-							language: initialUserLanguage({
-								path: ctx?.path,
-								requested: (user as { language?: unknown }).language,
-								oidcHint: ctx?.getCookie(OIDC_LANGUAGE_COOKIE),
-							}),
-						},
-					}),
+					before: async (user, ctx) => {
+						// #715: `banned` (Better Auth) e `is_active` (Procomún) son dos
+						// vistas del mismo estado. Se escriben siempre de acuerdo, también
+						// cuando el alta administrativa de Better Auth pide solo uno de
+						// los dos. `is_active` se declara en `user.additionalFields` para
+						// que el adaptador no lo descarte.
+						const input = user as {
+							isActive?: boolean;
+							banned?: boolean | null;
+						};
+						const banned = input.banned === true || input.isActive === false;
+						return {
+							data: {
+								...user,
+								email: user.email.trim().toLowerCase(),
+								// El registro no elige rol (#515): ver registration-role.ts.
+								role: resolveNewUserRole(
+									(user as { role?: unknown }).role,
+									ctx?.path,
+								),
+								// #570: idioma de los correos. En el acceso OIDC manda
+								// el de la interfaz (cookie temporal), no el perfil del
+								// proveedor.
+								language: initialUserLanguage({
+									path: ctx?.path,
+									requested: (user as { language?: unknown }).language,
+									oidcHint: ctx?.getCookie(OIDC_LANGUAGE_COOKIE),
+								}),
+								banned,
+								isActive: !banned,
+							},
+						};
+					},
 				},
 				update: {
 					// #570: el selector de idioma con sesión iniciada guarda el
@@ -236,9 +250,20 @@ export function createAuth(env: NodeJS.ProcessEnv = process.env) {
 		// Cambiarlo no desvincula lo importado: #508 fija created_by y nunca
 		// pisa un creador real (ver la adenda de ADR-0007).
 		user: {
-			// #570: idioma de los correos, editable por el usuario desde el
-			// selector de la interfaz (`/update-user`) y en el alta.
+			// Campos propios que viven en la tabla de Better Auth.
 			additionalFields: {
+				// #715: `is_active` es el estado de cuenta de Procomún. Al
+				// declararlo, el adaptador lo persiste y el hook de alta puede
+				// mantenerlo de acuerdo con `banned`; `input: false` lo cierra a las
+				// peticiones públicas y `returned: false` evita exponerlo.
+				isActive: {
+					type: "boolean",
+					required: false,
+					input: false,
+					returned: false,
+				},
+				// #570: idioma de los correos, editable por el usuario desde el
+				// selector de la interfaz (`/update-user`) y en el alta.
 				language: {
 					type: "string",
 					required: false,
