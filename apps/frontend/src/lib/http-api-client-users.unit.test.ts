@@ -250,4 +250,40 @@ describe("HttpApiClient usuarios del panel (#719)", () => {
 			"/api/admin/users/u-2/resources?limit=10&offset=0",
 		);
 	});
+
+	test("un error HTTP de la actividad no se devuelve como página de datos", async () => {
+		captureFetch(jsonResponse({ error: "Permisos insuficientes" }, 403));
+		const client = new HttpApiClient();
+
+		await expect(client.listUserActivity("u-1")).rejects.toThrow(
+			"Permisos insuficientes",
+		);
+	});
+
+	test("un error HTTP de los recursos no se devuelve como página de datos", async () => {
+		captureFetch(jsonResponse({ error: "Usuario no encontrado" }, 404));
+		const client = new HttpApiClient();
+
+		await expect(client.listUserResources("u-2")).rejects.toThrow(
+			"Usuario no encontrado",
+		);
+	});
+
+	test("un error HTTP sin cuerpo JSON conserva el código de estado", async () => {
+		captureFetch(new Response("", { status: 500 }));
+		const client = new HttpApiClient();
+
+		await expect(client.listUserActivity("u-1")).rejects.toThrow("HTTP 500");
+	});
+
+	test("una caída de red se propaga como rechazo", async () => {
+		globalThis.fetch = mock(async () => {
+			throw new TypeError("Failed to fetch");
+		}) as unknown as typeof fetch;
+		const client = new HttpApiClient();
+
+		await expect(client.listUserResources("u-2")).rejects.toThrow(
+			"Failed to fetch",
+		);
+	});
 });

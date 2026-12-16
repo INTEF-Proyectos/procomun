@@ -7,6 +7,7 @@ import type {
 } from "../../lib/api-client.ts";
 import {
 	createLatestRequestGuard,
+	lastPageFor,
 	UserDetailContent,
 	type UserDetailData,
 	userStatusQuery,
@@ -106,5 +107,41 @@ describe("ficha de usuario del panel (#719)", () => {
 			<UserDetailContent user={user} data={data} />,
 		);
 		expect(html).toContain("Bloqueado");
+	});
+
+	test("la última página válida se recalcula cuando baja el total", () => {
+		expect(lastPageFor(0)).toBe(1);
+		expect(lastPageFor(10)).toBe(1);
+		expect(lastPageFor(11)).toBe(2);
+		expect(lastPageFor(21)).toBe(3);
+	});
+
+	test("un error de actividad ofrece reintento y conserva los recursos", () => {
+		const html = renderToStaticMarkup(
+			<UserDetailContent
+				user={user}
+				data={data}
+				activityError="No se pudo cargar la actividad: Error interno"
+				onRetryActivity={() => {}}
+			/>,
+		);
+		expect(html).toContain('role="alert"');
+		expect(html).toContain("No se pudo cargar la actividad");
+		expect(html).toContain("Reintentar");
+		expect(html).toContain("Mi recurso");
+	});
+
+	test("un error de recursos ofrece reintento y conserva la actividad", () => {
+		const html = renderToStaticMarkup(
+			<UserDetailContent
+				user={user}
+				data={data}
+				resourcesError="No se pudieron cargar los recursos: HTTP 500"
+				onRetryResources={() => {}}
+			/>,
+		);
+		expect(html).toContain("No se pudieron cargar los recursos");
+		expect(html).toContain("Reintentar");
+		expect(html).toContain("Inicio de sesión");
 	});
 });

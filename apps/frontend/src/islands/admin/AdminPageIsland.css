@@ -1819,6 +1819,23 @@ a.admin-resource-title:focus-visible,
 	font-size: 0.85rem;
 }
 
+/* Error de una sección de la ficha, con su reintento (#719). */
+.admin-user-detail-error {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--color-error, #b3261e);
+	border-radius: 0.375rem;
+	color: var(--color-error, #b3261e);
+	font-size: 0.85rem;
+}
+
+.admin-user-detail-error .admin-toggle-btn {
+	flex-shrink: 0;
+}
+
 .admin-user-detail-pager {
 	display: flex;
 	align-items: center;

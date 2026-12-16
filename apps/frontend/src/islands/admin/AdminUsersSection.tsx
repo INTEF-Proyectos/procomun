@@ -19,6 +19,18 @@ import { runUserUpdate } from "./user-update.ts";
 
 const PAGE_SIZE = 10;
 
+/**
+ * Última página válida para un total de resultados (#719). Tras bloquear la
+ * última cuenta de la última página el total baja y la página pedida deja de
+ * existir: hay que volver a la última que sí tiene filas.
+ */
+export function lastPageFor(
+	total: number,
+	pageSize: number = PAGE_SIZE,
+): number {
+	return Math.max(1, Math.ceil(total / pageSize));
+}
+
 const ROLE_OPTIONS = [
 	{ value: "reader", label: "Lector" },
 	{ value: "author", label: "Autor" },
@@ -279,7 +291,12 @@ export interface UserDetailData {
 interface UserDetailContentProps {
 	user: UserRecord;
 	data: UserDetailData;
-	loading?: boolean;
+	activityLoading?: boolean;
+	resourcesLoading?: boolean;
+	activityError?: string;
+	resourcesError?: string;
+	onRetryActivity?: () => void;
+	onRetryResources?: () => void;
 	activityPage?: number;
 	activityPageSize?: number;
 	resourcesPage?: number;
@@ -338,13 +355,40 @@ function MiniPager({
 }
 
 /**
+ * Aviso de error de una sección de la ficha con su reintento (#719).
+ */
+function SectionError({
+	message,
+	onRetry,
+}: {
+	message: string;
+	onRetry?: () => void;
+}) {
+	return (
+		<div className="admin-user-detail-error" role="alert">
+			<span>{message}</span>
+			{onRetry ? (
+				<button type="button" className="admin-toggle-btn" onClick={onRetry}>
+					Reintentar
+				</button>
+			) : null}
+		</div>
+	);
+}
+
+/**
  * #719: ficha de una cuenta para la administración. Solo los datos necesarios
  * (ADR-0037): cuenta, último acceso autenticado, recursos asociados y actividad.
  */
 export function UserDetailContent({
 	user,
 	data,
-	loading = false,
+	activityLoading = false,
+	resourcesLoading = false,
+	activityError = "",
+	resourcesError = "",
+	onRetryActivity,
+	onRetryResources,
 	activityPage = 1,
 	activityPageSize = 5,
 	resourcesPage = 1,
@@ -385,12 +429,17 @@ export function UserDetailContent({
 
 			<section className="admin-user-detail-section">
 				<h3>Recursos asociados ({data.resourcesTotal})</h3>
-				{loading ? (
+				{resourcesError ? (
+					<SectionError message={resourcesError} onRetry={onRetryResources} />
+				) : null}
+				{resourcesLoading ? (
 					<p className="admin-user-detail-empty">Cargando...</p>
 				) : data.resources.length === 0 ? (
-					<p className="admin-user-detail-empty">
-						Esta cuenta todavía no ha creado recursos.
-					</p>
+					resourcesError ? null : (
+						<p className="admin-user-detail-empty">
+							Esta cuenta todavía no ha creado recursos.
+						</p>
+					)
 				) : (
 					<ul className="admin-user-detail-list">
 						{data.resources.map((resource) => {
@@ -429,12 +478,17 @@ export function UserDetailContent({
 
 			<section className="admin-user-detail-section">
 				<h3>Actividad disponible ({data.activityTotal})</h3>
-				{loading ? (
+				{activityError ? (
+					<SectionError message={activityError} onRetry={onRetryActivity} />
+				) : null}
+				{activityLoading ? (
 					<p className="admin-user-detail-empty">Cargando...</p>
 				) : data.activity.length === 0 ? (
-					<p className="admin-user-detail-empty">
-						No hay actividad registrada para esta cuenta.
-					</p>
+					activityError ? null : (
+						<p className="admin-user-detail-empty">
+							No hay actividad registrada para esta cuenta.
+						</p>
+					)
 				) : (
 					<ul className="admin-user-detail-list">
 						{data.activity.map((event) => (
@@ -468,6 +522,20 @@ export function UserDetailContent({
 const DETAIL_ACTIVITY_PAGE_SIZE = 5;
 const DETAIL_RESOURCES_PAGE_SIZE = 5;
 
+/**
+ * Mensaje de error de una sección de la ficha (#719): distingue el fallo de
+ * red del error HTTP para que el aviso sea útil.
+ */
+function detailErrorMessage(prefix: string, error: unknown): string {
+	if (error instanceof TypeError) {
+		return `${prefix}: fallo de conexión. Revisa tu conexión y reinténtalo.`;
+	}
+	if (error instanceof Error && error.message) {
+		return `${prefix}: ${error.message}`;
+	}
+	return `${prefix}. Inténtalo de nuevo.`;
+}
+
 function UserDetailDialog({
 	userId,
 	onClose,
@@ -485,7 +553,13 @@ function UserDetailDialog({
 		resources: [],
 		resourcesTotal: 0,
 	});
-	const [loading, setLoading] = useState(true);
+	const [activityLoading, setActivityLoading] = useState(true);
+	const [resourcesLoading, setResourcesLoading] = useState(true);
+	const [activityError, setActivityError] = useState("");
+	const [resourcesError, setResourcesError] = useState("");
+	// Descarta respuestas viejas al cambiar de página, cerrar o reintentar.
+	const activityRequest = useRef(0);
+	const resourcesRequest = useRef(0);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -493,44 +567,88 @@ function UserDetailDialog({
 			const api = await getApiClient();
 			const found = await api.getUserById(userId);
 			if (!cancelled) setUser(found);
-		})().finally(() => {
-			if (!cancelled) setUserLoading(false);
-		});
+		})()
+			.catch(() => {
+				if (!cancelled) setUser(null);
+			})
+			.finally(() => {
+				if (!cancelled) setUserLoading(false);
+			});
 		return () => {
 			cancelled = true;
 		};
 	}, [userId]);
 
-	useEffect(() => {
-		let cancelled = false;
-		setLoading(true);
-		(async () => {
+	// Cada sección carga y falla por su cuenta (#719): un error de la actividad
+	// no borra los recursos ya cargados (ni al revés), y cada una se reintenta
+	// sin volver a pedir la otra.
+	const loadActivity = useCallback(async () => {
+		const request = ++activityRequest.current;
+		setActivityLoading(true);
+		try {
 			const api = await getApiClient();
-			const [activityResult, resourcesResult] = await Promise.all([
-				api.listUserActivity(userId, {
-					limit: DETAIL_ACTIVITY_PAGE_SIZE,
-					offset: (activityPage - 1) * DETAIL_ACTIVITY_PAGE_SIZE,
-				}),
-				api.listUserResources(userId, {
-					limit: DETAIL_RESOURCES_PAGE_SIZE,
-					offset: (resourcesPage - 1) * DETAIL_RESOURCES_PAGE_SIZE,
-				}),
-			]);
-			if (!cancelled) {
-				setData({
-					activity: activityResult.data,
-					activityTotal: activityResult.total,
-					resources: resourcesResult.data,
-					resourcesTotal: resourcesResult.total,
-				});
+			const result = await api.listUserActivity(userId, {
+				limit: DETAIL_ACTIVITY_PAGE_SIZE,
+				offset: (activityPage - 1) * DETAIL_ACTIVITY_PAGE_SIZE,
+			});
+			if (activityRequest.current !== request) return;
+			setData((prev) => ({
+				...prev,
+				activity: result.data,
+				activityTotal: result.total,
+			}));
+			setActivityError("");
+		} catch (error) {
+			if (activityRequest.current === request) {
+				setActivityError(
+					detailErrorMessage("No se pudo cargar la actividad", error),
+				);
 			}
-		})().finally(() => {
-			if (!cancelled) setLoading(false);
-		});
+		} finally {
+			if (activityRequest.current === request) setActivityLoading(false);
+		}
+	}, [userId, activityPage]);
+
+	const loadResources = useCallback(async () => {
+		const request = ++resourcesRequest.current;
+		setResourcesLoading(true);
+		try {
+			const api = await getApiClient();
+			const result = await api.listUserResources(userId, {
+				limit: DETAIL_RESOURCES_PAGE_SIZE,
+				offset: (resourcesPage - 1) * DETAIL_RESOURCES_PAGE_SIZE,
+			});
+			if (resourcesRequest.current !== request) return;
+			setData((prev) => ({
+				...prev,
+				resources: result.data,
+				resourcesTotal: result.total,
+			}));
+			setResourcesError("");
+		} catch (error) {
+			if (resourcesRequest.current === request) {
+				setResourcesError(
+					detailErrorMessage("No se pudieron cargar los recursos", error),
+				);
+			}
+		} finally {
+			if (resourcesRequest.current === request) setResourcesLoading(false);
+		}
+	}, [userId, resourcesPage]);
+
+	useEffect(() => {
+		void loadActivity();
 		return () => {
-			cancelled = true;
+			activityRequest.current++;
 		};
-	}, [userId, activityPage, resourcesPage]);
+	}, [loadActivity]);
+
+	useEffect(() => {
+		void loadResources();
+		return () => {
+			resourcesRequest.current++;
+		};
+	}, [loadResources]);
 
 	return (
 		<ModalFrame
@@ -555,7 +673,12 @@ function UserDetailDialog({
 					<UserDetailContent
 						user={user}
 						data={data}
-						loading={loading}
+						activityLoading={activityLoading}
+						resourcesLoading={resourcesLoading}
+						activityError={activityError}
+						resourcesError={resourcesError}
+						onRetryActivity={() => void loadActivity()}
+						onRetryResources={() => void loadResources()}
 						activityPage={activityPage}
 						activityPageSize={DETAIL_ACTIVITY_PAGE_SIZE}
 						resourcesPage={resourcesPage}
@@ -609,6 +732,14 @@ export function AdminUsersSection() {
 					limit: PAGE_SIZE,
 					offset: (nextPage - 1) * PAGE_SIZE,
 				});
+				const lastPage = lastPageFor(result.total);
+				if (nextPage > lastPage) {
+					// La página pedida ya no existe (por ejemplo, al bloquear la
+					// única cuenta de la última página): se pide la última válida
+					// conservando búsqueda y filtros.
+					await loadUsers(lastPage, nextSearch, nextRole, nextStatus);
+					return;
+				}
 				startTransition(() => {
 					if (!requestGuard.current.isLatest(token)) return;
 					setRows(result.data);

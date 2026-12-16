@@ -88,6 +88,22 @@ function resourceFilterParams(opts?: {
 }
 
 /**
+ * Convierte una respuesta de error de la API en un Error con el mensaje del
+ * servidor (o el código HTTP si no lo trae). Una respuesta no ok no es una
+ * página de datos y no debe devolverse como si lo fuera (#719).
+ */
+async function apiError(res: Response): Promise<Error> {
+	const body = (await res.json().catch(() => null)) as {
+		error?: unknown;
+	} | null;
+	const message =
+		body && typeof body.error === "string" && body.error
+			? body.error
+			: `HTTP ${res.status}`;
+	return new Error(message);
+}
+
+/**
  * Cliente HTTP que llama al servidor API real.
  * Usado en modo normal (desarrollo y producción).
  */
@@ -808,6 +824,7 @@ export class HttpApiClient implements ApiClient {
 			`/api/admin/users/${encodeURIComponent(id)}/activity${qs ? `?${qs}` : ""}`,
 			{ credentials: "include" },
 		);
+		if (!res.ok) throw await apiError(res);
 		return res.json();
 	}
 
@@ -823,6 +840,7 @@ export class HttpApiClient implements ApiClient {
 			`/api/admin/users/${encodeURIComponent(id)}/resources${qs ? `?${qs}` : ""}`,
 			{ credentials: "include" },
 		);
+		if (!res.ok) throw await apiError(res);
 		return res.json();
 	}
 
