@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
 import { ROLE_LEVELS, roleLevelOf } from "../../lib/shared-utils.ts";
+import { AdminAnalyticsSection } from "./AdminAnalyticsSection.tsx";
 import { AdminAnnouncementsSection } from "./AdminAnnouncementsSection.tsx";
 import { AdminApiTokensSection } from "./AdminApiTokensSection.tsx";
 import { AdminCategoriesSection } from "./AdminCategoriesSection.tsx";
@@ -27,6 +28,7 @@ export type AdminSection =
 	| "keywords"
 	| "tags"
 	| "reports"
+	| "analytics"
 	| "users"
 	| "communities"
 	| "api-tokens"
@@ -125,6 +127,9 @@ export function AdminPageIsland() {
 				{section === "tags" && canManageTags && <AdminTagsSection />}
 				{section === "reports" && userLevel >= ROLE_LEVELS.curator && (
 					<AdminReportsSection />
+				)}
+				{section === "analytics" && userLevel >= ROLE_LEVELS.admin && (
+					<AdminAnalyticsSection />
 				)}
 				{section === "users" && userLevel >= ROLE_LEVELS.admin && (
 					<AdminUsersSection />

@@ -1341,9 +1341,9 @@ test("0033 añade valoraciones acotadas y únicas a colecciones existentes (#609
 	try {
 		await db.exec(`
 			CREATE TABLE collections (id TEXT PRIMARY KEY);
-			CREATE TABLE "user" (id TEXT PRIMARY KEY);
+			CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
 			INSERT INTO collections VALUES ('importada');
-			INSERT INTO "user" VALUES ('cuenta');
+			INSERT INTO "user" (id) VALUES ('cuenta');
 		`);
 		await db.exec(migration);
 		await db.exec(migration);
@@ -1382,9 +1382,15 @@ test("el migrador aplica la 0033 sobre una base que ya tiene la 0032 (#622)", as
 	try {
 		await db.exec(`
 			CREATE TABLE collections (id TEXT PRIMARY KEY);
-			CREATE TABLE "user" (id TEXT PRIMARY KEY);
+			CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
 			-- La 0037, posterior, añade columnas a resources (#420).
-			CREATE TABLE resources (id TEXT PRIMARY KEY);
+			CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
+			CREATE TABLE resource_view_counts (
+				resource_id TEXT PRIMARY KEY,
+				view_count INTEGER NOT NULL DEFAULT 0,
+				legacy_view_count INTEGER,
+				updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+			);
 			CREATE TABLE tags (id TEXT PRIMARY KEY);
 			CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
 			INSERT INTO collections VALUES ('importada');
@@ -1461,8 +1467,14 @@ test("Drizzle aplica los metadatos a una base con el contador de visitas (#623)"
 	try {
 		await db.exec(`
 			CREATE TABLE collections (id TEXT PRIMARY KEY);
-			CREATE TABLE "user" (id TEXT PRIMARY KEY);
-			CREATE TABLE resources (id TEXT PRIMARY KEY);
+			CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
+			CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
+			CREATE TABLE resource_view_counts (
+				resource_id TEXT PRIMARY KEY,
+				view_count INTEGER NOT NULL DEFAULT 0,
+				legacy_view_count INTEGER,
+				updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+			);
 			CREATE TABLE tags (id TEXT PRIMARY KEY);
 			CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
 			INSERT INTO collections VALUES ('coleccion-previa');
@@ -1869,8 +1881,14 @@ describe("0040_communities (#493, ADR-0050)", () => {
 		const db = new PGlite();
 		try {
 			await db.exec(`
-				CREATE TABLE "user" (id TEXT PRIMARY KEY);
-				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
+				CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
+			CREATE TABLE resource_view_counts (
+				resource_id TEXT PRIMARY KEY,
+				view_count INTEGER NOT NULL DEFAULT 0,
+				legacy_view_count INTEGER,
+				updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+			);
 				CREATE TABLE tags (id TEXT PRIMARY KEY);
 				CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
 				CREATE TABLE collections (id TEXT PRIMARY KEY, visibility TEXT, view_count INTEGER, legacy_view_count INTEGER);
@@ -1924,11 +1942,17 @@ describe("0040_communities (#493, ADR-0050)", () => {
 		const db = new PGlite();
 		try {
 			await db.exec(`
-				CREATE TABLE "user" (id TEXT PRIMARY KEY);
-				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
+				CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
+			CREATE TABLE resource_view_counts (
+				resource_id TEXT PRIMARY KEY,
+				view_count INTEGER NOT NULL DEFAULT 0,
+				legacy_view_count INTEGER,
+				updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+			);
 				CREATE TABLE tags (id TEXT PRIMARY KEY);
 				CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
-				INSERT INTO "user" VALUES ('u1');
+				INSERT INTO "user" (id) VALUES ('u1');
 			`);
 			await db.exec(migration);
 			await db.exec(migration);
@@ -1953,6 +1977,89 @@ describe("0040_communities (#493, ADR-0050)", () => {
 			}
 			await db.exec(
 				"INSERT INTO community_invitations (id, community_id, status, expires_at) VALUES ('i3', 'c1', 'expired', NOW())",
+			);
+		} finally {
+			await db.close();
+		}
+	});
+});
+
+// #717: informes de administración, última visita, agregación diaria y
+// registro de bajas (ADR-0051). La migración 0043 está reservada a esta tarea.
+describe("migración 0043_admin_reports_activity (#717)", () => {
+	test("va detrás de 0040 en el journal", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ idx: number; tag: string; when: number }> };
+		const communities = journal.entries.find(
+			(entry) => entry.tag === "0040_communities",
+		);
+		const reports = journal.entries.find(
+			(entry) => entry.tag === "0043_admin_reports_activity",
+		);
+		expect(reports).toBeDefined();
+		// Puede no ser el siguiente índice si otra migración en paralelo entra
+		// antes: lo que importa es que vaya después y con una fecha posterior.
+		expect(reports?.idx ?? -1).toBeGreaterThan(communities?.idx ?? -1);
+		expect(reports?.when ?? 0).toBeGreaterThan(communities?.when ?? 0);
+	});
+
+	test("coincide con setup.ts, se aplica dos veces y crea tablas, columna y restricciones", async () => {
+		const migration = await readFile(
+			path.join(migrationsDir, "0043_admin_reports_activity.sql"),
+			"utf8",
+		);
+		const { ADMIN_REPORTS_ACTIVITY_SCHEMA, SCHEMA_STATEMENTS } = await import(
+			"./setup.ts"
+		);
+		const statements = migration
+			.replace(/^--[^\n]*\n/, "")
+			.split("--> statement-breakpoint")
+			.map((statement) => statement.trim().replace(/;$/, ""));
+		expect(statements).toEqual([...ADMIN_REPORTS_ACTIVITY_SCHEMA]);
+		for (const statement of ADMIN_REPORTS_ACTIVITY_SCHEMA) {
+			expect(SCHEMA_STATEMENTS).toContain(statement);
+		}
+
+		const db = new PGlite();
+		try {
+			await db.exec(
+				`CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
+				CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
+				CREATE TABLE resource_view_counts (
+					resource_id TEXT PRIMARY KEY REFERENCES resources(id) ON DELETE CASCADE,
+					view_count INTEGER NOT NULL DEFAULT 0,
+					legacy_view_count INTEGER,
+					updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+				);`,
+			);
+			const sql = migration.replaceAll("--> statement-breakpoint", "");
+			await db.exec(sql);
+			await db.exec(sql);
+
+			const column = await db.query<{ column_name: string }>(
+				`SELECT column_name FROM information_schema.columns
+				WHERE table_name = 'resource_view_counts' AND column_name = 'last_viewed_at'`,
+			);
+			expect(column.rows.map((row) => row.column_name)).toEqual([
+				"last_viewed_at",
+			]);
+			const tables = await db.query<{ table_name: string }>(
+				`SELECT table_name FROM information_schema.tables
+				WHERE table_name IN ('account_removals', 'resource_view_daily')
+				ORDER BY table_name`,
+			);
+			expect(tables.rows.map((row) => row.table_name)).toEqual([
+				"account_removals",
+				"resource_view_daily",
+			]);
+			await expect(
+				db.exec(
+					"INSERT INTO account_removals (id, user_id, origin, purge_after) VALUES ('x', 'u', 'inventado', NOW())",
+				),
+			).rejects.toThrow();
+			await db.exec(
+				"INSERT INTO account_removals (id, user_id, origin, purge_after) VALUES ('x', 'u', 'admin', NOW())",
 			);
 		} finally {
 			await db.close();
