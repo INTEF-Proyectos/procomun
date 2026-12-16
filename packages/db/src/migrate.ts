@@ -44,9 +44,7 @@ export interface MigrationExecutor {
 }
 
 export type BaselineOutcome =
-	| "upgrade"
-	| "baselined-empty"
-	| "baselined-existing";
+	"upgrade" | "baselined-empty" | "baselined-existing";
 
 type Journal = { entries: Array<{ when: number; tag: string }> };
 
