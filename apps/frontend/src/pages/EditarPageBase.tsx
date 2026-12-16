@@ -1268,7 +1268,6 @@ export default function EditarPage() {
 						</div>
 
 						<ResourceVersionPanel />
-						{!isNew ? <ReviewThread resourceId={res.id} /> : null}
 					</div>
 
 					{/* Right sidebar */}
@@ -1368,6 +1367,10 @@ export default function EditarPage() {
 						)}
 					</aside>
 				</form>
+				{/* #729: fuera del formulario de edición. Dentro, el envío del
+				    comentario acababa en el formulario padre (formularios
+				    anidados, HTML inválido) y podía guardar cambios sin guardar. */}
+				{!isNew ? <ReviewThread resourceId={res.id} /> : null}
 			</div>
 
 			{/* eXeLearning editor modal */}

@@ -100,6 +100,8 @@ export function ReviewThread({ resourceId }: { resourceId: string }) {
 
 	async function submit(event: FormEvent) {
 		event.preventDefault();
+		// El hilo nunca debe arrastrar al formulario que lo contiene (#729).
+		event.stopPropagation();
 		if (!body.trim()) return;
 		setBusy(true);
 		setError("");

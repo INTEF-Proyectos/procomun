@@ -295,6 +295,123 @@ describe("Reports — Admin management", () => {
 		});
 	});
 
+	// Review de #729: rechazado es terminal, pero archivar desde una denuncia
+	// lo reabría (archived → draft). La denuncia se resuelve y el rechazo se
+	// conserva.
+	test("resolver una denuncia no reabre un recurso rechazado", async () => {
+		const { id: resourceId, slug } = await createPublishedResource(adminApp);
+		const submitRes = await adminApp.request(
+			`/api/v1/resources/${slug}/report`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ reason: "inappropriate" }),
+			},
+		);
+		const { id: reportId } = (await submitRes.json()) as { id: string };
+
+		// La denuncia se presentó estando publicado; después el recurso se
+		// rechazó, que es un estado sin salidas.
+		await repo.updateEditorialStatus(getDb().db, resourceId, "rejected", "1");
+		const eventsBefore = await repo.listEditorialEvents(getDb().db, resourceId);
+
+		const resolveRes = await curatorApp.request(
+			`/api/admin/reports/${reportId}`,
+			{
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					status: "resolved",
+					resolution: "Contenido retirado",
+					actionTaken: "resource_deactivated",
+				}),
+			},
+		);
+		expect(resolveRes.status).toBe(200);
+		expect(await resolveRes.json()).toMatchObject({ status: "resolved" });
+
+		expect(
+			(await repo.getResourceById(getDb().db, resourceId))?.editorialStatus,
+		).toBe("rejected");
+		expect(await repo.listEditorialEvents(getDb().db, resourceId)).toHaveLength(
+			eventsBefore.length,
+		);
+	});
+
+	// Review de #729: la resolución se copia al motivo del evento y el CHECK de
+	// la 0045 lo limita a 5000 caracteres. El límite se valida antes de escribir.
+	test("una resolución de 5000 caracteres se acepta al desactivar", async () => {
+		const { id: resourceId, slug } = await createPublishedResource(adminApp);
+		const submitRes = await adminApp.request(
+			`/api/v1/resources/${slug}/report`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ reason: "spam" }),
+			},
+		);
+		const { id: reportId } = (await submitRes.json()) as { id: string };
+
+		const resolution = "a".repeat(5000);
+		const resolveRes = await curatorApp.request(
+			`/api/admin/reports/${reportId}`,
+			{
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					status: "resolved",
+					resolution,
+					actionTaken: "resource_deactivated",
+				}),
+			},
+		);
+		expect(resolveRes.status).toBe(200);
+
+		const events = await repo.listEditorialEvents(getDb().db, resourceId);
+		expect(events.at(-1)?.reason).toBe(resolution);
+	});
+
+	test("una resolución de 5001 caracteres devuelve error de campo sin desactivar", async () => {
+		const { id: resourceId, slug } = await createPublishedResource(adminApp);
+		const submitRes = await adminApp.request(
+			`/api/v1/resources/${slug}/report`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ reason: "spam" }),
+			},
+		);
+		const { id: reportId } = (await submitRes.json()) as { id: string };
+
+		const resolveRes = await curatorApp.request(
+			`/api/admin/reports/${reportId}`,
+			{
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					status: "resolved",
+					resolution: "a".repeat(5001),
+					actionTaken: "resource_deactivated",
+				}),
+			},
+		);
+		expect(resolveRes.status).toBe(400);
+		const body = (await resolveRes.json()) as {
+			error: string;
+			details?: Array<{ field: string; message: string }>;
+		};
+		expect(body.details?.[0]?.field).toBe("resolution");
+
+		expect(
+			(await repo.getResourceById(getDb().db, resourceId))?.editorialStatus,
+		).toBe("published");
+		const report = await curatorApp.request(`/api/admin/reports/${reportId}`);
+		expect(await report.json()).toMatchObject({
+			status: "pending",
+			actionTaken: null,
+		});
+	});
+
 	test("PATCH /api/admin/reports/:id → 404 for non-existent", async () => {
 		const res = await curatorApp.request("/api/admin/reports/non-existent-id", {
 			method: "PATCH",
