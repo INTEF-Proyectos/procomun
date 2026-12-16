@@ -72,6 +72,12 @@ const NAV_ITEMS: NavItem[] = [
 		icon: "vpn_key",
 		minRole: ROLE_LEVELS.admin,
 	},
+	{
+		id: "announcements",
+		label: "Avisos",
+		icon: "campaign",
+		minRole: ROLE_LEVELS.admin,
+	},
 ];
 
 interface AdminSidebarProps {

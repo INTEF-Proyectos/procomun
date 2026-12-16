@@ -87,6 +87,22 @@ tasks:
       Revisión conjunta con #711: se elimina la ayuda local lockCatalogTags y
       se importa lockTagsInIdOrder de tags.ts (orden ascendente de id, FOR NO
       KEY UPDATE), validada con ambas ramas integradas en PostgreSQL 17.
+  T-2026-12-14-08143534:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Avisos configurables en la página principal (#720)"
+    status: Done
+    related: ["#720", "#655"]
+    notes: >
+      El aviso se guarda en platform_settings (announcement_enabled, _title,
+      _message y _variant) reutilizando GET/PUT /api/admin/settings, sin
+      migración. El PUT valida longitud (120/500), variante del catálogo y que
+      un aviso activo tenga título y mensaje. GET /api/v1/config/announcement
+      solo publica avisos activos y completos; el contenido es texto plano y
+      React lo escapa (sin HTML). Sección «Avisos» en el backoffice solo para
+      admin, con vista previa, y banner accesible en la portada (variantes
+      info, warning y maintenance, no solo color). Validación: check-types,
+      lint, check-test-files, test:unit, test:integration y test:ui en verde.
   T-2026-12-14-10423165:
     date: 2026-12-14
     agent: "qa-validacion"
@@ -6129,6 +6145,13 @@ tasks:
       el origen usa publicCollectionWhere (privada → 404) y las candidatas
       filtran visibility = 'public'. Regresiones en
       collection-service.unit.test.ts.
+  T-2026-12-11-22151592:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #709"
+    status: In Progress
+    related: ["#709"]
+    notes: "Reproducido en PostgreSQL 17 y validado el orden de bloqueo. Pendiente de revisión."
   T-2026-12-11-22211956:
     date: 2026-12-11
     agent: "qa-validacion"
@@ -6223,6 +6246,36 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+  T-2026-12-14-07434980:
+    date: 2026-12-14
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #711: alta concurrente de etiquetas"
+    status: In Progress
+    related: ["#711"]
+    notes: >
+      Jacobo reprodujo un interbloqueo al crear las mismas etiquetas nuevas desde
+      dos guardados concurrentes en orden inverso. La edición resuelve las
+      etiquetas en orden estable por slug y el alta es idempotente
+      (onConflictDoNothing y reutilizar la fila ganadora). Regresión con
+      PostgreSQL 17 y dos conexiones: 30 rondas, ambos guardados terminan, una
+      fila por etiqueta y contador igual a los enlaces. Pendiente de revisión.
+  T-2026-12-14-12452614:
+    date: 2026-12-14
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #711: fusión de etiquetas y guardado en paralelo"
+    status: In Progress
+    related: ["#711", "#725"]
+    notes: >
+      Jacobo reprodujo un interbloqueo (40P01) al fusionar etiquetas mientras se
+      guardan las de un recurso: la edición bloqueaba en orden de id y la fusión
+      modificaba primero el origen y luego recalculaba el destino. Ahora
+      lockTagsInIdOrder unifica la adquisición (edición, fusión, borrado y
+      catálogo) siempre en orden ascendente y con FOR NO KEY UPDATE. Regresión
+      determinista con PostgreSQL 17, dos conexiones y una pausa controlada por
+      disparador: antes falla con 40P01 y ahora terminan las dos operaciones y
+      los contadores coinciden con los enlaces. Compatible con #725, que añade
+      trabajo dentro de la fusión pero no cambia el orden de los bloqueos.
+      Pendiente de revisión.
   T-2026-12-14-07554184:
     date: 2026-12-14
     agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
@@ -6281,3 +6334,15 @@ tasks:
       fila dentro de la transacción y valida el estado resultante frente a las
       áreas activas. Regresiones de concurrencia con PostgreSQL real; pendiente
       de revisión.
+  T-2026-12-16-12102125:
+    date: 2026-12-16
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #711: revalidar etiquetas tras los bloqueos"
+    status: In Progress
+    related: ["#711", "#709"]
+    notes: >
+      Cuarta revisión de #711: el guardado calculaba enlaces y canónicas antes
+      de esperar los bloqueos. Ahora revalida tras bloquear en orden de id y
+      reintenta la transacción si tendría que pedir un id menor que uno
+      retenido. Dos regresiones nuevas con PostgreSQL y dos conexiones más una
+      pausa controlada en la fusión. Pendiente de revisión.

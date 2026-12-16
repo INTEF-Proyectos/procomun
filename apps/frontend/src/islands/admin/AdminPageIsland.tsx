@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
 import { ROLE_LEVELS, roleLevelOf } from "../../lib/shared-utils.ts";
+import { AdminAnnouncementsSection } from "./AdminAnnouncementsSection.tsx";
 import { AdminApiTokensSection } from "./AdminApiTokensSection.tsx";
 import { AdminCategoriesSection } from "./AdminCategoriesSection.tsx";
 import { AdminCollectionsSection } from "./AdminCollectionsSection.tsx";
@@ -28,7 +29,8 @@ export type AdminSection =
 	| "reports"
 	| "users"
 	| "communities"
-	| "api-tokens";
+	| "api-tokens"
+	| "announcements";
 
 export function AdminPageIsland() {
 	const [section, setSection] = useState<AdminSection>("dashboard");
@@ -132,6 +134,9 @@ export function AdminPageIsland() {
 				)}
 				{section === "api-tokens" && userLevel >= ROLE_LEVELS.admin && (
 					<AdminApiTokensSection />
+				)}
+				{section === "announcements" && userLevel >= ROLE_LEVELS.admin && (
+					<AdminAnnouncementsSection />
 				)}
 			</main>
 		</div>

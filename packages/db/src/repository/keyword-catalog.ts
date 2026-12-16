@@ -467,7 +467,10 @@ export async function mapLegacyKeywords(
 				.values(values.slice(i, i + 500))
 				.onConflictDoNothing();
 		}
-		for (const tagId of new Set(values.map((value) => value.tagId))) {
+		// Orden estable de contadores: misma convención que el resto (#711).
+		for (const tagId of [
+			...new Set(values.map((value) => value.tagId)),
+		].sort()) {
 			await recomputeUsageCount(db, tagId);
 		}
 	}

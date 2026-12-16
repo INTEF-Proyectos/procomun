@@ -15,6 +15,7 @@ export const SECTION_MIN_ROLE: Record<AdminSection, number> = {
 	// #493 F2: revisar solicitudes de comunidad es solo del `admin`.
 	communities: ROLE_LEVELS.admin,
 	"api-tokens": ROLE_LEVELS.admin,
+	announcements: ROLE_LEVELS.admin,
 };
 
 export function isAdminSection(
