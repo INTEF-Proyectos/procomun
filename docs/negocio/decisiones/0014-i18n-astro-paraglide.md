@@ -44,3 +44,14 @@ Paraglide compila `messages/*.json` a funciones TypeScript. La misma API `m.clav
 * Bridge locale en `src/lib/i18n.ts` con `overwriteGetLocale` + `setSsrLocale`
 * Selector de idioma integrado en `PublicNavIsland.tsx` como componente `LanguageSwitcher`
 * Las páginas admin quedan solo en español en esta primera fase
+
+## Actualización 2026-12-14 — catálogo de la API para los correos (#570)
+
+La API también usa Paraglide, con un proyecto propio: `apps/api/project.inlang`
+y los mensajes en `apps/api/messages/{es,en,ca,gl,eu}.json`, compilados a
+`apps/api/src/paraglide` desde `bun run paraglide:compile`. Se separa del
+catálogo del frontend porque el contenido de los correos transaccionales es
+responsabilidad de la API y no tiene por qué viajar al bundle del navegador.
+Cada mensaje recibe el idioma explícitamente (`{ locale }`), sin depender del
+idioma del navegador. Mismos cinco idiomas y español como idioma base y
+respaldo.

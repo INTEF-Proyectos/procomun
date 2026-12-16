@@ -380,6 +380,13 @@ Condiciones del informe restringido (`apps/cli/src/restricted-report.ts`):
 
 Errores de los pasos de autoría (#543, punto 1): `resolveAuthor`, `linkExistingResourceAuthor` y el `catch` de `--link-authors` solo usan la base de datos y su consulta lleva el correo como parámetro. Pasan por `summarizeDbStepError` y dejan `{ outcome: "error", externalId, code, message, sqlState? }`, como el resto (ver «Errores sin datos de la base de datos» arriba). Desaparece `summarizeStepError`, la utilidad propia de #508: `summarizeReindexError` también usa `summarizeDbStepError` y da `fallo al reindexar: <code> [SQLSTATE …]: <mensaje fijo>`.
 
+### Política en la migración real — 2026-12-14 (issue #543)
+
+* **Ubicación (confirmada):** servidor de migración, carpeta de la persona que ejecuta la migración, fuera del directorio de informes generales.
+* **Acceso (pendiente):** el fichero es `0600`; el acceso al servidor no da acceso al informe. Falta confirmar si se limita a operadores de migración autorizados.
+* **Retención (pendiente):** el borrado manual sin plazo máximo no está validado legalmente; falta el tope que confirme protección de datos.
+* Detalle y consecuencias en la [actualización del 2026-12-14 de ADR-0029](../../negocio/decisiones/0029-importador-legacy-procomun-elpx.md).
+
 ## Artículos sin autor e informe restringido — 2026-11-16 (issues #446 y #543)
 
 Sustituye, para el informe, la fila «Sin cuenta, sin correo o con la cuenta dada de baja» de «Artículos» (2026-11-03): el registro `skipped_without_author` queda `{ outcome, externalId, kind: "article", reason }`, sin `email`. Con `--restricted-report <ruta>` el correo va al informe restringido con `list: "skipped_without_author"`, en las mismas condiciones que el resto (ver «Informes sin correos e informe restringido»).
@@ -446,3 +453,11 @@ Las comunidades (#495, épica 006 F4) se importan las últimas, porque enlazan c
 4. Comunidades (`import:legacy-communities`, #495).
 
 Si algo falta al importar una comunidad, la relación queda pendiente y se aplica al reimportar después de traer lo que faltaba. Detalle en `docs/epics/epic-006-comunidades/design.md`, «Implementación de F4».
+
+## 2026-12-11 · Curación de áreas (#448, ADR-0045)
+
+Tras importar recursos, ejecutar `bun apps/cli/src/index.ts catalog:legacy-areas`. El informe JSON cuenta recursos nuevos procesados, sin origen, pendientes, asociaciones propuestas y recursos ya procesados. Añadir `--apply` tras revisarlo. Lee lotes de 200 y confirma por recurso. Una interrupción permite continuar con la misma orden.
+
+La migración 0042 conserva una copia de las materias de resource_subjects y registra la última revisión. Los límites de la importación original siguen vigentes, incluido el máximo de 255 caracteres por materia. Se reconocen las denominaciones de la semilla por su id estable y las equivalencias de #448. Una categoría creada después no entra en el cruce automáticamente. Se respetan las selecciones existentes. Si hay más de tres equivalencias se deja la elección al equipo editorial. No se asignan familias profesionales.
+
+En Administración → Áreas de conocimiento → Revisar recursos importados se filtra por título o motivo. Guardar con motivo mantiene el recurso pendiente. Sin motivo se exige al menos un área. La ruta de escritura registra la cuenta de sesión y aplica la regla del sello cuando cambia la selección. Los pendientes se consultan en páginas de 20. No se ofrecen datos del revisor en la ficha pública.

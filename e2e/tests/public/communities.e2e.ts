@@ -219,12 +219,21 @@ test("el alias nuevo se conserva si falla el reenvío de una solicitud", async (
 	const renamed = { ...rejected, slug: "docentes-fp-2" };
 	let aliasCambiado = false;
 	let plazas = 1;
+	const patches: string[] = [];
+	// La ficha recargada no llega hasta que el test la libera: así el reintento
+	// ocurre con la recarga todavía pendiente, que es el caso del informe.
+	let liberarCarga = () => {};
+	const cargaDemorada = new Promise<void>((resolve) => {
+		liberarCarga = resolve;
+	});
+	let cargasDemoradas = 0;
+	let cargasResueltas = 0;
 	await page.route("**/api/auth/get-session", (route) =>
 		route.fulfill({
 			json: { user: { id: "bea", name: "Bea", role: "author" } },
 		}),
 	);
-	await page.route("**/api/v1/communities/docentes-fp**", (route) => {
+	await page.route("**/api/v1/communities/docentes-fp**", async (route) => {
 		const url = new URL(route.request().url());
 		const method = route.request().method();
 		if (url.pathname.endsWith("/docentes-fp") && method === "GET") {
@@ -233,13 +242,23 @@ test("el alias nuevo se conserva si falla el reenvío de una solicitud", async (
 				? route.fulfill({ status: 404, json: { message: "No encontrada" } })
 				: route.fulfill({ json: rejected });
 		}
-		if (url.pathname.endsWith("/docentes-fp") && method === "PATCH") {
+		if (method === "PATCH") {
+			patches.push(url.pathname);
+			if (url.pathname.endsWith("/docentes-fp") && aliasCambiado) {
+				return route.fulfill({
+					status: 404,
+					json: { error: "No encontrada" },
+				});
+			}
 			aliasCambiado = true;
 			return route.fulfill({
 				json: { id: renamed.id, slug: renamed.slug },
 			});
 		}
 		if (url.pathname.endsWith("/docentes-fp-2") && method === "GET") {
+			cargasDemoradas += 1;
+			await cargaDemorada;
+			cargasResueltas += 1;
 			return route.fulfill({ json: renamed });
 		}
 		if (url.pathname.endsWith("/docentes-fp-2/resubmit")) {
@@ -268,9 +287,17 @@ test("el alias nuevo se conserva si falla el reenvío de una solicitud", async (
 		.toBe("docentes-fp-2");
 	await expect(alias).toHaveValue("docentes-fp-2");
 
+	// La ficha del alias nuevo aún está cargando cuando se reintenta.
+	await expect.poll(() => cargasDemoradas).toBe(1);
 	// Al liberarse una plaza se puede reenviar desde el mismo formulario.
 	await page.getByRole("button", { name: "Guardar y reenviar" }).click();
 	await expect(page.getByText(/Solicitud corregida y reenviada/)).toBeVisible();
+	expect(patches).toEqual([
+		"/api/v1/communities/docentes-fp",
+		"/api/v1/communities/docentes-fp-2",
+	]);
+	liberarCarga();
+	await expect.poll(() => cargasResueltas).toBe(2);
 });
 
 test("quitar el último recurso de la página 2 vuelve a la última página válida", async ({

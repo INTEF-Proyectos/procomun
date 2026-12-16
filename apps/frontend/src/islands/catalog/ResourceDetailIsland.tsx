@@ -46,7 +46,6 @@ import {
 	CatalogValueList,
 	EducationalClassificationList,
 	SearchValue,
-	SearchValueList,
 } from "./EducationalClassificationList.tsx";
 import { EmbedModal } from "./EmbedModal.tsx";
 import "../../lib/paraglide-client.ts";
@@ -225,8 +224,9 @@ export function ResourceDetailContent({
 	onPreviewOpened?: () => void;
 }) {
 	const status = statusLabelOf(resource.editorialStatus);
-	// #448: igual que con las palabras clave, las áreas del catálogo mandan y
-	// las materias en texto libre de origen solo salen si no hay ninguna.
+	// #448: la ficha pública muestra solo las áreas del catálogo nuevo. Las
+	// materias de origen en texto libre se conservan para trazabilidad y
+	// curación, pero no se presentan como clasificación pública.
 	const knowledgeAreas = resource.knowledgeAreas ?? [];
 	const professionalFamilies = resource.professionalFamilies ?? [];
 	// ADR-0042: el catálogo manda; sin él se muestran las etiquetas de origen.
@@ -739,20 +739,6 @@ export function ResourceDetailContent({
 													values={knowledgeAreas}
 													href={knowledgeAreaHref}
 												/>
-											</p>
-										</div>
-									</div>
-								) : resource.subjects?.length ? (
-									<div className="meta-row">
-										<div className="meta-row-icon">
-											<span className="material-symbols-outlined">
-												architecture
-											</span>
-										</div>
-										<div>
-											<p className="meta-row-label">{m.detail_subjects()}</p>
-											<p className="meta-row-value">
-												<SearchValueList values={resource.subjects} />
 											</p>
 										</div>
 									</div>

@@ -20,10 +20,14 @@ export class CommunityError extends Error {
 }
 
 /**
- * Una cuenta cuenta como administradora mientras no esté dada de baja ni
- * bloqueada (`design.md` R-2 y Q-8, opción B confirmada en #493).
+ * Una cuenta cuenta como administradora mientras no esté dada de baja, ni
+ * desactivada, ni bloqueada en Better Auth (`banned`). El bloqueo y la
+ * desactivación son el mismo estado visto por dos capas: se comprueban los
+ * dos porque una cuenta antigua o creada por el alta administrativa de
+ * Better Auth puede tenerlos en desacuerdo (#715; `design.md` R-2 y Q-8,
+ * opción B confirmada en #493).
  */
-export const activeAccountSql = sql`${user.deletedAt} IS NULL AND ${user.isActive} = true`;
+export const activeAccountSql = sql`${user.deletedAt} IS NULL AND ${user.isActive} = true AND coalesce(${user.banned}, false) = false`;
 
 /** Evento de comunidad en `activity_events`, dentro de la misma transacción. */
 export async function recordCommunityEvent(
@@ -175,6 +179,10 @@ export async function addCommunityMember(
 	addedBy: string | null,
 ) {
 	await db.transaction(async (tx: DrizzleDB) => {
+		// Mismo orden que la baja y el bloqueo de cuentas (#716): el asesor
+		// siempre el primero, para que la comprobación de cuenta activa no
+		// quede obsoleta si el bloqueo se confirma a la vez.
+		await lockCommunityAdminGuard(tx);
 		const community = await lockCommunity(tx, communityId);
 		await assertActiveAccount(tx, userId);
 		const current = await getCommunityMembership(tx, communityId, userId);
@@ -226,6 +234,8 @@ export async function setCommunityMemberRole(
 	actorId: string,
 ) {
 	await db.transaction(async (tx: DrizzleDB) => {
+		// El asesor primero, igual que en el alta y en el bloqueo de cuentas.
+		await lockCommunityAdminGuard(tx);
 		const community = await lockCommunity(tx, communityId);
 		const current = await getCommunityMembership(tx, communityId, userId);
 		if (!current) throw new CommunityError("Miembro no encontrado", 404);

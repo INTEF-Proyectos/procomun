@@ -253,5 +253,186 @@ describe.skipIf(!baseUrl)(
 				reason: "identity_conflict",
 			});
 		}, 60_000);
+
+		test("una baja confirmada antes de escribir no crea la membresía ni la marca aplicada (#738)", async () => {
+			const uid = "80";
+			const account = `legacy-procomun:user:${uid}`;
+			const email = `${account.replace(/[^a-zA-Z0-9]/g, "")}@ejemplo.test`;
+			await newUser(account);
+			const community = mapped({
+				id: 902,
+				idElasticSearch: "EsSintetico902",
+				published: 1,
+				admins: { [uid]: email },
+			});
+
+			// Retén el bloqueo asesor: la importación ya ha cargado la cuenta
+			// activa y se queda esperando al empezar su transacción.
+			const holder = await holdLock(
+				(tx) =>
+					tx`SELECT pg_advisory_xact_lock(hashtext('procomun:community-admin-guard'))`,
+			);
+			const importing = importLegacyCommunity(db, community, {
+				dryRun: false,
+			}).catch((error: unknown) => error);
+			await waitForLockWaiter("%community-admin-guard%");
+
+			// La baja se confirma antes de que la importación adquiera el bloqueo.
+			await client`UPDATE "user" SET is_active = false WHERE id = ${account}`;
+			holder.release();
+			await holder.done;
+			const result = await importing;
+			expect(result).not.toBeInstanceOf(Error);
+			const imported = result as Awaited<
+				ReturnType<typeof importLegacyCommunity>
+			>;
+			const id = imported.communityId as string;
+			expect((await getCommunity(id))?.status).toBe("draft");
+			expect(await memberRows(id)).toEqual([]);
+			expect(imported.relations.admin.applied).toBe(0);
+			expect(imported.pending).toContainEqual(
+				expect.objectContaining({ kind: "admin", reason: "inactive_user" }),
+			);
+			const relations = await db
+				.select()
+				.from(schema.communityLegacyRelations)
+				.where(eq(schema.communityLegacyRelations.communityId, id));
+			expect(relations).toHaveLength(1);
+			expect(relations[0]).toMatchObject({
+				status: "pending",
+				reason: "inactive_user",
+			});
+		}, 60_000);
+
+		test("con dos administradores, la baja de uno no le da membresía y el otro mantiene la comunidad publicada (#738)", async () => {
+			const accountA = "legacy-procomun:user:81";
+			const accountB = "legacy-procomun:user:82";
+			const emailA = "legacy81@ejemplo.test";
+			const emailB = "legacy82@ejemplo.test";
+			await newUser(accountA);
+			await newUser(accountB);
+			const community = mapped({
+				id: 903,
+				idElasticSearch: "EsSintetico903",
+				published: 1,
+				admins: { "81": emailA, "82": emailB },
+			});
+
+			const holder = await holdLock(
+				(tx) =>
+					tx`SELECT pg_advisory_xact_lock(hashtext('procomun:community-admin-guard'))`,
+			);
+			const importing = importLegacyCommunity(db, community, {
+				dryRun: false,
+			}).catch((error: unknown) => error);
+			await waitForLockWaiter("%community-admin-guard%");
+			await client`UPDATE "user" SET is_active = false WHERE id = ${accountA}`;
+			holder.release();
+			await holder.done;
+			const result = await importing;
+			expect(result).not.toBeInstanceOf(Error);
+			const imported = result as Awaited<
+				ReturnType<typeof importLegacyCommunity>
+			>;
+			const id = imported.communityId as string;
+			expect((await getCommunity(id))?.status).toBe("published");
+			expect(await memberRows(id)).toEqual([
+				{ userId: accountB, role: "admin" },
+			]);
+			expect(imported.pending.map((item) => item.reason)).toContain(
+				"inactive_user",
+			);
+		}, 60_000);
+
+		test("una relación pendiente por baja se reintenta en una importación posterior (#738)", async () => {
+			const uid = "83";
+			const account = `legacy-procomun:user:${uid}`;
+			const email = `${account.replace(/[^a-zA-Z0-9]/g, "")}@ejemplo.test`;
+			await newUser(account);
+			const community = mapped({
+				id: 904,
+				idElasticSearch: "EsSintetico904",
+				published: 1,
+				admins: { [uid]: email },
+			});
+
+			const holder = await holdLock(
+				(tx) =>
+					tx`SELECT pg_advisory_xact_lock(hashtext('procomun:community-admin-guard'))`,
+			);
+			const first = importLegacyCommunity(db, community, {
+				dryRun: false,
+			}).catch((error: unknown) => error);
+			await waitForLockWaiter("%community-admin-guard%");
+			await client`UPDATE "user" SET is_active = false WHERE id = ${account}`;
+			holder.release();
+			await holder.done;
+			const firstResult = await first;
+			expect(firstResult).not.toBeInstanceOf(Error);
+			const id = (firstResult as { communityId: string | null })
+				.communityId as string;
+
+			// Otra pasada con la cuenta todavía inactiva no duplica ni aplica.
+			const second = await importLegacyCommunity(db, community, {
+				dryRun: false,
+			});
+			expect(second.pending.map((item) => item.reason)).toContain(
+				"inactive_user",
+			);
+			expect(await memberRows(id)).toEqual([]);
+
+			// Reactivada la cuenta, la relación pendiente se aplica.
+			await client`UPDATE "user" SET is_active = true WHERE id = ${account}`;
+			const third = await importLegacyCommunity(db, community, {
+				dryRun: false,
+			});
+			expect(third.relations.admin).toMatchObject({ applied: 1, pending: 0 });
+			expect(await memberRows(id)).toEqual([
+				{ userId: account, role: "admin" },
+			]);
+			expect((await getCommunity(id))?.status).toBe("draft");
+		}, 60_000);
+
+		test("dos importaciones simultáneas de la misma comunidad no chocan (#738)", async () => {
+			const uid = "84";
+			const account = `legacy-procomun:user:${uid}`;
+			const email = `${account.replace(/[^a-zA-Z0-9]/g, "")}@ejemplo.test`;
+			await newUser(account);
+			const community = mapped({
+				id: 905,
+				idElasticSearch: "EsSintetico905",
+				published: 1,
+				admins: { [uid]: email },
+			});
+
+			const [first, second] = await Promise.all([
+				importLegacyCommunity(db, community, { dryRun: false }),
+				importLegacyCommunity(db, community, { dryRun: false }),
+			]);
+			expect([first.outcome, second.outcome].sort()).toEqual([
+				"created",
+				"unchanged",
+			]);
+
+			const rows = await db
+				.select()
+				.from(schema.communities)
+				.where(eq(schema.communities.externalId, community.externalId));
+			expect(rows).toHaveLength(1);
+			expect(await memberRows(rows[0]?.id as string)).toEqual([
+				{ userId: account, role: "admin" },
+			]);
+			const relations = await db
+				.select()
+				.from(schema.communityLegacyRelations)
+				.where(
+					eq(
+						schema.communityLegacyRelations.communityId,
+						rows[0]?.id as string,
+					),
+				);
+			expect(relations).toHaveLength(1);
+			expect(relations[0]).toMatchObject({ status: "applied" });
+		}, 60_000);
 	},
 );

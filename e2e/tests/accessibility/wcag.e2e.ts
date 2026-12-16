@@ -55,6 +55,41 @@ test.describe("Accessibility - Public pages", () => {
 		await expectNoCriticalA11yViolations(page);
 	});
 
+	test("home news placeholder has enough contrast without icon fonts", async ({
+		page,
+	}) => {
+		await page.route("https://fonts.googleapis.com/**", (route) =>
+			route.abort(),
+		);
+		await page.route(/\/api\/v1\/resources\?limit=20$/, (route) =>
+			route.fulfill({
+				json: {
+					data: [
+						{
+							id: "news-without-thumbnail",
+							slug: "noticia-sin-miniatura",
+							title: "Recurso sin miniatura",
+							thumbnailUrl: null,
+							resourceType: null,
+							createdAt: "2026-01-01T00:00:00.000Z",
+						},
+					],
+					total: 1,
+				},
+			}),
+		);
+
+		await gotoSettled(page, "/");
+		await expect(page.locator(".home-news-placeholder")).toBeVisible();
+		await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+		const results = await new AxeBuilder({ page: page as unknown as AxePage })
+			.include(".home-news-placeholder")
+			.withRules(["color-contrast"])
+			.analyze();
+		expect(results.violations).toEqual([]);
+	});
+
 	test("explore page has no critical accessibility violations", async ({
 		page,
 	}) => {

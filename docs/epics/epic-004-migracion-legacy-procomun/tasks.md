@@ -208,6 +208,13 @@ Los JSON/`.elpx` de `ode-export/` contienen datos personales reales (nombres y e
 - [x] README, diseño y ADR-0029 con la garantía: el informe general no lleva datos personales; el restringido sí y hay que borrarlo al terminar.
 - [ ] Decidir dónde se guarda el informe restringido en la migración real, quién accede y cuándo se borra (#543).
 
+## Política del informe restringido en la migración real — 2026-12-14 (issue #543)
+
+- [x] Ubicación confirmada: servidor de migración, carpeta de quien ejecuta la migración y fuera del directorio de informes generales.
+- [ ] Acceso: aclarar si «cualquier persona con acceso al servidor» significa operadores de migración explícitamente autorizados. El fichero es `0600`: el acceso al servidor no da acceso al informe.
+- [ ] Retención: el borrado manual sin plazo máximo no está validado legalmente; falta el tope que confirme protección de datos (propuesta: 30 días tras la migración definitiva).
+- [x] README, ADR-0029 y diseño de la épica con la ubicación confirmada y las dos preguntas abiertas.
+
 ## Artículos sin autor e informe restringido — 2026-11-16 (issues #446 y #543)
 
 - [x] `skipped_without_author` sin `email` en el informe general; el correo va a la lista restringida con `list: "skipped_without_author"`.
@@ -281,3 +288,10 @@ Los JSON/`.elpx` de `ode-export/` contienen datos personales reales (nombres y e
 - [x] El mapper lee `visits` de los ODE y de los artículos; un valor no válido se ignora con aviso.
 - [x] Al reimportar, las visitas de origen se actualizan sin tocar las contadas en la plataforma nueva ni la fecha de edición.
 - [x] El informe cuenta los recursos cuyas visitas de origen cambian (`legacyViewsUpdated`).
+
+## 2026-12-11 · Áreas del fondo importado (#448, fase 3)
+
+- [x] Conservar las materias, aplicar equivalencias y emitir el informe.
+- [x] Separar los recursos sin datos y los ambiguos. Registrar cuenta, fecha y selección de la última revisión.
+- [x] Ofrecer a curator y administración una cola filtrable y paginada en Áreas de conocimiento.
+- [ ] Revisar el informe en el entorno de migración antes de aplicar la clasificación al fondo real.
