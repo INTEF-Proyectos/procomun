@@ -6260,3 +6260,17 @@ tasks:
     status: In Progress
     related: ["ADR-0056"]
     notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
+  T-2026-12-16-14172134:
+    date: 2026-12-16
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Revisión PR #728: selector de idioma y guardado en la cuenta (#570)"
+    status: In Progress
+    related: ["#570", "#728", "#727"]
+    notes: >
+      Los dos puntos de la revisión de jacoboAlcantara. El selector encadena
+      los guardados y solo envía la última elección, así una respuesta vieja
+      no pisa a la nueva ni se pierde tras navegar. updateLanguage comprueba
+      res.ok: un 5xx o un fallo de red se muestran con aviso y reintento en
+      lugar de cambiar la interfaz en silencio. Regresiones en Chromium con
+      la API simulada. Migraciones: la 0044 debe quedar detrás de la 0043 de
+      la #727 al mezclar. Pendiente de revisión.
