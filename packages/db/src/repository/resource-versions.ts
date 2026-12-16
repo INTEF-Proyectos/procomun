@@ -112,11 +112,14 @@ async function buildResourceSnapshot(
 }
 
 async function lockResource(tx: DrizzleDB, resourceId: string) {
+	// NO KEY UPDATE: serializa con la edición de etiquetas y con otra
+	// restauración (mismo orden recurso → etiquetas, #709) sin chocar con el
+	// KEY SHARE de las claves foráneas que inserta una fusión de etiquetas.
 	const rows = await tx
 		.select({ id: resources.id })
 		.from(resources)
 		.where(and(eq(resources.id, resourceId), isNull(resources.deletedAt)))
-		.for("update");
+		.for("no key update");
 	if (!rows[0]) throw new Error("Recurso no encontrado");
 }
 

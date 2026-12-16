@@ -1,4 +1,5 @@
 import { summarizeDbStepError } from "@procomun/db/db-errors";
+import { touchUserLastLogin } from "@procomun/db/repository";
 import * as pgSchema from "@procomun/db/schema";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -15,6 +16,12 @@ import {
 	resolveEmailVerificationConfig,
 	resolvePasswordResetConfig,
 } from "../email/transport.ts";
+import {
+	DEFAULT_ACCOUNT_LANGUAGE,
+	initialUserLanguage,
+	normalizeLanguage,
+	OIDC_LANGUAGE_COOKIE,
+} from "./account-language.ts";
 import { AUTH_DEFAULT_COOKIE_ATTRIBUTES } from "./cookie-config.ts";
 import {
 	type LegacyPasswordAdapter,
@@ -79,8 +86,31 @@ export function createAuth(env: NodeJS.ProcessEnv = process.env) {
 								(user as { role?: unknown }).role,
 								ctx?.path,
 							),
+							// #570: idioma de los correos. En el acceso OIDC manda
+							// el de la interfaz (cookie temporal), no el perfil del
+							// proveedor.
+							language: initialUserLanguage({
+								path: ctx?.path,
+								requested: (user as { language?: unknown }).language,
+								oidcHint: ctx?.getCookie(OIDC_LANGUAGE_COOKIE),
+							}),
 						},
 					}),
+				},
+				update: {
+					// #570: el selector de idioma con sesión iniciada guarda el
+					// idioma en la cuenta; nunca un valor fuera de los cinco.
+					before: async (data) => {
+						if (!("language" in data)) return;
+						return {
+							data: {
+								...data,
+								language: normalizeLanguage(
+									(data as { language?: unknown }).language,
+								),
+							},
+						};
+					},
 				},
 			},
 			session: {
@@ -108,11 +138,37 @@ export function createAuth(env: NodeJS.ProcessEnv = process.env) {
 							description: "Inicio de sesión exitoso",
 							metadata: { sessionId: session.id },
 						});
+						// #717: el último acceso autenticado vive en su propio campo
+						// (`user.last_login_at`), que alimenta los informes de usuarios y el
+						// mantenimiento de cuentas inactivas (#664). Si falla, el inicio de
+						// sesión ya es válido y no se impide.
+						try {
+							await touchUserLastLogin(getDb().db, session.userId);
+						} catch {
+							// Se reintentará en el siguiente acceso.
+						}
 					},
 				},
 			},
 		},
 		hooks: {
+			before: createAuthMiddleware(async (ctx) => {
+				// #570: el acceso institucional crea la cuenta en el callback, donde
+				// ya no se sabe en qué idioma estaba la interfaz. Se deja en una
+				// cookie temporal (mismo origen, 10 minutos) que lee el alta.
+				if (ctx.path !== "/sign-in/social") return;
+				const body = ctx.body as
+					| { provider?: unknown; language?: unknown }
+					| undefined;
+				if (body?.provider !== "oidc") return;
+				ctx.setCookie(OIDC_LANGUAGE_COOKIE, normalizeLanguage(body.language), {
+					maxAge: 600,
+					path: "/",
+					httpOnly: true,
+					sameSite: "lax",
+					secure: ctx.context.baseURL.startsWith("https://"),
+				});
+			}),
 			after: createAuthMiddleware(async (ctx) => {
 				// Usuarios importados del Procomún anterior (issue #456): tras entrar
 				// con la contraseña de siempre, su hash antiguo pasa al formato nuevo.
@@ -180,6 +236,16 @@ export function createAuth(env: NodeJS.ProcessEnv = process.env) {
 		// Cambiarlo no desvincula lo importado: #508 fija created_by y nunca
 		// pisa un creador real (ver la adenda de ADR-0007).
 		user: {
+			// #570: idioma de los correos, editable por el usuario desde el
+			// selector de la interfaz (`/update-user`) y en el alta.
+			additionalFields: {
+				language: {
+					type: "string",
+					required: false,
+					defaultValue: DEFAULT_ACCOUNT_LANGUAGE,
+					input: true,
+				},
+			},
 			changeEmail: buildChangeEmailOptions(env),
 		},
 		session: {
