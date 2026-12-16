@@ -30,7 +30,7 @@ import {
 	lockCommunityAdminGuard,
 	recordCommunityEvent,
 } from "./community-members.ts";
-import { assertCatalogKeywordIds } from "./keyword-catalog.ts";
+import { lockAndAssertCatalogKeywordIds } from "./keyword-catalog.ts";
 import { assertResourceKnowledgeAreaIds } from "./knowledge-areas.ts";
 import {
 	buildSearchTerm,
@@ -206,7 +206,7 @@ async function writeCommunityMetadata(
 	if (keywordIds === undefined && knowledgeAreaIds === undefined) return;
 	const current = await communityMetadata(tx, id);
 	if (keywordIds !== undefined) {
-		const ids = await assertCatalogKeywordIds(
+		const ids = await lockAndAssertCatalogKeywordIds(
 			tx,
 			keywordIds,
 			current.tags.map(({ id }) => id),

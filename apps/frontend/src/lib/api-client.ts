@@ -253,6 +253,25 @@ export interface KeywordSuggestion extends CatalogKeyword {
 	match: "label" | "alias" | "tag";
 }
 
+/** Palabra clave en la pantalla de gestión del catálogo (#721). */
+export interface AdminCatalogKeyword {
+	id: string;
+	slug: string;
+	label: string;
+	aliases: string[];
+	retired: boolean;
+	resources: number;
+	collections: number;
+	communities: number;
+	synonyms: number;
+}
+
+export interface CatalogKeywordUpdate {
+	label?: string;
+	aliases?: string[];
+	retired?: boolean;
+}
+
 /** Área de conocimiento del catálogo (#448, ADR-0045). */
 export interface KnowledgeAreaRecord {
 	id: string;
@@ -468,6 +487,16 @@ export interface BadgeConfig {
 	destacadoMinFavorites: number;
 }
 
+export type AnnouncementVariant = "info" | "warning" | "maintenance";
+
+/** Aviso configurable de la portada (#720). */
+export interface AnnouncementConfig {
+	enabled: boolean;
+	title: string;
+	message: string;
+	variant: AnnouncementVariant;
+}
+
 export interface SignInResult {
 	ok: boolean;
 	error?: string;
@@ -541,6 +570,18 @@ export interface ApiClient {
 		error?: string;
 		keyword?: CatalogKeyword;
 	}>;
+	// Gestión del catálogo en el panel (#721). Modificar, fusionar, retirar y
+	// borrar es solo de administración; la API lo comprueba.
+	listAdminCatalogKeywords(): Promise<AdminCatalogKeyword[]>;
+	updateAdminCatalogKeyword(
+		id: string,
+		input: CatalogKeywordUpdate,
+	): Promise<AdminCatalogKeyword>;
+	mergeAdminCatalogKeywords(
+		sourceId: string,
+		targetId: string,
+	): Promise<{ target: AdminCatalogKeyword; reassigned: number }>;
+	deleteAdminCatalogKeyword(id: string): Promise<void>;
 	/** Ficha pública de quien publica (#458); null si no existe. */
 	getPublicAuthor(
 		id: string,
@@ -887,6 +928,7 @@ export interface ApiClient {
 
 	// Badges / Settings
 	getBadgeConfig(): Promise<BadgeConfig>;
+	getAnnouncement(): Promise<AnnouncementConfig>;
 	getSettings(): Promise<Record<string, string>>;
 	updateSettings(
 		settings: Record<string, string>,
