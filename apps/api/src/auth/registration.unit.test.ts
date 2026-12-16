@@ -49,6 +49,15 @@ async function storedRole(email: string) {
 	return (await repo.getUserByEmail(getDb().db, email))?.role ?? null;
 }
 
+/** Estado de bloqueo tal cual queda en la tabla, incluido `banned`. */
+async function storedAccountState(email: string) {
+	const [row] = await getDb()
+		.db.select({ isActive: user.isActive, banned: user.banned })
+		.from(user)
+		.where(eq(user.email, email));
+	return { isActive: row?.isActive, banned: row?.banned };
+}
+
 async function storedLanguage(email: string) {
 	const rows = await getDb()
 		.db.select({ language: user.language })
@@ -261,6 +270,52 @@ describe("altas de administración: no son registro (#515)", () => {
 		expect(await storedRole(email)).toBe("curator");
 	});
 
+	test("el alta del plugin admin no guarda una cuenta bloqueada como activa (#715)", async () => {
+		const email = newEmail("alta-admin-bloqueada");
+		await auth.api.createUser({
+			body: {
+				email,
+				password,
+				name: "Bloqueada",
+				data: { banned: true },
+			},
+		});
+
+		expect(await storedAccountState(email)).toEqual({
+			isActive: false,
+			banned: true,
+		});
+	});
+
+	test("el alta del plugin admin no guarda una cuenta inactiva sin bloquear (#715)", async () => {
+		const email = newEmail("alta-admin-inactiva");
+		await auth.api.createUser({
+			body: {
+				email,
+				password,
+				name: "Inactiva",
+				data: { isActive: false },
+			},
+		});
+
+		expect(await storedAccountState(email)).toEqual({
+			isActive: false,
+			banned: true,
+		});
+	});
+
+	test("el alta del plugin admin sin bloqueo queda activa y sin banear", async () => {
+		const email = newEmail("alta-admin-normal");
+		await auth.api.createUser({
+			body: { email, password, name: "Normal" },
+		});
+
+		expect(await storedAccountState(email)).toEqual({
+			isActive: true,
+			banned: false,
+		});
+	});
+
 	function backofficeApp() {
 		const app = new Hono<AuthEnv>();
 		app.use("*", async (c, next) => {
@@ -281,6 +336,11 @@ describe("altas de administración: no son registro (#515)", () => {
 
 		expect(res.status).toBe(201);
 		expect(await storedRole(email)).toBe("author");
+		// El alta habitual del panel deja la cuenta activa y sin bloquear (#715).
+		expect(await storedAccountState(email)).toEqual({
+			isActive: true,
+			banned: false,
+		});
 	});
 
 	test("el backoffice guarda el rol que elige el admin", async () => {
