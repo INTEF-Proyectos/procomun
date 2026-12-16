@@ -2,6 +2,7 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { account, lowerEmail, session, user } from "../schema/auth.ts";
 import { userProfile } from "../schema/user-profile.ts";
 import type { ProfileUpdate } from "../user-profile.ts";
+import { type AccountRemovalInput, recordAccountRemoval } from "./analytics.ts";
 import {
 	draftCommunitiesWithoutActiveAdmin,
 	lockCommunityAdminGuard,
@@ -99,6 +100,19 @@ export async function getUserByEmail(db: DrizzleDB, email: string) {
 		.limit(1);
 
 	return rows[0] ?? null;
+}
+
+/**
+ * Idioma de los correos de la cuenta con ese correo (#570), o null si no hay
+ * cuenta. Sin traer el perfil: solo se usa para saludar en su idioma.
+ */
+export async function getUserLanguageByEmail(db: DrizzleDB, email: string) {
+	const rows = await db
+		.select({ language: user.language })
+		.from(user)
+		.where(eq(lowerEmail(user.email), email.trim().toLowerCase()))
+		.limit(1);
+	return rows[0]?.language ?? null;
 }
 
 export async function ensureUser(
@@ -267,14 +281,16 @@ export async function softDeleteUser(
 	db: DrizzleDB,
 	id: string,
 	actorId: string = id,
+	removal: AccountRemovalInput = {},
 ) {
-	const now = new Date();
+	const now = removal.requestedAt ?? new Date();
 	await db.transaction(async (tx: DrizzleDB) => {
 		await lockCommunityAdminGuard(tx);
-		await tx
+		const updated = await tx
 			.update(user)
 			.set({ deletedAt: now, isActive: false, banned: true, updatedAt: now })
-			.where(eq(user.id, id));
+			.where(and(eq(user.id, id), isNull(user.deletedAt)))
+			.returning({ id: user.id });
 
 		// Revoca las sesiones activas para que la baja surta efecto de inmediato.
 		// (Better Auth solo aplica `banned` en nuevos inicios de sesión; el
@@ -283,5 +299,11 @@ export async function softDeleteUser(
 		// con deleteUserSessions.)
 		await tx.delete(session).where(eq(session.userId, id));
 		await draftCommunitiesWithoutActiveAdmin(tx, id, actorId);
+
+		// #717: registro de bajas de ADR-0051, sin nombre ni correo. Solo la
+		// primera baja deja constancia: repetirla no duplica el registro.
+		if (updated[0]) {
+			await recordAccountRemoval(tx, id, { ...removal, requestedAt: now });
+		}
 	});
 }

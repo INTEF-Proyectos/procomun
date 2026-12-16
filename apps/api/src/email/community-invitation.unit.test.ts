@@ -13,6 +13,20 @@ describe("correo de invitación a una comunidad (#493, F3)", () => {
 				FRONTEND_URL: "https://procomun.example/",
 			}),
 		).toBe("https://procomun.example/comunidades/invitacion#token=abc_DEF-123");
+		// #570: el enlace de la invitación va en el idioma del destinatario y
+		// conserva la ruta base del despliegue.
+		expect(
+			communityInvitationLink(
+				"abc_DEF-123",
+				{ FRONTEND_URL: "https://procomun.example/preview/" },
+				"en",
+			),
+		).toBe(
+			"https://procomun.example/preview/en/comunidades/invitacion#token=abc_DEF-123",
+		);
+		expect(
+			communityInvitationLink("t", { FRONTEND_URL: "https://x.test" }, "gl"),
+		).toBe("https://x.test/gl/comunidades/invitacion#token=t");
 		expect(communityInvitationLink("t", {})).toBe(
 			"http://localhost:5173/comunidades/invitacion#token=t",
 		);
@@ -58,5 +72,25 @@ describe("correo de invitación a una comunidad (#493, F3)", () => {
 		await Promise.resolve();
 		expect(sent).toHaveLength(1);
 		expect(sent[0]?.text).toContain("#token=t");
+	});
+
+	// #570: si el destinatario ya tiene cuenta, la invitación va en su idioma.
+	test("usa el idioma de la cuenta del destinatario y cae al español", () => {
+		const params = {
+			email: "ana@ejemplo.test",
+			communityTitle: "Docentes de Física",
+			url: "https://procomun.example/comunidades/invitacion#token=secreto",
+			expiresAt: new Date("2026-12-23T10:00:00Z"),
+		};
+		const english = buildCommunityInvitationEmail({
+			...params,
+			language: "en",
+		});
+		expect(english.subject).toContain("You've been invited");
+		expect(english.text).toContain("valid until");
+
+		expect(
+			buildCommunityInvitationEmail({ ...params, language: "fr" }).subject,
+		).toContain("Te han invitado");
 	});
 });
