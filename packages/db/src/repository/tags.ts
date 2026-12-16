@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { collectionKeywords } from "../schema/collections.ts";
+import { communityTags } from "../schema/communities.ts";
 import { resources } from "../schema/resources.ts";
-import { resourceTags, tags } from "../schema/tags.ts";
+import { resourceTags, tagAliases, tags } from "../schema/tags.ts";
 import {
 	findSimilarTags,
 	normalizeTagLabel,
@@ -56,6 +57,20 @@ export class TagMergeError extends Error {
 		this.name = "TagMergeError";
 	}
 }
+
+/**
+ * Señal interna: al revalidar los sinónimos de una fusión tras los bloqueos
+ * aparece un id menor que el mayor retenido; pedirlo rompería el orden
+ * ascendente global, así que se deshace la transacción y se reintenta.
+ */
+class TagMergeRetryError extends Error {
+	constructor() {
+		super("Tag locks changed while waiting");
+		this.name = "TagMergeRetryError";
+	}
+}
+
+const TAG_MERGE_MAX_ATTEMPTS = 3;
 
 export async function allocateUniqueSlug(
 	db: DrizzleDB,
@@ -624,7 +639,53 @@ export async function mergeTags(
 	sourceId: string,
 	targetId: string,
 ): Promise<{ target: TagRecord; reassigned: number }> {
-	return db.transaction((tx) => mergeTagAssignments(tx, sourceId, targetId));
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await db.transaction((tx) =>
+				mergeTagAssignments(tx, sourceId, targetId),
+			);
+		} catch (error) {
+			if (
+				error instanceof TagMergeRetryError &&
+				attempt < TAG_MERGE_MAX_ATTEMPTS
+			) {
+				continue;
+			}
+			throw error;
+		}
+	}
+}
+
+/** Bloquea origen, destino y sinónimos antes de leer o modificar enlaces. */
+async function lockTagAndSynonymsInOrder(
+	db: DrizzleDB,
+	sourceId: string,
+	targetId?: string,
+): Promise<void> {
+	const involved = new Set<string>([sourceId]);
+	if (targetId !== undefined) involved.add(targetId);
+	const synonymsOfSource = async () =>
+		(
+			await db
+				.select({ id: tags.id })
+				.from(tags)
+				.where(eq(tags.canonicalTagId, sourceId))
+		).map((row) => row.id);
+	// Primera lectura sin bloqueo solo para reunir el conjunto inicial; se
+	// revalida después de bloquear.
+	for (const id of await synonymsOfSource()) involved.add(id);
+	for (;;) {
+		await lockTagsInIdOrder(db, involved);
+		const pending = (await synonymsOfSource()).filter(
+			(id) => !involved.has(id),
+		);
+		if (pending.length === 0) break;
+		const maxLocked = [...involved].sort().at(-1);
+		if (maxLocked && pending.some((id) => id < maxLocked)) {
+			throw new TagMergeRetryError();
+		}
+		for (const id of pending) involved.add(id);
+	}
 }
 
 async function mergeTagAssignments(
@@ -635,12 +696,9 @@ async function mergeTagAssignments(
 	if (sourceId === targetId) {
 		throw new TagMergeError("Cannot merge a tag into itself");
 	}
-	// Origen y destino se bloquean juntos y en orden de id antes de modificar
-	// nada (#711): la edición de un recurso toma sus etiquetas en ese mismo
-	// orden, así que ya no puede darse el ciclo «edición espera origen, fusión
-	// espera destino» que abortaba el guardado con 40P01. Al leerlas después
-	// del bloqueo, las validaciones ven la fila ya confirmada.
-	await lockTagsInIdOrder(db, [sourceId, targetId]);
+	await lockTagAndSynonymsInOrder(db, sourceId, targetId);
+	// Lecturas después de los bloqueos: ven lo ya confirmado y no cambian
+	// mientras la transacción los retiene.
 	const source = await getTagById(db, sourceId);
 	const target = await getTagById(db, targetId);
 	if (!source) throw new TagNotFoundError(sourceId);
@@ -707,6 +765,45 @@ async function mergeTagAssignments(
 			.where(eq(collectionKeywords.tagId, sourceId));
 	}
 
+	// Las comunidades también enlazan palabras clave del catálogo (#493).
+	const communityLinks = await db
+		.select({ communityId: communityTags.communityId })
+		.from(communityTags)
+		.where(eq(communityTags.tagId, sourceId));
+	if (communityLinks.length > 0) {
+		await db
+			.insert(communityTags)
+			.values(
+				communityLinks.map(({ communityId }) => ({
+					communityId,
+					tagId: targetId,
+				})),
+			)
+			.onConflictDoNothing();
+		await db.delete(communityTags).where(eq(communityTags.tagId, sourceId));
+	}
+
+	// Los alias de búsqueda siguen al término canónico: si se quedaran en el
+	// sinónimo, dejarían de encontrar nada al ocultarse su fila (ADR-0042).
+	const aliases = await db
+		.select({ alias: tagAliases.alias, normalized: tagAliases.normalized })
+		.from(tagAliases)
+		.where(eq(tagAliases.tagId, sourceId));
+	if (aliases.length > 0) {
+		await db
+			.insert(tagAliases)
+			.values(
+				aliases.map(({ alias, normalized }) => ({
+					id: `${targetId}:${normalized}`,
+					tagId: targetId,
+					alias,
+					normalized,
+				})),
+			)
+			.onConflictDoNothing();
+		await db.delete(tagAliases).where(eq(tagAliases.tagId, sourceId));
+	}
+
 	await db
 		.update(tags)
 		.set({
@@ -716,17 +813,7 @@ async function mergeTagAssignments(
 		})
 		.where(eq(tags.id, sourceId));
 
-	// Point other synonyms of source to target. Se bloquean antes en orden de
-	// id: el UPDATE los tocaría en el orden del plan y podría invertirlo
-	// respecto a una edición concurrente (#711).
-	const synonymRows = await db
-		.select({ id: tags.id })
-		.from(tags)
-		.where(eq(tags.canonicalTagId, sourceId));
-	await lockTagsInIdOrder(
-		db,
-		synonymRows.map((row) => row.id),
-	);
+	// Los sinónimos del origen ya están bloqueados.
 	await db
 		.update(tags)
 		.set({ canonicalTagId: targetId, updatedAt: now })
@@ -743,32 +830,36 @@ export async function deleteTag(
 	id: string,
 	opts: { reassignToId?: string } = {},
 ): Promise<void> {
-	await db.transaction(async (tx) => {
-		if (!opts.reassignToId && !(await getTagById(tx, id))) {
-			throw new TagNotFoundError(id);
-		}
-		// Una sola pasada ascendente con todas las filas implicadas: la etiqueta,
-		// el destino de la reasignación y sus sinónimos (#711).
-		const synonyms = await tx
-			.select({ id: tags.id })
-			.from(tags)
-			.where(eq(tags.canonicalTagId, id));
-		await lockTagsInIdOrder(tx, [
-			id,
-			...(opts.reassignToId ? [opts.reassignToId] : []),
-			...synonyms.map((row) => row.id),
-		]);
-		if (opts.reassignToId) {
-			await mergeTagAssignments(tx, id, opts.reassignToId);
-		}
+	for (let attempt = 1; ; attempt++) {
+		try {
+			await db.transaction(async (tx) => {
+				if (opts.reassignToId) {
+					await mergeTagAssignments(tx, id, opts.reassignToId);
+				} else {
+					await lockTagAndSynonymsInOrder(tx, id);
+					if (!(await getTagById(tx, id))) {
+						throw new TagNotFoundError(id);
+					}
+				}
 
-		await tx.delete(resourceTags).where(eq(resourceTags.tagId, id));
-		await tx
-			.update(tags)
-			.set({ canonicalTagId: null })
-			.where(eq(tags.canonicalTagId, id));
-		await tx.delete(tags).where(eq(tags.id, id));
-	});
+				await tx.delete(resourceTags).where(eq(resourceTags.tagId, id));
+				await tx
+					.update(tags)
+					.set({ canonicalTagId: null })
+					.where(eq(tags.canonicalTagId, id));
+				await tx.delete(tags).where(eq(tags.id, id));
+			});
+			return;
+		} catch (error) {
+			if (
+				error instanceof TagMergeRetryError &&
+				attempt < TAG_MERGE_MAX_ATTEMPTS
+			) {
+				continue;
+			}
+			throw error;
+		}
+	}
 }
 
 export async function listSimilarTagsFor(

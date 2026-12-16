@@ -12,6 +12,7 @@ import {
 import { createResource } from "./resources.ts";
 import type { DrizzleDB } from "./shared.ts";
 import {
+	deleteTag,
 	ensureTag,
 	listResourceTags,
 	mergeTags,
@@ -486,4 +487,57 @@ test.skipIf(!url)(
 		});
 	},
 	60000,
+);
+
+test.skipIf(!url)(
+	"fusionar y borrar una etiqueta con un sinónimo anterior no se interbloquea (#756)",
+	async () => {
+		await withDatabase(async (db, client, databaseUrl) => {
+			const first = await ensureTag(db, "etiqueta alfa");
+			const second = await ensureTag(db, "etiqueta beta");
+			const third = await ensureTag(db, "etiqueta gamma");
+			const ordered: [typeof first, typeof second, typeof third] = [
+				first,
+				second,
+				third,
+			];
+			ordered.sort((a, b) => a.id.localeCompare(b.id));
+			const [synonym, source, target] = ordered;
+			await mergeTags(db, synonym.id, source.id);
+			const { id: resourceId } = await newResource(db, "Recurso etiquetado");
+			await setResourceTagsByLabels(db, resourceId, [source.label]);
+
+			const key = 711991;
+			const gate = postgres(databaseUrl, { max: 1 });
+			let merge: ReturnType<typeof mergeTags> | undefined;
+			let deletion: ReturnType<typeof deleteTag> | undefined;
+			try {
+				await gate.unsafe(`SELECT pg_advisory_lock(${key})`);
+				await pauseMergeAfterSourceUpdate(client, source.id, key);
+				merge = mergeTags(db, source.id, target.id);
+				void merge.catch(() => {});
+				await waitForLock(db, "wait_event = 'advisory'");
+				deletion = deleteTag(db, source.id);
+				void deletion.catch(() => {});
+				await waitForBlockedTagLock(db);
+			} finally {
+				await gate.end();
+				await Promise.all([merge, deletion]);
+			}
+
+			const linked = await listResourceTags(db, resourceId);
+			expect(linked.map(({ id }) => id)).toEqual([target.id]);
+			const [remainingSynonym] = await db
+				.select({ canonicalTagId: schema.tags.canonicalTagId })
+				.from(schema.tags)
+				.where(eq(schema.tags.id, synonym.id));
+			expect(remainingSynonym?.canonicalTagId).toBe(target.id);
+			const [deleted] = await db
+				.select({ id: schema.tags.id })
+				.from(schema.tags)
+				.where(eq(schema.tags.id, source.id));
+			expect(deleted).toBeUndefined();
+		});
+	},
+	60_000,
 );

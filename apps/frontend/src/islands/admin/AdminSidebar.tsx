@@ -42,6 +42,12 @@ const NAV_ITEMS: NavItem[] = [
 		minRole: ROLE_LEVELS.curator,
 	},
 	{
+		id: "keywords",
+		label: "Palabras clave",
+		icon: "key",
+		minRole: ROLE_LEVELS.curator,
+	},
+	{
 		id: "tags",
 		label: "Etiquetas",
 		icon: "sell",
