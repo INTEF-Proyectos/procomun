@@ -367,6 +367,75 @@ export interface ReportRecord {
 	resolvedAt?: string | null;
 }
 
+/** Informes de administración (#717). */
+export interface ResourceReportRow {
+	id: string;
+	slug: string;
+	title: string;
+	license: string;
+	resourceType: string;
+	editorialStatus: string;
+	createdAt: string;
+	viewCount: number;
+	lastViewedAt: string | null;
+	visitsInRange: number | null;
+}
+
+export interface UserRegistrationReportRow {
+	id: string;
+	name: string | null;
+	role: string;
+	createdAt: string;
+	lastLoginAt: string | null;
+}
+
+export interface UserLastAccessReportRow {
+	id: string;
+	name: string | null;
+	role: string;
+	lastLoginAt: string;
+}
+
+export interface MostActiveUserReportRow {
+	id: string;
+	name: string | null;
+	role: string;
+	activityCount: number;
+	lastActivityAt: string;
+}
+
+export interface AccountRemovalReportRow {
+	id: string;
+	userId: string;
+	requestedAt: string;
+	purgedAt: string | null;
+	origin: string;
+	caseReference: string | null;
+	resourcesChoice: string | null;
+	attributionWithdrawalRequested: boolean;
+}
+
+export type AnalyticsReportKind =
+	| "resources"
+	| "registrations"
+	| "last-access"
+	| "most-active"
+	| "removals";
+
+export interface AnalyticsFilters {
+	from?: string;
+	to?: string;
+	limit?: number;
+	offset?: number;
+}
+
+export interface ResourceReportFilters extends AnalyticsFilters {
+	license?: string;
+	tag?: string;
+	collectionId?: string;
+	resourceType?: string;
+}
+
 export interface MediaItemRecord {
 	id: string;
 	resourceId: string;
@@ -925,6 +994,27 @@ export interface ApiClient {
 		id: string,
 		data: { status?: string; resolution?: string; actionTaken?: string },
 	): Promise<ReportRecord>;
+
+	// Admin analytics reports (#717)
+	listResourceReport(
+		opts?: ResourceReportFilters,
+	): Promise<PaginatedResult<ResourceReportRow>>;
+	listUserRegistrationsReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<UserRegistrationReportRow>>;
+	listUserLastAccessReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<UserLastAccessReportRow>>;
+	listMostActiveUsersReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<MostActiveUserReportRow>>;
+	listAccountRemovalsReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<AccountRemovalReportRow>>;
+	exportAnalyticsReport(
+		kind: AnalyticsReportKind,
+		opts?: ResourceReportFilters,
+	): Promise<{ filename: string; csv: string }>;
 
 	// Badges / Settings
 	getBadgeConfig(): Promise<BadgeConfig>;

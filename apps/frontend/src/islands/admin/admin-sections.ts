@@ -11,6 +11,7 @@ export const SECTION_MIN_ROLE: Record<AdminSection, number> = {
 	keywords: ROLE_LEVELS.curator,
 	tags: ROLE_LEVELS.curator,
 	reports: ROLE_LEVELS.curator,
+	analytics: ROLE_LEVELS.admin,
 	users: ROLE_LEVELS.admin,
 	// #493 F2: revisar solicitudes de comunidad es solo del `admin`.
 	communities: ROLE_LEVELS.admin,
