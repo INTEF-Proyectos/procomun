@@ -155,7 +155,7 @@ describe.skipIf(!baseUrl)(
 					() => "ok" as const,
 					(error: unknown) => error,
 				);
-			let results: Awaited<ReturnType<typeof settle>>[] = [];
+			let results: Awaited<ReturnType<typeof settle>>[];
 
 			try {
 				// Vaciar el mensaje se queda esperando la fila: ya ha leído el estado.
