@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Resource } from "../../lib/api-client.ts";
 import {
 	AdminResourceActionDialog,
+	actionReasonRequirement,
 	actionRequiresChecklist,
 	bulkRequestIds,
 	eligibleForAction,
@@ -88,6 +89,29 @@ describe("AdminResourceActionDialog (#718)", () => {
 		expect(html).toContain("Despublicar");
 		expect(html).toContain("volverá a estar oculto");
 		expect(html).not.toContain("Lista de comprobación");
+	});
+
+	// #736: archivar un publicado exige motivo en la API; el diálogo lo pide
+	// con la misma regla de transiciones, no con una copia en el frontend.
+	test("despublicar pide el motivo obligatorio que exige la API", () => {
+		expect(actionReasonRequirement([published], "archived", "curator")).toBe(
+			"required",
+		);
+		expect(actionReasonRequirement([published], "archived", "author")).toBe(
+			"none",
+		);
+
+		const html = renderDialog({ action: "archived", resources: [published] });
+		expect(html).toContain('for="admin-resource-action-reason"');
+		expect(html).toContain('id="admin-resource-action-reason"');
+		expect(html).toContain("Obligatorio para despublicar");
+	});
+
+	test("publicar no pide motivo", () => {
+		expect(actionReasonRequirement([inReview], "published", "curator")).toBe(
+			"none",
+		);
+		expect(renderDialog()).not.toContain('id="admin-resource-action-reason"');
 	});
 
 	test("eliminar avisa de que es destructivo", () => {

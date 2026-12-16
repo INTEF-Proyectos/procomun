@@ -503,6 +503,7 @@ export function AdminResourcesSection() {
 
 	async function handleActionConfirm(options: {
 		checklist?: ReviewChecklistInput;
+		reason?: string;
 	}) {
 		if (!pendingAction) return;
 		// Solo viaja lo que el diálogo ha anunciado como elegible.
@@ -535,6 +536,7 @@ export function AdminResourcesSection() {
 				const result = await api.bulkUpdateResourceStatus({
 					ids,
 					status: pendingAction.action,
+					reason: options.reason,
 					checklist: options.checklist,
 				});
 				setFeedback({

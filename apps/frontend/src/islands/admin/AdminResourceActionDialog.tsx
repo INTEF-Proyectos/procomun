@@ -1,7 +1,11 @@
 import {
+	MAX_REVIEW_REASON_LENGTH,
 	REVIEW_CHECKLIST_ITEMS,
 	type ReviewChecklist,
+	transitionReasonRequirement,
 	transitionRequiresReviewChecklist,
+	validateOptionalReviewReason,
+	validateReviewReason,
 } from "@procomun/db/editorial";
 import { canTransition } from "@procomun/db/validation";
 import { useState } from "react";
@@ -77,6 +81,26 @@ export function actionRequiresChecklist(
 	);
 }
 
+/**
+ * Motivo que pide la acción sobre el lote (#736): obligatorio si alguna de las
+ * transiciones elegibles lo exige (despublicar un publicado), opcional si
+ * alguna lo admite y ninguno lo exige. Sale de la misma tabla de transiciones
+ * que valida el servidor, así que la interfaz no duplica la regla.
+ */
+export function actionReasonRequirement(
+	resources: Resource[],
+	action: AdminResourceAction,
+	role: string,
+): "required" | "optional" | "none" {
+	let requirement: "required" | "optional" | "none" = "none";
+	for (const resource of eligibleForAction(resources, action, role)) {
+		const next = transitionReasonRequirement(resource.editorialStatus, action);
+		if (next === "required") return "required";
+		if (next === "optional") requirement = "optional";
+	}
+	return requirement;
+}
+
 function actionMessage(
 	resources: Resource[],
 	action: AdminResourceAction,
@@ -104,7 +128,10 @@ interface AdminResourceActionDialogProps {
 	userRole: string;
 	busy?: boolean;
 	onCancel: () => void;
-	onConfirm: (options: { checklist?: ReviewChecklist }) => void;
+	onConfirm: (options: {
+		checklist?: ReviewChecklist;
+		reason?: string;
+	}) => void;
 }
 
 /**
@@ -126,6 +153,8 @@ export function AdminResourceActionDialog({
 		license: false,
 		accessibility: false,
 	});
+	const [reason, setReason] = useState("");
+	const [reasonError, setReasonError] = useState<string | null>(null);
 
 	if (!open) return null;
 
@@ -134,6 +163,16 @@ export function AdminResourceActionDialog({
 	const allChecked = REVIEW_CHECKLIST_ITEMS.every((item) => checklist[item]);
 	const eligible = eligibleForAction(resources, action, userRole);
 	const blocked = resources.length - eligible.length;
+	const reasonRequirement = actionReasonRequirement(
+		resources,
+		action,
+		userRole,
+	);
+	const reasonValidation =
+		reasonRequirement === "required"
+			? validateReviewReason(reason)
+			: validateOptionalReviewReason(reason);
+	const reasonInvalid = reasonRequirement !== "none" && !reasonValidation.valid;
 
 	return (
 		<ModalFrame
@@ -148,7 +187,18 @@ export function AdminResourceActionDialog({
 					event.preventDefault();
 					event.stopPropagation();
 					if (requiresChecklist && !allChecked) return;
-					onConfirm(requiresChecklist ? { checklist } : {});
+					if (reasonInvalid) {
+						setReasonError(
+							reasonValidation.errors[0]?.message ?? "Revisa el motivo",
+						);
+						return;
+					}
+					onConfirm({
+						...(requiresChecklist ? { checklist } : {}),
+						...(reasonRequirement !== "none" && reason.trim()
+							? { reason: reason.trim() }
+							: {}),
+					});
 				}}
 			>
 				<h2 id="admin-resource-action-title" className="sr-only">
@@ -188,6 +238,43 @@ export function AdminResourceActionDialog({
 					</fieldset>
 				) : null}
 
+				{reasonRequirement !== "none" ? (
+					<div className="admin-resource-dialog-reason">
+						<label htmlFor="admin-resource-action-reason">Motivo</label>
+						<textarea
+							id="admin-resource-action-reason"
+							value={reason}
+							required={reasonRequirement === "required"}
+							aria-required={reasonRequirement === "required"}
+							aria-invalid={reasonError ? true : undefined}
+							aria-describedby={
+								reasonError ? "admin-resource-action-reason-error" : undefined
+							}
+							maxLength={MAX_REVIEW_REASON_LENGTH}
+							rows={4}
+							onChange={(event) => {
+								setReason(event.target.value);
+								setReasonError(null);
+							}}
+						/>
+						{reasonRequirement === "required" ? (
+							<p className="admin-dialog-hint">
+								Obligatorio para despublicar: queda en el historial editorial
+								del recurso.
+							</p>
+						) : null}
+						{reasonError ? (
+							<p
+								id="admin-resource-action-reason-error"
+								className="admin-dialog-warning"
+								role="alert"
+							>
+								{reasonError}
+							</p>
+						) : null}
+					</div>
+				) : null}
+
 				<div className="admin-dialog-actions">
 					<button
 						type="button"
@@ -203,7 +290,8 @@ export function AdminResourceActionDialog({
 						disabled={
 							busy ||
 							eligible.length === 0 ||
-							(requiresChecklist && !allChecked)
+							(requiresChecklist && !allChecked) ||
+							reasonInvalid
 						}
 					>
 						{busy ? copy.busy : copy.confirm}

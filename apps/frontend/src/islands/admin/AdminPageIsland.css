@@ -1845,6 +1845,34 @@ a.admin-resource-title:focus-visible,
 	font-weight: 600;
 }
 
+/* Motivo de la transición editorial (#736): mismo lenguaje que la lista. */
+.admin-resource-dialog-reason {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	margin: 1rem 0;
+}
+
+.admin-resource-dialog-reason label {
+	font-weight: 700;
+	font-size: 0.8125rem;
+}
+
+.admin-resource-dialog-reason textarea {
+	width: 100%;
+	border: 1px solid var(--color-outline-variant, #d9dee8);
+	border-radius: 0.5rem;
+	padding: 0.625rem 0.75rem;
+	font: inherit;
+	font-size: 0.875rem;
+	resize: vertical;
+}
+
+.admin-dialog-hint {
+	color: var(--color-on-surface-variant);
+	font-size: 0.8125rem;
+}
+
 /* ---------- Avisos de la portada (#720) ---------- */
 .admin-announcements {
 	max-width: 56rem;
