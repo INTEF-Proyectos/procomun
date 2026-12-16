@@ -63,6 +63,39 @@ async function waitForLock(db: DrizzleDB, condition: string) {
 	throw new Error("La operación no llegó a esperar el bloqueo");
 }
 
+/**
+ * Puerta controlada para la revalidación tras los bloqueos: el disparador
+ * detiene la fusión justo después de marcar `sourceId` como sinónimo, cuando
+ * ya tiene bloqueadas las filas de origen y destino. La prueba libera `key`.
+ */
+async function pauseMergeAfterSourceUpdate(
+	client: Sql,
+	sourceId: string,
+	key: number,
+) {
+	await client.unsafe(`
+		CREATE FUNCTION pause_merge_revalidate() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.id = '${sourceId}' AND OLD.canonical_tag_id IS NULL
+				AND NEW.canonical_tag_id IS NOT NULL THEN
+				PERFORM pg_advisory_xact_lock(${key});
+			END IF;
+			RETURN NEW;
+		END;
+		$$;
+		CREATE TRIGGER pause_merge_revalidate BEFORE UPDATE ON tags
+		FOR EACH ROW EXECUTE FUNCTION pause_merge_revalidate();
+	`);
+}
+
+/** Espera a que el guardado quede bloqueado en su SELECT … FOR NO KEY UPDATE. */
+function waitForBlockedTagLock(db: DrizzleDB) {
+	return waitForLock(
+		db,
+		"wait_event_type = 'Lock' AND query ILIKE '%for no key update%'",
+	);
+}
+
 function newResource(db: DrizzleDB, title: string) {
 	return createResource(db, {
 		title,
@@ -360,6 +393,96 @@ test.skipIf(!url)(
 					.where(eq(schema.resourceTags.tagId, row.id));
 				expect(row.usageCount).toBe(Number(links?.n ?? 0));
 			}
+		});
+	},
+	60000,
+);
+
+test.skipIf(!url)(
+	"vaciar las etiquetas mientras se fusiona la enlazada no conserva la de destino (#711)",
+	async () => {
+		await withDatabase(async (db, client, databaseUrl) => {
+			const { id: resourceId } = await newResource(db, "Recurso a vaciar");
+			const first = await ensureTag(db, "vaciar a");
+			const second = await ensureTag(db, "vaciar b");
+			const [low, high] =
+				first.id < second.id ? [first, second] : [second, first];
+			// El recurso lleva la etiqueta de origen, que la fusión moverá al destino.
+			await setResourceTagsByLabels(db, resourceId, [high.label]);
+
+			const gate = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+			await gate.unsafe("SELECT pg_advisory_lock(948273)");
+			try {
+				await pauseMergeAfterSourceUpdate(client, high.id, 948273);
+				const merge = mergeTags(db, high.id, low.id).catch(
+					(error: unknown) => error,
+				);
+				await waitForLock(db, "wait_event = 'advisory'");
+				// Lista vacía: el guardado quiere quitar la etiqueta que la fusión
+				// está moviendo al destino.
+				const save = setResourceTagsByLabels(db, resourceId, []).catch(
+					(error: unknown) => error,
+				);
+				await waitForBlockedTagLock(db);
+				await gate.unsafe("SELECT pg_advisory_unlock(948273)");
+
+				const [mergeResult, saveResult] = await Promise.all([merge, save]);
+				expect(mergeResult).not.toBeInstanceOf(Error);
+				expect(saveResult).not.toBeInstanceOf(Error);
+			} finally {
+				await gate.end();
+			}
+
+			// El guardado pidió una lista vacía: no debe quedar ni el destino.
+			expect(
+				(await listResourceTags(db, resourceId)).map((tag) => tag.label),
+			).toEqual([]);
+		});
+	},
+	60000,
+);
+
+test.skipIf(!url)(
+	"añadir una etiqueta mientras se fusiona enlaza la canónica, no el sinónimo (#711)",
+	async () => {
+		await withDatabase(async (db, client, databaseUrl) => {
+			const { id: resourceId } = await newResource(db, "Recurso que añade");
+			const first = await ensureTag(db, "canónica a");
+			const second = await ensureTag(db, "canónica b");
+			const [low, high] =
+				first.id < second.id ? [first, second] : [second, first];
+
+			const gate = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+			await gate.unsafe("SELECT pg_advisory_lock(948274)");
+			try {
+				await pauseMergeAfterSourceUpdate(client, high.id, 948274);
+				const merge = mergeTags(db, high.id, low.id).catch(
+					(error: unknown) => error,
+				);
+				await waitForLock(db, "wait_event = 'advisory'");
+				// Al resolver la etiqueta pedida, todavía es la canónica; la fusión
+				// la convierte en sinónima mientras el guardado espera el bloqueo.
+				const save = setResourceTagsByLabels(db, resourceId, [
+					high.label,
+				]).catch((error: unknown) => error);
+				await waitForBlockedTagLock(db);
+				await gate.unsafe("SELECT pg_advisory_unlock(948274)");
+
+				const [mergeResult, saveResult] = await Promise.all([merge, save]);
+				expect(mergeResult).not.toBeInstanceOf(Error);
+				expect(saveResult).not.toBeInstanceOf(Error);
+			} finally {
+				await gate.end();
+			}
+
+			expect(
+				(await listResourceTags(db, resourceId)).map((tag) => tag.label),
+			).toEqual([low.label]);
+			const synonymLinks = await db
+				.select({ resourceId: schema.resourceTags.resourceId })
+				.from(schema.resourceTags)
+				.where(eq(schema.resourceTags.tagId, high.id));
+			expect(synonymLinks).toHaveLength(0);
 		});
 	},
 	60000,

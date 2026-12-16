@@ -323,50 +323,152 @@ export async function setResourceTagsByLabels(
 	labels: string[],
 	opts: { markContentChanged?: boolean } = {},
 ): Promise<TagRecord[]> {
-	return db.transaction(async (tx: DrizzleDB) => {
-		// Mismo orden que restoreResourceVersion, antes de calcular las diferencias (#709).
-		// NO KEY UPDATE, no FOR UPDATE: sigue serializando con la restauración y
-		// con otra edición, pero no choca con el KEY SHARE que la clave foránea
-		// de resource_tags pide en el recurso durante una fusión (#711).
-		await tx
-			.select({ id: resources.id })
-			.from(resources)
-			.where(eq(resources.id, resourceId))
-			.for("no key update");
-		// Orden estable por slug (desempate por etiqueta): dos guardados que
-		// crean las mismas etiquetas nuevas las resuelven en el mismo orden y
-		// no se interbloquean en el índice único (#711).
-		const normalized = uniqueNormalizedLabels(labels)
-			.map((label) => ({ label, slug: tagSlugFromLabel(label) }))
-			.sort((a, b) => {
-				if (a.slug !== b.slug) return a.slug < b.slug ? -1 : 1;
-				if (a.label === b.label) return 0;
-				return a.label < b.label ? -1 : 1;
-			})
-			.map(({ label }) => label);
+	// Una fusión concurrente puede convertir en sinónima una etiqueta después
+	// de que el guardado la haya bloqueado. Si la revalidación obliga a pedir
+	// un id menor que uno ya retenido, se deshace la transacción y se repite:
+	// los bloqueos se vuelven a adquirir en orden ascendente desde cero y el
+	// ciclo de esperas entre transacciones no puede cerrarse (#711).
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await db.transaction((tx: DrizzleDB) =>
+				syncResourceTags(tx, resourceId, labels, opts),
+			);
+		} catch (error) {
+			if (
+				error instanceof TagLockRetryError &&
+				attempt < TAG_LOCK_MAX_ATTEMPTS
+			) {
+				continue;
+			}
+			throw error;
+		}
+	}
+}
+
+/**
+ * Señal interna: tras adquirir los bloqueos, revalidar descubrió etiquetas
+ * que no se pueden bloquear sin romper el orden ascendente de id.
+ */
+class TagLockRetryError extends Error {
+	constructor() {
+		super("Tag locks changed while waiting");
+		this.name = "TagLockRetryError";
+	}
+}
+
+const TAG_LOCK_MAX_ATTEMPTS = 3;
+
+/**
+ * Sigue la cadena de sinónimos con lecturas frescas (READ COMMITTED ve lo que
+ * la fusión haya confirmado) y devuelve la etiqueta canónica.
+ */
+async function canonicalTag(
+	db: DrizzleDB,
+	tag: TagRecord,
+	cache: Map<string, TagRecord>,
+): Promise<TagRecord> {
+	let current = tag;
+	const seen = new Set<string>();
+	for (;;) {
+		if (seen.has(current.id)) {
+			throw new Error(`Ciclo de sinónimos en la etiqueta ${current.id}`);
+		}
+		seen.add(current.id);
+		const fresh = cache.get(current.id) ?? (await getTagById(db, current.id));
+		if (!fresh) return current;
+		cache.set(fresh.id, fresh);
+		if (!fresh.canonicalTagId || fresh.canonicalTagId === fresh.id) {
+			return fresh;
+		}
+		current = fresh;
+	}
+}
+
+async function syncResourceTags(
+	tx: DrizzleDB,
+	resourceId: string,
+	labels: string[],
+	opts: { markContentChanged?: boolean },
+): Promise<TagRecord[]> {
+	// Mismo orden que restoreResourceVersion, antes de calcular las diferencias (#709).
+	// NO KEY UPDATE, no FOR UPDATE: sigue serializando con la restauración y
+	// con otra edición, pero no choca con el KEY SHARE que la clave foránea
+	// de resource_tags pide en el recurso durante una fusión (#711).
+	await tx
+		.select({ id: resources.id })
+		.from(resources)
+		.where(eq(resources.id, resourceId))
+		.for("no key update");
+	// Orden estable por slug (desempate por etiqueta): dos guardados que
+	// crean las mismas etiquetas nuevas las resuelven en el mismo orden y
+	// no se interbloquean en el índice único (#711).
+	const normalized = uniqueNormalizedLabels(labels)
+		.map((label) => ({ label, slug: tagSlugFromLabel(label) }))
+		.sort((a, b) => {
+			if (a.slug !== b.slug) return a.slug < b.slug ? -1 : 1;
+			if (a.label === b.label) return 0;
+			return a.label < b.label ? -1 : 1;
+		})
+		.map(({ label }) => label);
+
+	const locked = new Set<string>();
+	for (;;) {
 		const desired: TagRecord[] = [];
 		for (const label of normalized) {
 			const tag = await ensureTag(tx, label);
 			if (!tag.catalog) desired.push(tag);
 		}
-		const desiredIds = new Set(desired.map((t) => t.id));
-
 		const current = (await listResourceTags(tx, resourceId)).filter(
 			(t) => !t.catalog,
 		);
-		const currentIds = new Set(current.map((t) => t.id));
 
-		const toRemove = current.filter((t) => !desiredIds.has(t.id));
-		const toAdd = desired.filter((t) => !currentIds.has(t.id));
+		// Revalidar DESPUÉS de los bloqueos: mientras se esperaba, la fusión
+		// pudo mover enlaces o marcar como sinónima alguna de estas etiquetas.
+		// Las filas ya retenidas no cambian hasta el final de la transacción.
+		const cache = new Map<string, TagRecord>();
+		const canonicalOf = new Map<string, TagRecord>();
+		for (const tag of [...desired, ...current]) {
+			if (!canonicalOf.has(tag.id)) {
+				canonicalOf.set(tag.id, await canonicalTag(tx, tag, cache));
+			}
+		}
 
-		// Bloquear las etiquetas implicadas en orden de id ANTES de tocar los
-		// enlaces (#711): así el KEY SHARE de la clave foránea nunca se pide en
-		// un orden distinto al de otra transacción (fusión, borrado, catálogo)
-		// y el recálculo posterior ve los enlaces ya confirmados.
-		const touched = await lockTagsInIdOrder(tx, [
-			...toRemove.map((t) => t.id),
-			...toAdd.map((t) => t.id),
-		]);
+		const needed = new Set<string>();
+		// Se bloquean tanto las filas reales (las que se pueden borrar o
+		// recalcular) como sus canónicas (las que heredan el enlace tras una
+		// fusión): cualquier cambio posterior en ellas queda serializado.
+		for (const tag of [...desired, ...current]) needed.add(tag.id);
+		for (const tag of canonicalOf.values()) needed.add(tag.id);
+
+		const pending = [...needed].filter((id) => !locked.has(id));
+		if (pending.length > 0) {
+			const maxLocked = [...locked].sort().at(-1);
+			if (maxLocked && pending.some((id) => id < maxLocked)) {
+				// Pedir un id menor que uno retenido rompería el orden global.
+				throw new TagLockRetryError();
+			}
+			// Bloquear en orden de id ANTES de tocar enlaces (#711): así el
+			// KEY SHARE de la clave foránea nunca se pide en un orden distinto
+			// al de otra transacción (fusión, borrado, catálogo).
+			await lockTagsInIdOrder(tx, [...locked, ...needed]);
+			for (const id of needed) locked.add(id);
+			continue; // releer con los bloqueos ya adquiridos
+		}
+
+		// Todos los implicados están bloqueados y revalidados: plan definitivo.
+		// Se compara por id exacto: un enlace a un sinónimo se sustituye por la
+		// canónica y una etiqueta pedida que ya está enlazada no se duplica.
+		const desiredById = new Map<string, TagRecord>();
+		for (const tag of desired) {
+			const canonical = canonicalOf.get(tag.id) as TagRecord;
+			desiredById.set(canonical.id, canonical);
+		}
+		const desiredIds = new Set(desiredById.keys());
+		const currentIds = new Set(current.map((tag) => tag.id));
+		const toRemove = current.filter((tag) => !desiredIds.has(tag.id));
+		const toAdd = [...desiredById.values()].filter(
+			(tag) => !currentIds.has(tag.id),
+		);
 
 		// Revisión de #666: la marca `content_changed_at` va en la misma transacción
 		// que el cambio de etiquetas, para que `--mark-certified` no los vea separados.
@@ -401,12 +503,18 @@ export async function setResourceTagsByLabels(
 			}
 		}
 
-		for (const tagId of touched) {
+		const recount = new Set<string>();
+		for (const tag of toRemove) {
+			recount.add(tag.id);
+			recount.add((canonicalOf.get(tag.id) as TagRecord).id);
+		}
+		for (const tag of toAdd) recount.add(tag.id);
+		for (const tagId of recount) {
 			await recomputeUsageCount(tx, tagId);
 		}
 
 		return listResourceTags(tx, resourceId);
-	});
+	}
 }
 
 /**

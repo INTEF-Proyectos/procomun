@@ -6283,3 +6283,15 @@ tasks:
     status: In Progress
     related: ["ADR-0056"]
     notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
+  T-2026-12-16-12102125:
+    date: 2026-12-16
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #711: revalidar etiquetas tras los bloqueos"
+    status: In Progress
+    related: ["#711", "#709"]
+    notes: >
+      Cuarta revisión de #711: el guardado calculaba enlaces y canónicas antes
+      de esperar los bloqueos. Ahora revalida tras bloquear en orden de id y
+      reintenta la transacción si tendría que pedir un id menor que uno
+      retenido. Dos regresiones nuevas con PostgreSQL y dos conexiones más una
+      pausa controlada en la fusión. Pendiente de revisión.
