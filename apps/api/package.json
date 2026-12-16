@@ -4,8 +4,9 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "NODE_ENV=development bun run --hot src/index.ts",
+		"dev": "bun run i18n:compile && NODE_ENV=development bun run --hot src/index.ts",
 		"start": "bun run src/index.ts",
+		"i18n:compile": "bun node_modules/@inlang/paraglide-js/bin/run.js compile --project project.inlang --outdir src/paraglide --strategy baseLocale --silent",
 		"test": "bun test"
 	},
 	"dependencies": {
@@ -24,6 +25,7 @@
 		"pdf-parse": "^2.4.5"
 	},
 	"devDependencies": {
+		"@inlang/paraglide-js": "^3.5.0",
 		"@types/nodemailer": "^8.0.2"
 	}
 }

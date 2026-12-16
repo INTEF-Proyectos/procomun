@@ -42,6 +42,12 @@ const NAV_ITEMS: NavItem[] = [
 		minRole: ROLE_LEVELS.curator,
 	},
 	{
+		id: "keywords",
+		label: "Palabras clave",
+		icon: "key",
+		minRole: ROLE_LEVELS.curator,
+	},
+	{
 		id: "tags",
 		label: "Etiquetas",
 		icon: "sell",
@@ -52,6 +58,12 @@ const NAV_ITEMS: NavItem[] = [
 		label: "Denuncias",
 		icon: "flag",
 		minRole: ROLE_LEVELS.curator,
+	},
+	{
+		id: "analytics",
+		label: "Informes",
+		icon: "assessment",
+		minRole: ROLE_LEVELS.admin,
 	},
 	{ id: "users", label: "Usuarios", icon: "group", minRole: ROLE_LEVELS.admin },
 	{
@@ -64,6 +76,12 @@ const NAV_ITEMS: NavItem[] = [
 		id: "api-tokens",
 		label: "Claves de API",
 		icon: "vpn_key",
+		minRole: ROLE_LEVELS.admin,
+	},
+	{
+		id: "announcements",
+		label: "Avisos",
+		icon: "campaign",
 		minRole: ROLE_LEVELS.admin,
 	},
 ];

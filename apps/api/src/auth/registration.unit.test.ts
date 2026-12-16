@@ -58,6 +58,15 @@ async function storedAccountState(email: string) {
 	return { isActive: row?.isActive, banned: row?.banned };
 }
 
+async function storedLanguage(email: string) {
+	const rows = await getDb()
+		.db.select({ language: user.language })
+		.from(user)
+		.where(eq(user.email, email))
+		.limit(1);
+	return rows[0]?.language ?? null;
+}
+
 async function signUp(body: Record<string, unknown>) {
 	return authRequest(auth, "/sign-up/email", { body });
 }
@@ -115,6 +124,60 @@ describe("registro con email y contraseña (#515)", () => {
 		await signIn(email);
 
 		expect(await storedRole(email)).toBe("author");
+	});
+});
+
+describe("idioma de la cuenta (#570)", () => {
+	test("el alta guarda el idioma de la interfaz y por defecto es español", async () => {
+		const catalan = newEmail("idioma-ca");
+		expect(
+			(
+				await signUp({
+					name: "Docente",
+					email: catalan,
+					password,
+					language: "ca",
+				})
+			).status,
+		).toBe(200);
+		expect(await storedLanguage(catalan)).toBe("ca");
+
+		const withoutLanguage = newEmail("idioma-defecto");
+		expect(
+			(await signUp({ name: "Docente", email: withoutLanguage, password }))
+				.status,
+		).toBe(200);
+		expect(await storedLanguage(withoutLanguage)).toBe("es");
+	});
+
+	test("un idioma no admitido se guarda como español", async () => {
+		const email = newEmail("idioma-fr");
+		expect(
+			(await signUp({ name: "Docente", email, password, language: "fr" }))
+				.status,
+		).toBe(200);
+		expect(await storedLanguage(email)).toBe("es");
+	});
+
+	test("cambiarlo con la sesión iniciada actualiza la cuenta", async () => {
+		const email = newEmail("idioma-cambio");
+		await signUp({ name: "Docente", email, password });
+		const cookie = await signIn(email);
+
+		const res = await authRequest(auth, "/update-user", {
+			body: { language: "eu" },
+			cookie,
+		});
+
+		expect(res.status).toBe(200);
+		expect(await storedLanguage(email)).toBe("eu");
+	});
+
+	test("sin sesión no se puede cambiar el idioma de ninguna cuenta", async () => {
+		const res = await authRequest(auth, "/update-user", {
+			body: { language: "en" },
+		});
+		expect(res.status).toBe(401);
 	});
 });
 

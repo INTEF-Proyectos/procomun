@@ -4,6 +4,9 @@ import { and, sql } from "drizzle-orm";
 const ACCENTED_CHARACTERS = "áéíóúÁÉÍÓÚäëïöüÄËÏÖÜñÑ";
 const NORMALIZED_CHARACTERS = "aeiouAEIOUaeiouAEIOUnN";
 
+/** Tope por página de las consultas paginadas de la API. */
+export const PAGE_LIMIT_MAX = 100;
+
 export function normalizeSearch(column: AnyColumn) {
 	return sql`lower(translate(${column}, ${ACCENTED_CHARACTERS}, ${NORMALIZED_CHARACTERS}))`;
 }
@@ -18,7 +21,7 @@ export function buildSearchTerm(value: string) {
 export function normalizePagination(
 	limit?: number,
 	offset?: number,
-	maxLimit = 100,
+	maxLimit = PAGE_LIMIT_MAX,
 ) {
 	return {
 		limit: Math.min(limit ?? 20, maxLimit),
