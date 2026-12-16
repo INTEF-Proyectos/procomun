@@ -25,6 +25,7 @@
  * `when` mayor) se aplican normalmente. Nunca se reescribe una migración ya
  * aplicada ni se marca nada fuera de este mecanismo.
  */
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { SCHEMA_STATEMENTS } from "./setup.ts";
@@ -59,8 +60,14 @@ export async function readMigrationJournal(
 	return JSON.parse(raw) as Journal;
 }
 
-/** Esquema temporal donde se materializa el esquema esperado para compararlo. */
-const EXPECTED_SCHEMA = "__baseline_expected";
+/**
+ * Esquema temporal donde se materializa el esquema esperado para compararlo.
+ * El nombre es único por ejecución: nunca se borra un esquema que no haya
+ * creado esta ejecución (revisión de la PR #752).
+ */
+function expectedSchemaName(): string {
+	return `__baseline_expected_${randomUUID().replaceAll("-", "")}`;
+}
 
 type TableShape = {
 	columns: Map<string, { udt: string; nullable: boolean }>;
@@ -114,32 +121,36 @@ async function readSchema(
 			nullable: column.is_nullable === "YES",
 		});
 	}
-	// Índices por conjunto ordenado de columnas; los de expresión (attnum 0)
-	// quedan con lista vacía y no se distingue su expresión.
+	// Índices por columnas, expresión y predicado: un índice de `lower(email)`
+	// no equivale a uno de `lower(name)`, ni un parcial con otro `WHERE`.
 	const indexes = await executor.query<{
 		table_name: string;
 		is_unique: boolean;
 		columns: string;
+		expression: string;
+		predicate: string;
 	}>(
 		`SELECT c.relname AS table_name,
 		        ix.indisunique AS is_unique,
-		        coalesce(array_to_string(
-		          array_agg(a.attname ORDER BY k.ord) FILTER (WHERE k.attnum <> 0),
-		          ','), '') AS columns
+		        (SELECT coalesce(array_to_string(array_agg(a.attname ORDER BY k.ord), ','), '')
+		           FROM unnest(ix.indkey) WITH ORDINALITY AS k(attnum, ord)
+		           JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum) AS columns,
+		        coalesce(pg_get_expr(ix.indexprs, ix.indrelid), '') AS expression,
+		        coalesce(pg_get_expr(ix.indpred, ix.indrelid), '') AS predicate
 		 FROM pg_index ix
-		 JOIN pg_class i ON i.oid = ix.indexrelid
 		 JOIN pg_class c ON c.oid = ix.indrelid
 		 JOIN pg_namespace n ON n.oid = c.relnamespace
-		 JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY AS k(attnum, ord) ON true
-		 LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
-		 WHERE n.nspname = $1 AND c.relkind = 'r'
-		 GROUP BY c.relname, i.relname, ix.indisunique`,
+		 WHERE n.nspname = $1 AND c.relkind = 'r'`,
 		[schema],
 	);
 	for (const index of indexes) {
-		shape
-			.get(index.table_name)
-			?.indexes.add(`${index.is_unique ? "único" : "índice"}|${index.columns}`);
+		const parts = [
+			index.is_unique ? "único" : "índice",
+			index.columns,
+			index.expression ? `expresión ${index.expression}` : "",
+			index.predicate ? `parcial ${index.predicate}` : "",
+		].filter(Boolean);
+		shape.get(index.table_name)?.indexes.add(parts.join("|"));
 	}
 	// Claves primarias, únicas y foráneas por columnas (el texto de pg_get_constraintdef
 	// cualifica el esquema y no sería comparable entre el temporal y el público).
@@ -216,16 +227,22 @@ export function compareSchemas(
 	return missing;
 }
 
-/** Materializa el esquema esperado en un esquema temporal y lo devuelve. */
+/** Materializa el esquema esperado en un esquema temporal propio y lo devuelve. */
 async function expectedSchema(tx: MigrationExecutor): Promise<SchemaShape> {
-	await tx.exec(`DROP SCHEMA IF EXISTS "${EXPECTED_SCHEMA}" CASCADE`);
-	await tx.exec(`CREATE SCHEMA "${EXPECTED_SCHEMA}"`);
-	await tx.exec(`SET LOCAL search_path TO "${EXPECTED_SCHEMA}"`);
+	const schema = expectedSchemaName();
+	// Sin IF NOT EXISTS: si el nombre ya existiera, falla en vez de borrarlo.
+	await tx.exec(`CREATE SCHEMA "${schema}"`);
+	await tx.exec(`SET LOCAL search_path TO "${schema}"`);
 	for (const statement of SCHEMA_STATEMENTS) {
 		await tx.exec(statement);
 	}
-	const shape = await readSchema(tx, EXPECTED_SCHEMA);
-	await tx.exec(`DROP SCHEMA IF EXISTS "${EXPECTED_SCHEMA}" CASCADE`);
+	// Se introspecciona con el search_path normal para que el deparseo de
+	// expresiones y predicados sea comparable con el del esquema real.
+	await tx.exec(`SET LOCAL search_path TO public`);
+	const shape = await readSchema(tx, schema);
+	// Solo se elimina el esquema creado por esta ejecución. Si algo falla antes,
+	// la transacción completa se deshace, incluido el esquema temporal.
+	await tx.exec(`DROP SCHEMA "${schema}" CASCADE`);
 	return shape;
 }
 

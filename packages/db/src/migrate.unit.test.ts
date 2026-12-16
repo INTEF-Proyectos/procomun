@@ -209,6 +209,79 @@ describe("línea base de migraciones (#751)", () => {
 		}
 	});
 
+	test("un esquema preexistente con el nombre temporal y sus datos se conservan", async () => {
+		const db = new PGlite();
+		try {
+			for (const statement of SCHEMA_STATEMENTS) await db.exec(statement);
+			// Revisión de la PR #752: el esquema temporal no puede borrar algo
+			// que no ha creado esta ejecución.
+			await db.exec(`CREATE SCHEMA "__baseline_expected"`);
+			await db.exec(
+				`CREATE TABLE "__baseline_expected".dato (id int, valor text)`,
+			);
+			await db.exec(
+				`INSERT INTO "__baseline_expected".dato VALUES (1, 'se conserva')`,
+			);
+
+			expect(await prepareMigrationBaseline(executor(db), migrationsDir)).toBe(
+				"baselined-existing",
+			);
+
+			const { rows } = await db.query<{ id: number; valor: string }>(
+				`SELECT id, valor FROM "__baseline_expected".dato`,
+			);
+			expect(rows).toEqual([{ id: 1, valor: "se conserva" }]);
+			// El esquema temporal de esta ejecución sí se limpia.
+			const { rows: schemas } = await db.query<{ n: number }>(
+				`SELECT count(*)::int AS n FROM pg_namespace
+				 WHERE nspname LIKE '__baseline_expected%'`,
+			);
+			expect(schemas[0]?.n).toBe(1);
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("índice único de expresión distinto: lo rechaza y no registra la línea base", async () => {
+		const db = new PGlite();
+		try {
+			for (const statement of SCHEMA_STATEMENTS) await db.exec(statement);
+			// lower(email) → lower(name): mismas columnas, misma unicidad.
+			await db.exec(`DROP INDEX user_email_lower_unique`);
+			await db.exec(
+				`CREATE UNIQUE INDEX user_email_lower_unique ON "user" (lower(name))`,
+			);
+
+			await expect(
+				prepareMigrationBaseline(executor(db), migrationsDir),
+			).rejects.toThrow("índice user");
+			expect(await journalTableExists(db)).toBeNull();
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("índice parcial con otro predicado: lo rechaza y no registra la línea base", async () => {
+		const db = new PGlite();
+		try {
+			for (const statement of SCHEMA_STATEMENTS) await db.exec(statement);
+			// Mismas columnas y unicidad, predicado invertido.
+			await db.exec(`DROP INDEX community_legacy_resolutions_current_uidx`);
+			await db.exec(
+				`CREATE UNIQUE INDEX community_legacy_resolutions_current_uidx
+				 ON community_legacy_resolutions (community_id, kind, legacy_id)
+				 WHERE revoked_at IS NOT NULL`,
+			);
+
+			await expect(
+				prepareMigrationBaseline(executor(db), migrationsDir),
+			).rejects.toThrow("índice community_legacy_resolutions");
+			expect(await journalTableExists(db)).toBeNull();
+		} finally {
+			await db.close();
+		}
+	});
+
 	test("base existente en línea base: aplica exactamente las migraciones posteriores una vez", async () => {
 		const db = new PGlite();
 		const folder = await mkdtemp(path.join(tmpdir(), "migra-"));

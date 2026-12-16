@@ -180,3 +180,17 @@ La primera versión de la línea base aceptaba un esquema existente solo porque 
 ### Consecuencias
 * Un esquema antiguo o incompleto nunca recibe una línea base actual: se rechaza con los objetos que faltan.
 * Regresiones: `migrate.unit.test.ts` (PGlite, CI) y `migrate-cli.integration.test.ts` (PostgreSQL 17 real, dos conexiones, CLI concurrente).
+
+## Actualización 2026-12-16 (3) — línea base no destructiva y comparación de índices (#752)
+
+### Contexto
+La revisión de la PR #752 encontró dos defectos en la validación del esquema existente. El esquema temporal de comparación se llamaba siempre `__baseline_expected` y se borraba con `DROP SCHEMA IF EXISTS ... CASCADE` antes de crearlo: un esquema preexistente con ese nombre, y sus datos, desaparecía al ejecutar `bun run db:migrate`, que terminaba con código 0. Además la comparación de índices solo miraba columnas y unicidad: un índice único sobre `lower(name)` pasaba por el de `lower(email)` y un índice parcial con otro `WHERE` también se daba por válido, así que se escribía la línea base sobre un esquema incompatible.
+
+### Decisión
+* El esquema temporal lleva un nombre único por ejecución (`__baseline_expected_<uuid>`) y solo se elimina ese, creado por la misma ejecución con `CREATE SCHEMA` a secas (sin `IF NOT EXISTS`: una colisión falla en vez de borrar). Si algo falla antes, la transacción completa se deshace, incluido el esquema temporal.
+* La comparación de índices incluye ahora la expresión (`pg_get_expr(indexprs, indrelid)`) y el predicado parcial (`pg_get_expr(indpred, indrelid)`), además de columnas y unicidad.
+
+### Consecuencias
+* Ninguna ejecución del migrador puede borrar un esquema o unos datos que no haya creado ella.
+* Un esquema con índices de expresión o parciales distintos se rechaza con diagnóstico y sin registrar la línea base.
+* Regresiones: tres unitarias nuevas en `migrate.unit.test.ts` (PGlite) y tres de integración en `migrate-cli.integration.test.ts` (PostgreSQL 17 real, las tres a través del CLI), todas fallan sin el arreglo. Sigue sin compararse el texto de los `CHECK` ni las clases de operador o colaciones de los índices.

@@ -20,6 +20,7 @@ import {
 	prepareMigrationBaseline,
 	readMigrationJournal,
 } from "./migrate.ts";
+import { SCHEMA_STATEMENTS } from "./setup.ts";
 
 const baseUrl = process.env.TEST_DATABASE_URL;
 const migrationsDir = path.resolve(import.meta.dir, "../migrations");
@@ -209,6 +210,116 @@ describe.skipIf(!baseUrl)("instalación sobre PostgreSQL vacío (#751)", () => {
 			await admin.unsafe(
 				`DROP DATABASE IF EXISTS ${concurrentName} WITH (FORCE)`,
 			);
+		}
+	}, 120_000);
+
+	/** Base aislada para las regresiones que mutan el esquema a propósito. */
+	async function createDatabase(prefix: string) {
+		const name = `${prefix}_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+		await admin.unsafe(`CREATE DATABASE ${name}`);
+		const url = new URL(baseUrl as string);
+		url.pathname = `/${name}`;
+		const client = postgres(url.toString(), { max: 1, onnotice: () => {} });
+		return {
+			url: url.toString(),
+			client,
+			drop: async () => {
+				await client.end();
+				await admin.unsafe(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+			},
+		};
+	}
+
+	async function seedSchema(client: ReturnType<typeof postgres>) {
+		for (const statement of SCHEMA_STATEMENTS) await client.unsafe(statement);
+	}
+
+	async function runCli(url: string) {
+		const run = Bun.spawn(["bun", "src/migrate-cli.ts"], {
+			cwd: path.resolve(import.meta.dir, ".."),
+			env: { ...process.env, DATABASE_URL: url },
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		const [out, err] = await Promise.all([
+			new Response(run.stdout).text(),
+			new Response(run.stderr).text(),
+		]);
+		return { code: await run.exited, out, err };
+	}
+
+	test("un esquema preexistente con el nombre temporal y sus datos sobreviven al CLI", async () => {
+		const db = await createDatabase("preserve");
+		try {
+			await seedSchema(db.client);
+			// Revisión de la PR #752: el esquema que usa el migrador para
+			// comparar no puede borrar datos que no ha creado él.
+			await db.client.unsafe(`CREATE SCHEMA "__baseline_expected"`);
+			await db.client.unsafe(
+				`CREATE TABLE "__baseline_expected".dato (id int, valor text)`,
+			);
+			await db.client.unsafe(
+				`INSERT INTO "__baseline_expected".dato VALUES (1, 'se conserva')`,
+			);
+
+			const result = await runCli(db.url);
+			expect(result.code, result.out + result.err).toBe(0);
+			expect(result.out).toContain("Esquema existente verificado");
+
+			const [dato] = await db.client`
+				SELECT valor FROM "__baseline_expected".dato`;
+			expect(dato?.valor).toBe("se conserva");
+			const [journal] = await db.client`
+				SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations`;
+			expect(Number(journal?.n)).toBe(1);
+		} finally {
+			await db.drop();
+		}
+	}, 120_000);
+
+	test("un índice único de expresión incompatible se rechaza sin línea base", async () => {
+		const db = await createDatabase("expr");
+		try {
+			await seedSchema(db.client);
+			// lower(email) → lower(name): mismas columnas, misma unicidad.
+			await db.client.unsafe(`DROP INDEX user_email_lower_unique`);
+			await db.client.unsafe(
+				`CREATE UNIQUE INDEX user_email_lower_unique ON "user" (lower(name))`,
+			);
+
+			const result = await runCli(db.url);
+			expect(result.code).not.toBe(0);
+			expect(result.err).toContain("no coincide con el actual");
+			const [t] = await db.client`
+				SELECT to_regclass('drizzle.__drizzle_migrations')::text AS t`;
+			expect(t?.t).toBeNull();
+		} finally {
+			await db.drop();
+		}
+	}, 120_000);
+
+	test("un índice parcial con otro predicado se rechaza sin línea base", async () => {
+		const db = await createDatabase("pred");
+		try {
+			await seedSchema(db.client);
+			// Mismas columnas y unicidad, predicado invertido.
+			await db.client.unsafe(
+				`DROP INDEX community_legacy_resolutions_current_uidx`,
+			);
+			await db.client.unsafe(
+				`CREATE UNIQUE INDEX community_legacy_resolutions_current_uidx
+				 ON community_legacy_resolutions (community_id, kind, legacy_id)
+				 WHERE revoked_at IS NOT NULL`,
+			);
+
+			const result = await runCli(db.url);
+			expect(result.code).not.toBe(0);
+			expect(result.err).toContain("no coincide con el actual");
+			const [t] = await db.client`
+				SELECT to_regclass('drizzle.__drizzle_migrations')::text AS t`;
+			expect(t?.t).toBeNull();
+		} finally {
+			await db.drop();
 		}
 	}, 120_000);
 });
