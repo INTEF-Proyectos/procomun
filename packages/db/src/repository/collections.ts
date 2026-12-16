@@ -23,7 +23,7 @@ import {
 import { knowledgeAreas } from "../schema/knowledge-areas.ts";
 import { tags } from "../schema/tags.ts";
 import { type CollectionVisibility, VALID_LANGUAGES } from "../validation.ts";
-import { assertCatalogKeywordIds } from "./keyword-catalog.ts";
+import { lockAndAssertCatalogKeywordIds } from "./keyword-catalog.ts";
 import { assertResourceKnowledgeAreaIds } from "./knowledge-areas.ts";
 import { publicAuthorProfileWhere } from "./public-authors.ts";
 import {
@@ -364,7 +364,7 @@ export async function updateCollection(
 		if (keywordIds === undefined && knowledgeAreaIds === undefined) return;
 		const current = await collectionMetadata(tx, id);
 		if (keywordIds !== undefined) {
-			const ids = await assertCatalogKeywordIds(
+			const ids = await lockAndAssertCatalogKeywordIds(
 				tx,
 				keywordIds,
 				current.catalogKeywords.map(({ id }) => id),
