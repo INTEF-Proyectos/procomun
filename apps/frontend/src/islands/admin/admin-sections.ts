@@ -8,12 +8,15 @@ export const SECTION_MIN_ROLE: Record<AdminSection, number> = {
 	collections: ROLE_LEVELS.curator,
 	categories: ROLE_LEVELS.curator,
 	"knowledge-areas": ROLE_LEVELS.curator,
+	keywords: ROLE_LEVELS.curator,
 	tags: ROLE_LEVELS.curator,
 	reports: ROLE_LEVELS.curator,
+	analytics: ROLE_LEVELS.admin,
 	users: ROLE_LEVELS.admin,
 	// #493 F2: revisar solicitudes de comunidad es solo del `admin`.
 	communities: ROLE_LEVELS.admin,
 	"api-tokens": ROLE_LEVELS.admin,
+	announcements: ROLE_LEVELS.admin,
 };
 
 export function isAdminSection(

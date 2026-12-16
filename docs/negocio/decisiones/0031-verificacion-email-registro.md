@@ -57,3 +57,29 @@ Revisión de @juanda sobre PR #235. No se altera nada de lo anterior; se concret
 2. Las tres opciones se derivan en `buildEmailVerificationOptions(config)` para que la correspondencia flag → comportamiento sea única y esté cubierta por tests.
 3. `SMTP_PORT` y `EMAIL_VERIFICATION_EXPIRES_IN` tratan la cadena vacía como «sin definir» y caen al valor por defecto, igual que ya hacía `SMTP_SECURE`. Antes, `Number("")` valía `0` y una plantilla de despliegue que interpolara una variable sin definir tumbaba el arranque incluso con la verificación apagada. Un valor presente pero no entero o fuera de rango sigue siendo un error de arranque.
 4. `EMAIL_VERIFICATION_EXPIRES_IN` acota el máximo a 30 días para que una caducidad absurda no convierta el enlace en permanente.
+
+## Actualización 2026-12-14 — idioma de los correos en la cuenta (#570)
+
+Decisión de #494 (los correos llegan en el idioma de cada usuario), aceptada
+en #570. No cambia el transporte ni el modelo de tokens; concreta el idioma
+del contenido.
+
+1. `user.language` (migración `0044_user_language`) guarda uno de `es`, `en`,
+   `ca`, `gl`, `eu`, con español por defecto. Las cuentas existentes e
+   importadas del Procomún antiguo quedan en español.
+2. El alta con contraseña guarda el idioma de la interfaz que envía el
+   cliente. El acceso institucional (OIDC) usa una cookie temporal puesta al
+   iniciarlo y, si no está, español. El selector de idioma con la sesión
+   iniciada actualiza la cuenta por `/update-user`.
+3. Asunto, cuerpo y caducidades de los correos de verificación, cambio de
+   correo, recuperación e invitación a comunidad se piden a Paraglide con el
+   idioma de la cuenta (`buildLocalizedEmail` en `apps/api/src/email/i18n.ts`).
+   El idioma de la interfaz que solicita el correo no decide: en la
+   recuperación sin sesión manda el de la cuenta, porque la página puede ser
+   la de otro navegador o la de quien escribió el correo en el formulario.
+4. Si falta una traducción, Paraglide usa el español (respaldo del catálogo).
+5. La API compila su propio catálogo con el mismo Paraglide del frontend: ver
+   la adenda de ADR-0014.
+6. La recuperación no añade enumeración de cuentas: no hay consultas nuevas
+   que dependan de que la cuenta exista, la respuesta es la misma y el envío
+   sigue sin esperarse (#551).

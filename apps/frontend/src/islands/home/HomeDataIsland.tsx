@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { DEFAULT_ANNOUNCEMENT } from "../../lib/announcement.ts";
 import type {
+	AnnouncementConfig,
 	BadgeConfig,
 	CollectionRecord,
 	Resource,
@@ -9,6 +11,7 @@ import { url } from "../../lib/paths.ts";
 import { resourceCardMedia } from "../../lib/resource-card-media.ts";
 import { DEFAULT_BADGE_CONFIG, timeAgo } from "../../lib/shared-utils.ts";
 import { CardTypeMarker } from "../../ui/CardTypeMarker.tsx";
+import { AnnouncementBanner } from "./AnnouncementBanner.tsx";
 import "./HomeDataIsland.css";
 
 // ---------------------------------------------------------------------------
@@ -75,10 +78,7 @@ function FeaturedSection({
 						<img src={heroMedia.url} alt="" />
 					) : (
 						<div className="home-featured-placeholder">
-							<CardTypeMarker
-								icon={heroMedia.icon}
-								style={{ fontSize: "4rem", opacity: 0.3 }}
-							/>
+							<CardTypeMarker icon={heroMedia.icon} />
 						</div>
 					)}
 				</div>
@@ -123,7 +123,6 @@ function FeaturedSection({
 							<div className="home-featured-placeholder">
 								<CardTypeMarker
 									icon={secMedia?.kind === "empty" ? secMedia.icon : null}
-									style={{ fontSize: "3rem", opacity: 0.3 }}
 								/>
 							</div>
 						)}
@@ -293,10 +292,7 @@ function NewsSection({ resources }: { resources: Resource[] }) {
 								<img src={media.url} alt="" />
 							) : (
 								<div className="home-news-placeholder">
-									<CardTypeMarker
-										icon={media.icon}
-										style={{ fontSize: "2rem", opacity: 0.3 }}
-									/>
+									<CardTypeMarker icon={media.icon} />
 								</div>
 							)}
 						</div>
@@ -324,6 +320,8 @@ export function HomeDataIsland() {
 	});
 	const [badgeConfig, setBadgeConfig] =
 		useState<BadgeConfig>(DEFAULT_BADGE_CONFIG);
+	const [announcement, setAnnouncement] =
+		useState<AnnouncementConfig>(DEFAULT_ANNOUNCEMENT);
 	const [loaded, setLoaded] = useState(false);
 
 	useEffect(() => {
@@ -354,6 +352,20 @@ export function HomeDataIsland() {
 				// silently ignore — UI already shows fallback
 			} finally {
 				setLoaded(true);
+			}
+		})();
+	}, []);
+
+	// El aviso se carga aparte: si el catálogo falla, sigue visible durante la
+	// incidencia (#724).
+	useEffect(() => {
+		void (async () => {
+			try {
+				const api = await getApiClient();
+				const announcementConfig = await api.getAnnouncement();
+				if (announcementConfig) setAnnouncement(announcementConfig);
+			} catch {
+				// El aviso es opcional: la portada se muestra sin él.
 			}
 		})();
 	}, []);
@@ -394,6 +406,7 @@ export function HomeDataIsland() {
 						<div className="home-stat-label">Novedades</div>
 					</div>
 				</div>
+				<AnnouncementBanner announcement={announcement} />
 			</section>
 
 			{/* Featured Resources */}

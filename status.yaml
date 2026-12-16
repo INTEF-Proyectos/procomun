@@ -65,6 +65,44 @@ blocking_adrs:
     notes: "Todavía no documentada. ADR pendiente de formalización."
 
 tasks:
+  T-2026-12-14-08203780:
+    date: 2026-12-14
+    agent: "frontend-ux-accesibilidad + backend-api-servicios + metadatos-y-curacion + qa-validacion"
+    task: "Pantalla de gestión del catálogo de palabras clave (#721)"
+    status: In Progress
+    related: ["#721", "#384", "#448", "#655", "ADR-0042", "ADR-0045"]
+    notes: >
+      Sección «Palabras clave» en Administrar: curator la consulta; admin edita
+      denominación y alias, fusiona, retira/reactiva y borra. Renombrar conserva
+      id, slug y asociaciones; fusionar mueve recursos, colecciones y alias;
+      borrar solo si no quedan asociaciones ni sinónimos; retirar conserva el
+      historial y no se reactiva un término que ya es área (#448). El panel de
+      etiquetas deja de renombrar o borrar términos del catálogo. Sin migración:
+      usa tags.retired_at (0014) y tag_aliases (0011).
+      Revisión de #725: las comunidades también cuentan como uso y sus
+      asociaciones se mueven al fusionar; el borrado cuenta y elimina en la
+      misma transacción con FOR UPDATE para no perder un enlace confirmado en
+      paralelo; renombrar un término activo valida el solapamiento con áreas
+      aunque no cambie retired.
+      Revisión conjunta con #711: se elimina la ayuda local lockCatalogTags y
+      se importa lockTagsInIdOrder de tags.ts (orden ascendente de id, FOR NO
+      KEY UPDATE), validada con ambas ramas integradas en PostgreSQL 17.
+  T-2026-12-14-08143534:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Avisos configurables en la página principal (#720)"
+    status: Done
+    related: ["#720", "#655"]
+    notes: >
+      El aviso se guarda en platform_settings (announcement_enabled, _title,
+      _message y _variant) reutilizando GET/PUT /api/admin/settings, sin
+      migración. El PUT valida longitud (120/500), variante del catálogo y que
+      un aviso activo tenga título y mensaje. GET /api/v1/config/announcement
+      solo publica avisos activos y completos; el contenido es texto plano y
+      React lo escapa (sin HTML). Sección «Avisos» en el backoffice solo para
+      admin, con vista previa, y banner accesible en la portada (variantes
+      info, warning y maintenance, no solo color). Validación: check-types,
+      lint, check-test-files, test:unit, test:integration y test:ui en verde.
   T-2026-12-14-10423165:
     date: 2026-12-14
     agent: "qa-validacion"
@@ -6107,6 +6145,13 @@ tasks:
       el origen usa publicCollectionWhere (privada → 404) y las candidatas
       filtran visibility = 'public'. Regresiones en
       collection-service.unit.test.ts.
+  T-2026-12-11-22151592:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #709"
+    status: In Progress
+    related: ["#709"]
+    notes: "Reproducido en PostgreSQL 17 y validado el orden de bloqueo. Pendiente de revisión."
   T-2026-12-11-22211956:
     date: 2026-12-11
     agent: "qa-validacion"
@@ -6215,6 +6260,66 @@ tasks:
       (migración 0045). Sin validación de lo publicado (H2/H3), sin
       notificaciones y sin IA, según la decisión de @juanda del 2026-12-14.
       Anotada la adenda en ADR-0049 y en requirements, design y tasks.
+  T-2026-12-14-08322782:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Correos transaccionales en el idioma de la cuenta (#570)"
+    status: In Progress
+    related: ["#570", "#494", "#551", "#552", "#664", "ADR-0031", "ADR-0014"]
+    notes: >
+      user.language (migración 0044) con es por defecto para las cuentas
+      importadas; alta con el idioma de la interfaz, acceso OIDC con cookie
+      temporal y actualización desde el selector con sesión. Los correos de
+      verificación, cambio de correo, recuperación e invitación usan el
+      catálogo Paraglide propio de la API (asunto y cuerpo en es, en, ca, gl,
+      eu, con español de respaldo). La recuperación conserva la misma
+      respuesta y el envío sin esperar al SMTP. Pendiente de revisión y mezcla.
+  T-2026-12-14-08324996:
+    date: 2026-12-14
+    agent: "backend-api-servicios + metadatos-y-curacion + frontend-ux-accesibilidad + seguridad-privacidad-legal + qa-validacion"
+    task: "Informes en el panel de administración (#717)"
+    status: In Progress
+    related: ["#717", "#655", "#664", "ADR-0044", "ADR-0051"]
+    notes: >
+      Sección «Informes» solo para administración, aparte de «Denuncias»:
+      informes de recursos (fechas, licencia, etiqueta, colección y tipo,
+      combinables) y de usuarios (altas, último acceso, más activos y bajas),
+      con exportación CSV neutralizada contra fórmulas. Último acceso duradero
+      en user.last_login_at, última visita en resource_view_counts.last_viewed_at
+      y agregación diaria en resource_view_daily, conservando el acumulado
+      histórico sin inventar fechas. Registro de bajas de ADR-0051 sin nombre ni
+      correo, con retención y purga delegada al mantenimiento de #664.
+      Migración 0043. Pendiente de revisión del PR.
+  T-2026-12-14-07434980:
+    date: 2026-12-14
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #711: alta concurrente de etiquetas"
+    status: In Progress
+    related: ["#711"]
+    notes: >
+      Jacobo reprodujo un interbloqueo al crear las mismas etiquetas nuevas desde
+      dos guardados concurrentes en orden inverso. La edición resuelve las
+      etiquetas en orden estable por slug y el alta es idempotente
+      (onConflictDoNothing y reutilizar la fila ganadora). Regresión con
+      PostgreSQL 17 y dos conexiones: 30 rondas, ambos guardados terminan, una
+      fila por etiqueta y contador igual a los enlaces. Pendiente de revisión.
+  T-2026-12-14-12452614:
+    date: 2026-12-14
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #711: fusión de etiquetas y guardado en paralelo"
+    status: In Progress
+    related: ["#711", "#725"]
+    notes: >
+      Jacobo reprodujo un interbloqueo (40P01) al fusionar etiquetas mientras se
+      guardan las de un recurso: la edición bloqueaba en orden de id y la fusión
+      modificaba primero el origen y luego recalculaba el destino. Ahora
+      lockTagsInIdOrder unifica la adquisición (edición, fusión, borrado y
+      catálogo) siempre en orden ascendente y con FOR NO KEY UPDATE. Regresión
+      determinista con PostgreSQL 17, dos conexiones y una pausa controlada por
+      disparador: antes falla con 40P01 y ahora terminan las dos operaciones y
+      los contadores coinciden con los enlaces. Compatible con #725, que añade
+      trabajo dentro de la fusión pero no cambia el orden de los bloqueos.
+      Pendiente de revisión.
   T-2026-12-14-07554184:
     date: 2026-12-14
     agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
@@ -6260,3 +6365,65 @@ tasks:
     status: In Progress
     related: ["ADR-0056"]
     notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
+  T-2026-12-16-14172134:
+    date: 2026-12-16
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Revisión PR #728: selector de idioma y guardado en la cuenta (#570)"
+    status: In Progress
+    related: ["#570", "#728", "#727"]
+    notes: >
+      Los dos puntos de la revisión de jacoboAlcantara. El selector encadena
+      los guardados y solo envía la última elección, así una respuesta vieja
+      no pisa a la nueva ni se pierde tras navegar. updateLanguage comprueba
+      res.ok: un 5xx o un fallo de red se muestran con aviso y reintento en
+      lugar de cambiar la interfaz en silencio. Regresiones en Chromium con
+      la API simulada. Migraciones: la 0044 debe quedar detrás de la 0043 de
+      la #727 al mezclar. Pendiente de revisión.
+  T-2026-12-16-12404223:
+    date: 2026-12-16
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #725: carreras de la fusión y de la edición del catálogo"
+    status: In Progress
+    related: ["#725", "#721", "#711", "ADR-0042"]
+    notes: >
+      La fusión bloquea origen, destino y sinónimos en orden de id (FOR NO KEY
+      UPDATE) antes de leer asociaciones: un guardado confirmado a la vez o se
+      mueve al destino o recibe un 400 explicado. La edición bloquea y relee la
+      fila dentro de la transacción y valida el estado resultante frente a las
+      áreas activas. Regresiones de concurrencia con PostgreSQL real; pendiente
+      de revisión.
+  T-2026-12-16-12102125:
+    date: 2026-12-16
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #711: revalidar etiquetas tras los bloqueos"
+    status: In Progress
+    related: ["#711", "#709"]
+    notes: >
+      Cuarta revisión de #711: el guardado calculaba enlaces y canónicas antes
+      de esperar los bloqueos. Ahora revalida tras bloquear en orden de id y
+      reintenta la transacción si tendría que pedir un id menor que uno
+      retenido. Dos regresiones nuevas con PostgreSQL y dos conexiones más una
+      pausa controlada en la fusión. Pendiente de revisión.
+
+  T-2026-12-16-14424834:
+    date: 2026-12-16
+    agent: "frontend-ux-accesibilidad"
+    task: "Corregir el contraste de los iconos sin miniatura de la portada"
+    status: Done
+    related: ["#727"]
+    notes: >
+      Las tarjetas de novedades y destacados usan un color de superficie para
+      el icono sin reducir su opacidad. La prueba de regresión reproduce
+      el fallo de axe en Chromium con una novedad sin miniatura y con la
+      fuente de iconos bloqueada.
+
+  T-2026-12-16-14561929:
+    date: 2026-12-16
+    agent: "qa-validacion"
+    task: "Integrar main en la PR #728 tras la PR #727"
+    status: Done
+    related: ["#570", "#727", "#728", "#758"]
+    notes: >
+      Resueltos los conflictos del registro y de las pruebas de migraciones.
+      La 0043 de informes conserva su entrada y la 0044 del idioma se aplica
+      a continuación con índice 33. Se conservan las pruebas de ambas.
