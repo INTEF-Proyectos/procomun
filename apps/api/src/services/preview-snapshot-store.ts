@@ -414,8 +414,7 @@ function statusForArchiveError(error: SnapshotArchiveError): 400 | 413 {
 }
 
 export type OwnershipResult =
-	| { snapshot: PreviewSnapshot }
-	| { status: 403 | 404 };
+	{ snapshot: PreviewSnapshot } | { status: 403 | 404 };
 
 export function getOwnedSnapshot(
 	previewId: string,

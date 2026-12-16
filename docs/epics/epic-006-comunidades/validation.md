@@ -145,3 +145,16 @@ Tres problemas señalados en la revisión del importador de F4. Los dos de concu
 | #543: sin correos en los diagnósticos | Un ID de comunidad y un `idElasticSearch` con forma de correo: ninguno aparece en la consola ni en el JSON del informe; se muestran como `[omitido]` | `apps/cli/src/commands/import-legacy-communities.unit.test.ts` |
 
 Los tres casos fallan sin el arreglo y pasan con él. Validación: `bun test packages/db` con PostgreSQL 17 (677 pruebas), `bun test apps/cli` (244 pruebas) y tipos limpios.
+
+## Revisión de #715 — 2026-12-14
+
+Una cuenta bloqueada podía seguir contando como administradora activa: el alta administrativa de Better Auth guardaba `banned = true` sin tocar `is_active`, y el criterio de comunidades solo miraba `is_active` y la baja lógica.
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| El alta mantiene coherentes `banned` e `is_active` | Crear con `data.banned` guarda `is_active = false`; crear con `data.isActive = false` guarda `banned = true`; el alta normal queda activa y sin bloquear. El panel de Procomún sigue creando cuentas activas | `apps/api/src/auth/registration.unit.test.ts` |
+| Una cuenta ya incoherente no cuenta como administradora | `banned = true` con `is_active = true` escrito directo en la base: 0 administradores activos, no se le asigna el rol, no se publica ni se aprueba la comunidad, y la membresía no cambia | `packages/db/src/repository/community-members.unit.test.ts` |
+| `communities:check` lo detecta | Con la única administradora bloqueada y `is_active = true`, el diagnóstico falla y lista la comunidad | `apps/cli/src/commands/communities-check.unit.test.ts`, `packages/db/src/repository/community-members.unit.test.ts` |
+| Sin caminos con el criterio antiguo | La ficha, el filtro por administrador y la lista «Sin administrador» usan `activeAccountSql` | `packages/db/src/repository/communities.unit.test.ts` |
+
+Validación: `bun run test:unit` (2829 pruebas), `bun run test:integration` (118 pruebas, 8 omitidas), `bun run lint` y `bun run check-types` limpios.

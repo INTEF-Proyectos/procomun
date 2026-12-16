@@ -28,6 +28,9 @@ export const user = pgTable(
 		image: text("image"),
 		// El «Sobre mí» está en user_profile.about desde #533 (migración 0023).
 		role: varchar("role", { length: 50 }).notNull().default("author"),
+		// Idioma preferido de los correos (#570), uno de es, en, ca, gl, eu. Las
+		// cuentas anteriores e importadas empiezan en español.
+		language: varchar("language", { length: 5 }).notNull().default("es"),
 		isActive: boolean("is_active").notNull().default(true),
 		banned: boolean("banned").default(false),
 		banReason: text("ban_reason"),

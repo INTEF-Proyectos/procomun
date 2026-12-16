@@ -22,5 +22,8 @@ fi
 echo "==> Running seed..."
 bun run apps/cli/src/index.ts seed || echo "Seed failed or already applied, continuing..."
 bun run apps/cli/src/index.ts elpx:thumbnails || echo "No se pudieron encolar las miniaturas, continuing..."
+# El mismo barrido programado que docker-entrypoint.sh (#716, R-3): al
+# arrancar y cada 24 horas, también para las invitaciones que nadie consulta.
+bun run apps/cli/src/index.ts communities:expire-invitations --loop &
 echo "==> Starting API server..."
 exec bun run apps/api/src/index.ts

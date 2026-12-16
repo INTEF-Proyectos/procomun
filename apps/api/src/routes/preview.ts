@@ -93,9 +93,7 @@ function notFound(): Response {
 }
 
 export type ParsedRange =
-	| { start: number; end: number }
-	| "unsatisfiable"
-	| null;
+	{ start: number; end: number } | "unsatisfiable" | null;
 
 /**
  * Parse a single-range `Range` header against a body of `totalSize` bytes.

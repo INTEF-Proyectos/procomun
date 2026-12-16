@@ -33,3 +33,39 @@ export function knowledgeAreaErrorMessage(
 		? String((err as { error: unknown }).error)
 		: fallback;
 }
+
+/** Misma selección de áreas, sin importar el orden en que llegue. */
+export function sameKnowledgeAreaSelection(
+	first: readonly string[],
+	second: readonly string[],
+): boolean {
+	return (
+		first.length === second.length &&
+		first.every((areaId) => second.includes(areaId))
+	);
+}
+
+export interface CurationReviewPayload {
+	reason: string | null;
+	areas?: string[];
+	expectedAreas?: string[];
+}
+
+/**
+ * Cuerpo de la revisión de curación (#448): solo envía las áreas si el curador
+ * las ha cambiado respecto a las que vio al abrirla. Guardar un motivo no toca
+ * la clasificación, y un cambio lleva la base para que el servidor detecte si
+ * otra sesión la modificó antes.
+ */
+export function curationReviewPayload(
+	areaIds: readonly string[],
+	openedAreaIds: readonly string[],
+	reason: string | null,
+): CurationReviewPayload {
+	if (sameKnowledgeAreaSelection(areaIds, openedAreaIds)) return { reason };
+	return {
+		reason,
+		areas: [...areaIds],
+		expectedAreas: [...openedAreaIds],
+	};
+}

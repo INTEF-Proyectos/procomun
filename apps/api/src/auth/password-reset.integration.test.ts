@@ -296,6 +296,53 @@ describe("restablecer deja inservible el hash heredado (#551, #488)", () => {
 		});
 		expect(newSignIn.status).toBe(200);
 	});
+
+	// #570: quien pide el restablecimiento puede estar en otro navegador o en
+	// otra lengua; el correo va en la de su cuenta.
+	test("el correo sale en el idioma guardado en la cuenta", async () => {
+		await waitForDb();
+		const auth = createAuth(process.env);
+		const email = `idioma-${crypto.randomUUID()}@issue570.test`;
+		const signUp = await auth.api.signUpEmail({
+			body: { email, password: "contrasena-570", name: "Idioma" },
+			asResponse: true,
+		});
+		expect([200, 201]).toContain(signUp.status);
+		await getDb()
+			.db.update(user)
+			.set({ language: "en" })
+			.where(eq(user.email, email));
+
+		const captured: EmailMessage[] = [];
+		const ctx = await auth.$context;
+		const options = ctx.options.emailAndPassword as {
+			sendResetPassword: (data: {
+				user: { email: string };
+				url: string;
+			}) => Promise<void>;
+		};
+		const original = options.sendResetPassword;
+		options.sendResetPassword = buildPasswordResetOptions(
+			{ expiresIn: 3600 },
+			process.env,
+			() => ({
+				sendEmail: async (message: EmailMessage) => {
+					captured.push(message);
+				},
+			}),
+		).sendResetPassword;
+		try {
+			await auth.api.requestPasswordReset({
+				body: { email, redirectTo: "/en/restablecer" },
+			});
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		} finally {
+			options.sendResetPassword = original;
+		}
+
+		expect(captured[0]?.subject).toBe("Reset your password at Procomún");
+		expect(captured[0]?.text).toContain("/en/restablecer");
+	});
 });
 
 // Tercera revisión de #551: una cuenta importada sin credencial fija su
