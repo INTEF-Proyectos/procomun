@@ -330,6 +330,20 @@ El informe de la ingesta y el de `--link-authors` listaban el correo de origen e
 * El informe restringido contiene datos personales para resolver las incidencias de la migración: hay que guardarlo donde solo acceda quien las resuelve y borrarlo al terminar. Falta decidir esa ubicación en la migración real.
 * Tests: `apps/cli/src/restricted-report.unit.test.ts` e `import-legacy-procomun.unit.test.ts` («informes sin correos e informe restringido (#543)»).
 
+## Actualización 2026-12-14 — política del informe restringido en la migración real (issue #543)
+
+### Contexto
+Quedaba por decidir la ubicación, el acceso y la retención del informe restringido en la migración real. En #543 se confirmó la ubicación y se propusieron acceso y borrado.
+
+### Decisión
+* **Ubicación (confirmada).** En el servidor de migración, en una carpeta de la persona que ejecuta la migración y fuera del directorio de informes generales. El importador ya lo exige: rechaza una ruta dentro de `--report-dir`, crea el directorio con modo `0700` y el fichero con `0600`.
+* **Acceso (pendiente de aclarar).** Se propuso «cualquier persona con acceso al servidor», pero el acceso al servidor no equivale al acceso al informe: el fichero es `0600` y solo lo lee quien ejecuta la migración. Hay que confirmar si se refiere a operadores de migración explícitamente autorizados (quien ejecuta la migración y quien resuelve los recursos sin cuenta de autor).
+* **Retención (pendiente de validar).** «Se borra manualmente cuando INTEF decida» no fija un plazo máximo. La propuesta anterior era borrarlo al resolver los autores sin cuenta de cada pasada y, como tope, 30 días después de la migración definitiva. Un plazo indefinido no está validado legalmente: lo tiene que confirmar la responsable de protección de datos.
+
+### Consecuencias
+* No se debilita ningún permiso: el fichero sigue siendo `0600` y fuera de los informes generales.
+* La issue #543 sigue abierta mientras no se confirmen acceso y retención.
+
 ## Actualización 2026-11-16 (2) — artículos sin autor sin correo en el informe (issues #446 y #543)
 
 ### Contexto

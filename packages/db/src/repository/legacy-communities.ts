@@ -418,6 +418,41 @@ async function revalidateResolutions(tx: DrizzleDB, plans: Plan[]) {
 	}
 }
 
+/**
+ * Revalida en la transacción las cuentas que el plan va a usar para crear
+ * membresías (#738): una baja o un bloqueo confirmado después de cargarlas no
+ * debe crear la membresía ni marcar la relación como aplicada. Va tras el
+ * bloqueo asesor, que la serializa con la baja y el bloqueo de cuentas.
+ */
+async function revalidateAccounts(tx: DrizzleDB, plans: Plan[]) {
+	const isMembership = (plan: Plan) =>
+		plan.desired.kind === "admin" || plan.desired.kind === "member";
+	const ids = [
+		...new Set(
+			plans.flatMap((plan) =>
+				isMembership(plan) && "targetId" in plan.evaluation
+					? [plan.evaluation.targetId]
+					: [],
+			),
+		),
+	];
+	if (ids.length === 0) return;
+	const rows = await tx
+		.select({ id: user.id })
+		.from(user)
+		.where(and(inArray(user.id, ids), activeAccountSql));
+	const active = new Set(rows.map((row) => row.id));
+	for (const plan of plans) {
+		if (
+			isMembership(plan) &&
+			"targetId" in plan.evaluation &&
+			!active.has(plan.evaluation.targetId)
+		) {
+			plan.evaluation = { reason: "inactive_user" };
+		}
+	}
+}
+
 export async function loadLegacyCommunityKeywordIndex(db: DrizzleDB) {
 	return keywordIndex(await listKeywordCatalog(db));
 }
@@ -486,11 +521,38 @@ function pendingList(
 	);
 }
 
+/** Otra importación simultánea creó la comunidad entre la lectura y la escritura. */
+class ConcurrentLegacyCommunityImport extends Error {}
+
 /**
  * Crea o actualiza una comunidad importada, en su propia transacción. Ver el
  * comentario del módulo para las reglas.
+ *
+ * Dos pasadas simultáneas de la misma comunidad leen `existing` a la vez y las
+ * dos entran por el camino de creación; el asesor las serializa, pero la
+ * segunda ya no puede insertar. Se reintenta: la siguiente pasada ve la
+ * comunidad creada y actualiza.
  */
 export async function importLegacyCommunity(
+	db: DrizzleDB,
+	community: MappedLegacyCommunity,
+	options: {
+		dryRun: boolean;
+		keywordIndex?: ReturnType<typeof keywordIndex>;
+	},
+): Promise<ImportLegacyCommunityResult> {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			return await importLegacyCommunityOnce(db, community, options);
+		} catch (error) {
+			if (!(error instanceof ConcurrentLegacyCommunityImport) || attempt >= 2) {
+				throw error;
+			}
+		}
+	}
+}
+
+async function importLegacyCommunityOnce(
 	db: DrizzleDB,
 	community: MappedLegacyCommunity,
 	options: {
@@ -582,12 +644,29 @@ export async function importLegacyCommunity(
 			// quedar inactivo. Con este bloqueo, la comprobación de abajo ya no
 			// puede quedar obsoleta.
 			await lockCommunityAdminGuard(tx);
-			const activeAdminTargets = adminTargets.length
-				? await tx
-						.select({ id: user.id })
-						.from(user)
-						.where(and(inArray(user.id, adminTargets), activeAccountSql))
-				: [];
+			// Otra importación pudo crear la comunidad mientras esta esperaba el
+			// asesor: se reintenta fuera, ya por el camino de actualización.
+			const [concurrent] = await tx
+				.select({ id: communities.id })
+				.from(communities)
+				.where(
+					and(
+						eq(communities.importSource, community.importSource),
+						eq(communities.externalId, community.externalId),
+					),
+				)
+				.for("update");
+			if (concurrent) throw new ConcurrentLegacyCommunityImport();
+			await revalidateAccounts(tx, plans);
+			const activeAdminTargets = [
+				...new Set(
+					plans.flatMap((plan) =>
+						plan.desired.kind === "admin" && "targetId" in plan.evaluation
+							? [plan.evaluation.targetId]
+							: [],
+					),
+				),
+			];
 			status =
 				community.published && activeAdminTargets.length > 0
 					? "published"
@@ -600,7 +679,7 @@ export async function importLegacyCommunity(
 				description: community.description,
 				visibility: community.visibility,
 				status,
-				createdBy: adminTargets[0] ?? null,
+				createdBy: activeAdminTargets[0] ?? null,
 				createdAt: now,
 				updatedAt: now,
 				publishedAt: status === "published" ? now : null,
@@ -619,8 +698,11 @@ export async function importLegacyCommunity(
 				relationIds.set(plan, await writePlan(tx, id, plan));
 			}
 		});
+		// El plan pudo cambiar al revalidar: se resume lo que de verdad se escribió.
+		const summary = summarize(plans, alreadyApplied);
 		return {
-			...base,
+			relations: summary.relations,
+			appliedByResolution: summary.appliedByResolution,
 			...tagIssues,
 			outcome: "created",
 			communityId: id,
@@ -667,6 +749,9 @@ export async function importLegacyCommunity(
 	}
 	let status = existing.status;
 	await db.transaction(async (tx: DrizzleDB) => {
+		// Mismo orden de bloqueo que la baja y el bloqueo de cuentas: el asesor
+		// siempre el primero, antes de la fila de la comunidad (#716, #738).
+		await lockCommunityAdminGuard(tx);
 		status = (await lockCommunity(tx, existing.id)).status;
 		if (traceChanged) {
 			await tx
@@ -680,6 +765,7 @@ export async function importLegacyCommunity(
 		// Una revocación confirmada después de cargar las resoluciones no se
 		// aplica (#693): la revalidación va en la misma transacción que escribe.
 		await revalidateResolutions(tx, plans);
+		await revalidateAccounts(tx, plans);
 		for (const plan of toWrite) {
 			relationIds.set(plan, await writePlan(tx, existing.id, plan));
 		}

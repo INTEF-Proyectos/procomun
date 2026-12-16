@@ -440,11 +440,7 @@ export interface AccountRemovalReportRow {
 }
 
 export type AnalyticsReportKind =
-	| "resources"
-	| "registrations"
-	| "last-access"
-	| "most-active"
-	| "removals";
+	"resources" | "registrations" | "last-access" | "most-active" | "removals";
 
 export interface AnalyticsFilters {
 	from?: string;

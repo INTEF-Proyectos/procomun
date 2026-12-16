@@ -165,6 +165,11 @@ Deuda y riesgos:
 - [x] Permitir que un miembro enlace recursos propios publicados y quite solo sus enlaces.
 - [x] Paginar la gestión y probar el cambio de rol de la página 2 con 101 miembros.
 
+### 2026-12-14 · Revisión #716
+
+- [x] Aceptar o rechazar una invitación toma primero el bloqueo asesor de comunidades y bloquea la fila de la cuenta: el cambio de cuenta (bloqueo, baja, correo o verificación) ya no puede confirmarse entre la comprobación de R-6 y el alta de la membresía. Regresión concurrente en PostgreSQL real.
+- [x] El barrido de invitaciones caducadas usa la misma programación en la imagen y en `reset-on-update.sh`: `communities:expire-invitations --loop`, al arrancar y cada 24 h. Prueba del bucle con una invitación vencida que nadie consulta: pasa a `expired` y pierde correo y hash.
+
 ## F4 — 2026-12-09
 
 Estado de la épica: **F1 y F4 en revisión** (F4 va sobre la rama de F1, #689). F2 y F3 pendientes.
