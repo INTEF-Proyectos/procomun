@@ -71,14 +71,21 @@ diálogos del panel. Los botones de paginación tienen nombre accesible y se
 deshabilitan en los extremos. La ficha no depende solo del color: el estado va
 escrito («Activo» / «Bloqueado»).
 
-## Orden global de migraciones (2026-12-14)
+## Orden global de migraciones (actualizado 2026-12-16)
 
-Ascendente por `when`, desplegando `main` tras cada merge: 0042 (#712,
-1795100000000) → 0043 (#727, 1795200000000) → 0044 (#728, 1795300000000) →
-0045 (#729/#718, 1795400000000) → 0046 y 0048 (#737, 1795500000000 y
-1795600000000) → 0049 (#735, 1795800000000).
+> **Bloqueo de despliegue.** Esta rama no se puede desplegar antes que #729 y
+> #737. El migrador de Drizzle solo aplica las migraciones con `when` mayor que
+> el máximo ya registrado: si la 0049 se aplica primero, su `when` pasa a ser el
+> último y las 0045, 0046 y 0048 se saltan en silencio cuando lleguen, sin error
+> y sin crear sus tablas. Hay que fusionar y desplegar #729 y #737 antes que
+> #735.
 
-La regla es la del migrador de Drizzle: solo aplica `when` mayor que el máximo
-registrado, así que cualquier migración que llegue después con un `when` menor
-se salta sin error. Por eso esta rama va la última y no se despliega antes que
-las demás.
+Secuencia verificada (2026-12-16), ascendente por `when` y desplegando `main`
+tras cada merge: `main` hoy llega a 0044 (#728, 1795300000000) → 0045 (#729,
+1795400000000) → 0046 y 0048 (#737, 1795500000000 y 1795600000000) → 0049
+(#735, 1795800000000).
+
+- #736 (#718) está apilada sobre #729: no añade migración propia.
+- La 0047 no la usa ninguna rama abierta: no hay hueco que rellenar.
+- No se renumeran ni se reescriben migraciones ya aplicadas: esta rama conserva
+  la 0049 y se despliega la última.
