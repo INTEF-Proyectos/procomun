@@ -135,6 +135,26 @@ describe("resource-views-service", () => {
 		});
 	});
 
+	test("una visita con fecha anterior no retrasa la última visita (#727)", async () => {
+		const resource = await createResource();
+		const afterMidnight = new Date("2026-04-02T00:00:00.100Z");
+		const beforeMidnight = new Date("2026-04-01T23:59:59.900Z");
+
+		await recordResourceView(resource.id, crypto.randomUUID(), {
+			now: afterMidnight,
+		});
+		await recordResourceView(resource.id, crypto.randomUUID(), {
+			now: beforeMidnight,
+		});
+
+		const [counter] = await getDb()
+			.db.select()
+			.from(resourceViewCounts)
+			.where(eq(resourceViewCounts.resourceId, resource.id));
+		expect(counter?.viewCount).toBe(2);
+		expect(counter?.lastViewedAt).toEqual(afterMidnight);
+	});
+
 	test("las visitas históricas no inventan días ni última visita (#717)", async () => {
 		const resource = await createResource();
 		await getDb()

@@ -1,4 +1,11 @@
 import nodemailer from "nodemailer";
+import * as m from "../paraglide/messages.js";
+import {
+	buildLocalizedEmail,
+	type EmailLocale,
+	type LocalizedEmailTemplate,
+	resolveEmailLocale,
+} from "./i18n.ts";
 
 export type EmailMessage = {
 	to: string;
@@ -257,13 +264,17 @@ export function buildEmailVerificationOptions(
 			user,
 			url,
 		}: {
-			user: { email: string };
+			user: { email: string; language?: string | null };
 			url: string;
 		}): Promise<void> => {
 			// También verifica el correo nuevo de un cambio (#532): sin esperar.
 			sendWithoutWaiting(
 				getEmailTransport(env),
-				buildVerificationEmail({ email: user.email, url }),
+				buildVerificationEmail({
+					email: user.email,
+					url,
+					language: user.language,
+				}),
 			);
 		},
 		sendOnSignUp: config.enabled,
@@ -273,23 +284,26 @@ export function buildEmailVerificationOptions(
 	};
 }
 
+const VERIFICATION_TEMPLATE: LocalizedEmailTemplate<{ url: string }> = {
+	subject: (_data, locale) => m.email_verification_subject({}, { locale }),
+	text: ({ url }, locale) => m.email_verification_body({ url }, { locale }),
+};
+
 export function buildVerificationEmail(params: {
 	email: string;
 	url: string;
+	/** Idioma de la cuenta (#570); sin él, español. */
+	language?: string | null;
 }): EmailMessage {
-	return {
+	// #532: Better Auth usa este mismo correo para el alta y para verificar
+	// el correo nuevo de un cambio. «Para activar tu cuenta» era falso en el
+	// segundo caso, y quien cambia de correo se asustaría pensando que
+	// alguien ha abierto una cuenta a su nombre.
+	return buildLocalizedEmail(VERIFICATION_TEMPLATE, {
 		to: params.email,
-		subject: "Verifica tu correo electrónico en Procomún",
-		// #532: Better Auth usa este mismo correo para el alta y para verificar
-		// el correo nuevo de un cambio. «Para activar tu cuenta» era falso en el
-		// segundo caso, y quien cambia de correo se asustaría pensando que
-		// alguien ha abierto una cuenta a su nombre.
-		text:
-			"Hola,\n\n" +
-			"Confirma tu dirección de correo electrónico en Procomún abriendo este enlace:\n" +
-			`${params.url}\n\n` +
-			"Si no has creado una cuenta ni has pedido cambiar tu correo en Procomún, ignora este mensaje.",
-	};
+		language: params.language,
+		data: { url: params.url },
+	});
 }
 
 /**
@@ -301,23 +315,28 @@ export function buildVerificationEmail(params: {
  * la cuenta si alguien ha robado la sesión. Con el correo sin verificar (la
  * mayoría de las cuentas importadas, #488) va directo a verificar el nuevo.
  */
+const CHANGE_EMAIL_TEMPLATE: LocalizedEmailTemplate<{
+	newEmail: string;
+	url: string;
+}> = {
+	subject: (_data, locale) => m.email_change_subject({}, { locale }),
+	text: ({ newEmail, url }, locale) =>
+		m.email_change_body({ newEmail, url }, { locale }),
+};
+
 export function buildChangeEmailConfirmationEmail(params: {
 	/** Dirección actual, a la que va este aviso. */
 	email: string;
 	newEmail: string;
 	url: string;
+	/** Idioma de la cuenta (#570); sin él, español. */
+	language?: string | null;
 }): EmailMessage {
-	return {
+	return buildLocalizedEmail(CHANGE_EMAIL_TEMPLATE, {
 		to: params.email,
-		subject: "Confirma el cambio de correo en Procomún",
-		text:
-			"Hola,\n\n" +
-			`Se ha pedido cambiar el correo de tu cuenta de Procomún a ${params.newEmail}. ` +
-			"Todavía no ha cambiado nada.\n\n" +
-			"Si lo has pedido tú, confirma el cambio abriendo este enlace. Después te enviaremos otro a la dirección nueva para verificarla:\n" +
-			`${params.url}\n\n` +
-			"Si no has pedido el cambio, ignora este mensaje y cambia tu contraseña: quien lo ha pedido ha entrado en tu cuenta.",
-	};
+		language: params.language,
+		data: { newEmail: params.newEmail, url: params.url },
+	});
 }
 
 /** Opciones `user.changeEmail` de Better Auth. */
@@ -337,7 +356,7 @@ export function buildChangeEmailOptions(
 			newEmail,
 			url,
 		}: {
-			user: { email: string };
+			user: { email: string; language?: string | null };
 			newEmail: string;
 			url: string;
 		}): Promise<void> => {
@@ -347,6 +366,7 @@ export function buildChangeEmailOptions(
 					email: user.email,
 					newEmail,
 					url,
+					language: user.language,
 				}),
 			);
 		},
@@ -381,32 +401,49 @@ export function resolvePasswordResetConfig(
 }
 
 /** «1 hora», «15 minutos»: lo que se le dice a quien recibe el correo. */
-function formatExpiry(seconds: number): string {
+export function formatExpiry(
+	seconds: number,
+	language?: string | null,
+): string {
+	const locale: EmailLocale = resolveEmailLocale(language);
 	if (seconds % 3600 === 0) {
-		const hours = seconds / 3600;
-		return hours === 1 ? "1 hora" : `${hours} horas`;
+		const count = seconds / 3600;
+		return count === 1
+			? m.email_expiry_hours_one({}, { locale })
+			: m.email_expiry_hours_other({ count }, { locale });
 	}
-	const minutes = Math.round(seconds / 60);
-	return minutes === 1 ? "1 minuto" : `${minutes} minutos`;
+	const count = Math.round(seconds / 60);
+	return count === 1
+		? m.email_expiry_minutes_one({}, { locale })
+		: m.email_expiry_minutes_other({ count }, { locale });
 }
+
+const PASSWORD_RESET_TEMPLATE: LocalizedEmailTemplate<{
+	url: string;
+	expiry: string;
+}> = {
+	subject: (_data, locale) => m.email_password_reset_subject({}, { locale }),
+	// Sin el correo en el cuerpo: ya va en el destinatario y así un reenvío
+	// no lo reparte otra vez.
+	text: ({ url, expiry }, locale) =>
+		m.email_password_reset_body({ url, expiry }, { locale }),
+};
 
 export function buildPasswordResetEmail(params: {
 	email: string;
 	url: string;
 	expiresIn: number;
+	/** Idioma de la cuenta (#570); sin él, español. */
+	language?: string | null;
 }): EmailMessage {
-	return {
+	return buildLocalizedEmail(PASSWORD_RESET_TEMPLATE, {
 		to: params.email,
-		subject: "Restablece tu contraseña en Procomún",
-		// Sin el correo en el cuerpo: ya va en el destinatario y así un reenvío
-		// no lo reparte otra vez.
-		text:
-			"Hola,\n\n" +
-			"Has pedido restablecer tu contraseña en Procomún. Abre este enlace para elegir una nueva:\n" +
-			`${params.url}\n\n` +
-			`El enlace vale ${formatExpiry(params.expiresIn)} y solo se puede usar una sola vez.\n\n` +
-			"Si no has solicitado el cambio, ignora este mensaje: tu contraseña sigue siendo la misma.",
-	};
+		language: params.language,
+		data: {
+			url: params.url,
+			expiry: formatExpiry(params.expiresIn, params.language),
+		},
+	});
 }
 
 const EMAIL_ERROR_FIELD_RE = /^[A-Za-z0-9_]{1,64}$/;
@@ -496,7 +533,7 @@ export function buildPasswordResetOptions(
 			user,
 			url,
 		}: {
-			user: { email: string };
+			user: { email: string; language?: string | null };
 			url: string;
 		}): Promise<void> => {
 			// Sin await (#551): better-auth solo llama aquí si la cuenta existe,
@@ -509,6 +546,7 @@ export function buildPasswordResetOptions(
 							email: user.email,
 							url: directResetLink(url, env),
 							expiresIn: config.expiresIn,
+							language: user.language,
 						}),
 					),
 				)

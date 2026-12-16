@@ -23,6 +23,9 @@ describe("resolveAdminSection (DEF-021)", () => {
 		expect(resolveAdminSection("knowledge-areas", ROLE_LEVELS.curator)).toBe(
 			"knowledge-areas",
 		);
+		expect(resolveAdminSection("keywords", ROLE_LEVELS.curator)).toBe(
+			"keywords",
+		);
 	});
 
 	test("comunidades solo es accesible para admin (#493)", () => {
@@ -43,6 +46,16 @@ describe("resolveAdminSection (DEF-021)", () => {
 		);
 	});
 
+	test("los avisos de portada solo son accesibles para admin (#720)", () => {
+		expect(resolveAdminSection("announcements", ROLE_LEVELS.curator)).toBe(
+			"dashboard",
+		);
+		expect(resolveAdminSection("announcements", ROLE_LEVELS.admin)).toBe(
+			"announcements",
+		);
+		expect(SECTION_MIN_ROLE.announcements).toBe(ROLE_LEVELS.admin);
+	});
+
 	test("secciones desconocidas o vacías caen en el dashboard", () => {
 		expect(resolveAdminSection("loquesea", ROLE_LEVELS.admin)).toBe(
 			"dashboard",
@@ -55,6 +68,7 @@ describe("resolveAdminSection (DEF-021)", () => {
 		expect(SECTION_MIN_ROLE.users).toBe(ROLE_LEVELS.admin);
 		expect(SECTION_MIN_ROLE["api-tokens"]).toBe(ROLE_LEVELS.admin);
 		expect(SECTION_MIN_ROLE.dashboard).toBe(ROLE_LEVELS.curator);
+		expect(SECTION_MIN_ROLE.keywords).toBe(ROLE_LEVELS.curator);
 		expect(SECTION_MIN_ROLE.tags).toBe(ROLE_LEVELS.curator);
 	});
 

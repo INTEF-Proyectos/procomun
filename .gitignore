@@ -48,12 +48,14 @@ apps/api/static/exelearning-editor/
 
 # paraglide generated
 apps/frontend/src/paraglide/
+apps/api/src/paraglide/
 
 # caches
 .eslintcache
 .cache
 # caché de plugins que Paraglide/Inlang descarga al compilar
 apps/frontend/project.inlang/cache/
+apps/api/project.inlang/cache/
 *.tsbuildinfo
 
 # IntelliJ based IDEs

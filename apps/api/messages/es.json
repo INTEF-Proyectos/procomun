@@ -1,0 +1,14 @@
+{
+	"email_verification_subject": "Verifica tu correo electrónico en Procomún",
+	"email_verification_body": "Hola,\n\nConfirma tu dirección de correo electrónico en Procomún abriendo este enlace:\n{url}\n\nSi no has creado una cuenta ni has pedido cambiar tu correo en Procomún, ignora este mensaje.",
+	"email_change_subject": "Confirma el cambio de correo en Procomún",
+	"email_change_body": "Hola,\n\nSe ha pedido cambiar el correo de tu cuenta de Procomún a {newEmail}. Todavía no ha cambiado nada.\n\nSi lo has pedido tú, confirma el cambio abriendo este enlace. Después te enviaremos otro a la dirección nueva para verificarla:\n{url}\n\nSi no has pedido el cambio, ignora este mensaje y cambia tu contraseña: quien lo ha pedido ha entrado en tu cuenta.",
+	"email_password_reset_subject": "Restablece tu contraseña en Procomún",
+	"email_password_reset_body": "Hola,\n\nHas pedido restablecer tu contraseña en Procomún. Abre este enlace para elegir una nueva:\n{url}\n\nEl enlace vale {expiry} y solo se puede usar una sola vez.\n\nSi no has solicitado el cambio, ignora este mensaje: tu contraseña sigue siendo la misma.",
+	"email_community_invitation_subject": "Te han invitado a la comunidad «{communityTitle}» en Procomún",
+	"email_community_invitation_body": "Hola,\n\nTe han invitado a unirte a la comunidad «{communityTitle}» en Procomún. Abre este enlace para aceptar o rechazar la invitación:\n{url}\n\nLa invitación vale hasta el {until}. Para aceptarla tienes que entrar con una cuenta de Procomún con esta dirección de correo y el correo verificado.\n\nSi no esperabas esta invitación, ignora este mensaje.",
+	"email_expiry_hours_one": "1 hora",
+	"email_expiry_hours_other": "{count} horas",
+	"email_expiry_minutes_one": "1 minuto",
+	"email_expiry_minutes_other": "{count} minutos"
+}

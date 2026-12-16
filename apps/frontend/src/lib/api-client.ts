@@ -277,6 +277,25 @@ export interface KeywordSuggestion extends CatalogKeyword {
 	match: "label" | "alias" | "tag";
 }
 
+/** Palabra clave en la pantalla de gestión del catálogo (#721). */
+export interface AdminCatalogKeyword {
+	id: string;
+	slug: string;
+	label: string;
+	aliases: string[];
+	retired: boolean;
+	resources: number;
+	collections: number;
+	communities: number;
+	synonyms: number;
+}
+
+export interface CatalogKeywordUpdate {
+	label?: string;
+	aliases?: string[];
+	retired?: boolean;
+}
+
 /** Área de conocimiento del catálogo (#448, ADR-0045). */
 export interface KnowledgeAreaRecord {
 	id: string;
@@ -513,6 +532,8 @@ export interface SessionUser {
 	email: string;
 	name: string;
 	role: string;
+	/** Idioma de los correos de la cuenta (#570), uno de es, en, ca, gl, eu. */
+	language?: string;
 }
 
 export interface SessionData {
@@ -559,12 +580,28 @@ export interface BadgeConfig {
 	destacadoMinFavorites: number;
 }
 
+export type AnnouncementVariant = "info" | "warning" | "maintenance";
+
+/** Aviso configurable de la portada (#720). */
+export interface AnnouncementConfig {
+	enabled: boolean;
+	title: string;
+	message: string;
+	variant: AnnouncementVariant;
+}
+
 export interface SignInResult {
 	ok: boolean;
 	error?: string;
 	/** Código de better-auth, p. ej. `BANNED_USER` para una cuenta bloqueada. */
 	code?: string;
 	redirectUrl?: string;
+}
+
+/** #570: resultado de guardar el idioma de los correos en la cuenta. */
+export interface UpdateLanguageResult {
+	ok: boolean;
+	error?: string;
 }
 
 export interface CreateResourceInput {
@@ -626,6 +663,18 @@ export interface ApiClient {
 		error?: string;
 		keyword?: CatalogKeyword;
 	}>;
+	// Gestión del catálogo en el panel (#721). Modificar, fusionar, retirar y
+	// borrar es solo de administración; la API lo comprueba.
+	listAdminCatalogKeywords(): Promise<AdminCatalogKeyword[]>;
+	updateAdminCatalogKeyword(
+		id: string,
+		input: CatalogKeywordUpdate,
+	): Promise<AdminCatalogKeyword>;
+	mergeAdminCatalogKeywords(
+		sourceId: string,
+		targetId: string,
+	): Promise<{ target: AdminCatalogKeyword; reassigned: number }>;
+	deleteAdminCatalogKeyword(id: string): Promise<void>;
 	/** Ficha pública de quien publica (#458); null si no existe. */
 	getPublicAuthor(
 		id: string,
@@ -666,6 +715,7 @@ export interface ApiClient {
 		email: string,
 		password: string,
 		callbackURL?: string,
+		language?: string,
 	): Promise<SignInResult>;
 	signIn(email: string, password: string): Promise<SignInResult>;
 	/** #531: respuesta genérica, exista o no una cuenta con ese correo. */
@@ -680,7 +730,9 @@ export interface ApiClient {
 	changeEmail(newEmail: string): Promise<SignInResult>;
 	/** #532: false en las cuentas solo de acceso institucional (OIDC). */
 	hasPasswordAccount(): Promise<boolean>;
-	signInOidc(returnPath?: string): Promise<SignInResult>;
+	signInOidc(returnPath?: string, language?: string): Promise<SignInResult>;
+	/** #570: guarda en la cuenta el idioma de la interfaz. */
+	updateLanguage(language: string): Promise<UpdateLanguageResult>;
 	signOut(): Promise<void>;
 
 	// Admin
@@ -1000,6 +1052,7 @@ export interface ApiClient {
 
 	// Badges / Settings
 	getBadgeConfig(): Promise<BadgeConfig>;
+	getAnnouncement(): Promise<AnnouncementConfig>;
 	getSettings(): Promise<Record<string, string>>;
 	updateSettings(
 		settings: Record<string, string>,

@@ -1,15 +1,33 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
 import {
 	activityEvents,
+	platformSettings,
 	resources as resourcesTable,
 } from "@procomun/db/schema";
+import { inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { auth } from "../auth/config.ts";
 import type { AuthEnv } from "../auth/middleware.ts";
 import { getDb } from "../db.ts";
 import { adminRoutes } from "./admin/index.ts";
 import { publicRoutes } from "./public.ts";
+
+// Los avisos de portada se guardan en platform_settings y este fichero comparte
+// la base de datos con el resto de la suite: al terminar se borran para no
+// alterar el recuento de semillas que comprueba test-pglite-snapshot.
+const ANNOUNCEMENT_SETTING_KEYS = [
+	"announcement_enabled",
+	"announcement_title",
+	"announcement_message",
+	"announcement_variant",
+];
+
+afterAll(async () => {
+	await getDb()
+		.db.delete(platformSettings)
+		.where(inArray(platformSettings.key, ANNOUNCEMENT_SETTING_KEYS));
+});
 
 function createAdminApp(mockUser: Record<string, unknown> | null = null) {
 	const app = new Hono<AuthEnv>();
@@ -406,6 +424,67 @@ describe("Rutas admin — con sesión de admin", () => {
 		const body = await getRes.json();
 		expect(body.badge_novedad_days).toBe("15");
 		expect(body.badge_destacado_min_ratings).toBe("5");
+	});
+
+	test("PUT /api/admin/settings valida los avisos de la portada (#720)", async () => {
+		const put = (payload: Record<string, string>) =>
+			app.request("/api/admin/settings", {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(payload),
+			});
+
+		// Los tests comparten la base de datos del proceso: se parte de un aviso
+		// vacío para no depender de lo que dejó otro fichero.
+		await put({
+			announcement_enabled: "false",
+			announcement_title: "",
+			announcement_message: "",
+			announcement_variant: "info",
+		});
+
+		expect(
+			(
+				await put({
+					announcement_enabled: "true",
+					announcement_title: "Aviso",
+					announcement_message: "Mensaje",
+					announcement_variant: "peligro",
+				})
+			).status,
+		).toBe(400);
+
+		expect(
+			(
+				await put({
+					announcement_enabled: "true",
+					announcement_title: "Solo título",
+				})
+			).status,
+		).toBe(400);
+
+		expect(
+			(
+				await put({
+					announcement_title: "x".repeat(121),
+				})
+			).status,
+		).toBe(400);
+
+		const saved = await put({
+			announcement_enabled: " true ",
+			announcement_title: "  Mantenimiento programado  ",
+			announcement_message: "  El servicio no estará disponible esta noche.  ",
+			announcement_variant: "warning",
+		});
+		expect(saved.status).toBe(200);
+		const body = await saved.json();
+		expect(body.announcement_enabled).toBe("true");
+		expect(body.announcement_title).toBe("Mantenimiento programado");
+		expect(body.announcement_message).toBe(
+			"El servicio no estará disponible esta noche.",
+		);
+		expect(body.announcement_variant).toBe("warning");
 	});
 });
 

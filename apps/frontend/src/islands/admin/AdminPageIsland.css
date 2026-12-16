@@ -401,6 +401,20 @@
 	margin-left: 0.25rem;
 }
 
+/* Búsqueda y carga incremental de los selectores de filtro (#727). */
+.admin-options-status {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+}
+
+.admin-options-status .admin-action-btn {
+	padding: 0.35rem 0.75rem;
+	font-size: 0.75rem;
+}
+
 .admin-search-wrap {
 	position: relative;
 }
@@ -1828,6 +1842,81 @@ a.admin-resource-title:focus-visible,
 .admin-user-detail-pager button:disabled {
 	opacity: 0.4;
 	cursor: not-allowed;
+}
+
+/* ---------- Avisos de la portada (#720) ---------- */
+.admin-announcements {
+	max-width: 56rem;
+}
+
+.admin-announcement-toggle {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 1rem 0;
+	font-weight: 600;
+}
+
+.admin-announcement-fields {
+	display: grid;
+	gap: 1rem;
+	margin-bottom: 1.5rem;
+}
+
+.admin-announcement-field {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+}
+
+.admin-announcement-field label {
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+
+.admin-announcement-variants {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 1rem;
+	border: 1px solid var(--color-outline-variant);
+	border-radius: 0.5rem;
+	padding: 0.75rem 1rem;
+}
+
+.admin-announcement-variants legend {
+	padding: 0 0.25rem;
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+
+.admin-announcement-variants label {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+
+.admin-announcement-preview-title {
+	font-size: 1.125rem;
+	margin: 0 0 0.5rem;
+}
+
+.admin-announcement-preview {
+	padding: 1rem;
+	background: var(--color-surface-container-low);
+	border-radius: var(--radius-lg);
+	margin-bottom: 1.5rem;
+}
+
+.admin-announcement-actions {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+}
+
+.admin-announcement-status {
+	margin: 0;
+	font-size: 0.875rem;
+	color: var(--color-primary);
 }
 
 .area-curation,
