@@ -239,4 +239,84 @@ describe("miembros y administrador obligatorio (#493, R-2, Q-8)", () => {
 		expect(rows.map(({ id }) => id)).toEqual([broken]);
 		expect(rows.map(({ id }) => id)).not.toContain(ok);
 	});
+
+	describe("cuenta bloqueada con estado incoherente (#715)", () => {
+		/**
+		 * `banned = true` sin tocar `is_active`, el estado que podía dejar el
+		 * alta administrativa de Better Auth. Better Auth le impide entrar,
+		 * pero los flags almacenados se contradicen.
+		 */
+		async function markBannedKeepingActive(userId: string) {
+			await db
+				.update(schema.user)
+				.set({ isActive: true, banned: true })
+				.where(eq(schema.user.id, userId));
+		}
+
+		test("no cuenta como administradora aunque is_active siga en true", async () => {
+			const id = await community();
+			await markBannedKeepingActive("ana");
+			expect(await countActiveCommunityAdmins(db, id)).toBe(0);
+		});
+
+		test("no se le asigna como administradora", async () => {
+			const id = await community();
+			await markBannedKeepingActive("bea");
+			const alta = await addCommunityMember(
+				db,
+				id,
+				"bea",
+				"admin",
+				"ana",
+			).catch((e) => e);
+			expect(alta.status).toBe(409);
+			expect(await getCommunityMembership(db, id, "bea")).toBeNull();
+
+			await addCommunityMember(db, id, "carlos", "member", "ana");
+			await markBannedKeepingActive("carlos");
+			const ascenso = await setCommunityMemberRole(
+				db,
+				id,
+				"carlos",
+				"admin",
+				"ana",
+			).catch((e) => e);
+			expect(ascenso.status).toBe(409);
+			expect((await getCommunityMembership(db, id, "carlos"))?.role).toBe(
+				"member",
+			);
+		});
+
+		test("no se publica una comunidad si su único administrador está bloqueado", async () => {
+			const id = await community();
+			await setCommunityStatus(db, id, "draft", "ana");
+			await markBannedKeepingActive("ana");
+			const error = await setCommunityStatus(db, id, "published", "ana").catch(
+				(e) => e,
+			);
+			expect(error.status).toBe(409);
+			expect(await status(id)).toBe("draft");
+		});
+
+		test("no se aprueba una solicitud cuyo creador está bloqueado", async () => {
+			const { id } = await createCommunityRequest(db, {
+				title: "Solicitud",
+				description: "Descripción",
+				visibility: "private",
+				createdBy: "ana",
+			});
+			await markBannedKeepingActive("ana");
+			const error = await approveCommunity(db, id, "plataforma").catch(
+				(e) => e,
+			);
+			expect(error.status).toBe(409);
+		});
+
+		test("communities:check lo detecta aunque is_active siga en true", async () => {
+			const broken = await community("bea");
+			await markBannedKeepingActive("bea");
+			const rows = await listPublishedCommunitiesWithoutActiveAdmin(db);
+			expect(rows.map(({ id }) => id)).toContain(broken);
+		});
+	});
 });
