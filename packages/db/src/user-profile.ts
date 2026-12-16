@@ -81,11 +81,7 @@ const COUNTRY_CODE_SET = new Set(COUNTRY_CODES);
 const HAS_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
 
 export type ProfileErrorCode =
-	| "required"
-	| "too_long"
-	| "invalid_type"
-	| "invalid_url"
-	| "invalid_country";
+	"required" | "too_long" | "invalid_type" | "invalid_url" | "invalid_country";
 
 export interface ProfileFieldError {
 	/** `name`, `bio`, `profile` o `profile.<campo>`. */
@@ -112,8 +108,7 @@ export interface ProfileUpdate extends NameAndBio {
 }
 
 export type ValidationResult<T> =
-	| { ok: true; value: T }
-	| { ok: false; errors: ProfileFieldError[] };
+	{ ok: true; value: T } | { ok: false; errors: ProfileFieldError[] };
 
 function fail(field: string, code: ProfileErrorCode): ProfileFieldError {
 	return { field, code, message: MESSAGES[code] };

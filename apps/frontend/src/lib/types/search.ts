@@ -1,17 +1,10 @@
 /** Sort options for search results */
 export type SearchSort =
-	| "relevance"
-	| "date_desc"
-	| "date_asc"
-	| "rating"
-	| "popularity";
+	"relevance" | "date_desc" | "date_asc" | "rating" | "popularity";
 
 /** Date range filter presets */
 export type DateRangePreset =
-	| "last_month"
-	| "last_year"
-	| "last_2_years"
-	| "any";
+	"last_month" | "last_year" | "last_2_years" | "any";
 
 /** Active filters on a search query */
 export interface SearchFilters {
