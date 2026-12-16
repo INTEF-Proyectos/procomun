@@ -814,7 +814,13 @@ export class HttpApiClient implements ApiClient {
 		const res = await fetch(`/api/admin/collections/${id}`, {
 			credentials: "include",
 		});
-		if (!res.ok) return null;
+		// #646: 403/404 significan «no existe o sin permiso»; un 5xx es un
+		// fallo temporal y el editor debe poder reintentar en vez de dar la
+		// colección por inexistente.
+		if (res.status === 403 || res.status === 404) return null;
+		if (!res.ok) {
+			throw new Error(`getCollectionById failed: ${res.status}`);
+		}
 		return res.json();
 	}
 

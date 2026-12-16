@@ -90,8 +90,10 @@ function sameOrigin(urlValue: string, origin: string): boolean {
  *
  * React Router numera sus entradas en `history.state`, pero una carga completa
  * (el enlace «Editar» del perfil es un `<a>` normal) reinicia el contador. La
- * Navigation API permite entonces mirar la URL de la entrada anterior, y el
- * referente es el último recurso en navegadores que no la implementan.
+ * Navigation API permite entonces mirar la URL de la entrada anterior; si
+ * confirma que no hay ninguna (pestaña nueva abierta desde Procomún), el
+ * referente no basta y se va al listado. Sin Navigation API, `history.length`
+ * descarta el caso de la pestaña nueva y el referente decide en el resto.
  */
 export function collectionBackTarget(input: {
 	origin: string;
@@ -99,17 +101,53 @@ export function collectionBackTarget(input: {
 	referrer: string;
 	navigationIndex?: number;
 	navigationEntries?: { url: string | null }[];
+	historyLength?: number;
 }): CollectionBackTarget {
 	if (appHistoryIndex(input.historyState) > 0) return "history";
 
-	const previous = input.navigationEntries?.[(input.navigationIndex ?? 0) - 1];
-	if (previous) {
+	if (input.navigationEntries) {
+		// Con Navigation API manda ella: una pestaña nueva tiene una única
+		// entrada, aunque el referente sea la página de origen.
+		const index = input.navigationIndex ?? 0;
+		const previous = index > 0 ? input.navigationEntries[index - 1] : undefined;
+		if (!previous) return "collections";
 		return previous.url && sameOrigin(previous.url, input.origin)
 			? "history"
 			: "collections";
 	}
 
+	// Sin Navigation API: una pestaña con una sola entrada no tiene vuelta.
+	if (typeof input.historyLength === "number" && input.historyLength <= 1) {
+		return "collections";
+	}
+
 	return sameOrigin(input.referrer, input.origin) ? "history" : "collections";
+}
+
+/** Estado de la carga inicial del editor. */
+export type CollectionLoadState = "auth" | "notfound" | "load-error" | "ready";
+
+/**
+ * Clasifica la carga de sesión y colección (#646): un 5xx o un fallo de red
+ * es temporal y se puede reintentar; un 403/404 (la API lo devuelve como
+ * `null`) o una colección que no se puede gestionar es «no encontrada o sin
+ * permiso».
+ */
+export function collectionLoadOutcome(input: {
+	sessionFailed: boolean;
+	user: SessionUser | null;
+	collectionFailed: boolean;
+	collection: CollectionRecord | null;
+}):
+	| { state: Exclude<CollectionLoadState, "ready"> }
+	| { state: "ready"; user: SessionUser; collection: CollectionRecord } {
+	if (input.sessionFailed) return { state: "load-error" };
+	if (!input.user) return { state: "auth" };
+	if (input.collectionFailed) return { state: "load-error" };
+	if (!input.collection || !canManageCollection(input.user, input.collection)) {
+		return { state: "notfound" };
+	}
+	return { state: "ready", user: input.user, collection: input.collection };
 }
 
 interface Feedback {
@@ -423,71 +461,88 @@ export function CollectionEditView({
 										</tr>
 									</thead>
 									<tbody>
-										{resourcesStatus === "loading" ? (
+										{resourcesStatus === "loading" && resources.length === 0 ? (
 											<tr className="admin-empty-row">
 												<td colSpan={4}>{m.common_loading()}</td>
 											</tr>
-										) : resourcesStatus === "error" ? (
-											<tr className="admin-empty-row">
-												<td colSpan={4}>
-													<p className="catalog-multiselect-error" role="alert">
-														{m.collection_resources_load_error()}{" "}
-														<button
-															type="button"
-															onClick={onRetryResources}
-															disabled={busyAction === "resource-load"}
-														>
-															{m.common_retry()}
-														</button>
-													</p>
-												</td>
-											</tr>
-										) : resources.length === 0 ? (
-											<tr className="admin-empty-row">
-												<td colSpan={4}>{m.collection_resources_empty()}</td>
-											</tr>
 										) : (
-											resources.map((item, index) => (
-												<tr key={item.resourceId}>
-													<td>{index + 1}</td>
-													<td>
-														<strong>{item.title}</strong>
-														<div>{truncate(item.description ?? "", 72)}</div>
-													</td>
-													<td>{statusLabel(item.editorialStatus)}</td>
-													<td className="admin-actions-cell">
-														<button
-															type="button"
-															className="admin-btn admin-btn--sm"
-															disabled={
-																index === 0 || busyAction === "resource-reorder"
-															}
-															onClick={() => onReorder(item.resourceId, "up")}
-														>
-															{m.collection_move_up()}
-														</button>
-														<button
-															type="button"
-															className="admin-btn admin-btn--sm"
-															disabled={
-																index === resources.length - 1 ||
-																busyAction === "resource-reorder"
-															}
-															onClick={() => onReorder(item.resourceId, "down")}
-														>
-															{m.collection_move_down()}
-														</button>
-														<button
-															type="button"
-															className="admin-btn admin-btn--sm admin-btn--danger"
-															disabled={busyAction === "resource-remove"}
-															onClick={() => onRemoveResource(item.resourceId)}
-														>
-															{m.catalog_multiselect_remove_button()}
-														</button>
-													</td>
-												</tr>
-											))
+											<>
+												{resourcesStatus === "error" && (
+													<tr className="admin-empty-row">
+														<td colSpan={4}>
+															<p
+																className="catalog-multiselect-error"
+																role="alert"
+															>
+																{resources.length > 0
+																	? "No se ha podido actualizar la lista de recursos. Se muestran los datos anteriores."
+																	: m.collection_resources_load_error()}{" "}
+																<button
+																	type="button"
+																	onClick={onRetryResources}
+																	disabled={busyAction === "resource-load"}
+																>
+																	{m.common_retry()}
+																</button>
+															</p>
+														</td>
+													</tr>
+												)}
+												{resourcesStatus === "ready" &&
+													resources.length === 0 && (
+														<tr className="admin-empty-row">
+															<td colSpan={4}>
+																{m.collection_resources_empty()}
+															</td>
+														</tr>
+													)}
+												{resources.map((item, index) => (
+													<tr key={item.resourceId}>
+														<td>{index + 1}</td>
+														<td>
+															<strong>{item.title}</strong>
+															<div>{truncate(item.description ?? "", 72)}</div>
+														</td>
+														<td>{statusLabel(item.editorialStatus)}</td>
+														<td className="admin-actions-cell">
+															<button
+																type="button"
+																className="admin-btn admin-btn--sm"
+																disabled={
+																	index === 0 ||
+																	busyAction === "resource-reorder"
+																}
+																onClick={() => onReorder(item.resourceId, "up")}
+															>
+																{m.collection_move_up()}
+															</button>
+															<button
+																type="button"
+																className="admin-btn admin-btn--sm"
+																disabled={
+																	index === resources.length - 1 ||
+																	busyAction === "resource-reorder"
+																}
+																onClick={() =>
+																	onReorder(item.resourceId, "down")
+																}
+															>
+																{m.collection_move_down()}
+															</button>
+															<button
+																type="button"
+																className="admin-btn admin-btn--sm admin-btn--danger"
+																disabled={busyAction === "resource-remove"}
+																onClick={() =>
+																	onRemoveResource(item.resourceId)
+																}
+															>
+																{m.catalog_multiselect_remove_button()}
+															</button>
+														</td>
+													</tr>
+												))}
+											</>
 										)}
 									</tbody>
 								</table>
@@ -625,9 +680,11 @@ export default function EditarColeccionPage() {
 	const navigate = useNavigate();
 	const collectionId = searchParams.get("id");
 
-	const [state, setState] = useState<"loading" | "auth" | "notfound" | "ready">(
+	const [state, setState] = useState<"loading" | CollectionLoadState>(
 		"loading",
 	);
+	// Reintento de la carga inicial: incrementarlo vuelve a lanzar el efecto.
+	const [loadAttempt, setLoadAttempt] = useState(0);
 	const [collection, setCollection] = useState<CollectionRecord | null>(null);
 	const [user, setUser] = useState<SessionUser | null>(null);
 	const [form, setForm] = useState<CollectionFormState>(EMPTY_COLLECTION_FORM);
@@ -663,6 +720,7 @@ export default function EditarColeccionPage() {
 			.catch(() => setCatalogFailed(true));
 	};
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: loadAttempt fuerza a reintentar la carga.
 	useEffect(() => {
 		if (!collectionId) {
 			setState("notfound");
@@ -674,30 +732,40 @@ export default function EditarColeccionPage() {
 		void (async () => {
 			try {
 				const api = await getApiClient();
-				const [session, loaded] = await Promise.all([
-					api.getSession().catch(() => null),
-					api.getCollectionById(id).catch(() => null),
+				const [sessionResult, collectionResult] = await Promise.allSettled([
+					api.getSession(),
+					api.getCollectionById(id),
 				]);
 				if (cancelled) return;
-				if (!session?.user) {
-					setState("auth");
-					return;
-				}
-				if (!loaded || !canManageCollection(session.user, loaded)) {
-					setState("notfound");
+				const outcome = collectionLoadOutcome({
+					sessionFailed: sessionResult.status === "rejected",
+					user:
+						sessionResult.status === "fulfilled"
+							? (sessionResult.value?.user ?? null)
+							: null,
+					collectionFailed: collectionResult.status === "rejected",
+					collection:
+						collectionResult.status === "fulfilled"
+							? collectionResult.value
+							: null,
+				});
+				if (outcome.state !== "ready") {
+					setState(outcome.state);
 					return;
 				}
 
+				const loaded = outcome.collection;
+				const sessionUser = outcome.user;
 				const loadedForm = collectionFormFromRecord(loaded);
 				const loadedMetadata = collectionMetadataFromRecord(loaded);
-				setUser(session.user);
+				setUser(sessionUser);
 				setCollection(loaded);
 				setForm(loadedForm);
 				setMetadata(loadedMetadata);
 				loadedPayload.current = editPayload(
 					loadedForm,
 					loadedMetadata,
-					canSetCollectionVisibility(session.user),
+					canSetCollectionVisibility(sessionUser),
 				);
 				setState("ready");
 
@@ -726,14 +794,14 @@ export default function EditarColeccionPage() {
 						}),
 				]);
 			} catch {
-				if (!cancelled) setState("notfound");
+				if (!cancelled) setState("load-error");
 			}
 		})();
 
 		return () => {
 			cancelled = true;
 		};
-	}, [collectionId]);
+	}, [collectionId, loadAttempt]);
 
 	async function searchResources(query: string, linked = resources) {
 		if (!collection) return;
@@ -792,7 +860,8 @@ export default function EditarColeccionPage() {
 	async function retryResources() {
 		if (!collection) return;
 		setBusyAction("resource-load");
-		setResourcesStatus("loading");
+		// Con una lista ya cargada no se oculta mientras se reintenta (#646).
+		if (resources.length === 0) setResourcesStatus("loading");
 		try {
 			await reloadResources();
 		} finally {
@@ -974,6 +1043,32 @@ export default function EditarColeccionPage() {
 		);
 	}
 
+	if (state === "load-error") {
+		// #646: un fallo temporal no es «no encontrada o sin permiso».
+		return (
+			<div className="edit-page">
+				<div className="edit-auth">
+					<span className="material-symbols-outlined" aria-hidden="true">
+						cloud_off
+					</span>
+					<p role="alert">
+						No se ha podido cargar la colección. Puede ser un fallo temporal.{" "}
+						<button
+							type="button"
+							onClick={() => {
+								setState("loading");
+								setLoadAttempt((attempt) => attempt + 1);
+							}}
+						>
+							{m.common_retry()}
+						</button>{" "}
+						<a href={url("colecciones")}>Volver a colecciones</a>
+					</p>
+				</div>
+			</div>
+		);
+	}
+
 	if (state === "notfound" || !collection || !user) {
 		return (
 			<div className="edit-page">
@@ -1027,6 +1122,7 @@ export default function EditarColeccionPage() {
 					referrer: document.referrer,
 					navigationIndex: navigation?.currentEntry?.index,
 					navigationEntries: navigation?.entries?.(),
+					historyLength: window.history.length,
 				});
 				if (target === "history") {
 					navigate(-1);

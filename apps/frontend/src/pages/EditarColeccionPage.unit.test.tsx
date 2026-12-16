@@ -14,6 +14,7 @@ import {
 	type CollectionEditorProps,
 	CollectionEditView,
 	collectionBackTarget,
+	collectionLoadOutcome,
 } from "./EditarColeccionPage.tsx";
 
 const collection: CollectionRecord = {
@@ -178,11 +179,73 @@ describe("EditarColeccionPage (#646)", () => {
 		expect(html).not.toContain("Reintentar");
 	});
 
+	test("un fallo al refrescar conserva los recursos ya cargados", () => {
+		// Tras reordenar correctamente, la recarga puede fallar: los datos
+		// anteriores siguen en memoria y no deben desaparecer (#646).
+		const html = render({ resourcesStatus: "error", resources: [linked] });
+		expect(html).toContain("Fracciones");
+		expect(html).toContain(
+			"No se ha podido actualizar la lista de recursos. Se muestran los datos anteriores.",
+		);
+		expect(html).toContain("Reintentar");
+		expect(html).not.toContain(
+			"La colección todavía no tiene recursos asociados.",
+		);
+	});
+
 	test("mientras cargan los recursos no se anuncia la colección como vacía", () => {
 		const html = render({ resourcesStatus: "loading", resources: [] });
 		expect(html).not.toContain(
 			"La colección todavía no tiene recursos asociados.",
 		);
+	});
+});
+
+describe("collectionLoadOutcome (#646)", () => {
+	const base = {
+		sessionFailed: false,
+		user: owner,
+		collectionFailed: false,
+		collection,
+	};
+
+	test("un fallo temporal al cargar la colección no se confunde con permisos", () => {
+		expect(
+			collectionLoadOutcome({
+				...base,
+				collectionFailed: true,
+				collection: null,
+			}),
+		).toEqual({ state: "load-error" });
+	});
+
+	test("una colección inexistente o sin permiso sigue siendo notfound", () => {
+		expect(collectionLoadOutcome({ ...base, collection: null })).toEqual({
+			state: "notfound",
+		});
+		expect(
+			collectionLoadOutcome({ ...base, user: { ...owner, id: "otra" } }),
+		).toEqual({ state: "notfound" });
+	});
+
+	test("un fallo de sesión es temporal, no falta de sesión", () => {
+		expect(
+			collectionLoadOutcome({ ...base, sessionFailed: true, user: null }),
+		).toEqual({ state: "load-error" });
+	});
+
+	test("sin sesión pide iniciar sesión", () => {
+		expect(collectionLoadOutcome({ ...base, user: null })).toEqual({
+			state: "auth",
+		});
+	});
+
+	test("con sesión y colección gestionable está listo", () => {
+		expect(collectionLoadOutcome(base)).toEqual({
+			state: "ready",
+			user: owner,
+			collection,
+		});
 	});
 });
 
@@ -208,6 +271,41 @@ describe("collectionBackTarget (#646)", () => {
 				],
 			}),
 		).toBe("collections");
+	});
+
+	test("una pestaña nueva desde Procomún va al listado aunque el referente sea del sitio", () => {
+		// La pestaña nueva tiene un solo registro en el historial: el editor.
+		// El referente apunta a la página de origen, pero no hay a dónde volver.
+		expect(
+			collectionBackTarget({
+				origin,
+				historyState: { idx: 0 },
+				referrer: `${origin}/perfil?tab=collections`,
+				navigationIndex: 0,
+				navigationEntries: [{ url: `${origin}/editar-coleccion?id=c1` }],
+			}),
+		).toBe("collections");
+	});
+
+	test("sin Navigation API, una pestaña nueva sin historial va al listado", () => {
+		// Fallback seguro: history.length === 1 no deja dudas de que no hay
+		// entrada anterior, aunque el referente sea de Procomún.
+		expect(
+			collectionBackTarget({
+				origin,
+				historyState: null,
+				referrer: `${origin}/perfil?tab=collections`,
+				historyLength: 1,
+			}),
+		).toBe("collections");
+		expect(
+			collectionBackTarget({
+				origin,
+				historyState: null,
+				referrer: `${origin}/perfil?tab=collections`,
+				historyLength: 2,
+			}),
+		).toBe("history");
 	});
 
 	test("tras una carga completa vuelve si la entrada anterior es de Procomún", () => {
