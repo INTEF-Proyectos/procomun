@@ -202,4 +202,20 @@ describe("Admin tags API (#76)", () => {
 		expect(body.description).toBe("desc");
 		expect(body.slug).toBe("new-label");
 	});
+
+	test("no borra ni renombra palabras clave del catálogo desde etiquetas (#721)", async () => {
+		const patch = await adminApp.request("/api/admin/tags/astronomia", {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ label: "Astronomía antigua" }),
+		});
+		expect(patch.status).toBe(400);
+		expect((await patch.json()).error).toContain("Palabras clave");
+
+		const remove = await adminApp.request("/api/admin/tags/astronomia", {
+			method: "DELETE",
+		});
+		expect(remove.status).toBe(400);
+		expect(await repo.getTagById(getDb().db, "astronomia")).not.toBeNull();
+	});
 });

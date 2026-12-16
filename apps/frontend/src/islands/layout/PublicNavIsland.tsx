@@ -24,10 +24,36 @@ export async function toNavUser(user: SessionUser): Promise<NavUser> {
 
 const HIGH_ROLES = new Set(["curator", "admin"]);
 
-function LanguageSwitcher() {
+function LanguageSwitcher({
+	signedIn,
+	accountLanguage,
+}: {
+	signedIn: boolean;
+	/** Idioma guardado en la cuenta (#570) al cargar la sesión. */
+	accountLanguage?: string;
+}) {
 	const [open, setOpen] = useState(false);
+	const [saving, setSaving] = useState(false);
+	const [saveError, setSaveError] = useState<string | null>(null);
 	const ref = useRef<HTMLDivElement>(null);
 	const currentLocale = getLocale();
+
+	// Revisión de la PR #728: la prop `accountLanguage` es una foto de la
+	// sesión y no cambia mientras hay una petición pendiente. Decidir con ella
+	// perdía la última elección (es → en → es). Estas referencias guardan la
+	// última elección y el último idioma confirmado, y encadenan los guardados
+	// para que una respuesta vieja no pise a la nueva.
+	const latestChoice = useRef<string | null>(null);
+	const persistedLanguage = useRef(accountLanguage);
+	const savingRef = useRef(false);
+	const mounted = useRef(true);
+
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+		};
+	}, []);
 
 	useEffect(() => {
 		if (!open) return;
@@ -46,8 +72,7 @@ function LanguageSwitcher() {
 		};
 	}, [open]);
 
-	function switchLocale(locale: string) {
-		setOpen(false);
+	function navigateToLocale(locale: string) {
 		const path = window.location.pathname;
 		const base =
 			(window as unknown as { __BASE_URL__?: string }).__BASE_URL__ || "/";
@@ -79,6 +104,61 @@ function LanguageSwitcher() {
 		window.location.href = newPath + window.location.search;
 	}
 
+	/**
+	 * Guarda en la cuenta la última elección, de una en una.
+	 *
+	 * Mientras una petición está en vuelo se apunta la elección nueva y no se
+	 * lanza otra: al terminar la primera se envía la última, así una respuesta
+	 * fuera de orden no puede sobrescribirla. Solo se navega cuando el idioma
+	 * elegido está confirmado; si el guardado falla se avisa y se ofrece
+	 * reintentar.
+	 */
+	async function saveLatestChoice() {
+		if (savingRef.current) return;
+		savingRef.current = true;
+		try {
+			while (
+				latestChoice.current !== null &&
+				latestChoice.current !== persistedLanguage.current
+			) {
+				const target = latestChoice.current;
+				if (mounted.current) {
+					setSaving(true);
+					setSaveError(null);
+				}
+				const api = await getApiClient();
+				const result = await api.updateLanguage(target);
+				if (!result.ok) {
+					if (mounted.current) {
+						setSaving(false);
+						setSaveError(result.error ?? m.lang_save_error());
+					}
+					// La elección sigue pendiente: el botón de reintentar la retoma.
+					return;
+				}
+				persistedLanguage.current = target;
+			}
+			if (mounted.current && latestChoice.current) {
+				setSaving(false);
+				navigateToLocale(latestChoice.current);
+			}
+		} finally {
+			savingRef.current = false;
+		}
+	}
+
+	function switchLocale(locale: string) {
+		setOpen(false);
+		// #570: con sesión iniciada, el idioma elegido se guarda en la cuenta
+		// para los correos antes de navegar.
+		if (!signedIn) {
+			navigateToLocale(locale);
+			return;
+		}
+		latestChoice.current = locale;
+		void saveLatestChoice();
+	}
+
 	return (
 		<div className="pnav-lang-switcher" ref={ref}>
 			<button
@@ -87,6 +167,7 @@ function LanguageSwitcher() {
 				onClick={() => setOpen((prev) => !prev)}
 				aria-expanded={open}
 				aria-haspopup="true"
+				aria-busy={saving}
 				aria-label={m.lang_switcher_label()}
 			>
 				<span
@@ -115,6 +196,20 @@ function LanguageSwitcher() {
 							{labelFor(LOCALE_LABELS, loc, loc)}
 						</button>
 					))}
+				</div>
+			)}
+			{/* Revisión de la PR #728: un 503 no puede pasar desapercibido.
+			    Se oculta con el desplegable abierto para no solaparse con él. */}
+			{saveError && !open && (
+				<div className="pnav-lang-error" role="alert">
+					<span>{m.lang_save_error()}</span>
+					<button
+						type="button"
+						className="pnav-lang-retry"
+						onClick={() => void saveLatestChoice()}
+					>
+						{m.lang_save_retry()}
+					</button>
 				</div>
 			)}
 		</div>
@@ -186,7 +281,7 @@ export function PublicNavIsland() {
 					</span>
 					{m.footer_help()}
 				</a>
-				<LanguageSwitcher />
+				<LanguageSwitcher signedIn={false} />
 				<div className="pnav-placeholder" aria-hidden="true" />
 			</div>
 		);
@@ -205,7 +300,7 @@ export function PublicNavIsland() {
 					</span>
 					{m.footer_help()}
 				</a>
-				<LanguageSwitcher />
+				<LanguageSwitcher signedIn={false} />
 				<a href={url("login")} className="pnav-btn-acceder">
 					{m.nav_login()}
 				</a>
@@ -254,7 +349,7 @@ export function PublicNavIsland() {
 				</a>
 			)}
 
-			<LanguageSwitcher />
+			<LanguageSwitcher signedIn accountLanguage={user.language} />
 
 			<div className="pnav-user" ref={menuRef}>
 				<button

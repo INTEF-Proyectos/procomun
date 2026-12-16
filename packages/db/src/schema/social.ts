@@ -82,6 +82,11 @@ export const resourceViewCounts = pgTable("resource_view_counts", {
 		.references(() => resources.id, { onDelete: "cascade" }),
 	viewCount: integer("view_count").notNull().default(0),
 	legacyViewCount: integer("legacy_view_count"),
+	/**
+	 * Última visita válida contada (#717). Nula en las visitas anteriores a
+	 * esta columna: no se inventa una fecha a partir del acumulado.
+	 */
+	lastViewedAt: timestamp("last_viewed_at"),
 	updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
