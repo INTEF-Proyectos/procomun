@@ -22,7 +22,11 @@ import {
 } from "../tags/keyword-catalog.ts";
 import { normalizeTagLabel, tagSlugFromLabel } from "../tags/normalize.ts";
 import type { DrizzleDB } from "./shared.ts";
-import { allocateUniqueSlug, recomputeUsageCount } from "./tags.ts";
+import {
+	allocateUniqueSlug,
+	lockTagsInIdOrder,
+	recomputeUsageCount,
+} from "./tags.ts";
 
 export type CatalogKeyword = { id: string; slug: string; label: string };
 
@@ -199,6 +203,9 @@ export async function setResourceCatalogKeywords(
 	const desired = await assertCatalogKeywordIds(db, keywordIds, current);
 	const toRemove = current.filter((id) => !desired.includes(id));
 	const toAdd = desired.filter((id) => !current.includes(id));
+	// Mismo orden fijo que la edición de etiquetas libres: el guardado del
+	// recurso puede cambiar las dos clases en la misma transacción (#711).
+	const touched = await lockTagsInIdOrder(db, [...toRemove, ...toAdd]);
 
 	if (toRemove.length > 0) {
 		await db
@@ -216,7 +223,7 @@ export async function setResourceCatalogKeywords(
 			.values(toAdd.map((tagId) => ({ resourceId, tagId })))
 			.onConflictDoNothing();
 	}
-	for (const tagId of [...toRemove, ...toAdd]) {
+	for (const tagId of touched) {
 		await recomputeUsageCount(db, tagId);
 	}
 }
@@ -357,7 +364,10 @@ export async function mapLegacyKeywords(
 				.values(values.slice(i, i + 500))
 				.onConflictDoNothing();
 		}
-		for (const tagId of new Set(values.map((value) => value.tagId))) {
+		// Orden estable de contadores: misma convención que el resto (#711).
+		for (const tagId of [
+			...new Set(values.map((value) => value.tagId)),
+		].sort()) {
 			await recomputeUsageCount(db, tagId);
 		}
 	}
