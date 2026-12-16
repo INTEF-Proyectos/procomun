@@ -216,8 +216,7 @@ async function changeResourceStatus(
 }
 
 type BulkIdsResult =
-	| { valid: true; ids: string[] }
-	| { valid: false; errors: CrudDetail[] };
+	{ valid: true; ids: string[] } | { valid: false; errors: CrudDetail[] };
 
 /** Ids de un lote: entre 1 y 100, texto no vacío, sin repetidos (#718). */
 function validateBulkIds(value: unknown): BulkIdsResult {
