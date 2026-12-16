@@ -3,13 +3,7 @@ import type { ReactNode } from "react";
 import "./Badge.css";
 
 export type BadgeVariant =
-	| "default"
-	| "primary"
-	| "success"
-	| "warning"
-	| "error"
-	| "info"
-	| "overlay";
+	"default" | "primary" | "success" | "warning" | "error" | "info" | "overlay";
 export type BadgeSize = "sm" | "md";
 
 export interface BadgeProps {
