@@ -10,6 +10,7 @@ import {
 	getResourceById,
 	listEditorialEvents,
 	listReviewComments,
+	recordEditorialEvent,
 } from "../repository.ts";
 import * as schema from "../schema/index.ts";
 import { createTables } from "../setup.ts";
@@ -214,6 +215,31 @@ describe("revisión editorial", () => {
 		expect((await getResourceById(db, resourceId))?.editorialStatus).toBe(
 			"review",
 		);
+	});
+
+	test("recordEditorialEvent guarda actor, rol, motivo y detalles", async () => {
+		const event = await recordEditorialEvent(db, {
+			resourceId,
+			action: "archive",
+			fromStatus: "published",
+			toStatus: "archived",
+			actorId: curatorId,
+			actorRole: "curator",
+			reason: "  Denuncia resuelta  ",
+			details: { reportId: "r1" },
+		});
+		expect(event).toMatchObject({
+			resourceId,
+			action: "archive",
+			fromStatus: "published",
+			toStatus: "archived",
+			actorId: curatorId,
+			actorRole: "curator",
+			reason: "Denuncia resuelta",
+			details: { reportId: "r1" },
+		});
+		const events = await listEditorialEvents(db, resourceId);
+		expect(events.at(-1)?.id).toBe(event?.id);
 	});
 
 	test("hilo privado: comentario con autor, rol, aspecto y estado", async () => {

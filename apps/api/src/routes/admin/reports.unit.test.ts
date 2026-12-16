@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
 import { Hono } from "hono";
 import type { AuthEnv } from "../../auth/middleware.ts";
+import { getDb } from "../../db.ts";
 import { socialRoutes } from "../social.ts";
 import { adminRoutes } from "./index.ts";
 
@@ -205,6 +206,93 @@ describe("Reports — Admin management", () => {
 		};
 		expect(resolved.status).toBe("resolved");
 		expect(resolved.resolvedAt).toBeDefined();
+	});
+
+	// Review de #729: archivar desde una denuncia es una decisión editorial y
+	// deja constancia en el historial, con su actor y su motivo, en la misma
+	// transacción que resuelve la denuncia.
+	test("desactivar un recurso desde una denuncia lo registra en el historial", async () => {
+		const { id: resourceId, slug } = await createPublishedResource(adminApp);
+		const submitRes = await adminApp.request(
+			`/api/v1/resources/${slug}/report`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ reason: "inappropriate" }),
+			},
+		);
+		const { id: reportId } = (await submitRes.json()) as { id: string };
+
+		const before = await repo.listEditorialEvents(getDb().db, resourceId);
+		expect(before.some((event) => event.toStatus === "archived")).toBe(false);
+
+		const reason = "Contenido inapropiado retirado de la plataforma";
+		const resolveRes = await curatorApp.request(
+			`/api/admin/reports/${reportId}`,
+			{
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					status: "resolved",
+					resolution: reason,
+					actionTaken: "resource_deactivated",
+				}),
+			},
+		);
+		expect(resolveRes.status).toBe(200);
+
+		expect(
+			(await repo.getResourceById(getDb().db, resourceId))?.editorialStatus,
+		).toBe("archived");
+		const events = await repo.listEditorialEvents(getDb().db, resourceId);
+		expect(events.at(-1)).toMatchObject({
+			action: "archive",
+			fromStatus: "published",
+			toStatus: "archived",
+			actorId: "1",
+			actorRole: "curator",
+			reason,
+		});
+	});
+
+	test("si falla el historial, no se archiva el recurso ni se resuelve la denuncia", async () => {
+		const { id: resourceId, slug } = await createPublishedResource(adminApp);
+		const submitRes = await adminApp.request(
+			`/api/v1/resources/${slug}/report`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ reason: "spam" }),
+			},
+		);
+		const { id: reportId } = (await submitRes.json()) as { id: string };
+
+		const spy = spyOn(repo, "recordEditorialEvent").mockImplementation(() => {
+			throw new Error("fallo forzado");
+		});
+		try {
+			const res = await curatorApp.request(`/api/admin/reports/${reportId}`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					status: "resolved",
+					resolution: "Retirado",
+					actionTaken: "resource_deactivated",
+				}),
+			});
+			expect(res.status).toBe(500);
+		} finally {
+			spy.mockRestore();
+		}
+
+		expect(
+			(await repo.getResourceById(getDb().db, resourceId))?.editorialStatus,
+		).toBe("published");
+		const report = await curatorApp.request(`/api/admin/reports/${reportId}`);
+		expect(await report.json()).toMatchObject({
+			status: "pending",
+			actionTaken: null,
+		});
 	});
 
 	test("PATCH /api/admin/reports/:id → 404 for non-existent", async () => {
