@@ -171,3 +171,16 @@ Cambia quién puede invitar en una comunidad privada (RF-016). El resto de las d
 | Invitaciones por correo | `POST /:slug/invitations { email }`; el enlace va en el correo | Cumple |
 
 Validación de la rama: `bun test packages/db/src/community-access.unit.test.ts` (28 pruebas), `bun test apps/api/src/routes/community-membership.unit.test.ts` (23 pruebas), `bun test apps/frontend/src/lib/communities.unit.test.ts` (17 pruebas), `bun run check-types` y el lint de los ficheros cambiados. Las suites completas de `packages/db` (673 pruebas) y de `apps/api/src/routes` (484) pasan. El lint global del repositorio tiene un error previo en `apps/api/src/routes/communities.unit.test.ts`, ajeno a esta rama.
+
+## Revisión de #715 — 2026-12-14
+
+Una cuenta bloqueada podía seguir contando como administradora activa: el alta administrativa de Better Auth guardaba `banned = true` sin tocar `is_active`, y el criterio de comunidades solo miraba `is_active` y la baja lógica.
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| El alta mantiene coherentes `banned` e `is_active` | Crear con `data.banned` guarda `is_active = false`; crear con `data.isActive = false` guarda `banned = true`; el alta normal queda activa y sin bloquear. El panel de Procomún sigue creando cuentas activas | `apps/api/src/auth/registration.unit.test.ts` |
+| Una cuenta ya incoherente no cuenta como administradora | `banned = true` con `is_active = true` escrito directo en la base: 0 administradores activos, no se le asigna el rol, no se publica ni se aprueba la comunidad, y la membresía no cambia | `packages/db/src/repository/community-members.unit.test.ts` |
+| `communities:check` lo detecta | Con la única administradora bloqueada y `is_active = true`, el diagnóstico falla y lista la comunidad | `apps/cli/src/commands/communities-check.unit.test.ts`, `packages/db/src/repository/community-members.unit.test.ts` |
+| Sin caminos con el criterio antiguo | La ficha, el filtro por administrador y la lista «Sin administrador» usan `activeAccountSql` | `packages/db/src/repository/communities.unit.test.ts` |
+
+Validación: `bun run test:unit` (2829 pruebas), `bun run test:integration` (118 pruebas, 8 omitidas), `bun run lint` y `bun run check-types` limpios.
