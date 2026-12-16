@@ -20,12 +20,7 @@ function toBytes(data: Uint8Array): Uint8Array<ArrayBuffer> {
 
 /** Supported export format identifiers matching eXeLearning's ExportFormat enum */
 export type ElpxExportFormat =
-	| "scorm12"
-	| "scorm2004"
-	| "ims"
-	| "html5"
-	| "html5-sp"
-	| "epub3";
+	"scorm12" | "scorm2004" | "ims" | "html5" | "html5-sp" | "epub3";
 
 /** Result from a successful export */
 export interface ElpxExportResult {
