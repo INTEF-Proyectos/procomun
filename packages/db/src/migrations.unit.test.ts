@@ -1836,6 +1836,8 @@ describe("migración 0038_collection_visibility (#613)", () => {
 		const db = new PGlite();
 		try {
 			await db.exec(`
+				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				CREATE TABLE "user" (id TEXT PRIMARY KEY);
 				CREATE TABLE collections (id TEXT PRIMARY KEY, editorial_status VARCHAR(50) NOT NULL DEFAULT 'draft');
 				INSERT INTO collections (id, editorial_status) VALUES ('importada', 'published');
 				CREATE SCHEMA drizzle;
@@ -2137,6 +2139,63 @@ describe("0041_community_legacy_relations (#495, ADR-0050)", () => {
 				"SELECT count(*)::int AS count FROM community_legacy_resolutions",
 			);
 			expect(rows[0]?.count).toBe(0);
+		} finally {
+			await db.close();
+		}
+	});
+});
+
+describe("orden de las migraciones 0041 y 0042", () => {
+	test("Drizzle añade las relaciones de comunidades y las revisiones de áreas después de la 0040", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ idx: number; tag: string; when: number }> };
+		const previous = journal.entries.find(
+			({ tag }) => tag === "0040_communities",
+		);
+		if (!previous) throw new Error("Falta la migración 0040 en el journal");
+		const next = journal.entries.slice(
+			journal.entries.indexOf(previous) + 1,
+			journal.entries.indexOf(previous) + 3,
+		);
+		expect(next.map(({ idx, tag }) => ({ idx, tag }))).toEqual([
+			{ idx: previous.idx + 1, tag: "0041_community_legacy_relations" },
+			{ idx: previous.idx + 2, tag: "0042_legacy_area_reviews" },
+		]);
+
+		const db = new PGlite();
+		try {
+			await db.exec(`
+				CREATE TABLE "user" (id TEXT PRIMARY KEY);
+				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				CREATE TABLE tags (id TEXT PRIMARY KEY);
+				CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
+				CREATE SCHEMA drizzle;
+				CREATE TABLE drizzle.__drizzle_migrations (
+					id SERIAL PRIMARY KEY, hash TEXT NOT NULL, created_at BIGINT
+				);
+			`);
+			await db.exec(
+				await readFile(path.join(migrationsDir, `${previous.tag}.sql`), "utf8"),
+			);
+			await db.query(
+				"INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)",
+				[previous.tag, previous.when],
+			);
+
+			await migrateThrough(db, "0042_legacy_area_reviews");
+			const applied = await db.query<{ timestamp: string }>(
+				"SELECT created_at::text AS timestamp FROM drizzle.__drizzle_migrations ORDER BY id",
+			);
+			expect(applied.rows.map(({ timestamp }) => timestamp)).toEqual(
+				[previous, ...next].map(({ when }) => String(when)),
+			);
+			expect(
+				(await db.query("SELECT id FROM community_legacy_relations")).rows,
+			).toEqual([]);
+			expect(
+				(await db.query("SELECT resource_id FROM legacy_area_reviews")).rows,
+			).toEqual([]);
 		} finally {
 			await db.close();
 		}
