@@ -724,6 +724,100 @@ describe("ejecución del mantenimiento (#664)", () => {
 		expect(await resourceRow(sharer.id)).toBeDefined();
 	});
 
+	/**
+	 * Tres borradores de una baja en lotes de 2: los dos primeros por id fallan
+	 * siempre (disparador) y el tercero se puede purgar. Devuelve los ids en el
+	 * orden del listado y la lista de intentos de borrado por recurso.
+	 */
+	async function threeDraftsFirstPageFailing(userId: string) {
+		const ids: string[] = [];
+		for (const label of ["a", "b", "c"]) {
+			const draft = await makeResource(`borrador ${label}`, {
+				createdBy: userId,
+				status: "draft",
+				createdAt: addDays(NOW, -1),
+			});
+			ids.push(draft.id);
+		}
+		ids.sort();
+		const [first, second] = ids;
+		await client.exec(`
+			CREATE FUNCTION fail_purge() RETURNS trigger AS $$
+			BEGIN
+				IF OLD.id IN ('${first}', '${second}') THEN
+					RAISE EXCEPTION 'fallo inyectado %', OLD.id;
+				END IF;
+				RETURN OLD;
+			END $$ LANGUAGE plpgsql;
+			CREATE TRIGGER fail_purge BEFORE DELETE ON resources
+				FOR EACH ROW EXECUTE FUNCTION fail_purge();
+		`);
+		return ids as [string, string, string];
+	}
+
+	/** Ejecuta una pasada en lotes de 2 y anota cada recurso cuya purga falla. */
+	async function runInPairs() {
+		const failed: string[] = [];
+		const original = console.error;
+		console.error = (_message: unknown, data?: { resourceId?: string }) => {
+			if (data?.resourceId) failed.push(data.resourceId);
+		};
+		try {
+			const report = await runMaintenancePolicy({
+				db,
+				email,
+				now: NOW,
+				settings: { launchDate: LAUNCH, accountRemovalEnabled: false },
+				storage: new RecordingStorage(),
+				batchSize: 2,
+			});
+			return { report, failed };
+		} finally {
+			console.error = original;
+		}
+	}
+
+	test("una primera página de purgas fallidas no impide purgar la siguiente (baja ya anonimizada)", async () => {
+		// Regresión (revisión de #737): `purged === 0` cortaba el barrido y la
+		// pasada siguiente volvía a empezar por el mismo par fallido.
+		const userId = await makeUser("baja ya purgada");
+		await db
+			.update(schema.user)
+			.set({
+				email: `deleted-${userId}@invalid.local`,
+				deletedAt: addDays(NOW, -31),
+			})
+			.where(eq(schema.user.id, userId));
+		const [first, second, third] = await threeDraftsFirstPageFailing(userId);
+
+		const { report, failed } = await runInPairs();
+
+		expect(failed).toEqual([first, second]);
+		expect(report.counts.errors).toBe(2);
+		expect(report.counts.unpublishedResourcesDeleted).toBe(1);
+		expect(await resourceRow(third)).toBeUndefined();
+		expect((await resourceRow(first))?.createdBy).toBe(userId);
+		expect((await resourceRow(second))?.createdBy).toBe(userId);
+	});
+
+	test("una primera página de purgas fallidas no impide purgar la siguiente (baja que se anonimiza)", async () => {
+		const userId = await makeUser("baja");
+		await db
+			.update(schema.user)
+			.set({ deletedAt: addDays(NOW, -31) })
+			.where(eq(schema.user.id, userId));
+		const [first, second, third] = await threeDraftsFirstPageFailing(userId);
+
+		const { report, failed } = await runInPairs();
+
+		expect(failed).toEqual([first, second]);
+		expect(report.counts.errors).toBe(2);
+		expect(report.counts.accountPersonalDataPurged).toBe(1);
+		expect(report.counts.unpublishedResourcesDeleted).toBe(1);
+		expect(await resourceRow(third)).toBeUndefined();
+		expect((await resourceRow(first))?.createdBy).toBe(userId);
+	});
+
 	test("la configuración: baja apagada salvo «true» y fecha de lanzamiento", () => {
 		expect(resolveMaintenanceSettings({}, {}).accountRemovalEnabled).toBe(
 			false,

@@ -2,6 +2,7 @@ import {
 	and,
 	asc,
 	eq,
+	gt,
 	inArray,
 	isNotNull,
 	isNull,
@@ -591,7 +592,7 @@ function notPendingPurge() {
  */
 export async function listUnpublishedResourcesOfPurgedAccounts(
 	db: DrizzleDB,
-	input: { limit: number; offset?: number },
+	input: { limit: number; offset?: number; afterId?: string },
 ): Promise<Array<{ id: string; userId: string }>> {
 	return db
 		.select({ id: resources.id, userId: user.id })
@@ -603,6 +604,7 @@ export async function listUnpublishedResourcesOfPurgedAccounts(
 				anonymizedAccountSql(),
 				isNull(resources.deletedAt),
 				ne(resources.editorialStatus, "published"),
+				input.afterId ? gt(resources.id, input.afterId) : undefined,
 			),
 		)
 		.orderBy(asc(resources.id))

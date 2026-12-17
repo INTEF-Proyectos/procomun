@@ -16,6 +16,7 @@ import {
 	and,
 	asc,
 	eq,
+	gt,
 	inArray,
 	isNotNull,
 	isNull,
@@ -272,7 +273,7 @@ export async function purgeUnpublishedResourceOfAccount(
 /** Recursos no publicados de una cuenta (para purgarlos antes de suprimirlos). */
 export async function listUnpublishedResourcesOfAccount(
 	db: DrizzleDB,
-	input: { userId: string; limit: number; offset?: number },
+	input: { userId: string; limit: number; offset?: number; afterId?: string },
 ): Promise<string[]> {
 	const rows = await db
 		.select({ id: resources.id })
@@ -282,6 +283,7 @@ export async function listUnpublishedResourcesOfAccount(
 				eq(resources.createdBy, input.userId),
 				isNull(resources.deletedAt),
 				sql`${resources.editorialStatus} <> 'published'`,
+				input.afterId ? gt(resources.id, input.afterId) : undefined,
 			),
 		)
 		.orderBy(asc(resources.id))

@@ -559,24 +559,23 @@ async function purgeUnpublishedResourcesOfAccount(
 	userId: string,
 ): Promise<void> {
 	const { db } = context;
-	let offset = 0;
+	// Cursor por id: cada recurso se intenta una vez por pasada, falle o no.
+	let afterId: string | undefined;
 	while (true) {
 		if (!(await leaseAlive(context))) return;
 		const ids = await repo.listUnpublishedResourcesOfAccount(db, {
 			userId,
 			limit: context.batchSize,
-			offset,
+			afterId,
 		});
 		if (ids.length === 0) return;
-		let purged = 0;
 		for (const id of ids) {
 			if (!(await leaseAlive(context))) return;
-			if (await purgeAccountResource(context, id, userId)) purged += 1;
+			await purgeAccountResource(context, id, userId);
 			if (context.leaseLost) return;
 		}
-		// Las purgadas salen de la lista; las que no eran elegibles siguen.
-		offset += ids.length - purged;
-		if (ids.length < context.batchSize || purged === 0) return;
+		afterId = ids.at(-1);
+		if (ids.length < context.batchSize) return;
 	}
 }
 
@@ -637,31 +636,27 @@ async function purgeLeftoverResourcesOfPurgedAccounts(
 		if (!(await leaseAlive(context))) return;
 		await repo.reassignPublishedResourcesOfPurgedAccounts(db);
 	}
-	let offset = 0;
+	// Cursor por id: las fallidas siguen en la lista para la próxima pasada,
+	// pero en esta cada recurso se intenta una sola vez.
+	let afterId: string | undefined;
 	while (true) {
 		if (!(await leaseAlive(context))) return;
 		const rows = await repo.listUnpublishedResourcesOfPurgedAccounts(db, {
 			limit: limitFor(context),
-			offset,
+			afterId,
 		});
 		if (rows.length === 0) return;
 		if (context.dryRun) {
 			counts.unpublishedResourcesDeleted += rows.length;
-			offset += rows.length;
-			if (rows.length < limitFor(context)) return;
-			continue;
-		}
-		let purged = 0;
-		for (const row of rows) {
-			if (!(await leaseAlive(context))) return;
-			if (await purgeAccountResource(context, row.id, row.userId)) {
-				purged += 1;
+		} else {
+			for (const row of rows) {
+				if (!(await leaseAlive(context))) return;
+				await purgeAccountResource(context, row.id, row.userId);
+				if (context.leaseLost) return;
 			}
-			if (context.leaseLost) return;
 		}
-		// Las purgadas salen de la lista; las fallidas siguen para la próxima.
-		offset += rows.length - purged;
-		if (rows.length < context.batchSize || purged === 0) return;
+		afterId = rows.at(-1)?.id;
+		if (rows.length < limitFor(context)) return;
 	}
 }
 
