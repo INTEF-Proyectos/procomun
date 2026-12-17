@@ -6557,3 +6557,15 @@ tasks:
       Resueltos los conflictos del registro y de las pruebas de migraciones.
       La 0043 de informes conserva su entrada y la 0044 del idioma se aplica
       a continuación con índice 33. Se conservan las pruebas de ambas.
+  T-2026-12-17-10134750:
+    date: 2026-12-17
+    agent: "backend-api-servicios"
+    task: "Revisión de #317: cerrar una preview mientras se prepara su reemplazo"
+    status: Done
+    related: ["#317"]
+    notes: >
+      replaceSnapshot guardaba la entrada antes de esperar al ZIP; si se cerraba
+      durante la espera devolvía éxito y sumaba bytes al contador. Ahora vuelve
+      a comprobar la entrada en el mapa tras la espera y responde 404. El lector
+      del ZIP es inyectable para cubrir la carrera en
+      preview-snapshot-store.unit.test.ts sin esperas temporizadas.
