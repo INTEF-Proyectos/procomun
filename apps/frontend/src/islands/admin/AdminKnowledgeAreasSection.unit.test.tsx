@@ -46,6 +46,7 @@ describe("AdminKnowledgeAreasSection (#448)", () => {
 		);
 		expect(html).toContain('role="alert"');
 		expect(html).toContain("Recargar revisión");
+		expect(html).toContain("Otra sesión ha cambiado esta revisión");
 		expect(html).not.toContain("disabled");
 		const busy = renderToStaticMarkup(
 			<CurationConflictNotice onReload={() => {}} busy />,
