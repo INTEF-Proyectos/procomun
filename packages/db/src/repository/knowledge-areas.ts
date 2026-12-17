@@ -40,6 +40,7 @@ import {
 } from "../schema/resources.ts";
 import { resourceTags, tags } from "../schema/tags.ts";
 import { tagSlugFromLabel } from "../tags/normalize.ts";
+import { validateResourceUpdateForStatus } from "../validation.ts";
 import type { DrizzleDB } from "./shared.ts";
 
 export interface KnowledgeAreaRecord {
@@ -657,6 +658,7 @@ export async function pendingLegacyAreas(
 			slug: resources.slug,
 			source: reviews.source,
 			reason: reviews.reason,
+			reviewedAt: reviews.reviewedAt,
 			areaIds: sql<
 				string[]
 			>`ARRAY(SELECT area_id FROM resource_knowledge_areas WHERE resource_id=${resources.id} ORDER BY area_id)`,
@@ -688,18 +690,37 @@ export function sameKnowledgeAreaIds(
 	);
 }
 
-/** Error que la ruta de curación devuelve como 409 con las áreas vigentes. */
-function reviewConflict(message: string, areas: string[]): Error {
-	return Object.assign(new Error(message), { status: 409, areas });
+/** Estado vigente de una revisión, para que el formulario pueda recargarla. */
+export interface LegacyAreaReviewState {
+	areas: string[];
+	reason: string | null;
+	reviewedAt: Date | null;
+}
+
+/** Error que la ruta de curación devuelve como 409 con la revisión vigente. */
+function reviewConflict(
+	message: string,
+	current: LegacyAreaReviewState,
+): Error {
+	return Object.assign(new Error(message), { status: 409, ...current });
+}
+
+/** Misma versión de la revisión: la que se abrió frente a la guardada. */
+function sameReviewVersion(expected: unknown, current: Date | null): boolean {
+	if (expected === null) return current === null;
+	if (typeof expected !== "string" || current === null) return false;
+	return Date.parse(expected) === current.getTime();
 }
 
 export interface LegacyAreaReviewInput {
 	reviewer: string;
 	/**
-	 * Áreas que el formulario tenía al abrirse. Obligatorio cuando `areas`
-	 * cambia la clasificación: es la base para detectar una revisión pisada.
+	 * Base de la revisión tal como se abrió (#755): las áreas que mostraba y
+	 * su `reviewedAt` (`null` si nadie la había guardado). Obligatoria en todo
+	 * guardado, también al cerrar o al dejar solo un motivo.
 	 */
 	expectedAreas?: unknown;
+	expectedReviewedAt?: unknown;
 	/** `undefined` deja las áreas actuales: guardar solo el motivo no las toca. */
 	areas?: unknown;
 	reason: string | null;
@@ -707,10 +728,15 @@ export interface LegacyAreaReviewInput {
 
 /**
  * Guarda una revisión de curación (#448). Distingue un motivo de un cambio
- * explícito de áreas: sin `areas` conserva la clasificación vigente, y un
- * cambio solo se aplica si `expectedAreas` coincide con la base actual. Si
- * otra sesión la cambió antes, lanza un error con `status: 409` y las áreas
- * vigentes para que el formulario pueda recargar la revisión.
+ * explícito de áreas: sin `areas` conserva la clasificación vigente.
+ *
+ * Control optimista (#755): con el recurso bloqueado, el guardado solo se
+ * aplica si la base enviada (`expectedAreas` y `expectedReviewedAt`) sigue
+ * siendo la vigente. Si otra sesión guardó la revisión o cambió las áreas,
+ * lanza un error con `status: 409` y el estado vigente para recargarla. Quitar
+ * todas las áreas sigue la regla de la edición habitual
+ * ({@link validateResourceUpdateForStatus}). Todo se comprueba antes de
+ * escribir, así que un error no deja cambios a medias.
  */
 export async function reviewLegacyAreas(
 	db: DrizzleDB,
@@ -719,7 +745,7 @@ export async function reviewLegacyAreas(
 ): Promise<{ changed: boolean } | null> {
 	return db.transaction(async (tx: DrizzleDB) => {
 		const [resource] = await tx
-			.select({ id: resources.id })
+			.select({ id: resources.id, editorialStatus: resources.editorialStatus })
 			.from(resources)
 			.where(and(eq(resources.id, id), isNull(resources.deletedAt)))
 			.for("update");
@@ -729,7 +755,30 @@ export async function reviewLegacyAreas(
 			.where(and(eq(reviews.resourceId, id), isNotNull(reviews.reason)));
 		if (!resource || !pending) return null;
 
+		if (
+			input.expectedAreas === undefined ||
+			input.expectedReviewedAt === undefined
+		) {
+			throw badRequest(
+				KNOWLEDGE_AREA_MESSAGES.reviewReloadRequired,
+				KNOWLEDGE_AREA_FIELD,
+			);
+		}
+		const expected = validateKnowledgeAreaSelection(input.expectedAreas);
+		if (!expected.ok) throw badRequest(expected.message, KNOWLEDGE_AREA_FIELD);
+
 		const current = await currentResourceAreaIds(tx, id);
+		if (
+			!sameKnowledgeAreaIds(expected.ids, current) ||
+			!sameReviewVersion(input.expectedReviewedAt, pending.reviewedAt)
+		) {
+			throw reviewConflict(KNOWLEDGE_AREA_MESSAGES.reviewChanged, {
+				areas: current,
+				reason: pending.reason,
+				reviewedAt: pending.reviewedAt,
+			});
+		}
+
 		let areaIds = current;
 		let changed = false;
 		if (input.areas !== undefined) {
@@ -738,29 +787,30 @@ export async function reviewLegacyAreas(
 				id,
 				input.areas,
 			);
-			// Enviar la misma selección no es una modificación: no hay conflicto.
+			// Enviar la misma selección no es una modificación.
 			changed = !sameKnowledgeAreaIds(requested, current);
 			if (changed) {
-				if (input.expectedAreas === undefined) {
+				const forStatus = validateResourceUpdateForStatus(
+					{
+						editorialStatus: resource.editorialStatus,
+						knowledgeAreas: current,
+					},
+					{ knowledgeAreaIds: requested },
+				);
+				if (!forStatus.valid) {
 					throw badRequest(
-						KNOWLEDGE_AREA_MESSAGES.reviewReloadRequired,
+						forStatus.errors[0]?.message ??
+							KNOWLEDGE_AREA_MESSAGES.requiredWhilePublished,
 						KNOWLEDGE_AREA_FIELD,
 					);
 				}
-				const expected = validateKnowledgeAreaSelection(input.expectedAreas);
-				if (!expected.ok) {
-					throw badRequest(expected.message, KNOWLEDGE_AREA_FIELD);
-				}
-				if (!sameKnowledgeAreaIds(expected.ids, current)) {
-					throw reviewConflict(KNOWLEDGE_AREA_MESSAGES.reviewChanged, current);
-				}
-				await writeResourceKnowledgeAreas(tx, id, requested);
 				areaIds = requested;
 			}
 		}
 		if (!areaIds.length && !input.reason) {
 			throw badRequest("Selecciona al menos un área", KNOWLEDGE_AREA_FIELD);
 		}
+		if (changed) await writeResourceKnowledgeAreas(tx, id, areaIds);
 		await tx
 			.update(reviews)
 			.set({
