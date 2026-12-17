@@ -6477,6 +6477,21 @@ tasks:
     status: Done
     related: ["#729"]
     notes: "Se conservaron las pruebas de estado editorial y de carga de colecciones, y todo el historial de seguimiento."
+  T-2026-12-17-13305300:
+    date: 2026-12-17
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Fusión y borrado simultáneos de etiquetas con sinónimos"
+    status: In Progress
+    related: ["#756", "#711", "#725"]
+    notes: >
+      El interbloqueo 40P01 del informe ya no se da en main desde la
+      integración de #711 y #725: fusión y borrado bloquean la etiqueta, el
+      destino y todos los sinónimos en una sola pasada ascendente de id. Falta
+      el conflicto explícito: la fusión y el borrado revalidan tras bloquear y
+      lanzan TagConflictError (409 en la API) si otra operación borró la
+      etiqueta o convirtió en sinónimo una canónica mientras esperaban, o si
+      se agotan los reintentos. Tres regresiones nuevas con PostgreSQL y dos
+      conexiones; pendiente de revisión.
   T-2026-12-17-13130898:
     date: 2026-12-17
     agent: "backend-api-servicios"

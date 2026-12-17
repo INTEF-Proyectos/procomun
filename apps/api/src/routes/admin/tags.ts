@@ -67,6 +67,10 @@ tagAdminRoutes.post("/merge", async (c) => {
 		});
 		return c.json(result);
 	} catch (err) {
+		// Otra fusión o borrado cambió alguna de las dos mientras se esperaba (#756).
+		if (err instanceof repo.TagConflictError) {
+			return c.json({ error: err.message }, 409);
+		}
 		if (err instanceof repo.TagNotFoundError) {
 			return c.json({ error: err.message }, 404);
 		}
@@ -219,6 +223,9 @@ tagAdminRoutes.delete("/:id", async (c) => {
 		});
 		return c.json({ ok: true });
 	} catch (err) {
+		if (err instanceof repo.TagConflictError) {
+			return c.json({ error: err.message }, 409);
+		}
 		if (err instanceof repo.TagNotFoundError) {
 			return c.json({ error: "Tag not found" }, 404);
 		}
