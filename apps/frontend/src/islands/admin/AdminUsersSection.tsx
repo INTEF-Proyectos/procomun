@@ -732,6 +732,10 @@ export function AdminUsersSection() {
 					limit: PAGE_SIZE,
 					offset: (nextPage - 1) * PAGE_SIZE,
 				});
+				// Una respuesta obsoleta (otro filtro ya ha lanzado su petición) no
+				// puede pedir la página correctora: esa petición nueva pasaría a ser
+				// la vigente y pisaría el filtro actual.
+				if (!requestGuard.current.isLatest(token)) return;
 				const lastPage = lastPageFor(result.total);
 				if (nextPage > lastPage) {
 					// La página pedida ya no existe (por ejemplo, al bloquear la

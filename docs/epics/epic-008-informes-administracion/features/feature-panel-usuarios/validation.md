@@ -23,3 +23,17 @@
 * `bun run check-types`: sin errores.
 * `bun run lint`: sin errores (solo avisos previos).
 * `bun run check-test-files`: todos los ficheros tienen su pareja de test.
+
+## 2026-12-17 — Respuesta obsoleta con página fuera de rango (revisión de #735)
+
+* Causa: `loadUsers` calculaba la página correctora antes de comprobar si la
+  respuesta era la vigente, así que una respuesta tardía de otro filtro lanzaba
+  una petición nueva que pasaba a ser la vigente.
+* Arreglo: la comprobación de vigencia va justo después de recibir la respuesta,
+  antes de cualquier corrección o cambio de estado.
+* E2E `e2e/tests/admin/admin-users.e2e.ts` («una respuesta tardía de otro
+  filtro no pide páginas ni pisa el filtro vigente»): rojo sin el arreglo (sale
+  la petición `status=active` del filtro antiguo), verde con él.
+* Las esperas del resto de e2e de este fichero comprueban el contenido de las
+  filas, no solo su número: la fila «Cargando...» o las del listado anterior
+  contaban como resultado y hacían fallar los clics en modo estricto.
