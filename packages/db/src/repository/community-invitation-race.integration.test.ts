@@ -10,7 +10,7 @@
  * Sin TEST_DATABASE_URL se salta. Crea una base propia y la borra al acabar.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres, { type TransactionSql } from "postgres";
 import * as schema from "../schema/index.ts";
@@ -20,7 +20,10 @@ import {
 	createCommunityInvitation,
 	respondToCommunityInvitation,
 } from "./community-invitations.ts";
-import { getCommunityMembership } from "./community-members.ts";
+import {
+	addCommunityMember,
+	getCommunityMembership,
+} from "./community-members.ts";
 import type { DrizzleDB } from "./shared.ts";
 import { setUserBlocked } from "./users.ts";
 
@@ -230,6 +233,69 @@ describe.skipIf(!baseUrl)(
 				status: "pending",
 			});
 			expect(await getCommunityMembership(db, target.id, invited)).toBeNull();
+		}, 60_000);
+
+		test("si la comunidad pasa a privada antes del bloqueo, el miembro no crea la invitación (#747)", async () => {
+			const owner = await newUser("duena");
+			const member = await newUser("socia");
+
+			const target = await createCommunityRequest(db, {
+				title: "Comunidad que se cierra",
+				description: "Descripción",
+				visibility: "public",
+				createdBy: owner,
+			});
+			await approveCommunity(db, target.id, platform);
+			await addCommunityMember(db, target.id, member, "member", owner);
+
+			// Otra transacción sujeta la fila de la comunidad y, aún con ella
+			// tomada, la vuelve privada. La invitación no puede colarse entre la
+			// comprobación de la ruta y la del repositorio.
+			let release: () => void = () => {};
+			let locked: () => void = () => {};
+			const gate = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			const held = new Promise<void>((resolve) => {
+				locked = resolve;
+			});
+			const holder = client.begin(async (tx) => {
+				await tx`SELECT id FROM communities WHERE id = ${target.id} FOR UPDATE`;
+				locked();
+				await gate;
+				await tx`UPDATE communities SET visibility = 'private' WHERE id = ${target.id}`;
+			});
+			await held;
+
+			const invitation = createCommunityInvitation(db, {
+				communityId: target.id,
+				email: "nueva@ejemplo.test",
+				invitedBy: member,
+			}).then(
+				(value) => ({ value }),
+				(error: unknown) => ({ error }),
+			);
+			await waitForLockWaiter("%communities%");
+			release();
+			await holder;
+			const outcome = await invitation;
+
+			// Sin el arreglo la invitación se crea con la visibilidad antigua.
+			expect(outcome).toMatchObject({
+				error: { name: "CommunityError", status: 403 },
+			});
+			const invitations = await db
+				.select()
+				.from(schema.communityInvitations)
+				.where(eq(schema.communityInvitations.communityId, target.id));
+			expect(invitations).toEqual([]);
+			const events = await db
+				.select()
+				.from(schema.activityEvents)
+				.where(
+					sql`${schema.activityEvents.type} = 'community_invitation_sent' AND ${schema.activityEvents.metadata}->>'communityId' = ${target.id}`,
+				);
+			expect(events).toEqual([]);
 		}, 60_000);
 	},
 );

@@ -7,12 +7,12 @@ import type { DrizzleDB } from "./shared.ts";
 
 /**
  * Error de dominio de las comunidades. `status` es el código HTTP con el que
- * la API lo devuelve (400, 404 o 409).
+ * la API lo devuelve (400, 403, 404 o 409).
  */
 export class CommunityError extends Error {
 	constructor(
 		message: string,
-		readonly status: 400 | 404 | 409,
+		readonly status: 400 | 403 | 404 | 409,
 	) {
 		super(message);
 		this.name = "CommunityError";
