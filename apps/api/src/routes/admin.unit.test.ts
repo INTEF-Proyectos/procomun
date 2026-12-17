@@ -2379,6 +2379,49 @@ describe("Seguridad — mass assignment / bypass del flujo editorial (recursos)"
 		const body = await getRes.json();
 		expect(body.editorialStatus).toBe("published");
 	});
+
+	// Revisión de #729: la ruta valida el recurso que leyó, pero otra edición
+	// quita su última área antes de la transición. La transacción lo vuelve a
+	// comprobar y responde con el mismo 400 que la validación previa.
+	test("quitar la última área entre la lectura y la transición devuelve 400 sin cambiar nada", async () => {
+		const app = createAdminApp({ id: "1", role: "admin" });
+		const createRes = await app.request("/api/admin/resources", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(validResourceSec),
+		});
+		const created = await createRes.json();
+
+		const real = repo.getResourceById;
+		const spy = spyOn(repo, "getResourceById").mockImplementationOnce(
+			async (db, target) => {
+				const read = await real(db, target);
+				await repo.updateResource(db, created.id, { knowledgeAreaIds: [] });
+				return read;
+			},
+		);
+		let res: Response;
+		try {
+			res = await app.request(`/api/admin/resources/${created.id}/status`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ status: "published" }),
+			});
+		} finally {
+			spy.mockRestore();
+		}
+		expect(res.status).toBe(400);
+		const error = await res.json();
+		expect(error.error).toBe("Validación fallida");
+		expect(error.details.map((d: { field: string }) => d.field)).toEqual([
+			"knowledgeAreaIds",
+		]);
+		const db = getDb().db;
+		expect((await repo.getResourceById(db, created.id))?.editorialStatus).toBe(
+			"draft",
+		);
+		expect(await repo.listEditorialEvents(db, created.id)).toEqual([]);
+	});
 });
 
 // #538: a las colecciones se les aplica la regla de #460, que ya rige en los

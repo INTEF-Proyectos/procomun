@@ -12,7 +12,11 @@ import {
 	resourceReviewComments,
 } from "../schema/editorial.ts";
 import type { ValidationResult } from "../validation.ts";
-import { hasMinRole, validateEditorialTransition } from "../validation.ts";
+import {
+	hasMinRole,
+	validateEditorialTransition,
+	validateResourceForStatus,
+} from "../validation.ts";
 import { validationSealOnStatusChange } from "../validation-seal.ts";
 import { lockResourceForUpdate } from "./reports.ts";
 import { getResourceById, updateEditorialStatus } from "./resources.ts";
@@ -89,8 +93,8 @@ export async function recordEditorialEvent(
 
 /**
  * Aplica una transición editorial con todas sus comprobaciones en el
- * servidor: rol y relación con el recurso, motivo obligatorio y lista de
- * comprobación al aprobar. Devuelve el recurso y el evento guardados.
+ * servidor: rol y relación con el recurso, motivo obligatorio, lista de
+ * comprobación al aprobar y metadatos obligatorios del estado de destino. Devuelve el recurso y el evento guardados.
  */
 export async function applyEditorialTransition(
 	db: DrizzleDB,
@@ -133,6 +137,16 @@ export async function applyEditorialTransition(
 			const checklist = validateReviewChecklist(input.checklist);
 			if (!checklist.valid) throw new EditorialTransitionError(checklist);
 		}
+
+		// Revisión de #729: los metadatos obligatorios (#408, #448) se leen con
+		// la fila bloqueada. La edición del recurso bloquea la misma fila con su
+		// UPDATE antes de tocar las áreas, así que aquí se ve lo ya confirmado.
+		const stored = await getResourceById(txDb, input.resourceId);
+		const completeness = validateResourceForStatus(
+			stored ?? {},
+			input.toStatus,
+		);
+		if (!completeness.valid) throw new EditorialTransitionError(completeness);
 
 		const extra =
 			input.details && typeof input.details === "object"
