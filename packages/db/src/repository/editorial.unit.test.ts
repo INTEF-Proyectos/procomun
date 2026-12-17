@@ -11,6 +11,7 @@ import {
 	listEditorialEvents,
 	listReviewComments,
 	recordEditorialEvent,
+	updateResource,
 } from "../repository.ts";
 import * as schema from "../schema/index.ts";
 import { createTables } from "../setup.ts";
@@ -44,13 +45,21 @@ describe("revisión editorial", () => {
 			name: "Curadora",
 			role: "curator",
 		});
+		await db.insert(schema.knowledgeAreas).values({
+			id: "area-editorial",
+			label: "Área editorial",
+			blockId: "general",
+			active: true,
+		});
 		const resource = await createResource(db, {
 			title: `Recurso editorial ${crypto.randomUUID()}`,
 			description: "Descripción completa",
 			language: "es",
 			license: "cc-by",
 			resourceType: "documento",
+			author: "Autora",
 			createdBy: authorId,
+			knowledgeAreaIds: ["area-editorial"],
 		});
 		resourceId = resource.id;
 	});
@@ -197,6 +206,53 @@ describe("revisión editorial", () => {
 		expect(resource?.editorialStatus).toBe("published");
 		expect(resource?.validatedAt).not.toBeNull();
 		expect(resource?.validationSource).toBe("review");
+	});
+
+	// Revisión de #729: los metadatos obligatorios se comprueban dentro de la
+	// transacción, no solo en la ruta. La carrera real está en
+	// editorial-race.integration.test.ts (PostgreSQL).
+	test("no envía a revisión un recurso sin áreas ni deja evento", async () => {
+		await updateResource(db, resourceId, { knowledgeAreaIds: [] });
+		const error = await submit().catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(EditorialTransitionError);
+		expect(
+			(error as EditorialTransitionError).result.errors.map((e) => e.field),
+		).toEqual(["knowledgeAreaIds"]);
+		expect((await getResourceById(db, resourceId))?.editorialStatus).toBe(
+			"draft",
+		);
+		expect(await listEditorialEvents(db, resourceId)).toEqual([]);
+	});
+
+	test("no publica un recurso en revisión al que le falta un campo obligatorio", async () => {
+		await submit();
+		await updateResource(db, resourceId, { license: "" });
+		await expect(
+			applyEditorialTransition(db, {
+				resourceId,
+				toStatus: "published",
+				actor: curator(),
+				checklist: { metadata: true, license: true, accessibility: true },
+			}),
+		).rejects.toThrow(EditorialTransitionError);
+		const stored = await getResourceById(db, resourceId);
+		expect(stored?.editorialStatus).toBe("review");
+		expect(stored?.validatedAt).toBeNull();
+		expect(await listEditorialEvents(db, resourceId)).toHaveLength(1);
+	});
+
+	test("devolver a borrador no exige los metadatos de la publicación", async () => {
+		await submit();
+		await updateResource(db, resourceId, { license: "" });
+		await applyEditorialTransition(db, {
+			resourceId,
+			toStatus: "changes_requested",
+			actor: curator(),
+			reason: "Falta la licencia",
+		});
+		expect((await getResourceById(db, resourceId))?.editorialStatus).toBe(
+			"changes_requested",
+		);
 	});
 
 	test("si falla el evento, se deshace el cambio de estado", async () => {
