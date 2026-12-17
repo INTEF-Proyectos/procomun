@@ -258,12 +258,15 @@ export function isScriptableDocumentType(contentType: string): boolean {
 interface PreviewSnapshotDeps {
 	limits: PreviewSnapshotLimits;
 	now: () => number;
+	/** Injectable so tests can hold the async unpack open (race coverage). */
+	readArchive: typeof readSnapshotArchive;
 }
 
 function buildDefaultDeps(): PreviewSnapshotDeps {
 	return {
 		limits: getLimitsFromEnv(process.env),
 		now: () => Date.now(),
+		readArchive: readSnapshotArchive,
 	};
 }
 
@@ -324,7 +327,9 @@ export type ReplaceSnapshotResult =
  * capability that is unknown or owned by somebody else is refused, so it cannot
  * be claimed from another author. The new file map is only swapped in once the
  * archive has been fully vetted and unpacked, so a rejected upload leaves the
- * previous snapshot exactly as it was.
+ * previous snapshot exactly as it was. Concurrent replacements of one id commit
+ * in the order their unpack finishes (last to finish wins); nothing is reserved
+ * before the await, so a losing or aborted replacement never moves the budget.
  */
 export async function replaceSnapshot(
 	ownerUserId: string,
@@ -341,7 +346,7 @@ export async function replaceSnapshot(
 		}
 	}
 
-	const archive = await readSnapshotArchive(zip, {
+	const archive = await deps.readArchive(zip, {
 		maxFiles: deps.limits.maxFilesPerSnapshot,
 		maxBytes: deps.limits.maxBytesPerSnapshot,
 	});
@@ -351,6 +356,14 @@ export async function replaceSnapshot(
 			status: statusForArchiveError(archive.error),
 			error: archive.error.message,
 		};
+	}
+
+	// The unpack yielded: the snapshot may have been closed, swept or evicted
+	// meanwhile. Revalidate against the map before touching it or the budget,
+	// so a dead capability is neither resurrected nor reported as a success.
+	// Everything below is synchronous, so no other request can interleave.
+	if (existing && snapshots.get(existing.id) !== existing) {
+		return { ok: false, status: 404, error: "Preview not found" };
 	}
 
 	// Evict this author's least-recently-used snapshot before minting a new

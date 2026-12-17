@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { readSnapshotArchive } from "./preview-snapshot-archive.ts";
 import {
 	configure,
 	DEFAULT_PREVIEW_SNAPSHOT_LIMITS,
@@ -254,6 +255,121 @@ describe("TTL and budgets", () => {
 
 		expect(again).toMatchObject({ ok: true, previewId: id });
 		expect(getStats().globalBytes).toBe(40);
+	});
+});
+
+/**
+ * Hold every archive unpack open until the test releases it, so a close or a
+ * second replacement can land deterministically while the first one awaits.
+ */
+function holdArchives(): Array<() => void> {
+	const releases: Array<() => void> = [];
+	configure({
+		readArchive: async (zip, limits) => {
+			await new Promise<void>((resolve) => releases.push(resolve));
+			return readSnapshotArchive(zip, limits);
+		},
+	});
+	return releases;
+}
+
+/** Let pending archive reads reach the gate before releasing them. */
+async function untilHeld(releases: Array<() => void>, count: number) {
+	while (releases.length < count) await Promise.resolve();
+}
+
+/** Bytes actually stored for `ids`, to compare with the global counter. */
+function storedBytes(...ids: string[]): number {
+	return ids.reduce(
+		(sum, id) => sum + (getSnapshotForServing(id)?.bytes ?? 0),
+		0,
+	);
+}
+
+describe("replacements racing with close", () => {
+	test("closing while the archive is unpacked answers 404 and keeps it closed", async () => {
+		const id = await publish("alice", { "index.html": "x".repeat(10) });
+		const releases = holdArchives();
+
+		const pending = replaceSnapshot(
+			"alice",
+			await buildSimpleZip({ "index.html": "y".repeat(30) }),
+			id,
+		);
+		await untilHeld(releases, 1);
+		expect(deleteSnapshot(id)).toBe(true);
+		releases[0]?.();
+
+		expect(await pending).toEqual({
+			ok: false,
+			status: 404,
+			error: "Preview not found",
+		});
+		expect(getSnapshotForServing(id)).toBeNull();
+		expect(getStats()).toEqual({ snapshots: 0, globalBytes: 0 });
+	});
+
+	test("concurrent replacements: the last to finish wins and the budget matches the map", async () => {
+		const id = await publish("alice", { "index.html": "x".repeat(10) });
+		const releases = holdArchives();
+
+		const first = replaceSnapshot(
+			"alice",
+			await buildSimpleZip({ "index.html": "a".repeat(20) }),
+			id,
+		);
+		const second = replaceSnapshot(
+			"alice",
+			await buildSimpleZip({ "index.html": "b".repeat(30) }),
+			id,
+		);
+		await untilHeld(releases, 2);
+		releases[0]?.();
+		expect(await first).toEqual({ ok: true, previewId: id });
+		releases[1]?.();
+		expect(await second).toEqual({ ok: true, previewId: id });
+
+		const snapshot = getSnapshotForServing(id);
+		if (!snapshot) throw new Error("expected a live snapshot");
+		expect(utf8.decode(getFile(snapshot, "index.html")?.bytes)).toBe(
+			"b".repeat(30),
+		);
+		expect(getStats()).toEqual({ snapshots: 1, globalBytes: 30 });
+		expect(getStats().globalBytes).toBe(storedBytes(id));
+	});
+
+	test("a replacement closed mid-flight does not disturb a sibling preview", async () => {
+		const keep = await publish("alice", { "index.html": "k".repeat(15) });
+		const id = await publish("alice", { "index.html": "x".repeat(10) });
+		const releases = holdArchives();
+
+		const pending = replaceSnapshot(
+			"alice",
+			await buildSimpleZip({ "index.html": "y".repeat(40) }),
+			id,
+		);
+		await untilHeld(releases, 1);
+		deleteSnapshot(id);
+		releases[0]?.();
+
+		expect(await pending).toMatchObject({ ok: false, status: 404 });
+		expect(getStats()).toEqual({ snapshots: 1, globalBytes: 15 });
+		expect(getStats().globalBytes).toBe(storedBytes(keep));
+	});
+
+	test("a failed replacement and a later close leave the counter at zero", async () => {
+		const id = await publish("alice", { "index.html": "x".repeat(10) });
+
+		const rejected = await replaceSnapshot(
+			"alice",
+			new TextEncoder().encode("not a zip"),
+			id,
+		);
+		expect(rejected.ok).toBe(false);
+		expect(getStats().globalBytes).toBe(storedBytes(id));
+
+		expect(deleteSnapshot(id)).toBe(true);
+		expect(getStats()).toEqual({ snapshots: 0, globalBytes: 0 });
 	});
 });
 
