@@ -541,3 +541,281 @@ test.skipIf(!url)(
 	},
 	60_000,
 );
+
+/**
+ * Tres o cuatro etiquetas ordenadas por id, con la menor como sinónimo de la
+ * segunda: el sinónimo ordena antes que su canónica, como en el informe (#756).
+ */
+async function tagsWithEarlierSynonym(db: DrizzleDB, prefix: string, n = 3) {
+	const created = [];
+	for (let i = 0; i < n; i++)
+		created.push(await ensureTag(db, `${prefix} ${i}`));
+	created.sort((a, b) => a.id.localeCompare(b.id));
+	const [synonym, source, ...rest] = created as [
+		(typeof created)[number],
+		(typeof created)[number],
+		...(typeof created)[number][],
+	];
+	await mergeTags(db, synonym.id, source.id);
+	return { synonym, source, rest };
+}
+
+/**
+ * Detiene el borrado de `tagId` cuando ya tiene bloqueadas la etiqueta y sus
+ * sinónimos: al desvincular el primer sinónimo, antes de borrar la fila.
+ */
+async function pauseDeleteAtSynonymRelease(
+	client: Sql,
+	tagId: string,
+	key: number,
+) {
+	await client.unsafe(`
+		CREATE FUNCTION pause_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF OLD.canonical_tag_id = '${tagId}' AND NEW.canonical_tag_id IS NULL THEN
+				PERFORM pg_advisory_xact_lock(${key});
+			END IF;
+			RETURN NEW;
+		END;
+		$$;
+		CREATE TRIGGER pause_delete BEFORE UPDATE ON tags
+		FOR EACH ROW EXECUTE FUNCTION pause_delete();
+	`);
+}
+
+/** Detiene la fusión cuyo origen es `tagId` (genérico, distinto nombre de función). */
+async function pauseMergeOf(client: Sql, tagId: string, key: number) {
+	await client.unsafe(`
+		CREATE FUNCTION pause_merge_of() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.id = '${tagId}' AND OLD.canonical_tag_id IS NULL
+				AND NEW.canonical_tag_id IS NOT NULL THEN
+				PERFORM pg_advisory_xact_lock(${key});
+			END IF;
+			RETURN NEW;
+		END;
+		$$;
+		CREATE TRIGGER pause_merge_of BEFORE UPDATE ON tags
+		FOR EACH ROW EXECUTE FUNCTION pause_merge_of();
+	`);
+}
+
+/**
+ * Lanza `first`, espera a que se detenga en la puerta, lanza `second`, espera
+ * a que quede bloqueado en el SELECT … FOR NO KEY UPDATE y libera la puerta.
+ * Devuelve el resultado o el error de cada una, sin que ninguno escape.
+ */
+async function raceWithGate(
+	db: DrizzleDB,
+	databaseUrl: string,
+	key: number,
+	first: () => Promise<unknown>,
+	second: () => Promise<unknown>,
+): Promise<[unknown, unknown]> {
+	const gate = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+	let a: Promise<unknown> | undefined;
+	let b: Promise<unknown> | undefined;
+	try {
+		await gate.unsafe(`SELECT pg_advisory_lock(${key})`);
+		a = first().catch((error: unknown) => error);
+		await waitForLock(db, "wait_event = 'advisory'");
+		b = second().catch((error: unknown) => error);
+		await waitForBlockedTagLock(db);
+		await gate.unsafe(`SELECT pg_advisory_unlock(${key})`);
+	} finally {
+		await gate.end();
+	}
+	return Promise.all([a, b]) as Promise<[unknown, unknown]>;
+}
+
+function expectNoDeadlock(...results: unknown[]) {
+	for (const result of results) {
+		const text = `${(result as { code?: string })?.code ?? ""} ${String(
+			(result as { cause?: unknown })?.cause ?? result,
+		)}`;
+		expect(text).not.toContain("40P01");
+		expect(text).not.toContain("deadlock");
+	}
+}
+
+async function canonicalOf(db: DrizzleDB, id: string) {
+	const [row] = await db
+		.select({ canonicalTagId: schema.tags.canonicalTagId })
+		.from(schema.tags)
+		.where(eq(schema.tags.id, id));
+	return row ? row.canonicalTagId : undefined;
+}
+
+async function expectUsageMatchesLinks(db: DrizzleDB) {
+	const rows = await db
+		.select({ id: schema.tags.id, usageCount: schema.tags.usageCount })
+		.from(schema.tags)
+		.where(sql`${schema.tags.canonicalTagId} IS NULL`);
+	for (const row of rows) {
+		const [links] = await db
+			.select({ n: sql<number>`count(*)::int` })
+			.from(schema.resourceTags)
+			.where(eq(schema.resourceTags.tagId, row.id));
+		expect(row.usageCount).toBe(Number(links?.n ?? 0));
+	}
+}
+
+test.skipIf(!url)(
+	"borrar una etiqueta con sinónimo mientras se fusiona: la fusión da conflicto, sin 40P01 (#756)",
+	async () => {
+		await withDatabase(async (db, client, databaseUrl) => {
+			const { synonym, source, rest } = await tagsWithEarlierSynonym(
+				db,
+				"borrado primero",
+			);
+			const target = rest[0] as (typeof rest)[number];
+			const { id: r1 } = await newResource(db, "Recurso del origen");
+			const { id: r2 } = await newResource(db, "Recurso del destino");
+			await setResourceTagsByLabels(db, r1, [source.label]);
+			await setResourceTagsByLabels(db, r2, [target.label]);
+
+			// El borrado retiene el sinónimo y el origen; la fusión llega después
+			// y espera el sinónimo. Cuando el borrado confirma, la fusión ya no
+			// tiene origen: es un conflicto, no un «no encontrado».
+			await pauseDeleteAtSynonymRelease(client, source.id, 975601);
+			const [deletion, merge] = await raceWithGate(
+				db,
+				databaseUrl,
+				975601,
+				() => deleteTag(db, source.id),
+				() => mergeTags(db, source.id, target.id),
+			);
+			expectNoDeadlock(deletion, merge);
+			expect(deletion).not.toBeInstanceOf(Error);
+			expect(merge).toBeInstanceOf(Error);
+			expect((merge as Error).name).toBe("TagConflictError");
+
+			expect(await canonicalOf(db, source.id)).toBeUndefined();
+			expect(await canonicalOf(db, synonym.id)).toBeNull();
+			expect(await canonicalOf(db, target.id)).toBeNull();
+			expect(await listResourceTags(db, r1)).toEqual([]);
+			expect((await listResourceTags(db, r2)).map(({ id }) => id)).toEqual([
+				target.id,
+			]);
+			await expectUsageMatchesLinks(db);
+		});
+	},
+	60_000,
+);
+
+test.skipIf(!url)(
+	"dos fusiones del mismo origen a la vez: la segunda da conflicto y no repunta el sinónimo (#756)",
+	async () => {
+		await withDatabase(async (db, client, databaseUrl) => {
+			const { synonym, source, rest } = await tagsWithEarlierSynonym(
+				db,
+				"doble fusion",
+				4,
+			);
+			const [target, other] = rest as [
+				(typeof rest)[number],
+				(typeof rest)[number],
+			];
+			const { id: resourceId } = await newResource(db, "Recurso doble");
+			await setResourceTagsByLabels(db, resourceId, [source.label]);
+
+			await pauseMergeOf(client, source.id, 975602);
+			const [first, second] = await raceWithGate(
+				db,
+				databaseUrl,
+				975602,
+				() => mergeTags(db, source.id, target.id),
+				() => mergeTags(db, source.id, other.id),
+			);
+			expectNoDeadlock(first, second);
+			expect(first).not.toBeInstanceOf(Error);
+			expect((second as Error).name).toBe("TagConflictError");
+
+			// El origen y su sinónimo apuntan adonde fueron sus enlaces.
+			expect(await canonicalOf(db, source.id)).toBe(target.id);
+			expect(await canonicalOf(db, synonym.id)).toBe(target.id);
+			expect(
+				(await listResourceTags(db, resourceId)).map(({ id }) => id),
+			).toEqual([target.id]);
+			await expectUsageMatchesLinks(db);
+		});
+	},
+	60_000,
+);
+
+test.skipIf(!url)(
+	"fusionar hacia un destino que otra fusión convierte en sinónimo da conflicto (#756)",
+	async () => {
+		await withDatabase(async (db, client, databaseUrl) => {
+			const { synonym, source, rest } = await tagsWithEarlierSynonym(
+				db,
+				"destino movido",
+				4,
+			);
+			const [target, other] = rest as [
+				(typeof rest)[number],
+				(typeof rest)[number],
+			];
+			const { id: resourceId } = await newResource(db, "Recurso intacto");
+			await setResourceTagsByLabels(db, resourceId, [source.label]);
+
+			await pauseMergeOf(client, target.id, 975603);
+			const [first, second] = await raceWithGate(
+				db,
+				databaseUrl,
+				975603,
+				() => mergeTags(db, target.id, other.id),
+				() => mergeTags(db, source.id, target.id),
+			);
+			expectNoDeadlock(first, second);
+			expect(first).not.toBeInstanceOf(Error);
+			expect((second as Error).name).toBe("TagConflictError");
+
+			// La segunda fusión no tocó nada.
+			expect(await canonicalOf(db, target.id)).toBe(other.id);
+			expect(await canonicalOf(db, source.id)).toBeNull();
+			expect(await canonicalOf(db, synonym.id)).toBe(source.id);
+			expect(
+				(await listResourceTags(db, resourceId)).map(({ id }) => id),
+			).toEqual([source.id]);
+			await expectUsageMatchesLinks(db);
+		});
+	},
+	60_000,
+);
+
+test.skipIf(!url)(
+	"borrar el destino mientras se fusiona hacia él no se interbloquea y libera los sinónimos (#756)",
+	async () => {
+		await withDatabase(async (db, client, databaseUrl) => {
+			const { synonym, source, rest } = await tagsWithEarlierSynonym(
+				db,
+				"destino borrado",
+			);
+			const target = rest[0] as (typeof rest)[number];
+			const { id: resourceId } = await newResource(db, "Recurso movido");
+			await setResourceTagsByLabels(db, resourceId, [source.label]);
+
+			await pauseMergeOf(client, source.id, 975604);
+			const [merge, deletion] = await raceWithGate(
+				db,
+				databaseUrl,
+				975604,
+				() => mergeTags(db, source.id, target.id),
+				() => deleteTag(db, target.id),
+			);
+			expectNoDeadlock(merge, deletion);
+			expect(merge).not.toBeInstanceOf(Error);
+			expect(deletion).not.toBeInstanceOf(Error);
+
+			// El borrado vio los sinónimos que dejó la fusión y los desvinculó:
+			// no queda ninguno apuntando a una etiqueta que ya no existe.
+			expect(await canonicalOf(db, target.id)).toBeUndefined();
+			expect(await canonicalOf(db, source.id)).toBeNull();
+			expect(await canonicalOf(db, synonym.id)).toBeNull();
+			expect(await listResourceTags(db, resourceId)).toEqual([]);
+			await expectUsageMatchesLinks(db);
+		});
+	},
+	60_000,
+);
