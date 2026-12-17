@@ -146,6 +146,32 @@ Tres problemas señalados en la revisión del importador de F4. Los dos de concu
 
 Los tres casos fallan sin el arreglo y pasan con él. Validación: `bun test packages/db` con PostgreSQL 17 (677 pruebas), `bun test apps/cli` (244 pruebas) y tipos limpios.
 
+## Confirmación de #493 y permisos de invitación — 2026-12-14
+
+Cambia quién puede invitar en una comunidad privada (RF-016). El resto de las decisiones del 2026-12-14 se ha comprobado contra la implementación y no requería cambios.
+
+### Pruebas del cambio
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| RF-016: en una privada solo invitan sus administradores y el `admin`; en una pública publicada, también sus miembros | `canInviteToCommunity` con anónimo, sin pertenencia, `curator`, miembro, administrador de la comunidad y `admin`, en pública y privada, publicada y en borrador (en rojo antes del cambio) | `packages/db/src/community-access.unit.test.ts` |
+| Llamadas directas a la API | Miembro de una privada: 403 al invitar. Miembro de una pública: 201. El `admin`: 201 en ambas. El bloque `viewer.canInvite` coincide con lo que permite cada ruta | `apps/api/src/routes/community-membership.unit.test.ts` |
+| Interfaz | Sin reglas propias: `communityActions().invite` copia `viewer.canInvite` | `apps/frontend/src/lib/communities.unit.test.ts` |
+
+### Verificación del resto de decisiones
+
+| Decisión | Dónde se cumple | Resultado |
+|---|---|---|
+| Pública: cualquiera consulta lo público y solicita el ingreso | `canViewCommunity` deja ver toda publicada; `POST /:slug/membership` crea la solicitud en públicas y privadas | Cumple |
+| Privada: el no miembro no ve contenido ni miembros | `canViewCommunityContent` y `canViewCommunityMembers`; la lista nominal solo para miembros y `admin` | Cumple |
+| Solicitud rechazada corregible y reenviable | `PATCH /:slug` para quien la pidió en `rejected` y `POST /:slug/resubmit` | Cumple |
+| Miembro enlaza sus recursos publicados; administradores, cualquiera | `canLinkCommunityResource` y `canUnlinkCommunityResource` | Cumple |
+| Sin denuncias de moderación | No hay rutas ni tabla de denuncias de comunidades; `reports` es de recursos | Cumple |
+| Sin administradores activos: borrador | Invariante en transacción (`draftCommunitiesWithoutActiveAdmin`; 409 al degradar o expulsar al último) y `communities:check` | Cumple |
+| Invitaciones por correo | `POST /:slug/invitations { email }`; el enlace va en el correo | Cumple |
+
+Validación de la rama: `bun test packages/db/src/community-access.unit.test.ts` (28 pruebas), `bun test apps/api/src/routes/community-membership.unit.test.ts` (23 pruebas), `bun test apps/frontend/src/lib/communities.unit.test.ts` (17 pruebas), `bun run check-types` y el lint de los ficheros cambiados. Las suites completas de `packages/db` (673 pruebas) y de `apps/api/src/routes` (484) pasan. El lint global del repositorio tiene un error previo en `apps/api/src/routes/communities.unit.test.ts`, ajeno a esta rama.
+
 ## Revisión de #715 — 2026-12-14
 
 Una cuenta bloqueada podía seguir contando como administradora activa: el alta administrativa de Better Auth guardaba `banned = true` sin tocar `is_active`, y el criterio de comunidades solo miraba `is_active` y la baja lógica.
@@ -158,3 +184,18 @@ Una cuenta bloqueada podía seguir contando como administradora activa: el alta 
 | Sin caminos con el criterio antiguo | La ficha, el filtro por administrador y la lista «Sin administrador» usan `activeAccountSql` | `packages/db/src/repository/communities.unit.test.ts` |
 
 Validación: `bun run test:unit` (2829 pruebas), `bun run test:integration` (118 pruebas, 8 omitidas), `bun run lint` y `bun run check-types` limpios.
+
+## Revisión de #747: permisos de invitación dentro de la transacción
+
+La revisión de #747 señaló que la ruta comprobaba rol y visibilidad antes de llamar a `createCommunityInvitation`, y que la transacción del repositorio solo miraba el estado editorial: una invitación que empezaba con la comunidad pública podía confirmarse después de que otro cambio la hiciera privada, y el correo salía igual.
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| La decisión se repite dentro de la transacción, con la visibilidad y la membresía vigentes | Carrera determinista con PostgreSQL real: se sujeta la fila de la comunidad, la invitación de un miembro de una pública espera al bloqueo, se cambia la visibilidad a privada y se suelta. Sin el arreglo se crea la invitación; con él, 403 y sin invitación ni evento. Repetida 5 veces | `packages/db/src/repository/community-invitation-race.integration.test.ts` |
+| Un miembro de una privada no crea la invitación: 403 sin fila ni evento | `createCommunityInvitation` con un miembro de una privada | `packages/db/src/repository/community-invitations.unit.test.ts` |
+| Las reglas no cambian: el admin de la plataforma invita en una privada y el miembro en una pública publicada | Misma matriz en el repositorio y en la ruta (`admin` y `ana`: 201 en la privada; `miembro`: 201 en la pública) | `packages/db/src/repository/community-invitations.unit.test.ts`, `apps/api/src/routes/community-membership.unit.test.ts` |
+| El 403 del repositorio llega a la API como 403 | `communityErrorResponse` con un `CommunityError` 403 | `apps/api/src/routes/communities.unit.test.ts` |
+
+El correo solo se envía después de que `createCommunityInvitation` termine bien, así que un rechazo no lo manda. El bloqueo que ordena la decisión es el de la fila de la comunidad: los cambios de visibilidad (`updateCommunity`), de estado y de membresía lo toman primero, y no se toma el asesor porque aquí no se toca ninguna cuenta.
+
+Validación: `TEST_DATABASE_URL=postgres://… bun test packages/db/src/repository/community-invitation-race.integration.test.ts` (3 pruebas, 5 repeticiones), `bun test` de las suites afectadas de `packages/db`, `apps/api` y `apps/cli`, `bun run check-types`, `bun run lint` y `bun run check-test-files`.
