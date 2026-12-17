@@ -369,8 +369,10 @@ function MaintenanceSettingsSection() {
 					onClick={handleSave}
 					disabled={saving}
 				>
-					<span className="material-symbols-outlined">save</span>
-					{saving ? "Guardando..." : "Guardar cambios"}
+					<span className="material-symbols-outlined" aria-hidden="true">
+						save
+					</span>
+					{saving ? "Guardando..." : "Guardar el mantenimiento"}
 				</button>
 				{message && (
 					<span style={{ fontSize: "0.875rem", color: "var(--color-primary)" }}>
