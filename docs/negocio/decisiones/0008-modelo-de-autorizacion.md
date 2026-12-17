@@ -253,3 +253,13 @@ Mismo criterio: pertenencia, no rol global. Un `curator` sin pertenencia no deci
 | `canRevokeCommunityInvitation` | Gestiona la comunidad, o envió esa invitación |
 
 Responder a una invitación no depende de una función de permisos sino de R-6: la cuenta está activa y su correo coincide y está verificado. Lo comprueba una sola consulta del repositorio (`community-invitations.ts`), compartida por el enlace y por «Mis comunidades».
+
+### Revisión 2026-12-14 — invitaciones en comunidades privadas (#493, ADR-0050)
+
+Cambia la fila de `canInviteToCommunity` de la tabla anterior; el resto sigue igual:
+
+| Función | Devuelve `true` |
+|---|---|
+| `canInviteToCommunity` | Lo mismo que `canDecideJoinRequest`, o es miembro, la comunidad está **publicada y es pública** (Q-4, decisión de #493 del 2026-12-14). En una privada solo invitan sus administradores y el `admin` de la plataforma |
+
+La interfaz no añade reglas propias: el botón de invitar sale de `viewer.canInvite`, que calcula esta misma función en la API.

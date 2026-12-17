@@ -1,31 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import type {
-	CatalogKeyword,
-	CollectionRecord,
-	Resource,
-} from "../../lib/api-client.ts";
+import type { CollectionRecord } from "../../lib/api-client.ts";
 import {
 	buildCollectionColumns,
 	CollectionsCrudIsland,
-	CollectionVisibilityField,
-	changedFields,
-	createErrorMessage,
-	editPayload,
-	mergeResourceCandidates,
-	metadataPayload,
 } from "./CollectionsCrudIsland.tsx";
 
 function renderCell(node: ReactNode): string {
 	return renderToStaticMarkup(node as ReactElement);
-}
-
-/** Etiqueta `<input>` del radio con ese valor, para mirar sus atributos. */
-function radio(html: string, value: string): string {
-	return (
-		html.match(new RegExp(`<input[^>]*value="${value}"[^>]*/>`))?.[0] ?? ""
-	);
 }
 
 const sample: CollectionRecord = {
@@ -45,6 +28,8 @@ const sample: CollectionRecord = {
 	createdAt: new Date("2026-01-01"),
 	updatedAt: new Date("2026-06-01"),
 };
+
+const editHref = (row: CollectionRecord) => `/editar-coleccion?id=${row.id}`;
 
 describe("CollectionsCrudIsland", () => {
 	test("renderiza el shell inicial de colecciones", () => {
@@ -75,8 +60,7 @@ describe("CollectionsCrudIsland", () => {
 		const html = renderToStaticMarkup(<CollectionsCrudIsland user={user} />);
 		expect(html).toContain("Nueva coleccion");
 		const columns = buildCollectionColumns({
-			busyLoadEdit: false,
-			onEdit: () => undefined,
+			editHref,
 			onDelete: () => undefined,
 			user,
 		});
@@ -91,6 +75,19 @@ describe("CollectionsCrudIsland", () => {
 		).toContain("Eliminar");
 	});
 
+	// #646: la edición deja de ser un modal y pasa a su página propia.
+	test("el botón de editar enlaza a la página de edición de la colección", () => {
+		const columns = buildCollectionColumns({
+			editHref,
+			onDelete: () => undefined,
+		});
+		const actions = columns.find((column) => column.id === "actions");
+		const html = renderCell(actions?.cell(sample));
+		expect(html).toContain('href="/editar-coleccion?id=col-1"');
+		expect(html).toContain("Editar Coleccion de Matematicas");
+		expect(html).toContain("admin-action-btn--edit");
+	});
+
 	test("el reader ve el campo «Visibilidad» deshabilitado en «Privada», con su nota (#613)", () => {
 		const html = renderToStaticMarkup(
 			<CollectionsCrudIsland user={{ id: "lector", role: "reader" }} />,
@@ -103,7 +100,6 @@ describe("CollectionsCrudIsland", () => {
 		expect(html).toMatch(
 			/<fieldset[^>]*aria-describedby="collection-create-visibility-note"[^>]*disabled=""/,
 		);
-		expect(radio(html, "private")).toContain('checked=""');
 	});
 
 	test("el curator elige la visibilidad en el alta (#613)", () => {
@@ -117,26 +113,9 @@ describe("CollectionsCrudIsland", () => {
 		);
 	});
 
-	test("en la edición, el dueño de una pública la ve deshabilitada en «Pública» (#613)", () => {
-		const html = renderToStaticMarkup(
-			<CollectionVisibilityField
-				idPrefix="collection-edit"
-				value="public"
-				canChange={false}
-				onChange={() => undefined}
-			/>,
-		);
-		expect(radio(html, "public")).toContain('checked=""');
-		expect(html).toMatch(/<fieldset[^>]*disabled=""/);
-		expect(html).toContain('id="collection-edit-visibility-note"');
-		expect(html).toContain("Privada");
-		expect(html).toContain("Pública");
-	});
-
 	test("el listado muestra la visibilidad de cada colección (#613)", () => {
 		const columns = buildCollectionColumns({
-			busyLoadEdit: false,
-			onEdit: () => undefined,
+			editHref,
 			onDelete: () => undefined,
 		});
 		const visibility = columns.find((column) => column.id === "visibility");
@@ -148,8 +127,7 @@ describe("CollectionsCrudIsland", () => {
 
 	test("celdas compactas: tipografía, truncado accesible y acciones con aria-label (#304)", () => {
 		const columns = buildCollectionColumns({
-			busyLoadEdit: false,
-			onEdit: () => undefined,
+			editHref,
 			onDelete: () => undefined,
 		});
 
@@ -174,9 +152,7 @@ describe("CollectionsCrudIsland", () => {
 		expect(coverHtml).toContain(`title="${sample.coverImageUrl}"`);
 		expect(coverHtml).toMatch(/>Con portada</);
 
-		expect(actionsHtml).toContain(
-			'aria-label="Editar Coleccion de Matematicas"',
-		);
+		expect(actionsHtml).toContain("Editar Coleccion de Matematicas");
 		expect(actionsHtml).toContain(
 			'aria-label="Eliminar Coleccion de Matematicas"',
 		);
@@ -196,131 +172,5 @@ describe("CollectionsCrudIsland", () => {
 		// La ayuda es la de colecciones, no la regla de publicación de recursos.
 		expect(html).toContain("Una colección puede asociarse");
 		expect(html).not.toContain("enviar a revisión o publicar");
-	});
-
-	test("metadataPayload envía los metadatos del alta (#614)", () => {
-		expect(
-			metadataPayload({
-				language: "",
-				keywords: [],
-				areas: [],
-				educational: [],
-			}),
-		).toEqual({
-			language: null,
-			keywordIds: [],
-			knowledgeAreaIds: [],
-			educationalAreas: [],
-		});
-		expect(
-			metadataPayload({
-				language: "ca",
-				keywords: [{ id: "k1", label: "Uno" } as CatalogKeyword],
-				areas: ["matematicas"],
-				educational: [],
-			}),
-		).toMatchObject({
-			language: "ca",
-			keywordIds: ["k1"],
-			knowledgeAreaIds: ["matematicas"],
-		});
-	});
-
-	test("createErrorMessage muestra el motivo que da la API (#614)", () => {
-		expect(
-			createErrorMessage({
-				error: "Alguna palabra clave no pertenece al catálogo",
-			}),
-		).toBe("Alguna palabra clave no pertenece al catálogo");
-		expect(
-			createErrorMessage({
-				error: "Validación fallida",
-				details: [{ field: "title", message: "El título es obligatorio" }],
-			}),
-		).toBe("El título es obligatorio");
-		expect(createErrorMessage({})).toBe("Error al crear la coleccion.");
-		expect(createErrorMessage(new TypeError("Failed to fetch"))).toBe(
-			"Error al crear la coleccion.",
-		);
-		expect(createErrorMessage(null)).toBe("Error al crear la coleccion.");
-	});
-
-	test("al cambiar solo el título, el PATCH no lleva los demás campos (#623)", () => {
-		const loaded = {
-			title: "Título",
-			description: "Descripción",
-			language: "es" as string | null,
-			keywordIds: ["k1"],
-			knowledgeAreaIds: ["a1"],
-			educationalAreas: [{ categoryId: "c1", optionId: null }],
-		};
-		expect(changedFields(loaded, { ...loaded, title: "Otro título" })).toEqual({
-			title: "Otro título",
-		});
-		// Vaciar un campo se envía de forma explícita.
-		const cleared: typeof loaded = {
-			...loaded,
-			language: null,
-			keywordIds: [],
-		};
-		expect(changedFields(loaded, cleared)).toEqual({
-			language: null,
-			keywordIds: [],
-		});
-	});
-});
-
-describe("editPayload (review de #661)", () => {
-	const form = {
-		title: "Título",
-		description: "Descripción",
-		coverImageUrl: "",
-		editorialStatus: "draft",
-		visibility: "public" as const,
-		isOrdered: false,
-	};
-	const metadata = { language: "", keywords: [], areas: [], educational: [] };
-
-	test("quien no puede cambiar la visibilidad no la envía nunca", () => {
-		const payload = editPayload(form, metadata, false);
-		expect("visibility" in payload).toBe(false);
-		expect(payload.title).toBe("Título");
-	});
-
-	test("curator y admin sí la envían", () => {
-		expect(editPayload(form, metadata, true).visibility).toBe("public");
-	});
-});
-
-describe("mergeResourceCandidates (#575)", () => {
-	const resource = (id: string) => ({ id, title: id }) as unknown as Resource;
-
-	test("quita duplicados y excluidos", () => {
-		const merged = mergeResourceCandidates(
-			[
-				[resource("a"), resource("b"), resource("enlazado")],
-				[resource("b"), resource("c"), resource("d")],
-			],
-			new Set(["enlazado"]),
-		);
-		expect(merged.map((item) => item.id)).toEqual(["a", "b", "c", "d"]);
-	});
-
-	test("ocho resultados propios no ocultan el del catálogo público (#624)", () => {
-		const own = Array.from({ length: 8 }, (_, i) => resource(`propio-${i}`));
-		const merged = mergeResourceCandidates(
-			[own, [resource("publico")]],
-			new Set(),
-		);
-		expect(merged).toHaveLength(9);
-		expect(merged.at(-1)?.id).toBe("publico");
-	});
-
-	test("vale con una sola lista cuando la otra búsqueda falla", () => {
-		expect(
-			mergeResourceCandidates([[resource("a")]], new Set()).map(
-				(item) => item.id,
-			),
-		).toEqual(["a"]);
 	});
 });

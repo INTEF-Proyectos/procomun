@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import type { AuthEnv } from "../auth/middleware.ts";
 import { getDb } from "../db.ts";
 import { adminRoutes } from "./admin/index.ts";
-import { communityRoutes } from "./communities.ts";
+import { communityErrorResponse, communityRoutes } from "./communities.ts";
 import { publicRoutes } from "./public.ts";
 
 /**
@@ -634,4 +634,20 @@ describe("«Está en las comunidades…» de la ficha del recurso (F2, Q-1)", ()
 			(await call(null, "GET", `/api/v1/resources/${id}/communities`)).status,
 		).toBe(404);
 	});
+});
+
+test("un 403 del repositorio se devuelve como 403, no como 500", async () => {
+	// La ruta comprueba los permisos antes de la transacción, pero la
+	// decisión se repite dentro y puede denegar (visibilidad o rol cambiados
+	// a la vez, #747): ese 403 tiene que llegar tal cual.
+	const app = new Hono();
+	app.get("/403", (c) =>
+		communityErrorResponse(
+			c,
+			new repo.CommunityError("Permisos insuficientes", 403),
+		),
+	);
+	const res = await app.request("/403");
+	expect(res.status).toBe(403);
+	expect(await res.json()).toEqual({ error: "Permisos insuficientes" });
 });

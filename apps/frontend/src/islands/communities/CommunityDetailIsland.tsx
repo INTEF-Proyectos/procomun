@@ -237,7 +237,10 @@ export function CommunityMembershipActions({
 	);
 }
 
-/** Invitar por correo (Q-4): miembros, administradores y `admin`. */
+/**
+ * Invitar por correo (Q-4): administradores de la comunidad y `admin`; en una
+ * pública publicada, también sus miembros.
+ */
 export function CommunityInviteForm({
 	slug,
 	onInvited,
