@@ -93,51 +93,62 @@ for (const role of ["author", "editor"] as const) {
 			0,
 		);
 		await page
-			.getByRole("button", { name: "Editar Itinerario importado" })
+			.getByRole("link", { name: "Editar Itinerario importado" })
 			.click();
 
-		const dialog = page.getByRole("dialog", { name: "Editar colección" });
-		await expect(dialog).toBeVisible();
-		// Por nombre accesible: el diálogo puede tener otros selectores (#623).
-		await expect(dialog.getByRole("combobox", { name: "Estado" })).toHaveCount(
-			0,
-		);
-		await dialog
+		// #646: la edición ya no es un modal, es una página propia con secciones.
+		await expect(page).toHaveURL(/\/editar-coleccion\?id=legacy-itinerary$/);
+		await expect(
+			page.getByRole("heading", { name: "Editar colección", level: 1 }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("heading", { name: "Datos de la colección" }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("heading", { name: "Clasificación" }),
+		).toBeVisible();
+		await expect(
+			page.getByRole("heading", { name: "Recursos de la colección" }),
+		).toBeVisible();
+		// Por nombre accesible: la página puede tener otros selectores (#623).
+		await expect(page.getByRole("combobox", { name: "Estado" })).toHaveCount(0);
+		await page
 			.getByLabel("Título", { exact: true })
 			.fill("Itinerario actualizado");
-		await dialog.getByLabel("Idioma", { exact: true }).selectOption("ca");
+		await page.getByLabel("Idioma", { exact: true }).selectOption("ca");
 		const save = page.waitForRequest(
 			(request) =>
 				request.method() === "PATCH" &&
 				request.url().endsWith("/legacy-itinerary"),
 		);
-		await dialog.getByRole("button", { name: "Guardar", exact: true }).click();
+		await page.getByRole("button", { name: "Guardar", exact: true }).click();
 		expect((await save).postDataJSON()).toEqual({
 			title: "Itinerario actualizado",
 			language: "ca",
 		});
-		const edit = page.getByRole("button", {
+		await expect(
+			page.getByText("Cambios guardados correctamente"),
+		).toBeVisible();
+
+		await page.getByRole("button", { name: "Volver" }).click();
+		const edit = page.getByRole("link", {
 			name: "Editar Itinerario actualizado",
 		});
 		await expect(edit).toBeVisible();
 
 		await edit.click();
-		await expect(dialog.getByLabel("Idioma", { exact: true })).toHaveValue(
-			"ca",
-		);
+		await expect(page.getByLabel("Idioma", { exact: true })).toHaveValue("ca");
 		const patch = page.waitForRequest(
 			(request) =>
 				request.method() === "PATCH" &&
 				request.url().endsWith("/legacy-itinerary"),
 		);
-		await dialog.getByRole("button", { name: "Enviar a revisión" }).click();
+		await page.getByRole("button", { name: "Enviar a revisión" }).click();
 		expect((await patch).postDataJSON()).toEqual({
 			editorialStatus: "review",
 		});
-		await expect(dialog).toHaveCount(0);
-		await edit.click();
 		await expect(
-			dialog.getByRole("button", { name: "Enviar a revisión" }),
+			page.getByRole("button", { name: "Enviar a revisión" }),
 		).toHaveCount(0);
 	});
 }
@@ -147,14 +158,12 @@ test("el editor añade y quita un recurso publicado desde la colección", async 
 }) => {
 	await collectionsForOwner(page, "editor");
 	await page.goto("/perfil?tab=collections");
-	await page
-		.getByRole("button", { name: "Editar Itinerario importado" })
-		.click();
-	const dialog = page.getByRole("dialog", { name: "Editar colección" });
-	const search = dialog.getByRole("searchbox", { name: "Buscar recursos" });
+	await page.getByRole("link", { name: "Editar Itinerario importado" }).click();
+	await expect(page).toHaveURL(/\/editar-coleccion\?id=legacy-itinerary$/);
+	const search = page.getByRole("searchbox", { name: "Buscar recursos" });
 	await search.fill("Scratch");
 	await search.press("Enter");
-	const rows = dialog.getByRole("row", {
+	const rows = page.getByRole("row", {
 		name: /Introducción a la Programación con Scratch/i,
 	});
 	await rows.getByRole("button", { name: "Añadir" }).click();
