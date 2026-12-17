@@ -482,6 +482,20 @@ describe("HttpApiClient", () => {
 		});
 	});
 
+	test("getCollectionById distingue 403/404 de un fallo temporal (#646)", async () => {
+		mockFetchQueue([
+			emptyResponse(403),
+			emptyResponse(404),
+			jsonResponse({ error: "No disponible" }, 503),
+		]);
+		const client = new HttpApiClient();
+		await expect(client.getCollectionById("private")).resolves.toBeNull();
+		await expect(client.getCollectionById("missing")).resolves.toBeNull();
+		await expect(client.getCollectionById("temporary")).rejects.toThrow(
+			"getCollectionById failed: 503",
+		);
+	});
+
 	test("covers users, collections and taxonomies", async () => {
 		const calls = mockFetchQueue([
 			jsonResponse({ data: [{ id: "u1" }], total: 1 }),
@@ -546,9 +560,10 @@ describe("HttpApiClient", () => {
 		await expect(client.listCollectionResources("c1")).resolves.toMatchObject([
 			{ resourceId: "r1" },
 		]);
-		await expect(
-			client.listCollectionResources("missing"),
-		).resolves.toMatchObject([]);
+		// #646: un error de la API no puede confundirse con una colección vacía.
+		await expect(client.listCollectionResources("missing")).rejects.toThrow(
+			"listCollectionResources failed: 404",
+		);
 		await expect(
 			client.createCollection({ title: "C", description: "D" }),
 		).resolves.toMatchObject({ id: "c2" });

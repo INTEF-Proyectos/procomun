@@ -3,6 +3,7 @@ import { and, asc, eq, gt, lte, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
 	COMMUNITY_INVITATION_TTL_DAYS,
+	canInviteToCommunity,
 	normalizeInvitationEmail,
 } from "../community-access.ts";
 import { user } from "../schema/auth.ts";
@@ -25,8 +26,9 @@ import type { DrizzleDB } from "./shared.ts";
 /**
  * Invitaciones por correo (#493, F3, Q-4, RF-016, RF-039).
  *
- * - Invitan los miembros, quienes administran y los `admin`; siempre como
- *   `member` y con caducidad de 14 días.
+ * - Invitan quienes administran la comunidad y los `admin`; en una pública
+ *   publicada, también sus miembros. Siempre como `member` y con caducidad de
+ *   14 días.
  * - El token es aleatorio y solo se guarda su SHA-256; el token en claro va
  *   únicamente en el enlace del correo.
  * - Solo se ve y se responde desde una cuenta activa cuyo correo coincide y
@@ -105,6 +107,9 @@ export async function expireCommunityInvitations(
  * Crea la invitación. La respuesta es la misma exista o no una cuenta con
  * ese correo, y no se mira si ya es miembro: hacerlo revelaría qué correos
  * tienen cuenta (RF-016). Si ya es miembro, aceptar no duplica nada.
+ * Los permisos (`canInviteToCommunity`) se comprueban con la comunidad
+ * bloqueada: la ruta ya los miró, pero visibilidad y rol pueden cambiar
+ * entre la petición y la transacción (#747).
  */
 export async function createCommunityInvitation(
 	db: DrizzleDB,
@@ -119,7 +124,27 @@ export async function createCommunityInvitation(
 		now.getTime() + COMMUNITY_INVITATION_TTL_DAYS * DAY_MS,
 	);
 	await db.transaction(async (tx: DrizzleDB) => {
+		// La fila de la comunidad serializa esta invitación con los cambios de
+		// visibilidad, estado y membresía: todos los escriben con ella
+		// bloqueada (y el asesor, cuando lo usan, siempre va primero). Los
+		// permisos se repiten dentro de la transacción porque la ruta los
+		// comprobó antes de abrirla y pudieron cambiar mientras tanto (#747).
 		const community = await lockCommunity(tx, data.communityId);
+		const [actor] = await tx
+			.select({ id: user.id, role: user.role })
+			.from(user)
+			.where(eq(user.id, data.invitedBy))
+			.limit(1);
+		const membership = await getCommunityMembership(
+			tx,
+			data.communityId,
+			data.invitedBy,
+		);
+		if (
+			!canInviteToCommunity(actor ?? null, community, membership?.role ?? null)
+		) {
+			throw new CommunityError("Permisos insuficientes", 403);
+		}
 		if (community.status !== "draft" && community.status !== "published") {
 			throw new CommunityError("Solo se invita a una comunidad aprobada", 409);
 		}
