@@ -6386,6 +6386,18 @@ tasks:
       primera visita sin contador, pasada viva más de 6 h y pasada abandonada,
       aviso tras republicación o acceso, y verificación de propiedad. Programador
       diario en la API, apagado por defecto. Sin purgas reales de producción.
+  T-2026-12-14-15222447:
+    date: 2026-12-14
+    agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"
+    task: "Umbrales de badges: no guardar si falla la carga (#749)"
+    status: In Progress
+    related: ["#749"]
+    notes: >
+      El GET de /api/admin/settings distingue cargando, cargado y fallo; el
+      guardado queda bloqueado hasta una carga correcta, con aviso accesible
+      y reintento. El cliente HTTP lanza en respuestas no exitosas de GET y
+      PUT. Regresión e2e en Chromium con la API simulada y unitarias del
+      cliente. Pendiente de revisión de la PR.
 
   T-2026-12-14-12582777:
     date: 2026-12-14

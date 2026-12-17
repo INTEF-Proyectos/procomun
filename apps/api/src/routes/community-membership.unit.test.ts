@@ -332,9 +332,9 @@ describe("solicitudes de ingreso (RF-014, RF-015, Q-13)", () => {
 });
 
 describe("invitaciones (RF-016, Q-4)", () => {
-	test("invitan los miembros y quien administra; no un curator sin pertenencia ni quien no es miembro", async () => {
+	test("en una privada solo invitan quien administra y el admin; en una pública, también los miembros", async () => {
 		const { slug } = await community();
-		for (const actor of ["carlos", "bea"] as const) {
+		for (const actor of ["carlos", "bea", "miembro"] as const) {
 			expect(
 				(
 					await call(actor, "POST", `${base}/${slug}/invitations`, {
@@ -352,15 +352,17 @@ describe("invitaciones (RF-016, Q-4)", () => {
 		).toBe(401);
 		expect(
 			(
-				await call("miembro", "POST", `${base}/${slug}/invitations`, {
-					email: "alguien@ejemplo.test",
+				await call("ana", "POST", `${base}/${slug}/invitations`, {
+					email: "otro@ejemplo.test",
 				})
 			).status,
 		).toBe(201);
+		// El admin de la plataforma también invita en una privada, sin ser
+		// miembro: la regla se repite dentro de la transacción (#747).
 		expect(
 			(
-				await call("ana", "POST", `${base}/${slug}/invitations`, {
-					email: "otro@ejemplo.test",
+				await call("admin", "POST", `${base}/${slug}/invitations`, {
+					email: "admin-invita@ejemplo.test",
 				})
 			).status,
 		).toBe(201);
@@ -371,10 +373,35 @@ describe("invitaciones (RF-016, Q-4)", () => {
 				})
 			).status,
 		).toBe(400);
+
+		// En una pública el miembro sigue invitando (regla anterior de Q-4).
+		const publica = await community("public");
+		expect(
+			(
+				await call("miembro", "POST", `${base}/${publica.slug}/invitations`, {
+					email: "alguien@ejemplo.test",
+				})
+			).status,
+		).toBe(201);
+	});
+
+	test("el bloque viewer de la ficha dice a cada uno si puede invitar", async () => {
+		const privada = await community();
+		const publica = await community("public");
+		const viewerOf = async (actor: keyof typeof USERS, slug: string) =>
+			(
+				(await (await call(actor, "GET", `${base}/${slug}`)).json()) as {
+					viewer: { canInvite: boolean };
+				}
+			).viewer;
+		expect((await viewerOf("miembro", privada.slug)).canInvite).toBe(false);
+		expect((await viewerOf("ana", privada.slug)).canInvite).toBe(true);
+		expect((await viewerOf("miembro", publica.slug)).canInvite).toBe(true);
+		expect((await viewerOf("bea", publica.slug)).canInvite).toBe(false);
 	});
 
 	test("la respuesta es idéntica exista o no una cuenta con ese correo (R-6.5)", async () => {
-		const { slug } = await community();
+		const { slug } = await community("public");
 		const withAccount = await call(
 			"miembro",
 			"POST",
@@ -407,7 +434,7 @@ describe("invitaciones (RF-016, Q-4)", () => {
 	});
 
 	test("solo quien gestiona ve las pendientes con el correo", async () => {
-		const { slug } = await community();
+		const { slug } = await community("public");
 		await call("miembro", "POST", `${base}/${slug}/invitations`, {
 			email: "Pendiente@Ejemplo.test",
 		});
@@ -433,7 +460,7 @@ describe("invitaciones (RF-016, Q-4)", () => {
 	});
 
 	test("revoca quien invitó o quien gestiona; otro miembro no", async () => {
-		const { id, slug } = await community();
+		const { id, slug } = await community("public");
 		await getDb()
 			.db.insert(schema.communityMembers)
 			.values({ communityId: id, userId: userId("otra"), role: "member" });
