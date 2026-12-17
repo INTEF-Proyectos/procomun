@@ -115,3 +115,16 @@ Decisiones de implementación de F1, con el detalle en el apartado «Implementac
 - Borrar una comunidad es físico y solo lo hace un `admin`: se van en cascada miembros, solicitudes, invitaciones, enlaces y visitas.
 - `community_legacy_relations` y `community_legacy_resolutions` pasan a F4, que es quien las usa y cuya forma fijan R-1, R-5 y R-7.
 
+## Adenda 2026-12-14 (confirmación de #493)
+
+Alejandro confirmó el 2026-12-14 las decisiones recogidas en la épica 006. Una cambia lo anterior; el resto confirma lo ya implementado.
+
+1. **Invitaciones en comunidades privadas (cambia el punto 2 de la adenda del 2026-12-09).** En una comunidad privada solo invitan quienes la administran y el `admin` de la plataforma. En una comunidad pública y publicada se mantiene la regla anterior: también invitan sus miembros. Siempre por correo, con caducidad de 14 días y como miembro; nunca como administrador.
+2. **Se confirma lo implementado** donde ya coincide con las decisiones de #493:
+   - En las públicas, cualquiera consulta la información pública y pide el ingreso; en las privadas, quien no es miembro no ve el contenido ni la lista de miembros, y la lista nominal solo la ven los miembros (puntos 5 y 10).
+   - Una solicitud rechazada se corrige y se reenvía (punto 4 de la adenda del 2026-12-09).
+   - Un miembro enlaza sus propios recursos publicados y retira los que enlazó; los administradores de la comunidad enlazan y retiran cualquiera.
+   - No hay denuncias de comunidades ni revisión de las modificaciones posteriores.
+   - Si una comunidad se queda sin administradores activos pasa a borrador, y para volver a publicarla tiene que intervenir un administrador (punto 3 de la adenda del 2026-12-09).
+3. **Importador (#495).** Se mantiene lo de la adenda del 2026-12-09: IDs `[idDrupal: idElasticSearch]`, de `metadata` solo `labelsStr`, sin áreas ni contexto educativo y con las visitas a 0. Queda pendiente validar una importación real.
+

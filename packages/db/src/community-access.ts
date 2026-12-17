@@ -173,8 +173,10 @@ export function canDecideJoinRequest(
 }
 
 /**
- * Invitar por correo (Q-4): los miembros en una comunidad publicada; quien la
- * gestiona, también mientras está en borrador.
+ * Invitar por correo (Q-4). En una comunidad privada solo invitan sus
+ * administradores y el `admin` de la plataforma; en una pública, además, sus
+ * miembros si está publicada (decisión de #493 del 2026-12-14). Quien la
+ * gestiona puede hacerlo también mientras está en borrador.
  */
 export function canInviteToCommunity(
 	viewer: Viewer,
@@ -183,7 +185,11 @@ export function canInviteToCommunity(
 ) {
 	if (!viewer) return false;
 	if (canDecideJoinRequest(viewer, community, membership)) return true;
-	return membership === "member" && community.status === "published";
+	return (
+		community.visibility === "public" &&
+		membership === "member" &&
+		community.status === "published"
+	);
 }
 
 /** Ver las invitaciones pendientes de la comunidad, con su correo. */
