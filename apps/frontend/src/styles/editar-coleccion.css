@@ -1,0 +1,88 @@
+/*
+ * Edición de colecciones en página propia (#646), con la maqueta de
+ * «Editar recurso»: secciones en la columna principal y acciones en la lateral.
+ */
+
+.collection-edit-back {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	margin-bottom: var(--space-3);
+	padding: 0.375rem 0.75rem 0.375rem 0.375rem;
+	background: transparent;
+	border: 1px solid transparent;
+	border-radius: 9999px;
+	color: var(--color-on-surface-variant);
+	font-family: var(--font-display);
+	font-size: 0.875rem;
+	font-weight: 600;
+	cursor: pointer;
+	transition:
+		background-color 160ms ease,
+		border-color 160ms ease;
+}
+
+.collection-edit-back:hover {
+	background: var(--color-surface-container-low);
+	border-color: var(--color-outline-variant);
+}
+
+.collection-edit-back .material-symbols-outlined {
+	font-size: 18px;
+}
+
+.collection-edit-heading {
+	margin: 0;
+	font-family: var(--font-display);
+	font-size: 1.5rem;
+	font-weight: 700;
+	letter-spacing: -0.02em;
+	color: var(--color-on-surface);
+}
+
+.collection-edit-visibility {
+	background: var(--color-surface-container-high);
+	color: var(--color-on-surface-variant);
+}
+
+.edit-section {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	padding: 1.5rem;
+	background: var(--color-surface-container-lowest);
+	border: 1px solid var(--color-outline-variant);
+	border-radius: 1.25rem;
+}
+
+.edit-section-title {
+	margin: 0;
+	font-family: var(--font-display);
+	font-size: 1.125rem;
+	font-weight: 700;
+	color: var(--color-on-surface);
+}
+
+.collection-edit-cover-preview {
+	width: 100%;
+	max-width: 28rem;
+	aspect-ratio: 16 / 9;
+	object-fit: cover;
+	border-radius: 0.75rem;
+	background: var(--color-surface-container-high);
+}
+
+/* Las subtablas de recursos necesitan todo el ancho de la sección. */
+.collection-resource-search {
+	min-width: min(100%, 24rem);
+}
+
+@media (max-width: 767px) {
+	.edit-section {
+		padding: 1.125rem;
+	}
+
+	.collection-edit-heading {
+		font-size: 1.25rem;
+	}
+}
