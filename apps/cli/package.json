@@ -11,7 +11,7 @@
 		"@electric-sql/pglite": "0.6.3",
 		"@procomun/db": "workspace:*",
 		"better-auth": "1.7.30",
-		"hono": "5.0.1",
+		"hono": "5.0.2",
 		"postgres": "4.3.0"
 	}
 }
