@@ -584,6 +584,23 @@ resourceRoutes.patch("/:id/status", async (c) => {
 
 // --- Operaciones masivas (#718) ---
 
+/**
+ * Revisión de #736: un fallo inesperado de un recurso no corta el lote. Se
+ * registra en el servidor con su detalle y al cliente solo le llega un mensaje
+ * genérico para ese recurso. Cada recurso conserva su propia transacción.
+ */
+function bulkInternalFailure(
+	operation: "bulk-status" | "bulk-delete",
+	id: string,
+	error: unknown,
+): { id: string; ok: false; error: string } {
+	console.error(
+		`[admin/resources ${operation}] Fallo en el recurso ${id}:`,
+		error,
+	);
+	return { id, ok: false, error: "Error interno" };
+}
+
 resourceRoutes.post("/bulk-status", async (c) => {
 	const user = getCurrentUser(c);
 	const body = await parseJsonBodyOrNull<{
@@ -619,11 +636,17 @@ resourceRoutes.post("/bulk-status", async (c) => {
 		| { id: string; ok: false; error: string; details?: CrudDetail[] }
 	> = [];
 	for (const id of ids.ids) {
-		const outcome = await changeResourceStatus(user, id, {
-			status: body.status,
-			reason: typeof body.reason === "string" ? body.reason : undefined,
-			checklist: body.checklist,
-		});
+		let outcome: StatusChangeOutcome;
+		try {
+			outcome = await changeResourceStatus(user, id, {
+				status: body.status,
+				reason: typeof body.reason === "string" ? body.reason : undefined,
+				checklist: body.checklist,
+			});
+		} catch (error) {
+			results.push(bulkInternalFailure("bulk-status", id, error));
+			continue;
+		}
 		results.push(
 			outcome.ok
 				? { id: outcome.id, ok: true, status: outcome.status }
@@ -650,16 +673,22 @@ resourceRoutes.post("/bulk-delete", async (c) => {
 
 	const results: Array<{ id: string; ok: boolean; error?: string }> = [];
 	for (const id of ids.ids) {
-		const resource = await repo.getResourceById(db(), id);
-		if (!resource) {
-			results.push({ id, ok: false, error: "Recurso no encontrado" });
+		let resource: Awaited<ReturnType<typeof repo.getResourceById>>;
+		try {
+			resource = await repo.getResourceById(db(), id);
+			if (!resource) {
+				results.push({ id, ok: false, error: "Recurso no encontrado" });
+				continue;
+			}
+			if (!canManageResource(user, resource)) {
+				results.push({ id, ok: false, error: "Permisos insuficientes" });
+				continue;
+			}
+			await repo.deleteResource(db(), id);
+		} catch (error) {
+			results.push(bulkInternalFailure("bulk-delete", id, error));
 			continue;
 		}
-		if (!canManageResource(user, resource)) {
-			results.push({ id, ok: false, error: "Permisos insuficientes" });
-			continue;
-		}
-		await repo.deleteResource(db(), id);
 		await logResourceDeletion(user, resource);
 		results.push({ id, ok: true });
 	}

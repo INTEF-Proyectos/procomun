@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
 import { resources as resourcesTable } from "@procomun/db/schema";
 import { eq } from "drizzle-orm";
@@ -376,5 +376,148 @@ describe("POST /api/admin/resources/bulk-delete (#718)", () => {
 		expect(body.failed).toBe(1);
 		expect(body.results[0]?.error).toBe("Permisos insuficientes");
 		expect(await repo.getResourceById(getDb().db, foreign.id)).not.toBeNull();
+	});
+});
+
+// Revisión de #736: una excepción del repositorio en mitad del lote no debe
+// cortar el bucle. Lo ya hecho se conserva, el resto se sigue procesando y la
+// respuesta dice qué pasó con cada recurso, sin filtrar el error interno.
+describe("operaciones masivas con un fallo interno a mitad de lote (#736)", () => {
+	type BulkBody = {
+		results: { id: string; ok: boolean; error?: string; details?: unknown }[];
+		succeeded: number;
+		failed: number;
+	};
+
+	test("bulk-status: falla el 2.º, el 1.º y el 3.º quedan publicados", async () => {
+		const curator = await sessionUser("curator");
+		const [first, second, third] = [
+			await createResource(curator.id, { editorialStatus: "review" }),
+			await createResource(curator.id, { editorialStatus: "review" }),
+			await createResource(curator.id, { editorialStatus: "review" }),
+		];
+		const app = appFor(curator);
+		const original = repo.applyEditorialTransition;
+		const spy = spyOn(repo, "applyEditorialTransition").mockImplementation(
+			(db, input) => {
+				if (input.resourceId === second?.id)
+					throw new Error("connection reset: detalle interno");
+				return original(db, input);
+			},
+		);
+		const errorLog = spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const res = await bulkStatus(app, {
+				ids: [first?.id, second?.id, third?.id],
+				status: "published",
+				checklist,
+			});
+
+			expect(res.status).toBe(200);
+			const body = (await res.json()) as BulkBody;
+			expect(body.succeeded).toBe(2);
+			expect(body.failed).toBe(1);
+			expect(body.results.map((r) => [r.id, r.ok])).toEqual([
+				[first?.id, true],
+				[second?.id, false],
+				[third?.id, true],
+			]);
+			const failure = body.results[1];
+			expect(failure?.error).toBe("Error interno");
+			expect(JSON.stringify(body)).not.toContain("connection reset");
+			expect(errorLog).toHaveBeenCalled();
+		} finally {
+			spy.mockRestore();
+			errorLog.mockRestore();
+		}
+		expect(await storedStatus(first?.id as string)).toBe("published");
+		expect(await storedStatus(second?.id as string)).toBe("review");
+		expect(await storedStatus(third?.id as string)).toBe("published");
+	});
+
+	test("bulk-status: la validación dentro de la transacción es un fallo de validación, no interno", async () => {
+		const curator = await sessionUser("curator");
+		const [first, second] = [
+			await createResource(curator.id, { editorialStatus: "review" }),
+			await createResource(curator.id, { editorialStatus: "review" }),
+		];
+		const app = appFor(curator);
+		const original = repo.applyEditorialTransition;
+		const spy = spyOn(repo, "applyEditorialTransition").mockImplementation(
+			(db, input) => {
+				if (input.resourceId === first?.id)
+					throw new repo.EditorialTransitionError({
+						valid: false,
+						errors: [{ field: "title", message: "El título es obligatorio" }],
+					});
+				return original(db, input);
+			},
+		);
+		const errorLog = spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const res = await bulkStatus(app, {
+				ids: [first?.id, second?.id],
+				status: "published",
+				checklist,
+			});
+			const body = (await res.json()) as BulkBody;
+			expect(body.succeeded).toBe(1);
+			expect(body.results[0]?.error).toBe("Validación fallida");
+			expect(body.results[0]?.details).toEqual([
+				{ field: "title", message: "El título es obligatorio" },
+			]);
+			expect(errorLog).not.toHaveBeenCalled();
+		} finally {
+			spy.mockRestore();
+			errorLog.mockRestore();
+		}
+		expect(await storedStatus(first?.id as string)).toBe("review");
+		expect(await storedStatus(second?.id as string)).toBe("published");
+	});
+
+	test("bulk-delete: falla el 2.º, el 1.º y el 3.º quedan borrados", async () => {
+		const admin = await sessionUser("admin");
+		const [first, second, third] = [
+			await createResource(admin.id),
+			await createResource(admin.id),
+			await createResource(admin.id),
+		];
+		const app = appFor(admin);
+		const original = repo.deleteResource;
+		const spy = spyOn(repo, "deleteResource").mockImplementation((db, id) => {
+			if (id === second?.id)
+				throw new Error("deadlock detected: detalle interno");
+			return original(db, id);
+		});
+		const errorLog = spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const res = await bulkDelete(app, {
+				ids: [first?.id, second?.id, third?.id],
+			});
+
+			expect(res.status).toBe(200);
+			const body = (await res.json()) as BulkBody;
+			expect(body.succeeded).toBe(2);
+			expect(body.failed).toBe(1);
+			expect(body.results).toEqual([
+				{ id: first?.id as string, ok: true },
+				{ id: second?.id as string, ok: false, error: "Error interno" },
+				{ id: third?.id as string, ok: true },
+			]);
+			expect(JSON.stringify(body)).not.toContain("deadlock");
+			expect(errorLog).toHaveBeenCalled();
+		} finally {
+			spy.mockRestore();
+			errorLog.mockRestore();
+		}
+		expect(
+			await repo.getResourceById(getDb().db, first?.id as string),
+		).toBeNull();
+		expect(
+			await repo.getResourceById(getDb().db, second?.id as string),
+		).not.toBeNull();
+		expect(
+			await repo.getResourceById(getDb().db, third?.id as string),
+		).toBeNull();
 	});
 });

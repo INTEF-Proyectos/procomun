@@ -544,22 +544,27 @@ export function AdminResourcesSection() {
 					message: summarizeBulkStatus(result, pendingAction.action, titles),
 				});
 			}
-			const affected = pendingAction.resources.length;
-			setPendingAction(null);
+		} catch (error) {
+			// Revisión de #736: un fallo de red o un 500 no dice qué se aplicó;
+			// el lote pudo cambiar recursos antes de cortarse.
+			const reason =
+				error instanceof Error
+					? error.message
+					: "No se pudo completar la operación";
+			setFeedback({
+				variant: "error",
+				message: `${reason}. La lista se ha recargado con el estado actual.`,
+			});
+		}
+		// Con éxito, éxito parcial o error, la lista sale siempre del servidor.
+		const affected = pendingAction.resources.length;
+		setPendingAction(null);
+		try {
 			await loadStats();
 			await loadResources(
 				affected >= rows.length && page > 1 ? page - 1 : page,
 				filters,
 			);
-		} catch (error) {
-			setPendingAction(null);
-			setFeedback({
-				variant: "error",
-				message:
-					error instanceof Error
-						? error.message
-						: "No se pudo completar la operación",
-			});
 		} finally {
 			setActionBusy(false);
 		}
