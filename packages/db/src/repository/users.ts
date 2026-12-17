@@ -1,4 +1,14 @@
-import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	eq,
+	inArray,
+	isNotNull,
+	isNull,
+	ne,
+	or,
+	sql,
+} from "drizzle-orm";
 import { apiTokens } from "../schema/api-tokens.ts";
 import {
 	account,
@@ -377,6 +387,11 @@ function anonymizedAccountEmail(id: string): string {
 	return `${ANONYMIZED_EMAIL_PREFIX}${id}${ANONYMIZED_EMAIL_SUFFIX}`;
 }
 
+/** Condición SQL: la cuenta lleva ya el correo lápida exacto. */
+function anonymizedAccountSql() {
+	return sql`${user.email} = (${ANONYMIZED_EMAIL_PREFIX} || ${user.id} || ${ANONYMIZED_EMAIL_SUFFIX})`;
+}
+
 /** ¿La fila ya tiene la lápida exacta de esa misma cuenta? */
 function isAnonymizedAccount(row: { id: string; email: string }): boolean {
 	return row.email === anonymizedAccountEmail(row.id);
@@ -461,11 +476,13 @@ export async function purgeUserPersonalData(
 		.where(eq(communityInvitations.invitedBy, id));
 
 	// La propiedad conservada pasa a la cuenta de sistema (ADR-0051, punto 6).
+	// Lo no publicado no se conserva: sigue ligado a la lápida hasta que el
+	// mantenimiento lo purgue, para que una purga fallida se pueda reintentar.
 	await ensureSystemAccount(db);
 	await db
 		.update(resources)
 		.set({ createdBy: SYSTEM_ACCOUNT_USER_ID })
-		.where(eq(resources.createdBy, id));
+		.where(and(eq(resources.createdBy, id), notPendingPurge()));
 	await db
 		.update(collections)
 		.set({ curatorId: SYSTEM_ACCOUNT_USER_ID })
@@ -549,7 +566,7 @@ export async function listAccountsPendingPersonalDataPurge(
 			and(
 				sql`${user.deletedAt} IS NOT NULL`,
 				sql`${user.deletedAt} <= ${cutoff}`,
-				sql`${user.email} <> (${ANONYMIZED_EMAIL_PREFIX} || ${user.id} || ${ANONYMIZED_EMAIL_SUFFIX})`,
+				sql`not (${anonymizedAccountSql()})`,
 				ne(user.id, SYSTEM_ACCOUNT_USER_ID),
 			),
 		)
@@ -557,6 +574,59 @@ export async function listAccountsPendingPersonalDataPurge(
 		.limit(input.limit)
 		.offset(input.offset ?? 0);
 	return rows.map((row) => row.id);
+}
+
+/** Recursos que la baja conserva: publicados o ya dados de baja. */
+function notPendingPurge() {
+	return or(
+		eq(resources.editorialStatus, "published"),
+		isNotNull(resources.deletedAt),
+	);
+}
+
+/**
+ * Recursos no publicados que siguen ligados a una cuenta ya anonimizada: su
+ * purga falló en una pasada anterior (revisión de #737). Se reintentan en
+ * cada pasada hasta que salgan.
+ */
+export async function listUnpublishedResourcesOfPurgedAccounts(
+	db: DrizzleDB,
+	input: { limit: number; offset?: number },
+): Promise<Array<{ id: string; userId: string }>> {
+	return db
+		.select({ id: resources.id, userId: user.id })
+		.from(resources)
+		.innerJoin(user, eq(user.id, resources.createdBy))
+		.where(
+			and(
+				isNotNull(user.deletedAt),
+				anonymizedAccountSql(),
+				isNull(resources.deletedAt),
+				ne(resources.editorialStatus, "published"),
+			),
+		)
+		.orderBy(asc(resources.id))
+		.limit(input.limit)
+		.offset(input.offset ?? 0);
+}
+
+/**
+ * Un recurso pendiente de purga que se publicó entretanto ya no se borra: pasa
+ * a la cuenta de sistema como el resto de lo conservado.
+ */
+export async function reassignPublishedResourcesOfPurgedAccounts(
+	db: DrizzleDB,
+): Promise<number> {
+	const purged = db
+		.select({ id: user.id })
+		.from(user)
+		.where(and(isNotNull(user.deletedAt), anonymizedAccountSql()));
+	const rows = await db
+		.update(resources)
+		.set({ createdBy: SYSTEM_ACCOUNT_USER_ID })
+		.where(and(inArray(resources.createdBy, purged), notPendingPurge()))
+		.returning({ id: resources.id });
+	return rows.length;
 }
 
 /**

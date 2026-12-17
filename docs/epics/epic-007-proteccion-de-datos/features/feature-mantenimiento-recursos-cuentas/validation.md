@@ -79,3 +79,15 @@ La lápida de una cuenta purgada es exactamente `deleted-<id>@invalid.local`. El
 | Un correo real que empieza por `deleted-` entra en la pasada y se anonimiza (correo, perfil y credenciales) | `packages/db/src/repository/users.unit.test.ts` |
 | Una cuenta ya anonimizada no se lista ni se vuelve a purgar | `users.unit.test.ts` |
 | Pasada completa: purga del borrador, anonimización y segunda pasada idempotente que no toca la cuenta ya anonimizada | `apps/api/src/maintenance/service.unit.test.ts` |
+
+## Cuarta revisión: purga fallida de un recurso de una baja (2026-12-17)
+
+Si la purga de un recurso no publicado de una cuenta dada de baja abortaba antes de confirmar (por ejemplo, porque otra versión referencia su proyecto elpx), la pasada seguía: anonimizaba la cuenta y pasaba todos sus recursos a la cuenta de sistema, también ese borrador. La cuenta ya anonimizada no vuelve a entrar y el borrador perdía el vínculo con ella, así que no se reintentaba nunca.
+
+Ahora la anonimización solo pasa a la cuenta de sistema lo que se conserva (publicado o ya dado de baja). Lo no publicado sigue ligado a la lápida, sin datos personales, hasta que se purga. Cada pasada, antes de purgar cuentas nuevas, reintenta una vez los recursos no publicados de cuentas ya anonimizadas, cuenta el fallo en `errors` y lo registra en el log. Si uno se publicó entretanto, pasa a la cuenta de sistema. La anonimización de la cuenta no espera: los datos personales se suprimen a los 30 días aunque falle un recurso. Si la pasada pierde el bloqueo mientras purga los recursos de una cuenta, ya no la anonimiza. Sin migraciones nuevas.
+
+| Caso | Prueba |
+| --- | --- |
+| Fallo de base en la primera pasada: la cuenta se anonimiza, el borrador sigue en la lápida y sin diario a medias; el fallo persistente se reintenta y se cuenta; al quitarlo se purga; la pasada siguiente no hace nada; lo ajeno y la miniatura compartida se conservan | `apps/api/src/maintenance/service.unit.test.ts` (PGlite, fallo inyectado con un trigger) |
+| La anonimización deja lo no publicado en la lápida y pasa lo publicado a sistema; si se publica antes de purgarse, pasa a sistema | `packages/db/src/repository/users.unit.test.ts` |
+| Lo mismo contra PostgreSQL real: la purga aborta, la cuenta se anonimiza, el borrador sigue listado y el reintento lo purga y deja diario | `packages/db/src/repository/maintenance-race.integration.test.ts` |

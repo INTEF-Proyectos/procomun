@@ -13,6 +13,7 @@ import {
 	resolveMaintenanceSettings,
 	runMaintenancePolicy,
 } from "./service.ts";
+import { createMaintenanceStorage } from "./storage.ts";
 
 /*
  * Una pasada completa del mantenimiento (#664) sobre un PGlite propio, con el
@@ -553,11 +554,13 @@ describe("ejecución del mantenimiento (#664)", () => {
 			settings,
 			storage: new RecordingStorage(),
 		});
+		// La cuenta ya anonimizada no se anonimiza otra vez (solo cuenta la
+		// real), pero su borrador pendiente sí se purga: es lo que queda de una
+		// purga fallida (revisión de #737).
 		expect(first.counts.accountPersonalDataPurged).toBe(1);
-		expect(first.counts.unpublishedResourcesDeleted).toBe(1);
+		expect(first.counts.unpublishedResourcesDeleted).toBe(2);
 		expect(await resourceRow(draft.id)).toBeUndefined();
-		// La cuenta ya anonimizada no se procesa otra vez.
-		expect(await resourceRow(orphanDraft.id)).toBeDefined();
+		expect(await resourceRow(orphanDraft.id)).toBeUndefined();
 		const [account] = await db
 			.select()
 			.from(schema.user)
@@ -573,6 +576,152 @@ describe("ejecución del mantenimiento (#664)", () => {
 		});
 		expect(second.counts.accountPersonalDataPurged).toBe(0);
 		expect(second.counts.unpublishedResourcesDeleted).toBe(0);
+	});
+
+	test("un fallo de base al purgar un borrador de una baja lo reintenta en la pasada siguiente", async () => {
+		// Regresión (revisión de #737): la purga del borrador fallaba antes de
+		// confirmar, la cuenta se anonimizaba igual y el borrador pasaba a la
+		// cuenta de sistema, fuera de cualquier reintento.
+		const SHARED_THUMB = `/api/v1/thumbnails/${"a".repeat(64)}.webp`;
+		const userId = await makeUser("baja");
+		await db
+			.update(schema.user)
+			.set({ deletedAt: addDays(NOW, -31) })
+			.where(eq(schema.user.id, userId));
+		const failing = await makeResource("borrador que falla", {
+			createdBy: userId,
+			status: "draft",
+			createdAt: addDays(NOW, -1),
+		});
+		const draft = await makeResource("borrador que se purga", {
+			createdBy: userId,
+			status: "draft",
+			createdAt: addDays(NOW, -1),
+		});
+		const published = await makeResource("publicado de la baja", {
+			createdBy: userId,
+			status: "published",
+			lastViewedAt: addDays(NOW, -1),
+		});
+		// Recursos ajenos: otra cuenta activa con un borrador y un publicado
+		// que comparte la miniatura del borrador que falla.
+		const other = await makeUser("ajena");
+		const otherDraft = await makeResource("borrador ajeno", {
+			createdBy: other,
+			status: "draft",
+			createdAt: addDays(NOW, -1),
+		});
+		const sharer = await makeResource("publicado ajeno", {
+			createdBy: other,
+			status: "published",
+			lastViewedAt: addDays(NOW, -1),
+		});
+		await db
+			.update(schema.resources)
+			.set({ thumbnailUrl: SHARED_THUMB })
+			.where(eq(schema.resources.id, failing.id));
+		await db
+			.update(schema.resources)
+			.set({ thumbnailUrl: SHARED_THUMB })
+			.where(eq(schema.resources.id, sharer.id));
+
+		// Fallo determinista de base de datos solo para ese recurso: aborta la
+		// transacción de la purga antes de confirmar.
+		await client.exec(`
+			CREATE FUNCTION fail_purge() RETURNS trigger AS $$
+			BEGIN
+				IF OLD.id = '${failing.id}' THEN
+					RAISE EXCEPTION 'fallo inyectado';
+				END IF;
+				RETURN OLD;
+			END $$ LANGUAGE plpgsql;
+			CREATE TRIGGER fail_purge BEFORE DELETE ON resources
+				FOR EACH ROW EXECUTE FUNCTION fail_purge();
+		`);
+		const settings = { launchDate: LAUNCH, accountRemovalEnabled: false };
+		// Almacenamiento real con operaciones de fichero falsas: registra qué
+		// borraría y aplica la protección de ficheros compartidos.
+		const removed: string[] = [];
+		const storage = createMaintenanceStorage({
+			db,
+			storageDir: "/almacen",
+			ops: {
+				unlink: async (file) => {
+					removed.push(file);
+				},
+				removeDir: async (dir) => {
+					removed.push(dir);
+				},
+			},
+		});
+
+		const first = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings,
+			storage,
+		});
+		expect(first.counts.errors).toBe(1);
+		expect(first.counts.accountPersonalDataPurged).toBe(1);
+		expect(first.counts.unpublishedResourcesDeleted).toBe(1);
+		expect(await resourceRow(draft.id)).toBeUndefined();
+		// El borrador fallido sigue ligado a la lápida, no a la cuenta de sistema.
+		expect((await resourceRow(failing.id))?.createdBy).toBe(userId);
+		expect((await resourceRow(published.id))?.createdBy).toBe(
+			repo.SYSTEM_ACCOUNT_USER_ID,
+		);
+		const [account] = await db
+			.select()
+			.from(schema.user)
+			.where(eq(schema.user.id, userId));
+		expect(account?.email).toBe(`deleted-${userId}@invalid.local`);
+		expect(account?.name).toBeNull();
+		// La transacción abortó: no queda diario a medias.
+		expect(await repo.listPendingResourcePurges(db, 10)).toHaveLength(0);
+
+		// El fallo persiste: la pasada siguiente lo vuelve a intentar y avisa.
+		const retry = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings,
+			storage,
+		});
+		expect(retry.counts.errors).toBe(1);
+		expect(retry.counts.unpublishedResourcesDeleted).toBe(0);
+		expect(await resourceRow(failing.id)).toBeDefined();
+
+		await client.exec("DROP TRIGGER fail_purge ON resources;");
+		const second = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings,
+			storage,
+		});
+		expect(second.counts.errors).toBe(0);
+		expect(second.counts.accountPersonalDataPurged).toBe(0);
+		expect(second.counts.unpublishedResourcesDeleted).toBe(1);
+		expect(await resourceRow(failing.id)).toBeUndefined();
+		expect(await repo.listPendingResourcePurges(db, 10)).toHaveLength(0);
+		// La miniatura compartida sigue referenciada por el recurso ajeno: no
+		// se borra ningún fichero.
+		expect(removed).toEqual([]);
+
+		const third = await runMaintenancePolicy({
+			db,
+			email,
+			now: NOW,
+			settings,
+			storage,
+		});
+		expect(third.counts.errors).toBe(0);
+		expect(third.counts.accountPersonalDataPurged).toBe(0);
+		expect(third.counts.unpublishedResourcesDeleted).toBe(0);
+		expect(await resourceRow(published.id)).toBeDefined();
+		expect(await resourceRow(otherDraft.id)).toBeDefined();
+		expect(await resourceRow(sharer.id)).toBeDefined();
 	});
 
 	test("la configuración: baja apagada salvo «true» y fecha de lanzamiento", () => {

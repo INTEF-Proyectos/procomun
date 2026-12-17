@@ -24,10 +24,16 @@ import {
 	withdrawResourceForInactivity,
 } from "./maintenance.ts";
 import {
+	listPendingResourcePurges,
 	MaintenanceLeaseLostError,
 	purgeExpiredDraft,
+	purgeUnpublishedResourceOfAccount,
 } from "./resource-purge.ts";
 import type { DrizzleDB } from "./shared.ts";
+import {
+	listUnpublishedResourcesOfPurgedAccounts,
+	purgeExpiredAccountPersonalData,
+} from "./users.ts";
 
 const baseUrl = process.env.TEST_DATABASE_URL;
 const NOW = new Date("2026-12-14T09:00:00.000Z");
@@ -481,4 +487,58 @@ describe.skipIf(!baseUrl)("mantenimiento bajo concurrencia real (#664)", () => {
 			await loggingIn.catch(() => {});
 		}
 	}, 30_000);
+
+	test("un borrador cuya purga aborta sigue en la lápida y se purga al reintentar", async () => {
+		const owner = await newUser();
+		await db
+			.update(schema.user)
+			.set({ deletedAt: addDays(NOW, -31) })
+			.where(eq(schema.user.id, owner));
+		const draft = await newResource({ createdBy: owner, status: "draft" });
+		// Fallo determinista solo para ese recurso, antes de confirmar.
+		await client.unsafe(`
+			CREATE FUNCTION fail_purge_${dbName}() RETURNS trigger AS $$
+			BEGIN
+				IF OLD.id = '${draft}' THEN RAISE EXCEPTION 'fallo inyectado'; END IF;
+				RETURN OLD;
+			END $$ LANGUAGE plpgsql;
+			CREATE TRIGGER fail_purge BEFORE DELETE ON resources
+				FOR EACH ROW EXECUTE FUNCTION fail_purge_${dbName}();
+		`);
+		try {
+			await expect(
+				purgeUnpublishedResourceOfAccount(db, {
+					id: draft,
+					userId: owner,
+					now: NOW,
+				}),
+			).rejects.toThrow();
+			expect(
+				await purgeExpiredAccountPersonalData(db, { userId: owner, now: NOW }),
+			).toBe(true);
+			const [row] = await db
+				.select({ createdBy: schema.resources.createdBy })
+				.from(schema.resources)
+				.where(eq(schema.resources.id, draft));
+			expect(row?.createdBy).toBe(owner);
+			expect(
+				await listUnpublishedResourcesOfPurgedAccounts(db, { limit: 50 }),
+			).toContainEqual({ id: draft, userId: owner });
+		} finally {
+			await client.unsafe("DROP TRIGGER IF EXISTS fail_purge ON resources");
+		}
+
+		const journal = await purgeUnpublishedResourceOfAccount(db, {
+			id: draft,
+			userId: owner,
+			now: NOW,
+		});
+		expect(journal?.resourceId).toBe(draft);
+		expect(
+			await listUnpublishedResourcesOfPurgedAccounts(db, { limit: 50 }),
+		).not.toContainEqual({ id: draft, userId: owner });
+		expect(
+			(await listPendingResourcePurges(db, 50)).map((p) => p.resourceId),
+		).toContain(draft);
+	});
 });

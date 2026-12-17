@@ -527,6 +527,7 @@ async function purgeExpiredAccountPersonalData(
 			}
 			if (!(await leaseAlive(context))) return;
 			await purgeUnpublishedResourcesOfAccount(context, userId);
+			if (context.leaseLost) return;
 			if (
 				await repo.purgeExpiredAccountPersonalData(db, {
 					userId,
@@ -557,7 +558,7 @@ async function purgeUnpublishedResourcesOfAccount(
 	context: Context,
 	userId: string,
 ): Promise<void> {
-	const { db, now, counts } = context;
+	const { db } = context;
 	let offset = 0;
 	while (true) {
 		if (!(await leaseAlive(context))) return;
@@ -570,36 +571,97 @@ async function purgeUnpublishedResourcesOfAccount(
 		let purged = 0;
 		for (const id of ids) {
 			if (!(await leaseAlive(context))) return;
-			let journal: repo.ResourcePurgeJournal | null = null;
-			try {
-				journal = await repo.purgeUnpublishedResourceOfAccount(db, {
-					id,
-					userId,
-					now,
-					runId: context.runId,
-				});
-				if (!journal) continue;
-				await context.storage.purge(journal.storage);
-				await repo.completeResourcePurge(db, journal.id, now);
-				counts.unpublishedResourcesDeleted += 1;
-				purged += 1;
-			} catch (error) {
-				if (isLeaseLost(error)) return;
-				counts.errors += 1;
-				if (journal) {
-					await repo
-						.failResourcePurge(
-							db,
-							journal.id,
-							error instanceof Error ? error.message : String(error),
-						)
-						.catch(() => {});
-				}
-			}
+			if (await purgeAccountResource(context, id, userId)) purged += 1;
+			if (context.leaseLost) return;
 		}
 		// Las purgadas salen de la lista; las que no eran elegibles siguen.
 		offset += ids.length - purged;
 		if (ids.length < context.batchSize || purged === 0) return;
+	}
+}
+
+/**
+ * Purga un recurso no publicado de una cuenta dada de baja. Un fallo antes de
+ * confirmar deja el recurso intacto y ligado a la lápida de la cuenta, de modo
+ * que `purgeLeftoverResourcesOfPurgedAccounts` lo reintenta en cada pasada.
+ */
+async function purgeAccountResource(
+	context: Context,
+	id: string,
+	userId: string,
+): Promise<boolean> {
+	const { db, now, counts } = context;
+	let journal: repo.ResourcePurgeJournal | null = null;
+	try {
+		journal = await repo.purgeUnpublishedResourceOfAccount(db, {
+			id,
+			userId,
+			now,
+			runId: context.runId,
+		});
+		if (!journal) return false;
+		await context.storage.purge(journal.storage);
+		await repo.completeResourcePurge(db, journal.id, now);
+		counts.unpublishedResourcesDeleted += 1;
+		return true;
+	} catch (error) {
+		if (isLeaseLost(error)) {
+			context.leaseLost = true;
+			return false;
+		}
+		counts.errors += 1;
+		const message = error instanceof Error ? error.message : String(error);
+		console.error("[mantenimiento] fallo al purgar un recurso de una baja", {
+			resourceId: id,
+			error: message,
+		});
+		if (journal) {
+			// El borrado en base ya ocurrió: el diario reintenta los ficheros.
+			await repo.failResourcePurge(db, journal.id, message).catch(() => {});
+			return true;
+		}
+		return false;
+	}
+}
+
+/**
+ * Recursos no publicados que quedaron ligados a una cuenta ya anonimizada
+ * porque su purga falló en una pasada anterior: se reintentan hasta que
+ * salgan. Si alguno se publicó entretanto, pasa a la cuenta de sistema.
+ */
+async function purgeLeftoverResourcesOfPurgedAccounts(
+	context: Context,
+): Promise<void> {
+	const { db, counts } = context;
+	if (!context.dryRun) {
+		if (!(await leaseAlive(context))) return;
+		await repo.reassignPublishedResourcesOfPurgedAccounts(db);
+	}
+	let offset = 0;
+	while (true) {
+		if (!(await leaseAlive(context))) return;
+		const rows = await repo.listUnpublishedResourcesOfPurgedAccounts(db, {
+			limit: limitFor(context),
+			offset,
+		});
+		if (rows.length === 0) return;
+		if (context.dryRun) {
+			counts.unpublishedResourcesDeleted += rows.length;
+			offset += rows.length;
+			if (rows.length < limitFor(context)) return;
+			continue;
+		}
+		let purged = 0;
+		for (const row of rows) {
+			if (!(await leaseAlive(context))) return;
+			if (await purgeAccountResource(context, row.id, row.userId)) {
+				purged += 1;
+			}
+			if (context.leaseLost) return;
+		}
+		// Las purgadas salen de la lista; las fallidas siguen para la próxima.
+		offset += rows.length - purged;
+		if (rows.length < context.batchSize || purged === 0) return;
 	}
 }
 
@@ -685,6 +747,9 @@ export async function runMaintenancePolicy(
 		}
 		// ADR-0051: los datos personales de una cuenta con baja lógica se
 		// conservan 30 días, la haya dado de baja quien la haya dado.
+		// Primero lo que falló en pasadas anteriores: cada recurso se intenta
+		// una sola vez por pasada.
+		await purgeLeftoverResourcesOfPurgedAccounts(context);
 		await purgeExpiredAccountPersonalData(context);
 
 		if (settings.accountRemovalEnabled) {

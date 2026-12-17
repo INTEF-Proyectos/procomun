@@ -8,8 +8,10 @@ import { createTables } from "../setup.ts";
 import type { DrizzleDB } from "./shared.ts";
 import {
 	listAccountsPendingPersonalDataPurge,
+	listUnpublishedResourcesOfPurgedAccounts,
 	purgeExpiredAccountPersonalData,
 	purgeUserPersonalData,
+	reassignPublishedResourcesOfPurgedAccounts,
 	SYSTEM_ACCOUNT_USER_ID,
 } from "./users.ts";
 
@@ -364,5 +366,56 @@ describe("supresión de datos personales de cuentas dadas de baja", () => {
 		expect(
 			await purgeExpiredAccountPersonalData(db, { userId, now: NOW }),
 		).toBe(false);
+	});
+
+	test("lo no publicado sigue en la lápida hasta purgarse; lo publicado pasa a sistema", async () => {
+		const userId = await makeAccount("baja", addDays(NOW, -40));
+		const active = await makeAccount("activa");
+		const insert = async (createdBy: string, status: string) => {
+			const id = crypto.randomUUID();
+			await db.insert(schema.resources).values({
+				id,
+				slug: `recurso-${id}`,
+				title: "Recurso",
+				description: "descripción",
+				language: "es",
+				license: "cc-by",
+				resourceType: "documento",
+				createdBy,
+				editorialStatus: status,
+			});
+			return id;
+		};
+		const draft = await insert(userId, "draft");
+		const published = await insert(userId, "published");
+		const otherDraft = await insert(active, "draft");
+
+		await db.transaction((tx) =>
+			purgeUserPersonalData(tx as unknown as DrizzleDB, userId, NOW),
+		);
+		const owner = async (id: string) =>
+			(
+				await db
+					.select({ createdBy: schema.resources.createdBy })
+					.from(schema.resources)
+					.where(eq(schema.resources.id, id))
+			)[0]?.createdBy;
+		expect(await owner(draft)).toBe(userId);
+		expect(await owner(published)).toBe(SYSTEM_ACCOUNT_USER_ID);
+		expect(
+			await listUnpublishedResourcesOfPurgedAccounts(db, { limit: 10 }),
+		).toEqual([{ id: draft, userId }]);
+
+		// Si se publica antes de purgarse, ya no se borra: pasa a sistema.
+		await db
+			.update(schema.resources)
+			.set({ editorialStatus: "published" })
+			.where(eq(schema.resources.id, draft));
+		expect(await reassignPublishedResourcesOfPurgedAccounts(db)).toBe(1);
+		expect(await owner(draft)).toBe(SYSTEM_ACCOUNT_USER_ID);
+		expect(await owner(otherDraft)).toBe(active);
+		expect(
+			await listUnpublishedResourcesOfPurgedAccounts(db, { limit: 10 }),
+		).toEqual([]);
 	});
 });
