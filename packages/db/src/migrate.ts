@@ -233,6 +233,8 @@ export async function readSchema(
 		ref_columns: string | null;
 		definition: string | null;
 		validated: boolean;
+		on_delete: string;
+		on_update: string;
 	}>(
 		`SELECT con.contype::text AS contype, c.relname AS table_name,
 		        (SELECT array_to_string(array_agg(a.attname ORDER BY k.ord), ',')
@@ -243,7 +245,9 @@ export async function readSchema(
 		           FROM unnest(con.confkey) WITH ORDINALITY k(attnum, ord)
 		           JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum) AS ref_columns,
 		        pg_get_expr(con.conbin, con.conrelid) AS definition,
-		        con.convalidated AS validated
+		        con.convalidated AS validated,
+		        con.confdeltype::text AS on_delete,
+		        con.confupdtype::text AS on_update
 		 FROM pg_constraint con
 		 JOIN pg_class c ON c.oid = con.conrelid
 		 JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -257,7 +261,9 @@ export async function readSchema(
 		if (constraint.contype === "c") {
 			key = `c|${constraint.definition}${notValid}`;
 		} else if (constraint.contype === "f") {
-			key = `f|${constraint.columns}->${constraint.ref_table}.${constraint.ref_columns}${notValid}`;
+			// La acción ON DELETE/ON UPDATE (a, r, c, n, d) cambia qué pasa con
+			// las filas hijas: CASCADE no equivale a NO ACTION.
+			key = `f|${constraint.columns}->${constraint.ref_table}.${constraint.ref_columns}|ON DELETE ${constraint.on_delete} ON UPDATE ${constraint.on_update}${notValid}`;
 		} else {
 			key = `${constraint.contype}|${constraint.columns}${notValid}`;
 		}

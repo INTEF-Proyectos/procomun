@@ -531,4 +531,35 @@ describe("línea base de migraciones (#751)", () => {
 			await db.close();
 		}
 	});
+
+	test("clave foránea sin ON DELETE CASCADE: la rechaza y no registra la línea base", async () => {
+		const db = new PGlite();
+		try {
+			for (const statement of SCHEMA_STATEMENTS) await db.exec(statement);
+			const { rows } = await db.query<{ name: string }>(
+				`SELECT conname AS name FROM pg_constraint
+				 WHERE conrelid = 'community_legacy_resolutions'::regclass
+				   AND contype = 'f' AND confdeltype = 'c'`,
+			);
+			const name = rows[0]?.name as string;
+			await db.exec(
+				`ALTER TABLE community_legacy_resolutions DROP CONSTRAINT "${name}"`,
+			);
+			await db.exec(
+				`ALTER TABLE community_legacy_resolutions ADD CONSTRAINT "${name}"
+				 FOREIGN KEY (community_id) REFERENCES communities(id)`,
+			);
+
+			const error = await prepareMigrationBaseline(
+				executor(db),
+				migrationsDir,
+			).catch((e: Error) => e);
+			expect((error as Error).message).toContain(
+				"restricción community_legacy_resolutions (f|community_id->communities.id|ON DELETE c ON UPDATE a)",
+			);
+			expect(await journalTableExists(db)).toBeNull();
+		} finally {
+			await db.close();
+		}
+	});
 });
