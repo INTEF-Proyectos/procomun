@@ -16,9 +16,11 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import {
+	compareSchemas,
 	type MigrationExecutor,
 	prepareMigrationBaseline,
 	readMigrationJournal,
+	readSchema,
 } from "./migrate.ts";
 import { SCHEMA_STATEMENTS } from "./setup.ts";
 
@@ -396,6 +398,121 @@ describe.skipIf(!baseUrl)("instalación sobre PostgreSQL vacío (#751)", () => {
 			const [journal] = await db.client`
 				SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations`;
 			expect(Number(journal?.n)).toBe(1);
+		} finally {
+			await db.drop();
+		}
+	}, 120_000);
+
+	test("sin el valor por defecto de user.email_verified se rechaza sin línea base y sin tocar los datos", async () => {
+		const db = await createDatabase("default_missing");
+		try {
+			await seedSchema(db.client);
+			await db.client.unsafe(
+				`ALTER TABLE "user" ALTER COLUMN email_verified DROP DEFAULT`,
+			);
+			await db.client.unsafe(
+				`INSERT INTO platform_settings (key, value) VALUES ('marcador', 'se conserva')`,
+			);
+
+			const result = await runCli(db.url);
+			expect(result.code, result.out + result.err).not.toBe(0);
+			expect(result.err).toContain(
+				"valor por defecto de user.email_verified ausente (se esperaba false)",
+			);
+			const [t] = await db.client`
+				SELECT to_regclass('drizzle.__drizzle_migrations')::text AS t`;
+			expect(t?.t).toBeNull();
+			const [marcador] = await db.client`
+				SELECT value FROM platform_settings WHERE key = 'marcador'`;
+			expect(marcador?.value).toBe("se conserva");
+			const [schemas] = await db.client`
+				SELECT count(*)::int AS n FROM pg_namespace
+				WHERE nspname LIKE '__baseline_expected_%'`;
+			expect(Number(schemas?.n)).toBe(0);
+		} finally {
+			await db.drop();
+		}
+	}, 120_000);
+
+	test("un valor por defecto incompatible se rechaza sin línea base", async () => {
+		const db = await createDatabase("default_incompatible");
+		try {
+			await seedSchema(db.client);
+			await db.client.unsafe(
+				`ALTER TABLE "user" ALTER COLUMN email_verified SET DEFAULT true`,
+			);
+
+			const result = await runCli(db.url);
+			expect(result.code, result.out + result.err).not.toBe(0);
+			expect(result.err).toContain(
+				"valor por defecto de user.email_verified incompatible (false esperado, true encontrado)",
+			);
+			const [t] = await db.client`
+				SELECT to_regclass('drizzle.__drizzle_migrations')::text AS t`;
+			expect(t?.t).toBeNull();
+		} finally {
+			await db.drop();
+		}
+	}, 120_000);
+
+	test("un valor por defecto equivalente se acepta y registra la línea base", async () => {
+		const db = await createDatabase("default_equivalent");
+		try {
+			await seedSchema(db.client);
+			await db.client.unsafe(
+				`ALTER TABLE "user" ALTER COLUMN email_verified SET DEFAULT 'f'::boolean`,
+			);
+
+			const result = await runCli(db.url);
+			expect(result.code, result.out + result.err).toBe(0);
+			expect(result.out).toContain("Esquema existente verificado");
+			const [journal] = await db.client`
+				SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations`;
+			expect(Number(journal?.n)).toBe(1);
+		} finally {
+			await db.drop();
+		}
+	}, 120_000);
+
+	test("secuencias propias de la columna son equivalentes entre esquemas; una ajena no", async () => {
+		const db = await createDatabase("default_sequence");
+		try {
+			await db.client.unsafe(`CREATE SCHEMA esperado`);
+			for (const schema of ["esperado", "public"]) {
+				await db.client.unsafe(`CREATE TABLE ${schema}.t (
+					id SERIAL PRIMARY KEY,
+					n BIGINT GENERATED ALWAYS AS IDENTITY
+				)`);
+			}
+			const exec: MigrationExecutor = {
+				query: async <T extends Record<string, unknown>>(
+					sql: string,
+					params: unknown[] = [],
+				) => (await db.client.unsafe(sql, params as never[])) as T[],
+				exec: (sql) => db.client.unsafe(sql),
+				transaction: () => {
+					throw new Error("no se usa en este test");
+				},
+			};
+			const expected = await readSchema(exec, "esperado");
+			expect(
+				compareSchemas(expected, await readSchema(exec, "public")),
+			).toEqual([]);
+
+			await db.client.unsafe(`CREATE SEQUENCE ajena`);
+			await db.client.unsafe(
+				`ALTER TABLE public.t ALTER COLUMN id SET DEFAULT nextval('ajena'::regclass)`,
+			);
+			await db.client.unsafe(
+				`ALTER TABLE public.t ALTER COLUMN n DROP IDENTITY`,
+			);
+			const diff = compareSchemas(expected, await readSchema(exec, "public"));
+			expect(diff).toContain(
+				"valor por defecto de t.id incompatible (nextval('<secuencia propia>'::regclass) esperado, nextval('ajena'::regclass) encontrado)",
+			);
+			expect(diff).toContain(
+				"columna t.n (identidad ALWAYS esperada, ninguna encontrada)",
+			);
 		} finally {
 			await db.drop();
 		}

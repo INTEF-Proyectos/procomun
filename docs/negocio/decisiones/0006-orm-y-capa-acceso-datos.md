@@ -209,3 +209,17 @@ La revisión de la PR #752 sobre `a79ed1dd` señaló que la validación del esqu
 * Una base que perdió o alteró una restricción `CHECK` ya no recibe una línea base; se rechaza con la tabla y la definición esperada en el mensaje.
 * Regresiones: cuatro unitarias nuevas en `migrate.unit.test.ts` (PGlite: `CHECK` ausente, alterado, equivalente válido y `NOT VALID`) y tres de integración en `migrate-cli.integration.test.ts` (PostgreSQL 17 real a través del CLI: ausente, alterado y equivalente válido); las de rechazo fallan sin el arreglo.
 * Limitaciones que siguen abiertas y no se han ampliado aquí para no meter cambios ajenos a la revisión: no se comparan las restricciones de exclusión (`x`) ni los disparadores de restricción (`t`) (el esquema actual no usa ninguno), las restricciones `NOT NULL` de PostgreSQL 17 (`n`) ya quedan cubiertas por la nulabilidad de las columnas, y siguen sin compararse los modificadores de tipo de columna (longitud de `varchar`, precisión numérica), los valores por defecto, ni las clases de operador o colaciones de los índices.
+
+## Actualización 2026-12-17 — valores por defecto, identidad y modificadores de tipo en la línea base (#752)
+
+### Contexto
+La revisión de la PR #752 sobre `a452f889` reprodujo en PGlite que una base sin journal a la que se le quitaba el valor por defecto de `"user".email_verified` recibía la línea base (`baselined-existing`). La columna sigue siendo `NOT NULL`, así que toda inserción que confíe en ese valor por defecto falla. La comparación de columnas solo leía `udt_name` y la nulabilidad.
+
+### Decisión
+* `readSchema` lee de `pg_attribute`/`pg_attrdef` el valor por defecto deparseado (`pg_get_expr(adbin, adrelid)`), la identidad (`attidentity`), las columnas generadas (`attgenerated`) y el tipo con modificadores (`format_type(atttypid, atttypmod)`, para que `varchar(20)` no pase por `varchar(50)`).
+* La única normalización es la de la secuencia que pertenece a la propia columna (dependencia `a` de `SERIAL` o `i` de identidad en `pg_depend`): su referencia `'<esquema>.<secuencia>'::regclass` se sustituye por un marcador, porque el esquema cambia entre el temporal y `public`. Una secuencia ajena se compara literalmente y no coincide.
+* El diagnóstico distingue valor por defecto ausente, incompatible (incluido uno inesperado donde no se esperaba ninguno) y diferencia de identidad o generación. Todo ocurre en la misma transacción de validación; si algo no coincide no se escribe la línea base ni se tocan datos.
+
+### Consecuencias
+* Regresiones en `migrate.unit.test.ts` (PGlite: valor por defecto ausente, incompatible, equivalente escrito de otra forma, secuencias propias frente a ajena e identidad perdida, longitud de `varchar`) y en `migrate-cli.integration.test.ts` (PostgreSQL 17 real: ausente, incompatible y equivalente a través del CLI, con datos conservados; secuencias con `readSchema`). Las de rechazo fallan sin el arreglo.
+* Siguen sin compararse: las restricciones de exclusión y los disparadores de restricción, las clases de operador, colaciones y métodos de acceso de los índices, la colación de las columnas, las acciones `ON DELETE`/`ON UPDATE` y el diferimiento de las claves foráneas, los disparadores, las vistas, las funciones y las extensiones. Las secuencias en sí (incremento, valor actual) tampoco se comparan; solo que el valor por defecto apunte a la secuencia de la propia columna.

@@ -6,9 +6,11 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import {
+	compareSchemas,
 	type MigrationExecutor,
 	prepareMigrationBaseline,
 	readMigrationJournal,
+	readSchema,
 } from "./migrate.ts";
 import { SCHEMA_STATEMENTS } from "./setup.ts";
 
@@ -407,6 +409,124 @@ describe("línea base de migraciones (#751)", () => {
 
 			await migrate(drizzle(db), { migrationsFolder: folder });
 			expect(await journalRows(db)).toMatchObject({ n: 2 });
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("valor por defecto ausente en user.email_verified: lo rechaza y no registra la línea base", async () => {
+		const db = new PGlite();
+		try {
+			for (const statement of SCHEMA_STATEMENTS) await db.exec(statement);
+			await db.exec(
+				`ALTER TABLE "user" ALTER COLUMN email_verified DROP DEFAULT`,
+			);
+
+			const error = await prepareMigrationBaseline(
+				executor(db),
+				migrationsDir,
+			).catch((e: Error) => e);
+			expect(error).toBeInstanceOf(Error);
+			expect((error as Error).message).toContain(
+				"valor por defecto de user.email_verified ausente (se esperaba false)",
+			);
+			expect(await journalTableExists(db)).toBeNull();
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("valor por defecto incompatible: lo rechaza y no registra la línea base", async () => {
+		const db = new PGlite();
+		try {
+			for (const statement of SCHEMA_STATEMENTS) await db.exec(statement);
+			await db.exec(
+				`ALTER TABLE "user" ALTER COLUMN email_verified SET DEFAULT true`,
+			);
+
+			const error = await prepareMigrationBaseline(
+				executor(db),
+				migrationsDir,
+			).catch((e: Error) => e);
+			expect((error as Error).message).toContain(
+				"valor por defecto de user.email_verified incompatible (false esperado, true encontrado)",
+			);
+			expect(await journalTableExists(db)).toBeNull();
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("valor por defecto equivalente escrito de otra forma: lo acepta y escribe la línea base", async () => {
+		const db = new PGlite();
+		try {
+			for (const statement of SCHEMA_STATEMENTS) await db.exec(statement);
+			await db.exec(
+				`ALTER TABLE "user" ALTER COLUMN email_verified SET DEFAULT 'f'::boolean`,
+			);
+
+			expect(await prepareMigrationBaseline(executor(db), migrationsDir)).toBe(
+				"baselined-existing",
+			);
+			expect(await journalRows(db)).toMatchObject({ n: 1 });
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("valores por defecto de secuencias propias: equivalentes entre esquemas; ajenas o identidad perdida, no", async () => {
+		const db = new PGlite();
+		try {
+			await db.exec(`CREATE SCHEMA esperado`);
+			await db.exec(`CREATE TABLE esperado.t (
+				id SERIAL PRIMARY KEY,
+				n BIGINT GENERATED ALWAYS AS IDENTITY
+			)`);
+			await db.exec(`CREATE TABLE public.t (
+				id SERIAL PRIMARY KEY,
+				n BIGINT GENERATED ALWAYS AS IDENTITY
+			)`);
+			const exec = executor(db);
+			const expected = await readSchema(exec, "esperado");
+			expect(expected.get("t")?.columns.get("id")?.default).toBe(
+				"nextval('<secuencia propia>'::regclass)",
+			);
+			expect(
+				compareSchemas(expected, await readSchema(exec, "public")),
+			).toEqual([]);
+
+			// Misma forma textual, pero la secuencia no pertenece a la columna.
+			await db.exec(`CREATE SEQUENCE ajena`);
+			await db.exec(
+				`ALTER TABLE public.t ALTER COLUMN id SET DEFAULT nextval('ajena'::regclass)`,
+			);
+			await db.exec(`ALTER TABLE public.t ALTER COLUMN n DROP IDENTITY`);
+			const diff = compareSchemas(expected, await readSchema(exec, "public"));
+			expect(diff).toContain(
+				"valor por defecto de t.id incompatible (nextval('<secuencia propia>'::regclass) esperado, nextval('ajena'::regclass) encontrado)",
+			);
+			expect(diff).toContain(
+				"columna t.n (identidad ALWAYS esperada, ninguna encontrada)",
+			);
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("longitud de varchar distinta: la rechaza y no registra la línea base", async () => {
+		const db = new PGlite();
+		try {
+			for (const statement of SCHEMA_STATEMENTS) await db.exec(statement);
+			await db.exec(`ALTER TABLE "user" ALTER COLUMN role TYPE VARCHAR(20)`);
+
+			const error = await prepareMigrationBaseline(
+				executor(db),
+				migrationsDir,
+			).catch((e: Error) => e);
+			expect((error as Error).message).toContain(
+				"columna user.role (character varying(50) NOT NULL esperado, character varying(20) NOT NULL encontrado)",
+			);
+			expect(await journalTableExists(db)).toBeNull();
 		} finally {
 			await db.close();
 		}

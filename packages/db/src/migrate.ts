@@ -15,7 +15,8 @@
  * - si no hay journal pero ya hay tablas, NO se acepta por existir `"user"`:
  *   se construye el esquema esperado en un esquema temporal con las mismas
  *   definiciones de arranque, se introspecciona el catálogo y solo se escribe
- *   la línea base si columnas, índices y restricciones están todos presentes.
+ *   la línea base si columnas (tipo, nulabilidad, valor por defecto, identidad
+ *   y generación), índices y restricciones están todos presentes.
  *   Si no coinciden, aborta con un diagnóstico sin modificar nada.
  *
  * La línea base se sitúa en el `when` máximo del journal de la carpeta, que es
@@ -67,8 +68,16 @@ function expectedSchemaName(): string {
 	return `__baseline_expected_${randomUUID().replaceAll("-", "")}`;
 }
 
+type ColumnShape = {
+	udt: string;
+	nullable: boolean;
+	/** Expresión deparseada del valor por defecto (o de la columna generada). */
+	default: string | null;
+	/** "", "identidad ALWAYS", "identidad BY DEFAULT" o "generada STORED". */
+	kind: string;
+};
 type TableShape = {
-	columns: Map<string, { udt: string; nullable: boolean }>;
+	columns: Map<string, ColumnShape>;
 	/** "único|col1,col2" o "índice|col1,col2". */
 	indexes: Set<string>;
 	/** "p|col", "u|col", "f|col->tabla.col" o "c|definición". */
@@ -86,7 +95,7 @@ async function countRows(
 }
 
 /** Forma comparable del catálogo de un esquema (sin nombres generados). */
-async function readSchema(
+export async function readSchema(
 	executor: MigrationExecutor,
 	schema: string,
 ): Promise<SchemaShape> {
@@ -117,7 +126,68 @@ async function readSchema(
 		shape.get(column.table_name)?.columns.set(column.column_name, {
 			udt: column.udt_name,
 			nullable: column.is_nullable === "YES",
+			default: null,
+			kind: "",
 		});
+	}
+	// Tipo con modificadores, valores por defecto, identidad y columnas
+	// generadas (revisión de la PR #752): sin el valor por defecto, una
+	// columna NOT NULL rompe las inserciones que confían en él. `owned_sequence` es la secuencia que
+	// pertenece a la columna (SERIAL o identidad), escrita como la deparsea
+	// pg_get_expr; solo esa referencia se normaliza, porque su esquema cambia
+	// entre el esquema temporal y el real. Una secuencia ajena se compara tal
+	// cual y no coincide.
+	const defaults = await executor.query<{
+		table_name: string;
+		column_name: string;
+		type: string;
+		default_expr: string | null;
+		identity: string;
+		generated: string;
+		owned_sequence: string | null;
+	}>(
+		`SELECT c.relname AS table_name, a.attname AS column_name,
+		        format_type(a.atttypid, a.atttypmod) AS type,
+		        pg_get_expr(d.adbin, d.adrelid) AS default_expr,
+		        a.attidentity::text AS identity,
+		        a.attgenerated::text AS generated,
+		        (SELECT s.oid::regclass::text
+		           FROM pg_depend dep
+		           JOIN pg_class s ON s.oid = dep.objid AND s.relkind = 'S'
+		          WHERE dep.classid = 'pg_class'::regclass
+		            AND dep.refclassid = 'pg_class'::regclass
+		            AND dep.refobjid = c.oid AND dep.refobjsubid = a.attnum
+		            AND dep.deptype IN ('a', 'i')
+		          LIMIT 1) AS owned_sequence
+		 FROM pg_attribute a
+		 JOIN pg_class c ON c.oid = a.attrelid
+		 JOIN pg_namespace n ON n.oid = c.relnamespace
+		 LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+		 WHERE n.nspname = $1 AND c.relkind = 'r' AND a.attnum > 0
+		   AND NOT a.attisdropped`,
+		[schema],
+	);
+	for (const row of defaults) {
+		const column = shape.get(row.table_name)?.columns.get(row.column_name);
+		if (!column) continue;
+		let expr = row.default_expr;
+		if (expr && row.owned_sequence) {
+			expr = expr.replaceAll(
+				`'${row.owned_sequence.replaceAll("'", "''")}'::regclass`,
+				"'<secuencia propia>'::regclass",
+			);
+		}
+		// Con modificadores: varchar(20) no equivale a varchar(50).
+		column.udt = row.type;
+		column.default = expr;
+		column.kind =
+			row.identity === "a"
+				? "identidad ALWAYS"
+				: row.identity === "d"
+					? "identidad BY DEFAULT"
+					: row.generated === "s"
+						? "generada STORED"
+						: "";
 	}
 	// Índices por columnas, expresión y predicado: un índice de `lower(email)`
 	// no equivale a uno de `lower(name)`, ni un parcial con otro `WHERE`.
@@ -220,6 +290,22 @@ export function compareSchemas(
 			) {
 				missing.push(
 					`columna ${table}.${column} (${definition.udt}${definition.nullable ? "" : " NOT NULL"} esperado, ${found.udt}${found.nullable ? "" : " NOT NULL"} encontrado)`,
+				);
+			}
+			if (!found) continue;
+			if (found.kind !== definition.kind) {
+				missing.push(
+					`columna ${table}.${column} (${definition.kind || "ninguna"} esperada, ${found.kind || "ninguna"} encontrada)`,
+				);
+			}
+			if (found.default === definition.default) continue;
+			if (found.default === null) {
+				missing.push(
+					`valor por defecto de ${table}.${column} ausente (se esperaba ${definition.default})`,
+				);
+			} else {
+				missing.push(
+					`valor por defecto de ${table}.${column} incompatible (${definition.default ?? "ninguno"} esperado, ${found.default} encontrado)`,
 				);
 			}
 		}
