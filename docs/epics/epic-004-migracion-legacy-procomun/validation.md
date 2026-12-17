@@ -213,3 +213,10 @@ En PostgreSQL 17 aislado, Ciencias Biológicas y Lengua generaron una asociació
 - Dos sesiones de curator: guardar solo el motivo conserva las áreas vigentes (Inglés); un cambio de áreas con la base desactualizada responde 409 con las áreas actuales y no escribe; el formulario ofrece recargar la revisión.
 - La ficha pública ya no presenta las materias de origen como clasificación: solo áreas del catálogo nuevo. El origen sigue disponible en la cola de curación.
 - `bun run check-types` ✅ (0 errores). `bun run lint` ✅ (sale 0; los avisos son de ficheros que no toca este cambio).
+
+## 2026-12-17 · Cierre concurrente y áreas obligatorias en la cola de curación (#755)
+
+- Antes del cambio, con el código de `main`, fallaban 14 de las pruebas nuevas o adaptadas. La de la issue devolvía 200 al cerrar desde la sesión desactualizada, cuando debía ser 409, y quitar la última área de un publicado también devolvía 200, cuando debía ser 400. Con el cambio pasan todas.
+- API con dos sesiones de curator y datos sintéticos (PGlite en memoria): un cierre o un motivo desde una sesión desactualizada dan 409 y conservan áreas, motivo, curador, `reviewed_at` y la marca de edición. Al recargar, el cierre funciona. Si falta la base, la respuesta es 400. Un cambio de áreas desde la ficha también da 409. Quitar la última área de un recurso publicado o en revisión da 400 sin cambios. Un borrador sí puede vaciarlas y un importado sin clasificar sigue pendiente.
+- PostgreSQL 17 aislado, base temporal y dos conexiones: el cierre que espera el bloqueo del guardado de otra sesión responde 409 y no lo pisa (`legacy-area-review-race.integration.test.ts`).
+- `bun run test` → 3101 pass, 0 fail; cobertura de líneas 93,29 %. `bun run check-types` → 0 errores. `bun run lint` sale con 0; los avisos son anteriores. `check-test-files` y `check-tracking` ✅.
