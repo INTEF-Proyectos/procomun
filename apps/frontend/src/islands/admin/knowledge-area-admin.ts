@@ -48,24 +48,32 @@ export function sameKnowledgeAreaSelection(
 export interface CurationReviewPayload {
 	reason: string | null;
 	areas?: string[];
-	expectedAreas?: string[];
+	expectedAreas: string[];
+	expectedReviewedAt: string | null;
+}
+
+/** Revisión tal como se abrió: base del control de concurrencia (#755). */
+export interface OpenedCurationReview {
+	areaIds: readonly string[];
+	reviewedAt: string | null;
 }
 
 /**
  * Cuerpo de la revisión de curación (#448): solo envía las áreas si el curador
- * las ha cambiado respecto a las que vio al abrirla. Guardar un motivo no toca
- * la clasificación, y un cambio lleva la base para que el servidor detecte si
- * otra sesión la modificó antes.
+ * las ha cambiado respecto a las que vio al abrirla. Siempre lleva la base que
+ * se abrió (áreas y `reviewedAt`) para que el servidor rechace con 409 un
+ * guardado o un cierre desde una sesión desactualizada (#755).
  */
 export function curationReviewPayload(
 	areaIds: readonly string[],
-	openedAreaIds: readonly string[],
+	opened: OpenedCurationReview,
 	reason: string | null,
 ): CurationReviewPayload {
-	if (sameKnowledgeAreaSelection(areaIds, openedAreaIds)) return { reason };
-	return {
+	const base = {
 		reason,
-		areas: [...areaIds],
-		expectedAreas: [...openedAreaIds],
+		expectedAreas: [...opened.areaIds],
+		expectedReviewedAt: opened.reviewedAt,
 	};
+	if (sameKnowledgeAreaSelection(areaIds, opened.areaIds)) return base;
+	return { ...base, areas: [...areaIds] };
 }
