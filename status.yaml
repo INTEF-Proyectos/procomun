@@ -6274,6 +6274,19 @@ tasks:
       estado que la ruta individual (permisos, transición por rol, campos
       obligatorios, motivo y lista de comprobación de #496) y reportan el
       resultado por recurso. Sin migración nueva.
+  T-2026-12-14-08284285:
+    date: 2026-12-14
+    agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"
+    task: "Edición de colecciones en página propia con secciones (#646)"
+    status: Done
+    related: ["#646"]
+    notes: >
+      Sustituye el modal de edición del CRUD por EditarColeccionPage
+      (/editar-coleccion?id=), con secciones como «Editar recurso»: datos,
+      clasificación, recursos y publicación. El alta sigue en el CRUD y
+      comparte los campos extraídos a CollectionFormFields. Sin migración.
+      Pruebas unitarias de la página, de los campos y del CRUD, y el e2e de
+      «Mis colecciones» adaptado a la página.
   T-2026-12-14-08322782:
     date: 2026-12-14
     agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
@@ -6470,3 +6483,19 @@ tasks:
       Resueltos los conflictos del registro y de las pruebas de migraciones.
       La 0043 de informes conserva su entrada y la 0044 del idioma se aplica
       a continuación con índice 33. Se conservan las pruebas de ambas.
+
+  T-2026-12-17-11563888:
+    date: 2026-12-17
+    agent: "devops-sre + qa-validacion"
+    task: "Resolver conflictos con main en el PR #729"
+    status: Done
+    related: ["#729"]
+    notes: "Se conservaron las pruebas de estado editorial y de carga de colecciones, y todo el historial de seguimiento."
+
+  T-2026-12-17-11581736:
+    date: 2026-12-17
+    agent: "devops-sre + qa-validacion"
+    task: "Resolver conflictos con la base editorial en el PR #736"
+    status: Done
+    related: ["#736", "#729"]
+    notes: "Se incorpor? la base editorial actualizada, conservando el historial de seguimiento de ambas ramas."

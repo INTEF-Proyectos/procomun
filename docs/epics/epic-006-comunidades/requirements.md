@@ -128,3 +128,10 @@ Recuperar las comunidades del Procomún antiguo, sin funciones que no existían,
 - RF-024 (completa): una cuenta bloqueada deja de contar como administradora, igual que una dada de baja. Si era la única, la comunidad pasa a `draft` en la misma transacción del bloqueo (Q-8, opción B).
 - RF-041: quien pidió una comunidad rechazada la corrige y la reenvía; vuelve a `pending` (Q-6).
 - RF-005: las comunidades importadas no traen áreas de conocimiento, contexto educativo ni visitas (Q-12). En las nuevas, áreas y contexto son opcionales.
+
+## Confirmación de #493 — 2026-12-14
+
+Alejandro confirmó las decisiones de la épica. Una cambia el requisito anterior; las demás confirman lo ya implementado.
+
+- RF-016 (cambia): **en una comunidad privada solo invitan sus administradores y el `admin` de la plataforma**. En una comunidad pública y publicada se mantiene la regla del 2026-12-09: también invitan sus miembros. La invitación sigue siendo por correo, con caducidad de 14 días y como miembro.
+- Confirmadas, ya implementadas: en las públicas cualquiera consulta la información pública y solicita el ingreso, y en las privadas quien no es miembro no ve el contenido ni la lista de miembros (RF-005 a RF-009); una solicitud rechazada se corrige y se reenvía (RF-041); un miembro enlaza sus recursos publicados y retira los que enlazó, y los administradores enlazan y retiran cualquiera (RF-020); no hay denuncias de comunidades ni revisión de modificaciones posteriores; una comunidad sin administradores activos queda en borrador y no se publica sola (RF-024).
