@@ -6490,3 +6490,32 @@ tasks:
       Resueltos los conflictos del registro y de las pruebas de migraciones.
       La 0043 de informes conserva su entrada y la 0044 del idioma se aplica
       a continuación con índice 33. Se conservan las pruebas de ambas.
+
+  T-2026-12-17-13305300:
+    date: 2026-12-17
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Fusión y borrado simultáneos de etiquetas con sinónimos"
+    status: In Progress
+    related: ["#756", "#711", "#725"]
+    notes: >
+      El interbloqueo 40P01 del informe ya no se da en main desde la
+      integración de #711 y #725: fusión y borrado bloquean la etiqueta, el
+      destino y todos los sinónimos en una sola pasada ascendente de id. Falta
+      el conflicto explícito: la fusión y el borrado revalidan tras bloquear y
+      lanzan TagConflictError (409 en la API) si otra operación borró la
+      etiqueta o convirtió en sinónimo una canónica mientras esperaban, o si
+      se agotan los reintentos. Tres regresiones nuevas con PostgreSQL y dos
+      conexiones; pendiente de revisión.
+  T-2026-12-17-13130898:
+    date: 2026-12-17
+    agent: "backend-api-servicios"
+    task: "Cierre concurrente y áreas obligatorias en la cola de curación de áreas"
+    status: Done
+    related: ["#755", "#712", "#448"]
+    notes: >
+      Todo guardado de la cola envía la base que se abrió (áreas y
+      reviewed_at) y el servidor responde 409 si otra sesión la cambió, sin
+      tocar áreas, motivo ni curador. Quitar la última área de un recurso en
+      revisión o publicado reutiliza validateResourceUpdateForStatus. Sin
+      migración. Regresiones de API con dos sesiones y una con PostgreSQL
+      real y dos conexiones. Pendiente de revisión.
