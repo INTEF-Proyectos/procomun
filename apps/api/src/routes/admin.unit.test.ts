@@ -485,6 +485,68 @@ describe("Rutas admin — con sesión de admin", () => {
 		);
 		expect(body.announcement_variant).toBe("warning");
 	});
+
+	test("PUT /api/admin/settings parcial solo cambia las claves recibidas (#757)", async () => {
+		const put = (payload: Record<string, string>) =>
+			app.request("/api/admin/settings", {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(payload),
+			});
+
+		expect(
+			(
+				await put({
+					announcement_enabled: "true",
+					announcement_title: "Aviso activo",
+					announcement_message: "Mensaje original",
+					announcement_variant: "warning",
+				})
+			).status,
+		).toBe(200);
+		// Otra sesión desactiva el aviso.
+		expect((await put({ announcement_enabled: "false" })).status).toBe(200);
+
+		// El formulario desactualizado solo manda el mensaje.
+		const saved = await put({ announcement_message: "  Mensaje nuevo  " });
+		expect(saved.status).toBe(200);
+		const body = await saved.json();
+		expect(body.announcement_enabled).toBe("false");
+		expect(body.announcement_title).toBe("Aviso activo");
+		expect(body.announcement_message).toBe("Mensaje nuevo");
+		expect(body.announcement_variant).toBe("warning");
+
+		const publicApp = new Hono();
+		publicApp.route("/api/v1", publicRoutes);
+		const publicRes = await publicApp.request("/api/v1/config/announcement");
+		expect((await publicRes.json()).enabled).toBe(false);
+
+		// Un mensaje vacío parcial pasa con el aviso desactivado, pero reactivarlo
+		// sin mensaje sigue rechazándose aunque solo se envíe el estado.
+		expect((await put({ announcement_message: "   " })).status).toBe(200);
+		expect((await put({ announcement_enabled: "true" })).status).toBe(400);
+		expect((await put({ announcement_message: "x".repeat(501) })).status).toBe(
+			400,
+		);
+
+		// Un cambio explícito de estado con el aviso completo se acepta.
+		expect((await put({ announcement_message: "Mensaje nuevo" })).status).toBe(
+			200,
+		);
+		const enabled = await put({ announcement_enabled: "true" });
+		expect(enabled.status).toBe(200);
+		expect((await enabled.json()).announcement_enabled).toBe("true");
+	});
+
+	test("PUT /api/admin/settings parcial rechaza a quien no es admin (#757)", async () => {
+		const editorApp = createAdminApp({ id: "2", role: "editor" });
+		const res = await editorApp.request("/api/admin/settings", {
+			method: "PUT",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ announcement_message: "Intruso" }),
+		});
+		expect(res.status).toBe(403);
+	});
 });
 
 describe("Rutas admin — flujo editorial visible para curator", () => {

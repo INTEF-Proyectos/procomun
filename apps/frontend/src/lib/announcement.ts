@@ -49,3 +49,45 @@ export function announcementToSettings(
 		[ANNOUNCEMENT_SETTING_KEYS.variant]: toVariant(announcement.variant),
 	};
 }
+
+/**
+ * Claves que el administrador ha cambiado respecto al aviso que cargó (#757).
+ *
+ * El PUT de ajustes aplica tal cual lo que recibe, así que reenviar un campo
+ * sin tocar con el valor que tenía al abrir el formulario revertiría lo que
+ * otra sesión haya guardado después (por ejemplo, reactivaría un aviso que
+ * otro administrador acaba de desactivar).
+ */
+export function announcementChanges(
+	loaded: AnnouncementConfig,
+	edited: AnnouncementConfig,
+): Record<string, string> {
+	const before = announcementToSettings(loaded);
+	const after = announcementToSettings(edited);
+	const changes: Record<string, string> = {};
+	for (const [key, value] of Object.entries(after)) {
+		if (before[key] !== value) changes[key] = value;
+	}
+	return changes;
+}
+
+/**
+ * Formulario tras un guardado correcto (#757): muestra el aviso que devuelve
+ * la API, que puede incluir cambios de otra sesión, pero conserva lo que el
+ * administrador haya tecleado mientras se guardaba.
+ */
+export function announcementAfterSave(
+	saved: AnnouncementConfig,
+	submitted: AnnouncementConfig,
+	current: AnnouncementConfig,
+): AnnouncementConfig {
+	return {
+		enabled:
+			current.enabled === submitted.enabled ? saved.enabled : current.enabled,
+		title: current.title === submitted.title ? saved.title : current.title,
+		message:
+			current.message === submitted.message ? saved.message : current.message,
+		variant:
+			current.variant === submitted.variant ? saved.variant : current.variant,
+	};
+}
