@@ -14,6 +14,7 @@ import {
 	filterKnowledgeAreas,
 	type KnowledgeAreaStatusFilter,
 	knowledgeAreaErrorMessage,
+	type OpenedCurationReview,
 } from "./knowledge-area-admin.ts";
 
 const EMPTY_CATALOG: KnowledgeAreaCatalog = {
@@ -411,6 +412,8 @@ type PendingArea = {
 	reason: string;
 	source: string[];
 	areaIds: string[];
+	/** Versión de la revisión: último guardado, o `null` si nadie la tocó. */
+	reviewedAt: string | null;
 };
 const endpoint = "/api/admin/knowledge-areas/curation";
 
@@ -425,8 +428,8 @@ export function CurationConflictNotice({
 	return (
 		<div className="admin-form-error" role="alert">
 			<p>
-				Otra sesión ha cambiado las áreas de esta revisión. Recárgala para ver
-				la clasificación vigente antes de guardar.
+				Otra sesión ha cambiado esta revisión. Recárgala para ver las áreas y el
+				motivo vigentes antes de guardar.
 			</p>
 			<button
 				type="button"
@@ -451,8 +454,12 @@ function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [editing, setEditing] = useState<PendingArea | null>(null);
-	// Áreas que había al abrir la revisión: base para distinguir un cambio real.
-	const [openedAreaIds, setOpenedAreaIds] = useState<string[]>([]);
+	// Revisión tal como se abrió: base para distinguir un cambio real y para
+	// que el servidor detecte un guardado desactualizado (#755).
+	const [opened, setOpened] = useState<OpenedCurationReview>({
+		areaIds: [],
+		reviewedAt: null,
+	});
 	const [conflict, setConflict] = useState(false);
 	useEffect(() => {
 		if (!query) return;
@@ -491,7 +498,7 @@ function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify(
-						curationReviewPayload(editing.areaIds, openedAreaIds, reason),
+						curationReviewPayload(editing.areaIds, opened, reason),
 					),
 				},
 			);
@@ -504,7 +511,7 @@ function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
 				return;
 			}
 			setEditing(null);
-			setOpenedAreaIds([]);
+			setOpened({ areaIds: [], reviewedAt: null });
 			setConflict(false);
 			setQuery({
 				...query,
@@ -521,7 +528,7 @@ function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
 	}
 	function openReview(row: PendingArea) {
 		setEditing(row);
-		setOpenedAreaIds(row.areaIds);
+		setOpened(row);
 		setConflict(false);
 		setError("");
 	}
@@ -543,13 +550,13 @@ function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
 			);
 			if (!fresh) {
 				setEditing(null);
-				setOpenedAreaIds([]);
+				setOpened({ areaIds: [], reviewedAt: null });
 				setConflict(false);
 				setError("La revisión ya no está pendiente.");
 				return;
 			}
 			setEditing(fresh);
-			setOpenedAreaIds(fresh.areaIds);
+			setOpened(fresh);
 			setConflict(false);
 		} catch {
 			setError("No se pudo recargar la revisión.");
@@ -614,7 +621,7 @@ function LegacyCuration({ catalog }: { catalog: KnowledgeAreaCatalog }) {
 						disabled={busy}
 						onClick={() => {
 							setEditing(null);
-							setOpenedAreaIds([]);
+							setOpened({ areaIds: [], reviewedAt: null });
 							setConflict(false);
 							setError("");
 						}}

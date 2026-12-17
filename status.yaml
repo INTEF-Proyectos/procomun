@@ -6499,3 +6499,16 @@ tasks:
     status: Done
     related: ["#736", "#729"]
     notes: "Se incorpor? la base editorial actualizada, conservando el historial de seguimiento de ambas ramas."
+  T-2026-12-17-13130898:
+    date: 2026-12-17
+    agent: "backend-api-servicios"
+    task: "Cierre concurrente y áreas obligatorias en la cola de curación de áreas"
+    status: Done
+    related: ["#755", "#712", "#448"]
+    notes: >
+      Todo guardado de la cola envía la base que se abrió (áreas y
+      reviewed_at) y el servidor responde 409 si otra sesión la cambió, sin
+      tocar áreas, motivo ni curador. Quitar la última área de un recurso en
+      revisión o publicado reutiliza validateResourceUpdateForStatus. Sin
+      migración. Regresiones de API con dos sesiones y una con PostgreSQL
+      real y dos conexiones. Pendiente de revisión.
