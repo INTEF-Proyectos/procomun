@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import {
 	ANNOUNCEMENT_MESSAGE_MAX,
 	ANNOUNCEMENT_TITLE_MAX,
+	announcementAfterSave,
+	announcementChanges,
 	announcementFromSettings,
-	announcementToSettings,
 	DEFAULT_ANNOUNCEMENT,
 } from "../../lib/announcement.ts";
 import type {
@@ -26,6 +27,11 @@ const VARIANTS: { value: AnnouncementVariant; label: string }[] = [
 export function AdminAnnouncementsSection() {
 	const [announcement, setAnnouncement] =
 		useState<AnnouncementConfig>(DEFAULT_ANNOUNCEMENT);
+	// Aviso tal y como estaba guardado la última vez que se leyó. Solo se envía
+	// lo que difiere de él, para no reenviar valores viejos de campos que otra
+	// sesión haya cambiado entretanto (#757).
+	const [loaded, setLoaded] =
+		useState<AnnouncementConfig>(DEFAULT_ANNOUNCEMENT);
 	const [saving, setSaving] = useState(false);
 	const [status, setStatus] = useState("");
 	// Mientras no se haya leído la configuración no se puede guardar: si la
@@ -45,7 +51,9 @@ export function AdminAnnouncementsSection() {
 				const api = await getApiClient();
 				const settings = await api.getSettings();
 				if (cancelled) return;
-				setAnnouncement(announcementFromSettings(settings));
+				const current = announcementFromSettings(settings);
+				setLoaded(current);
+				setAnnouncement(current);
 				setLoadState("ready");
 			} catch {
 				if (!cancelled) setLoadState("error");
@@ -63,11 +71,23 @@ export function AdminAnnouncementsSection() {
 	async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		if (loadState !== "ready") return;
+		const changes = announcementChanges(loaded, announcement);
+		if (Object.keys(changes).length === 0) {
+			setStatus("No hay cambios que guardar");
+			return;
+		}
+		const submitted = announcement;
 		setSaving(true);
 		setStatus("");
 		try {
 			const api = await getApiClient();
-			await api.updateSettings(announcementToSettings(announcement));
+			const saved = announcementFromSettings(await api.updateSettings(changes));
+			// Si falla, `loaded` no cambia y el reintento vuelve a mandar lo
+			// pendiente.
+			setLoaded(saved);
+			setAnnouncement((current) =>
+				announcementAfterSave(saved, submitted, current),
+			);
 			setStatus("Avisos guardados");
 		} catch {
 			setStatus("No se pudieron guardar los avisos");
