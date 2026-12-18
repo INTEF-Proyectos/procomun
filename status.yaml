@@ -6456,6 +6456,20 @@ tasks:
       La 0043 de informes conserva su entrada y la 0044 del idioma se aplica
       a continuación con índice 33. Se conservan las pruebas de ambas.
 
+  T-2026-12-17-14185663:
+    date: 2026-12-17
+    agent: "frontend-ux-accesibilidad"
+    task: "Conservar el idioma elegido si la sesión tarda o se pierde la respuesta de guardado (#758)"
+    status: Done
+    related: ["#758", "#570", "#728"]
+    notes: >
+      El selector de idioma pasa a account-language-sync.ts, creado una vez en
+      PublicNavIsland: una elección hecha mientras carga la sesión espera a
+      saber si hay cuenta y entonces se guarda; un guardado fallido deja el
+      idioma de la cuenta como desconocido y la siguiente elección se envía
+      siempre. Pruebas unitarias del sincronizador y tres regresiones de
+      Chromium (sesión retenida con y sin cuenta, respuesta de guardado
+      perdida). Se conservan el aviso y el reintento de #728.
   T-2026-12-17-13464369:
     date: 2026-12-17
     agent: "frontend-ux-accesibilidad + qa-validacion"

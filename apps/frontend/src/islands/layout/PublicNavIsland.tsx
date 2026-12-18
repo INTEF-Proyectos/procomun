@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import "../../lib/paraglide-client.ts";
+import {
+	type AccountLanguageSync,
+	createAccountLanguageSync,
+	type LanguageSession,
+	type LanguageSyncState,
+} from "../../lib/account-language-sync.ts";
 import type { SessionUser } from "../../lib/api-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { gravatarUrl } from "../../lib/gravatar.ts";
@@ -24,36 +30,47 @@ export async function toNavUser(user: SessionUser): Promise<NavUser> {
 
 const HIGH_ROLES = new Set(["curator", "admin"]);
 
+/** Ruta actual con el prefijo de `locale` en lugar del idioma activo. */
+function localizedHref(locale: string): string {
+	const path = window.location.pathname;
+	const base =
+		(window as unknown as { __BASE_URL__?: string }).__BASE_URL__ || "/";
+
+	// Strip current locale prefix to get bare path
+	let barePath = path;
+	if (base !== "/" && barePath.startsWith(base)) {
+		barePath = `/${barePath.slice(base.length)}`;
+	}
+	for (const loc of locales) {
+		if (loc === baseLocale) continue;
+		if (barePath.startsWith(`/${loc}/`)) {
+			barePath = barePath.slice(loc.length + 1);
+			break;
+		}
+		if (barePath === `/${loc}`) {
+			barePath = "/";
+			break;
+		}
+	}
+
+	// Build new URL with target locale
+	const cleanPath = barePath.replace(/^\//, "");
+	const newPath =
+		locale === baseLocale ? base + cleanPath : `${base}${locale}/${cleanPath}`;
+	return newPath + window.location.search;
+}
+
 function LanguageSwitcher({
-	signedIn,
-	accountLanguage,
+	sync,
+	syncState,
 }: {
-	signedIn: boolean;
-	/** Idioma guardado en la cuenta (#570) al cargar la sesión. */
-	accountLanguage?: string;
+	/** Vive en `PublicNavIsland`: sobrevive al cambio de cargando a con sesión. */
+	sync: AccountLanguageSync;
+	syncState: LanguageSyncState;
 }) {
 	const [open, setOpen] = useState(false);
-	const [saving, setSaving] = useState(false);
-	const [saveError, setSaveError] = useState<string | null>(null);
 	const ref = useRef<HTMLDivElement>(null);
 	const currentLocale = getLocale();
-
-	// Revisión de la PR #728: la prop `accountLanguage` es una foto de la
-	// sesión y no cambia mientras hay una petición pendiente. Decidir con ella
-	// perdía la última elección (es → en → es). Estas referencias guardan la
-	// última elección y el último idioma confirmado, y encadenan los guardados
-	// para que una respuesta vieja no pise a la nueva.
-	const latestChoice = useRef<string | null>(null);
-	const persistedLanguage = useRef(accountLanguage);
-	const savingRef = useRef(false);
-	const mounted = useRef(true);
-
-	useEffect(() => {
-		mounted.current = true;
-		return () => {
-			mounted.current = false;
-		};
-	}, []);
 
 	useEffect(() => {
 		if (!open) return;
@@ -72,91 +89,11 @@ function LanguageSwitcher({
 		};
 	}, [open]);
 
-	function navigateToLocale(locale: string) {
-		const path = window.location.pathname;
-		const base =
-			(window as unknown as { __BASE_URL__?: string }).__BASE_URL__ || "/";
-
-		// Strip current locale prefix to get bare path
-		let barePath = path;
-		if (base !== "/" && barePath.startsWith(base)) {
-			barePath = `/${barePath.slice(base.length)}`;
-		}
-		for (const loc of locales) {
-			if (loc === baseLocale) continue;
-			if (barePath.startsWith(`/${loc}/`)) {
-				barePath = barePath.slice(loc.length + 1);
-				break;
-			}
-			if (barePath === `/${loc}`) {
-				barePath = "/";
-				break;
-			}
-		}
-
-		// Build new URL with target locale
-		const cleanPath = barePath.replace(/^\//, "");
-		const newPath =
-			locale === baseLocale
-				? base + cleanPath
-				: `${base}${locale}/${cleanPath}`;
-
-		window.location.href = newPath + window.location.search;
-	}
-
-	/**
-	 * Guarda en la cuenta la última elección, de una en una.
-	 *
-	 * Mientras una petición está en vuelo se apunta la elección nueva y no se
-	 * lanza otra: al terminar la primera se envía la última, así una respuesta
-	 * fuera de orden no puede sobrescribirla. Solo se navega cuando el idioma
-	 * elegido está confirmado; si el guardado falla se avisa y se ofrece
-	 * reintentar.
-	 */
-	async function saveLatestChoice() {
-		if (savingRef.current) return;
-		savingRef.current = true;
-		try {
-			while (
-				latestChoice.current !== null &&
-				latestChoice.current !== persistedLanguage.current
-			) {
-				const target = latestChoice.current;
-				if (mounted.current) {
-					setSaving(true);
-					setSaveError(null);
-				}
-				const api = await getApiClient();
-				const result = await api.updateLanguage(target);
-				if (!result.ok) {
-					if (mounted.current) {
-						setSaving(false);
-						setSaveError(result.error ?? m.lang_save_error());
-					}
-					// La elección sigue pendiente: el botón de reintentar la retoma.
-					return;
-				}
-				persistedLanguage.current = target;
-			}
-			if (mounted.current && latestChoice.current) {
-				setSaving(false);
-				navigateToLocale(latestChoice.current);
-			}
-		} finally {
-			savingRef.current = false;
-		}
-	}
-
 	function switchLocale(locale: string) {
 		setOpen(false);
-		// #570: con sesión iniciada, el idioma elegido se guarda en la cuenta
-		// para los correos antes de navegar.
-		if (!signedIn) {
-			navigateToLocale(locale);
-			return;
-		}
-		latestChoice.current = locale;
-		void saveLatestChoice();
+		// #570, #758: con sesión, el idioma se guarda en la cuenta antes de
+		// navegar; si la sesión aún carga, se espera a saber si la hay.
+		void sync.choose(locale);
 	}
 
 	return (
@@ -167,7 +104,7 @@ function LanguageSwitcher({
 				onClick={() => setOpen((prev) => !prev)}
 				aria-expanded={open}
 				aria-haspopup="true"
-				aria-busy={saving}
+				aria-busy={syncState.saving}
 				aria-label={m.lang_switcher_label()}
 			>
 				<span
@@ -200,13 +137,13 @@ function LanguageSwitcher({
 			)}
 			{/* Revisión de la PR #728: un 503 no puede pasar desapercibido.
 			    Se oculta con el desplegable abierto para no solaparse con él. */}
-			{saveError && !open && (
+			{syncState.failed && !open && (
 				<div className="pnav-lang-error" role="alert">
 					<span>{m.lang_save_error()}</span>
 					<button
 						type="button"
 						className="pnav-lang-retry"
-						onClick={() => void saveLatestChoice()}
+						onClick={() => void sync.retry()}
 					>
 						{m.lang_save_retry()}
 					</button>
@@ -221,20 +158,47 @@ export function PublicNavIsland() {
 	const [loading, setLoading] = useState(true);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const menuRef = useRef<HTMLDivElement>(null);
+	const [languageState, setLanguageState] = useState<LanguageSyncState>({
+		saving: false,
+		failed: false,
+	});
+	// #758: el selector se crea una vez y espera a la sesión con esta promesa,
+	// así una elección hecha mientras carga no se trata como anónima.
+	const [{ languageSync, resolveSession }] = useState(() => {
+		let resolveSession: (session: LanguageSession) => void = () => {};
+		const session = new Promise<LanguageSession>((resolve) => {
+			resolveSession = resolve;
+		});
+		const languageSync = createAccountLanguageSync({
+			session,
+			save: async (language) => (await getApiClient()).updateLanguage(language),
+			navigate: (language) => {
+				window.location.href = localizedHref(language);
+			},
+			onChange: setLanguageState,
+		});
+		return { languageSync, resolveSession };
+	});
 
 	useEffect(() => {
 		void (async () => {
 			try {
 				const api = await getApiClient();
 				const session = await api.getSession();
+				resolveSession(
+					session?.user
+						? { authenticated: true, language: session.user.language }
+						: { authenticated: false },
+				);
 				setUser(session?.user ? await toNavUser(session.user) : null);
 			} catch {
+				resolveSession({ authenticated: false });
 				setUser(null);
 			} finally {
 				setLoading(false);
 			}
 		})();
-	}, []);
+	}, [resolveSession]);
 
 	// Close menu when clicking outside
 	useEffect(() => {
@@ -281,7 +245,7 @@ export function PublicNavIsland() {
 					</span>
 					{m.footer_help()}
 				</a>
-				<LanguageSwitcher signedIn={false} />
+				<LanguageSwitcher sync={languageSync} syncState={languageState} />
 				<div className="pnav-placeholder" aria-hidden="true" />
 			</div>
 		);
@@ -300,7 +264,7 @@ export function PublicNavIsland() {
 					</span>
 					{m.footer_help()}
 				</a>
-				<LanguageSwitcher signedIn={false} />
+				<LanguageSwitcher sync={languageSync} syncState={languageState} />
 				<a href={url("login")} className="pnav-btn-acceder">
 					{m.nav_login()}
 				</a>
@@ -349,7 +313,7 @@ export function PublicNavIsland() {
 				</a>
 			)}
 
-			<LanguageSwitcher signedIn accountLanguage={user.language} />
+			<LanguageSwitcher sync={languageSync} syncState={languageState} />
 
 			<div className="pnav-user" ref={menuRef}>
 				<button
