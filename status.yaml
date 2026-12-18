@@ -6477,6 +6477,22 @@ tasks:
     status: Done
     related: ["#729"]
     notes: "Se conservaron las pruebas de estado editorial y de carga de colecciones, y todo el historial de seguimiento."
+  T-2026-12-17-13464369:
+    date: 2026-12-17
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Evitar que un formulario de avisos desactualizado reactive el aviso (#757)"
+    status: Done
+    related: ["#757", "#724", "#720"]
+    notes: >
+      El formulario de avisos guarda el aviso tal y como lo leyó y solo envía
+      en el PUT las claves que el administrador ha cambiado. El servidor ya
+      fusionaba cada PUT con lo guardado dentro de la transacción de #724, así
+      que no cambia la API, la validación ni la atomicidad. Tras guardar, el
+      formulario muestra lo que devuelve la API (incluidos los cambios de otra
+      sesión) sin perder lo tecleado durante el guardado; si el guardado falla,
+      el reintento vuelve a mandar lo pendiente. Sin cambios no hay PUT. Prueba
+      e2e con dos sesiones de administrador sobre la API real y pruebas
+      unitarias del cliente y de la ruta.
   T-2026-12-17-13305300:
     date: 2026-12-17
     agent: "backend-api-servicios + qa-validacion"
@@ -6505,3 +6521,13 @@ tasks:
       revisión o publicado reutiliza validateResourceUpdateForStatus. Sin
       migración. Regresiones de API con dos sesiones y una con PostgreSQL
       real y dos conexiones. Pendiente de revisión.
+
+  T-2026-12-18-07472231:
+    date: 2026-12-18
+    agent: "qa-validacion"
+    task: "Integrar main en la rama de revisión editorial"
+    status: Done
+    related: ["#729", "#496"]
+    notes: >
+      Se integra main en la rama editorial mediante un commit de fusión.
+      Se conservan las entradas históricas de ambas ramas en status.yaml.

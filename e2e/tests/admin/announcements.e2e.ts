@@ -82,4 +82,65 @@ test.describe("Avisos de la portada en el panel (#720)", () => {
 			form.getByRole("button", { name: "Guardar avisos" }),
 		).toBeEnabled();
 	});
+
+	test("si falla el guardado conserva los cambios y el reintento solo manda lo pendiente (#757)", async ({
+		page,
+	}) => {
+		await loginAs(page, "admin");
+		const serverSettings: Record<string, string> = {
+			announcement_enabled: "true",
+			announcement_title: "Aviso vigente",
+			announcement_message: "Mensaje vigente",
+			announcement_variant: "info",
+		};
+		const puts: Record<string, string>[] = [];
+		await page.route(SETTINGS_URL, async (route) => {
+			if (route.request().method() === "PUT") {
+				const body = route.request().postDataJSON() as Record<string, string>;
+				puts.push(body);
+				if (puts.length === 1) {
+					await route.fulfill({
+						status: 503,
+						contentType: "application/json",
+						body: JSON.stringify({ error: "No disponible" }),
+					});
+					return;
+				}
+				Object.assign(serverSettings, body);
+			}
+			await route.fulfill({
+				status: 200,
+				contentType: "application/json",
+				body: JSON.stringify(serverSettings),
+			});
+		});
+		await page.goto("/admin?section=announcements");
+
+		const form = page.locator("form.admin-announcements");
+		const message = form.getByLabel("Mensaje", { exact: true });
+		const save = form.getByRole("button", { name: "Guardar avisos" });
+		await expect(message).toHaveValue("Mensaje vigente");
+
+		// Sin cambios no se envía nada.
+		await save.click();
+		await expect(form.getByRole("status")).toHaveText(
+			"No hay cambios que guardar",
+		);
+		expect(puts).toHaveLength(0);
+
+		await message.fill("Mensaje corregido");
+		await save.click();
+		await expect(form.getByRole("status")).toHaveText(
+			"No se pudieron guardar los avisos",
+		);
+		await expect(message).toHaveValue("Mensaje corregido");
+
+		await save.click();
+		await expect(form.getByRole("status")).toHaveText("Avisos guardados");
+		expect(puts).toEqual([
+			{ announcement_message: "Mensaje corregido" },
+			{ announcement_message: "Mensaje corregido" },
+		]);
+		expect(serverSettings.announcement_enabled).toBe("true");
+	});
 });
