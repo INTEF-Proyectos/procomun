@@ -2202,6 +2202,93 @@ describe("orden de las migraciones 0041 y 0042", () => {
 	});
 });
 
+// Issue #496, ADR-0049 (adenda 2026-12-14): historial editorial y hilo privado.
+describe("0045_editorial_review (#496)", () => {
+	async function readEditorialMigration() {
+		return readFile(
+			path.join(migrationsDir, "0045_editorial_review.sql"),
+			"utf8",
+		);
+	}
+
+	test("contiene las mismas sentencias que EDITORIAL_REVIEW_SCHEMA de setup.ts", async () => {
+		const migration = await readEditorialMigration();
+		const { EDITORIAL_REVIEW_SCHEMA } = await import("./setup.ts");
+		const statements = migration
+			.replace(/^(--[^\n]*\n)+/, "")
+			.split("--> statement-breakpoint")
+			.map((statement) => statement.trim().replace(/;$/, ""));
+		expect(statements).toEqual(EDITORIAL_REVIEW_SCHEMA);
+		expect(SCHEMA_STATEMENTS).toEqual(
+			expect.arrayContaining(EDITORIAL_REVIEW_SCHEMA),
+		);
+	});
+
+	test("se aplica dos veces, acota el texto y cae con el recurso", async () => {
+		const migration = await readEditorialMigration();
+		const db = new PGlite();
+		try {
+			await db.exec(`
+				CREATE TABLE "user" (id TEXT PRIMARY KEY);
+				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				INSERT INTO "user" VALUES ('u1');
+				INSERT INTO resources VALUES ('r1');
+			`);
+			await db.exec(migration);
+			await db.exec(migration);
+			await db.exec(`
+				INSERT INTO resource_editorial_events (id, resource_id, action, from_status, to_status, actor_id, reason)
+					VALUES ('e1', 'r1', 'request_changes', 'review', 'changes_requested', 'u1', 'Falta la licencia');
+				INSERT INTO resource_review_comments (id, resource_id, author_id, aspect, body, status_at_time)
+					VALUES ('c1', 'r1', 'u1', 'license', 'Revisa las imágenes', 'changes_requested');
+			`);
+			for (const invalid of [
+				// El comentario no puede quedar vacío ni pasar de 5000 caracteres.
+				"INSERT INTO resource_review_comments (id, resource_id, body) VALUES ('c2', 'r1', '')",
+				`INSERT INTO resource_review_comments (id, resource_id, body) VALUES ('c3', 'r1', '${"x".repeat(5001)}')`,
+				// Solo los aspectos conocidos.
+				"INSERT INTO resource_review_comments (id, resource_id, aspect, body) VALUES ('c4', 'r1', 'inventado', 'Hola')",
+				// Un motivo de más de 5000 caracteres no cabe.
+				`INSERT INTO resource_editorial_events (id, resource_id, action, from_status, to_status, reason)
+					VALUES ('e2', 'r1', 'reject', 'review', 'rejected', '${"x".repeat(5001)}')`,
+			]) {
+				await expect(db.exec(invalid)).rejects.toThrow();
+			}
+			// Al borrar al usuario, el historial se queda sin actor.
+			await db.exec(`DELETE FROM "user" WHERE id = 'u1'`);
+			expect(
+				(await db.query("SELECT actor_id FROM resource_editorial_events")).rows,
+			).toEqual([{ actor_id: null }]);
+			// Al borrar el recurso, se va todo.
+			await db.exec(`DELETE FROM resources WHERE id = 'r1'`);
+			expect(
+				(await db.query("SELECT * FROM resource_editorial_events")).rows,
+			).toEqual([]);
+			expect(
+				(await db.query("SELECT * FROM resource_review_comments")).rows,
+			).toEqual([]);
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("va en el journal detrás de la 0040 con un when mayor", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ idx: number; tag: string; when: number }> };
+		const entry = journal.entries.find(
+			(item) => item.tag === "0045_editorial_review",
+		);
+		const previous = journal.entries.find(
+			(item) => item.tag === "0040_communities",
+		);
+		// Puede no ser el siguiente índice si otra migración en paralelo entra
+		// antes: lo que importa es que vaya después y con una fecha posterior.
+		expect(entry?.idx ?? -1).toBeGreaterThan(previous?.idx ?? -1);
+		expect(entry?.when ?? 0).toBeGreaterThan(previous?.when ?? Infinity);
+	});
+});
+
 // #570: el idioma preferido de los correos se guarda en la cuenta. Las cuentas
 // que ya existen (importadas del Procomún antiguo) empiezan en español.
 describe("migración del idioma de la cuenta (#570)", () => {

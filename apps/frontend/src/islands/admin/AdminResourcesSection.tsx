@@ -11,6 +11,11 @@ const PAGE_SIZE = 10;
 const STATUS_MAP: Record<string, { label: string; className: string }> = {
 	published: { label: "Publicado", className: "status-published" },
 	review: { label: "En Revision", className: "status-review" },
+	changes_requested: {
+		label: "Correcciones solicitadas",
+		className: "status-review",
+	},
+	rejected: { label: "Rechazado", className: "status-archived" },
 	draft: { label: "Borrador", className: "status-draft" },
 	archived: { label: "Archivado", className: "status-archived" },
 };
@@ -20,6 +25,8 @@ export const ADMIN_RESOURCE_STATUS_FILTERS = [
 	{ value: "", label: "Todos" },
 	{ value: "published", label: "Publicado" },
 	{ value: "review", label: "En Revision" },
+	{ value: "changes_requested", label: "Correcciones solicitadas" },
+	{ value: "rejected", label: "Rechazado" },
 	{ value: "draft", label: "Borrador" },
 	{ value: "archived", label: "Archivado" },
 ] as const;

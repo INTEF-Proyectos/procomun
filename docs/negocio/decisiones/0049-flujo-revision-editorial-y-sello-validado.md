@@ -443,3 +443,38 @@ Validación: `packages/db/src/repository/legacy-certified.unit.test.ts` (edició
 * **Misma transacción en todas las rutas de edición.** Etiquetas libres, borrado de adjuntos y restauración de versión anotan `content_changed_at` junto al cambio, como ya hacían los metadatos. Así `--mark-certified` no sella lo que un curator ajeno guardó justo antes de que la ruta retirara el sello.
 
 Validación: regresión de la migración seguida de `--mark-certified` en `packages/db/src/repository/legacy-certified.unit.test.ts`, además de las de etiquetas y adjuntos.
+
+## Adenda 2026-12-14 — el flujo de revisión previa es exclusivo del author (#496)
+
+**Decidido por @juanda en #496 el 2026-12-14.** Sustituye en parte a lo propuesto en esta ADR y en la adenda de roles de 2026-11-03. La funcionalidad no se va a usar en INTEF por ahora (tienen otro sistema de revisión de REAs), pero se diseña e implementa lo más sencillo posible para otras instalaciones y para un futuro en el que los editores también puedan pedir revisión.
+
+### Decisiones
+
+* **Solo el `author` inicia la revisión.** Envía y reenvía a revisión el creador del recurso con rol `author`. Ni el `editor` (que publica directamente, #506) ni el `curator` ni el `admin` inician la revisión, tampoco con recursos propios. El flujo es exclusivo del author.
+* **El editor no pide la validación de su recurso.** Se descarta la vía H3 (solicitar validación de un publicado) mientras no haya IA que compruebe la calidad. Lo que publica un editor no entra en el flujo de revisión.
+* **El curator no valida por su cuenta lo publicado por un editor.** Se descarta la vía H2 tal como estaba planteada: el curator solo revisa lo que llega por el flujo de revisión del author. La validación de lo publicado (H2 + H3) queda aplazada hasta una decisión futura.
+* **Correcciones y rechazo son decisiones distintas.** `Solicitar correcciones` exige motivo y lleva a `changes_requested`; el author corrige y reenvía. `Rechazar` exige motivo y lleva a `rejected`.
+* **El rechazo es definitivo.** Desde `rejected` no hay transición: ni el author ni el admin vuelven a enviarlo a revisión. Antes de rechazar hay que estar seguro; una corrección mal resuelta se puede rechazar en la siguiente ronda de revisión.
+* **Hilo privado entre author y equipo editorial.** Comentarios asociados al recurso, con autor, rol, fecha, aspecto opcional y el estado del recurso al comentarlos. Solo lo ven el creador, el admin y los curators que pueden ver el recurso (nunca borradores ajenos). No se edita ni se borra.
+* **Historial de decisiones.** Cada cambio de estado guarda en `resource_editorial_events` el actor, su rol, el estado de origen y destino, el motivo y los detalles (lista de comprobación), en la misma transacción que el cambio.
+* **Criterios mínimos.** Los campos obligatorios de #408 (que ya incluyen la licencia) más la accesibilidad. Para aprobar y publicar, el curator marca la lista de comprobación de los tres criterios: metadatos, licencia (coherente con el contenido y las fuentes) y accesibilidad básica (texto alternativo, subtítulos, contraste). Si falta alguno, no se puede publicar desde revisión.
+* **Sin IA.** Se mantiene lo decidido: las recomendaciones de IA, si algún día se añaden, no sustituyen la decisión humana.
+* **Roles de registro.** Las cuentas nuevas que se registran ya son `editor` (#515). Los `author` los crean o los asignan las administraciones. No se migran de forma incondicional los `author` existentes a `editor`: cada instalación decide qué hacer con sus cuentas.
+* **El sello «Validado» no cambia.** Se conserva su semántica: lo pone «Aprobar y publicar» de un curator o admin que no sea el autor, y lo pierde el autor que edita. El rechazo y las correcciones no tocan el sello porque el recurso no estaba publicado en ese flujo.
+
+### Implementación de esta fase
+
+* Estados: `VALID_STATUSES` pasa a `draft`, `review`, `changes_requested`, `rejected`, `published` y `archived`.
+* Transiciones nuevas: `review → changes_requested` (curator o admin, motivo), `review → rejected` (curator o admin, motivo), `changes_requested → review` (author creador). `review → draft` sigue disponible para retirar el envío. `rejected` no tiene salidas.
+* `PATCH /api/admin/resources/:id/status` admite `reason` y `checklist`, y sigue siendo la única ruta de transición (no se crea `editorial-actions`). La tabla de reglas es la misma para el servidor y la interfaz.
+* `GET /api/admin/resources/:id/editorial` devuelve el estado, el sello, las acciones permitidas y la línea de tiempo. `POST /api/admin/resources/:id/review-comments` añade un comentario al hilo privado.
+* Migración `0045_editorial_review`: tablas `resource_editorial_events` y `resource_review_comments`, con índices por recurso y fecha, límite de 5000 caracteres y CHECK de los aspectos.
+
+### Fuera de esta fase
+
+* Notificaciones y correo al autor o al curator: se aplazan. El autor consulta el hilo y el historial.
+* Cola de revisión dedicada, reasignación explícita y comparación de versiones entre rondas.
+- Validación de lo publicado (H2 + H3) y cambios pendientes sobre publicados (G2).
+* Filtro «Solo validados» (#568) y exportación LOM-ES del sello.
+
+Validación de esta fase: `packages/db/src/editorial.unit.test.ts` (matriz de transiciones, motivos, lista y acceso al hilo), `packages/db/src/repository/editorial.unit.test.ts` (evento y estado en una transacción, rechazo definitivo, hilo), `apps/api/src/routes/admin/editorial-review.unit.test.ts` (permisos, motivo, lista, comentarios privados y que no salen en la ficha) y `packages/db/src/migrations.unit.test.ts` (paridad de la 0045 con `setup.ts`).

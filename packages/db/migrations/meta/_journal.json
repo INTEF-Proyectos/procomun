@@ -239,6 +239,13 @@
 			"when": 1795300000000,
 			"tag": "0044_user_language",
 			"breakpoints": true
+		},
+		{
+			"idx": 34,
+			"version": "7",
+			"when": 1795400000000,
+			"tag": "0045_editorial_review",
+			"breakpoints": true
 		}
 	]
 }

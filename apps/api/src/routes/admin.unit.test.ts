@@ -274,7 +274,9 @@ describe("Rutas admin — con sesión de admin", () => {
 	});
 
 	test("PATCH /api/admin/resources/:id/status → 200 transición válida (draft→review→published)", async () => {
-		const createRes = await app.request("/api/admin/resources", {
+		// #496: solo el author envía a revisión; el admin aprueba.
+		const authorApp = createAdminApp({ id: "1", role: "author" });
+		const createRes = await authorApp.request("/api/admin/resources", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify(validResource),
@@ -282,18 +284,24 @@ describe("Rutas admin — con sesión de admin", () => {
 		const created = await createRes.json();
 
 		// draft → review
-		const r1 = await app.request(`/api/admin/resources/${created.id}/status`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ status: "review" }),
-		});
+		const r1 = await authorApp.request(
+			`/api/admin/resources/${created.id}/status`,
+			{
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ status: "review" }),
+			},
+		);
 		expect(r1.status).toBe(200);
 
 		// review → published
 		const r2 = await app.request(`/api/admin/resources/${created.id}/status`, {
 			method: "PATCH",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ status: "published" }),
+			body: JSON.stringify({
+				status: "published",
+				checklist: { metadata: true, license: true, accessibility: true },
+			}),
 		});
 		expect(r2.status).toBe(200);
 		const body = await r2.json();
@@ -334,12 +342,20 @@ describe("Rutas admin — con sesión de admin", () => {
 		expect(draftRes.status).toBe(201);
 		const draft = await draftRes.json();
 
-		for (const status of ["review", "published"]) {
-			const res = await app.request(`/api/admin/resources/${draft.id}/status`, {
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status }),
-			});
+		// #496: enviar a revisión es del author; publicar directamente, del admin.
+		const authorApp = createAdminApp({ id: "1", role: "author" });
+		for (const [target, status] of [
+			[authorApp, "review"],
+			[app, "published"],
+		] as const) {
+			const res = await target.request(
+				`/api/admin/resources/${draft.id}/status`,
+				{
+					method: "PATCH",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ status }),
+				},
+			);
 			expect(res.status).toBe(400);
 			const body = await res.json();
 			const fields = body.details.map((d: { field: string }) => d.field);
@@ -589,15 +605,14 @@ describe("Rutas admin — flujo editorial visible para curator", () => {
 		expect(draftCreateRes.status).toBe(201);
 		const draftCreated = (await draftCreateRes.json()) as { id: string };
 
-		const reviewRes = await adminApp.request(
-			`/api/admin/resources/${reviewCreated.id}/status`,
-			{
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status: "review" }),
-			},
+		// #496: el flujo de revisión lo inicia el author; aquí solo importa que
+		// el recurso esté en review para la cola del curator.
+		await repo.updateEditorialStatus(
+			getDb().db,
+			reviewCreated.id,
+			"review",
+			"admin-review",
 		);
-		expect(reviewRes.status).toBe(200);
 
 		const listAllRes = await curatorApp.request("/api/admin/resources");
 		expect(listAllRes.status).toBe(200);
@@ -652,7 +667,10 @@ describe("Rutas admin — flujo editorial visible para curator", () => {
 			{
 				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status: "published" }),
+				body: JSON.stringify({
+					status: "published",
+					checklist: { metadata: true, license: true, accessibility: true },
+				}),
 			},
 		);
 		expect(publishRes.status).toBe(200);
@@ -686,15 +704,12 @@ describe("Rutas admin — flujo editorial visible para curator", () => {
 		const created = (await createRes.json()) as { id: string };
 
 		// El recurso entra en la cola de revisión.
-		const reviewRes = await adminApp.request(
-			`/api/admin/resources/${created.id}/status`,
-			{
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status: "review" }),
-			},
+		await repo.updateEditorialStatus(
+			getDb().db,
+			created.id,
+			"review",
+			"admin-review",
 		);
-		expect(reviewRes.status).toBe(200);
 
 		// El curator lo rechaza devolviéndolo a borrador.
 		const draftRes = await curatorApp.request(
@@ -744,18 +759,22 @@ describe("Rutas admin — flujo editorial visible para curator", () => {
 		expect(createRes.status).toBe(201);
 		const created = (await createRes.json()) as { id: string };
 
-		await adminApp.request(`/api/admin/resources/${created.id}/status`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ status: "review" }),
-		});
+		await repo.updateEditorialStatus(
+			getDb().db,
+			created.id,
+			"review",
+			"admin-review",
+		);
 
 		const publishRes = await curatorApp.request(
 			`/api/admin/resources/${created.id}/status`,
 			{
 				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status: "published" }),
+				body: JSON.stringify({
+					status: "published",
+					checklist: { metadata: true, license: true, accessibility: true },
+				}),
 			},
 		);
 		expect(publishRes.status).toBe(200);
@@ -1157,11 +1176,13 @@ describe("Rutas admin — RBAC por rol", () => {
 		});
 		const created = await createRes.json();
 
-		await adminApp.request(`/api/admin/resources/${created.id}/status`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ status: "review" }),
-		});
+		// #496: el flujo de revisión lo inicia el author.
+		await repo.updateEditorialStatus(
+			getDb().db,
+			created.id,
+			"review",
+			"admin-rbac",
+		);
 
 		// Ahora aprobar como curator
 		const res = await curatorApp.request(
@@ -1169,7 +1190,10 @@ describe("Rutas admin — RBAC por rol", () => {
 			{
 				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status: "published" }),
+				body: JSON.stringify({
+					status: "published",
+					checklist: { metadata: true, license: true, accessibility: true },
+				}),
 			},
 		);
 		expect(res.status).toBe(200);
@@ -2416,6 +2440,49 @@ describe("Seguridad — mass assignment / bypass del flujo editorial (recursos)"
 		const getRes = await app.request(`/api/admin/resources/${created.id}`);
 		const body = await getRes.json();
 		expect(body.editorialStatus).toBe("published");
+	});
+
+	// Revisión de #729: la ruta valida el recurso que leyó, pero otra edición
+	// quita su última área antes de la transición. La transacción lo vuelve a
+	// comprobar y responde con el mismo 400 que la validación previa.
+	test("quitar la última área entre la lectura y la transición devuelve 400 sin cambiar nada", async () => {
+		const app = createAdminApp({ id: "1", role: "admin" });
+		const createRes = await app.request("/api/admin/resources", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(validResourceSec),
+		});
+		const created = await createRes.json();
+
+		const real = repo.getResourceById;
+		const spy = spyOn(repo, "getResourceById").mockImplementationOnce(
+			async (db, target) => {
+				const read = await real(db, target);
+				await repo.updateResource(db, created.id, { knowledgeAreaIds: [] });
+				return read;
+			},
+		);
+		let res: Response;
+		try {
+			res = await app.request(`/api/admin/resources/${created.id}/status`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ status: "published" }),
+			});
+		} finally {
+			spy.mockRestore();
+		}
+		expect(res.status).toBe(400);
+		const error = await res.json();
+		expect(error.error).toBe("Validación fallida");
+		expect(error.details.map((d: { field: string }) => d.field)).toEqual([
+			"knowledgeAreaIds",
+		]);
+		const db = getDb().db;
+		expect((await repo.getResourceById(db, created.id))?.editorialStatus).toBe(
+			"draft",
+		);
+		expect(await repo.listEditorialEvents(db, created.id)).toEqual([]);
 	});
 });
 

@@ -1,14 +1,24 @@
+import {
+	allowedEditorialActions,
+	canAccessReviewThread,
+	transitionReasonRequirement,
+	transitionRequiresReviewChecklist,
+	validateOptionalReviewReason,
+	validateReviewChecklist,
+	validateReviewComment,
+	validateReviewReason,
+} from "@procomun/db/editorial";
 import * as repo from "@procomun/db/repository";
 import {
 	DEFAULT_LICENSE,
 	validateCreateResource,
+	validateEditorialTransition,
 	validateResourceForStatus,
 	validateResourceUpdateForStatus,
 	validateStatus,
-	validateTransition,
 	validateUpdateResource,
 } from "@procomun/db/validation";
-import { validationSealOnStatusChange } from "@procomun/db/validation-seal";
+import { isResourceValidated } from "@procomun/db/validation-seal";
 import { Hono } from "hono";
 import { logActivity } from "../../activity/log.ts";
 import { type AuthEnv, requireRole } from "../../auth/middleware.ts";
@@ -320,7 +330,11 @@ resourceRoutes.patch("/:id/status", async (c) => {
 	const user = getCurrentUser(c);
 	const id = c.req.param("id");
 	if (!id) return c.json({ error: "Falta id" }, 400);
-	const body = await parseJsonBodyOrNull<{ status?: string }>(c);
+	const body = await parseJsonBodyOrNull<{
+		status?: string;
+		reason?: string;
+		checklist?: unknown;
+	}>(c);
 	if (!body) return c.json({ error: "Cuerpo inválido" }, 400);
 	const status = body.status;
 	if (typeof status !== "string") {
@@ -345,10 +359,13 @@ resourceRoutes.patch("/:id/status", async (c) => {
 	const existing = check.data;
 
 	const userRole = user.role ?? "reader";
-	const transitionCheck = validateTransition(
+	// #496: además del rol, la relación con el recurso (solo el author creador
+	// envía y reenvía a revisión).
+	const transitionCheck = validateEditorialTransition(
 		existing.editorialStatus,
 		status,
 		userRole,
+		{ userId: user.id, createdBy: existing.createdBy },
 	);
 	if (!transitionCheck.valid)
 		return c.json(
@@ -365,20 +382,61 @@ resourceRoutes.patch("/:id/status", async (c) => {
 			400,
 		);
 
-	// #420: «Aprobar y publicar» (review → published) pone el sello
-	// «Validado», salvo que quien aprueba sea el autor; volver a borrador lo
-	// quita.
-	await repo.updateEditorialStatus(db(), id, status, user.id, {
-		validationSeal: validationSealOnStatusChange(
-			existing.editorialStatus,
-			status,
-			existing.createdBy === user.id,
-		),
-	});
+	// #496: pedir correcciones, rechazar o archivar exige motivo; retirar lo
+	// admite. El opcional también se acota para que el CHECK de la 0045 no
+	// acabe en un 500.
+	const reasonRequirement = transitionReasonRequirement(
+		existing.editorialStatus,
+		status,
+	);
+	if (reasonRequirement !== "none") {
+		const reason =
+			reasonRequirement === "required"
+				? validateReviewReason(body.reason)
+				: validateOptionalReviewReason(body.reason);
+		if (!reason.valid)
+			return c.json(
+				{ error: "Validación fallida", details: reason.errors },
+				400,
+			);
+	}
+
+	// #496: aprobar exige la lista de comprobación (metadatos de #408,
+	// licencia y accesibilidad).
+	if (transitionRequiresReviewChecklist(existing.editorialStatus, status)) {
+		const checklist = validateReviewChecklist(body.checklist);
+		if (!checklist.valid)
+			return c.json(
+				{ error: "Validación fallida", details: checklist.errors },
+				400,
+			);
+	}
+
+	try {
+		// La transición, el historial y el sello se escriben en una
+		// transacción; dentro se vuelven a validar las reglas con la fila
+		// bloqueada.
+		await repo.applyEditorialTransition(db(), {
+			resourceId: id,
+			toStatus: status,
+			actor: { id: user.id, role: userRole },
+			reason: body.reason,
+			checklist: body.checklist,
+		});
+	} catch (error) {
+		if (error instanceof repo.EditorialTransitionError)
+			return c.json(
+				{ error: "Validación fallida", details: error.result.errors },
+				400,
+			);
+		throw error;
+	}
 
 	const statusLabels: Record<string, string> = {
 		draft: "borrador",
 		review: "revisión",
+		changes_requested: "correcciones solicitadas",
+		rejected: "rechazado",
 		published: "publicado",
 		archived: "archivado",
 	};
@@ -399,6 +457,94 @@ resourceRoutes.patch("/:id/status", async (c) => {
 	});
 
 	return c.json({ id, status });
+});
+
+/**
+ * #496: vista del hilo editorial. Devuelve el estado, el sello, las acciones
+ * que el servidor permitiría y la línea de tiempo (eventos y comentarios).
+ * Nunca es público: solo el creador, el admin y los curators que ven el
+ * recurso.
+ */
+resourceRoutes.get("/:id/editorial", async (c) => {
+	const user = getCurrentUser(c);
+	const id = c.req.param("id");
+	if (!id) return c.json({ error: "Falta id" }, 400);
+	const resource = await repo.getResourceById(db(), id);
+	if (!resource) return c.json({ error: "Recurso no encontrado" }, 404);
+	if (!canAccessReviewThread(user, resource))
+		return c.json({ error: "Permisos insuficientes" }, 403);
+
+	const [events, comments] = await Promise.all([
+		repo.listEditorialEvents(db(), id),
+		repo.listReviewComments(db(), id),
+	]);
+	const timeline = [
+		...events.map((event) => ({
+			type: "event" as const,
+			id: event.id,
+			action: event.action,
+			fromStatus: event.fromStatus,
+			toStatus: event.toStatus,
+			actorId: event.actorId,
+			actorRole: event.actorRole,
+			reason: event.reason,
+			details: event.details,
+			createdAt: event.createdAt,
+		})),
+		...comments.map((reviewComment) => ({
+			type: "comment" as const,
+			id: reviewComment.id,
+			actorId: reviewComment.authorId,
+			actorRole: reviewComment.authorRole,
+			aspect: reviewComment.aspect,
+			body: reviewComment.body,
+			statusAtTime: reviewComment.statusAtTime,
+			createdAt: reviewComment.createdAt,
+		})),
+	].sort(
+		(a, b) =>
+			new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() ||
+			a.id.localeCompare(b.id),
+	);
+
+	return c.json({
+		status: resource.editorialStatus,
+		assignedCuratorId: resource.assignedCuratorId,
+		validated: isResourceValidated(resource),
+		validatedAt: resource.validatedAt,
+		allowedActions: allowedEditorialActions(user, resource),
+		timeline,
+	});
+});
+
+/** #496: comentario en el hilo privado de revisión (texto plano). */
+resourceRoutes.post("/:id/review-comments", async (c) => {
+	const user = getCurrentUser(c);
+	const id = c.req.param("id");
+	if (!id) return c.json({ error: "Falta id" }, 400);
+	const body = await parseJsonBodyOrNull<{ body?: string; aspect?: string }>(c);
+	if (!body) return c.json({ error: "Cuerpo inválido" }, 400);
+	const validation = validateReviewComment(body);
+	if (!validation.valid)
+		return c.json(
+			{ error: "Validación fallida", details: validation.errors },
+			400,
+		);
+
+	const resource = await repo.getResourceById(db(), id);
+	if (!resource) return c.json({ error: "Recurso no encontrado" }, 404);
+	if (!canAccessReviewThread(user, resource))
+		return c.json({ error: "Permisos insuficientes" }, 403);
+
+	const reviewComment = await repo.createReviewComment(db(), {
+		resourceId: id,
+		authorId: user.id,
+		authorRole: user.role ?? "reader",
+		aspect: body.aspect ?? null,
+		body: body.body ?? "",
+		statusAtTime: resource.editorialStatus,
+	});
+	return c.json(reviewComment, 201);
 });
 
 export { adminUploadRoutes, resourceRoutes };
