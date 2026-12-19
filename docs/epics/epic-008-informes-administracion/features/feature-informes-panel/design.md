@@ -70,7 +70,7 @@ Parte de #655 (apartado 3.2). Nueva pestaña «Comunidades» en «Informes».
   tienen miembros que enlacen recursos y no se listan.
 * Columnas: título, modalidad (Pública o Privada), estado (Borrador o
   Publicada) y recursos publicados en el periodo. El CSV lleva además `id` y
-  `slug`, y las mismas etiquetas en español que la tabla.
+  `slug`, con los códigos internos de modalidad y estado, como el resto de exportaciones.
 * Se cuentan recursos distintos (`count(distinct)`) con `editorial_status =
   'published'` y sin `deleted_at`. Los artículos son recursos de tipo
   «Artículo» (#517) y cuentan igual; una comunidad no enlaza itinerarios ni

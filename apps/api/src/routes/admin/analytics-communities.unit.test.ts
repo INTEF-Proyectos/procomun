@@ -167,7 +167,7 @@ describe("GET /api/admin/analytics/communities (#773)", () => {
 		);
 		expect(lines.length - 1).toBe(json.total);
 		expect(lines).toContain(
-			`${id},informe-${id},"'=HYPERLINK(""http://example.test"",""pulsa"")",Privada,Publicada,1`,
+			`${id},informe-${id},"'=HYPERLINK(""http://example.test"",""pulsa"")",private,published,1`,
 		);
 	});
 });

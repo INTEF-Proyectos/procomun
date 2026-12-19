@@ -318,23 +318,13 @@ const COMMUNITY_HEADERS = [
 	"recursos_publicados_periodo",
 ] as const;
 
-// Same labels as the table in the admin panel, so the CSV reads the same.
-const COMMUNITY_VISIBILITY_LABELS: Record<string, string> = {
-	public: "Pública",
-	private: "Privada",
-};
-const COMMUNITY_STATUS_LABELS: Record<string, string> = {
-	draft: "Borrador",
-	published: "Publicada",
-};
-
 function communityRow(item: repo.CommunityReportRow): unknown[] {
 	return [
 		item.id,
 		item.slug,
 		item.title,
-		COMMUNITY_VISIBILITY_LABELS[item.visibility] ?? item.visibility,
-		COMMUNITY_STATUS_LABELS[item.status] ?? item.status,
+		item.visibility,
+		item.status,
 		item.publishedResources,
 	];
 }
