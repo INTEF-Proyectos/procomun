@@ -707,6 +707,8 @@ describe("Social — Mis recursos (#530)", () => {
 		expect(body.statusCounts).toEqual({
 			draft: 1,
 			review: 1,
+			changes_requested: 0,
+			rejected: 0,
 			published: 0,
 			archived: 0,
 			total: 2,

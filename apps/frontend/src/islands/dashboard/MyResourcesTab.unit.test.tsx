@@ -58,9 +58,37 @@ function render(props: Partial<MyResourcesViewProps> = {}) {
 	);
 }
 
-const counts = { draft: 1, review: 1, published: 1, archived: 1, total: 4 };
+const counts = {
+	draft: 1,
+	review: 1,
+	changes_requested: 0,
+	rejected: 0,
+	published: 1,
+	archived: 1,
+	total: 4,
+};
 
 describe("MyResourcesView (#530)", () => {
+	test("#496: un recurso con correcciones solicitadas no parece publicado", () => {
+		const html = render({
+			statusCounts: {
+				...EMPTY_STATUS_COUNTS,
+				changes_requested: 1,
+				rejected: 1,
+				total: 2,
+			},
+			total: 2,
+			resources: [
+				resource({ id: "r1", editorialStatus: "changes_requested" }),
+				resource({ id: "r2", slug: "r2", editorialStatus: "rejected" }),
+			],
+		});
+		expect(html).toContain("Correcciones solicitadas (1)");
+		expect(html).toContain("Rechazados (1)");
+		expect(html).toContain(">Correcciones solicitadas</span>");
+		expect(html).toContain(">Rechazado</span>");
+	});
+
 	test("sin recursos propios invita a crear el primero", () => {
 		const html = render();
 		expect(html).toContain("Aún no tienes recursos");
@@ -169,26 +197,32 @@ describe("MyResourcesTab (#530)", () => {
 });
 
 describe("statusFilterOptions (#530)", () => {
-	test("ofrece los cuatro estados con su contador y «Todos» con el total", () => {
+	test("ofrece cada estado con su contador y «Todos» con el total", () => {
 		const options = statusFilterOptions({
 			draft: 2,
 			review: 1,
+			changes_requested: 3,
+			rejected: 1,
 			published: 5,
 			archived: 0,
-			total: 8,
+			total: 12,
 		});
 		expect(options.map((o) => o.value)).toEqual([
 			"",
 			"published",
 			"draft",
 			"review",
+			"changes_requested",
+			"rejected",
 			"archived",
 		]);
 		expect(options.map((o) => o.label)).toEqual([
-			"Todos (8)",
+			"Todos (12)",
 			"Publicados (5)",
 			"Borradores (2)",
 			"En revisión (1)",
+			"Correcciones solicitadas (3)",
+			"Rechazados (1)",
 			"Archivados (0)",
 		]);
 	});
@@ -197,9 +231,11 @@ describe("statusFilterOptions (#530)", () => {
 		const counts = {
 			draft: 3,
 			review: 4,
+			changes_requested: 2,
+			rejected: 1,
 			published: 2,
 			archived: 1,
-			total: 10,
+			total: 13,
 		};
 		const options = statusFilterOptions(counts);
 		const sum = options
@@ -224,5 +260,16 @@ describe("statusBadge (#530)", () => {
 			variant: "tertiary",
 		});
 		expect(statusBadge("published")).toBeNull();
+	});
+
+	test("#496: marca las correcciones solicitadas y el rechazo", () => {
+		expect(statusBadge("changes_requested")).toEqual({
+			text: "Correcciones solicitadas",
+			variant: "review",
+		});
+		expect(statusBadge("rejected")).toEqual({
+			text: "Rechazado",
+			variant: "tertiary",
+		});
 	});
 });
