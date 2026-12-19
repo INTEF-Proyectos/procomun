@@ -196,3 +196,7 @@ Se quita `.github/workflows/mutation-testing.yml`. Las campañas se lanzan a man
 ### 2026-12-11 · Revisión de #677 y #680
 
 Se mantiene la ejecución manual sin bloqueo. Los pilotos verifican la viabilidad del renderizado estático y de Chromium real en módulos concretos. No hay dos campañas completas comparables que justifiquen fijar mínimos por componente. Antes de activar un umbral se revisarán las ejecuciones sin cobertura y los timeouts, separando las campañas con y sin estáticos.
+
+### 2026-12-19 · Mínimos por componente (#677)
+
+Con dos campañas completas comparables (4e5d2f6e y 1c892d7d) se fija una puntuación mínima por componente, la peor de las dos menos unos 2 puntos: api 74, db 72, frontend 50, cli 58 y thumbnailer 79. Una campaña completa por debajo sale con código 2, distinto del fallo de infraestructura. Sigue sin haber workflow: las ejecuciones son manuales. Los mínimos se suben cuando mejoran las pruebas; bajarlos requiere una revisión de este ADR.

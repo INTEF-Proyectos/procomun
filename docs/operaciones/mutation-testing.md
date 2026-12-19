@@ -171,3 +171,7 @@ Para introducir controles de no regresión por componente:
 ### 2026-12-11 · Comparar campañas (#677)
 
 Guardar el resumen con SHA, versiones, alcance, concurrencia y tratamiento de estáticos. Para proponer un umbral hacen falta al menos dos campañas completas comparables por componente. Revisar las diferencias entre la puntuación y Solo Killed y repetir los timeouts aislados antes de usar la muestra. Un piloto por fichero o un diff no sirven como línea base. Véanse las órdenes de los pilotos de #680 en [validación](../casos/mutation-testing/validation.md).
+
+### 2026-12-19 · Mínimo por componente (#677)
+
+Cada componente de `tools/mutation/components.mjs` tiene `minScore`: api 74, db 72, frontend 50, cli 58 y thumbnailer 79 (cifras en [validación](../casos/mutation-testing/validation.md)). Si una campaña completa queda por debajo, `run-mutation.ts` lo marca como «BAJO EL MÍNIMO» y sale con código 2; el 1 sigue reservado a los fallos de infraestructura. Las campañas acotadas (`MUTATION_CHANGED`, `MUTATION_MUTATE`, `MUTATION_TEST_FILES`) y las que miden los estáticos no se comparan. El `thresholds.break` de Stryker sigue en `null`, porque su salida no se distingue de un fallo. Las ejecuciones siguen siendo manuales: el mínimo avisa, no bloquea ningún PR.

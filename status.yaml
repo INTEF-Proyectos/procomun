@@ -65,6 +65,17 @@ blocking_adrs:
     notes: "Todavía no documentada. ADR pendiente de formalización."
 
 tasks:
+  T-2026-12-19-19182818:
+    date: 2026-12-19
+    agent: "qa-validacion + devops-sre"
+    task: "Fijar la puntuación mínima de mutación por componente"
+    status: Done
+    related: ["#677", "ADR-0053"]
+    notes: >
+      Con la segunda y la tercera campaña completas, cada componente tiene
+      minScore (la peor de las dos menos unos 2 puntos): api 74, db 72,
+      frontend 50, cli 58 y thumbnailer 79. run-mutation.ts sale con código 2
+      si una campaña completa queda por debajo; las acotadas no se comparan.
   T-2026-12-14-08203780:
     date: 2026-12-14
     agent: "frontend-ux-accesibilidad + backend-api-servicios + metadatos-y-curacion + qa-validacion"

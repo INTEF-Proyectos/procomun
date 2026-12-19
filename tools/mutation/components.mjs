@@ -19,11 +19,15 @@ export const TEST_FILE_EXCLUSIONS = [
 
 /**
  * Componentes habilitados. `mutate` es el código mutado; `testFiles`, los tests
- * que pueden matar sus mutantes. Para añadir uno, ver
- * docs/operaciones/mutation-testing.md («Incorporar un componente»).
+ * que pueden matar sus mutantes; `minScore`, la puntuación mínima de una
+ * campaña completa (#677): la peor de las dos últimas menos unos 2 puntos, para
+ * absorber los timeouts. Se sube cuando mejoran los tests; bajarlo pide un ADR.
+ * Para añadir un componente, ver docs/operaciones/mutation-testing.md
+ * («Incorporar un componente»).
  */
 export const COMPONENTS = {
 	api: {
+		minScore: 74,
 		description:
 			"Autenticación, ELPX, subidas, recursos, servicios, búsqueda y recomendaciones",
 		mutate: [
@@ -41,6 +45,7 @@ export const COMPONENTS = {
 		],
 	},
 	db: {
+		minScore: 72,
 		description: "Validaciones, metadatos, sello validado y repositorios",
 		mutate: [
 			"packages/db/src/validation.ts",
@@ -59,6 +64,7 @@ export const COMPONENTS = {
 		],
 	},
 	frontend: {
+		minScore: 50,
 		description: "Lógica de interfaz: apps/frontend/src/lib y hooks",
 		mutate: [
 			"apps/frontend/src/lib/**/*.{ts,tsx}",
@@ -74,6 +80,7 @@ export const COMPONENTS = {
 		],
 	},
 	cli: {
+		minScore: 58,
 		description: "Comandos de la CLI e importadores",
 		mutate: ["apps/cli/src/**/*.ts"],
 		testFiles: [
@@ -82,6 +89,7 @@ export const COMPONENTS = {
 		],
 	},
 	thumbnailer: {
+		minScore: 79,
 		description: "Servicio de miniaturas, sin el navegador real",
 		// index.ts solo arranca el servidor; capture.integration.test.ts necesita
 		// Chromium y queda fuera hasta tener una estrategia para navegadores.

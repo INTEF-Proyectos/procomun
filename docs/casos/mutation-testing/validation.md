@@ -387,3 +387,19 @@ Las pruebas nuevas se midieron aparte sobre el mismo código productivo. Sus res
 - `MUTATION_CONCURRENCY=2 MUTATION_MUTATE=apps/cli/src/commands/user-list.ts MUTATION_TEST_FILES=apps/cli/src/commands/user-list.integration.test.ts make test-mutation-cli`. De 14 sin cobertura a 13 detectados de 14 (92,86 %). Se comprobó el fallo al mostrar todas las cuentas como inactivas. Queda sin cubrir el directorio por defecto porque la prueba usa una base temporal aislada.
 
 La campaña se inició antes de la integración de #713. El PR de seguimiento se basa en ecbb4c8d, el merge de #713 en main.
+
+## 2026-12-19 · Tercera campaña completa y mínimos (#677)
+
+Campaña sobre 1c892d7d (Bun 1.5.0, mutantes estáticos omitidos). La de `db` se lanzó con `MUTATION_CONCURRENCY=4` en un worktree limpio; la de `cli` necesitó el arreglo del sandbox de #772.
+
+| Componente | Segunda | Tercera | Solo Killed | Mutantes | Supervivientes | Sin cobertura | Timeout | Duración | Mínimo |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| API | 76,20 % | 76,46 % | 75,76 % | 2625 | 308 | 127 | 13 | 9 min 49 s | 74 |
+| Base de datos | 76,95 % | 74,73 % | 73,07 % | 6844 | 1031 | 539 | 103 | 127 min 34 s | 72 |
+| Frontend | 52,73 % | 56,39 % | 56,19 % | 5251 | 947 | 1225 | 10 | 9 min 20 s | 50 |
+| CLI | 60,72 % | 62,08 % | 61,59 % | 3752 | 760 | 480 | 16 | 32 min 34 s | 58 |
+| Miniaturas | 81,66 % | 81,66 % | 77,99 % | 601 | 90 | 5 | 19 | 1 min 44 s | 79 |
+
+En `db` los mutantes casi se duplican (de unos 3891 a 6844) por el código nuevo de los repositorios: `tags.ts`, `legacy-collections.ts`, `uploads.ts` y `reports.ts` quedan por debajo del 55 %. El descenso de 2,2 puntos viene de ese código y no de pruebas que empeoren. Sus 103 timeouts están pendientes de repetir aislados.
+
+El mínimo de cada componente es la peor puntuación de las dos campañas menos unos 2 puntos, para absorber la variación por timeouts.
