@@ -6728,3 +6728,10 @@ tasks:
       @types/bun en la 1.5.0. Se retiran Biome y typescript que main había
       subido de versión, y las supresiones biome-ignore nuevas pasan a
       eslint-disable o comentario. Lint, formato y tipos en verde.
+  T-2026-12-17-11564067:
+    date: 2026-12-17
+    agent: "devops-sre + qa-validacion"
+    task: "Resolver conflictos con main en el PR #753"
+    status: Done
+    related: ["#753"]
+    notes: "Se unieron las entradas de seguimiento de la rama y de main, con el borrador del toolchain intacto."
