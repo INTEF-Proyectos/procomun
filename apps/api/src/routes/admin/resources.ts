@@ -31,6 +31,7 @@ import { ensureCurrentUser } from "../../auth/user-sync.ts";
 import { getDb } from "../../db.ts";
 import { elpxPreviewUrlForStatus } from "../../elpx/preview-token.ts";
 import { updateSearchVector } from "../../fts/search.ts";
+import { deleteManagedResource } from "../../resources/delete.ts";
 import { onPublicContentChanged } from "../../resources/validation-seal.ts";
 import { retireUploadArtifacts } from "../../services/elpx-retire.ts";
 import { thumbnailUrlForStatus } from "../../thumbnails/access.ts";
@@ -252,19 +253,7 @@ function validateBulkIds(value: unknown): BulkIdsResult {
 }
 
 /** Mismo rastro de actividad que el borrado individual (#718). */
-async function logResourceDeletion(
-	user: CurrentUser,
-	resource: { id: string; title?: string | null; slug?: string | null },
-) {
-	await logActivity({
-		userId: user.id,
-		type: "resource_deleted",
-		resourceId: resource.id,
-		resourceTitle: resource.title ?? null,
-		resourceSlug: resource.slug ?? null,
-		description: `Eliminaste el recurso «${resource.title}»`,
-	});
-}
+const describeDeletion = (title: string) => `Eliminaste el recurso «${title}»`;
 
 // --- Upload routes (montadas en /uploads por admin/index.ts) ---
 
@@ -349,7 +338,6 @@ const resourceRoutes = buildCrudRoutes({
 		// #420: si edita el autor, el recurso pierde el sello «Validado».
 		await onPublicContentChanged(db, id, user);
 	},
-	remove: repo.deleteResource,
 	validateCreate: validateCreateResource,
 	validateUpdate: validateUpdateResource,
 	canManage: canManageResource,
@@ -424,11 +412,25 @@ const resourceRoutes = buildCrudRoutes({
 		// Re-generate search vector on metadata update
 		await updateSearchVector(db(), id);
 	},
-	afterDelete: async (user, id, entity) => {
-		const r = entity as { title?: string; slug?: string };
-		await logResourceDeletion(user, { id, ...r });
-	},
 	notFoundMessage: "Recurso no encontrado",
+});
+
+// DELETE /:id fuera de buildCrudRoutes (#768): como el borrado masivo, decide
+// el permiso sobre la fila bloqueada y borra y registra la actividad en la
+// misma transacción.
+resourceRoutes.delete("/:id", async (c) => {
+	const id = c.req.param("id");
+	const outcome = await deleteManagedResource(
+		db(),
+		getCurrentUser(c),
+		id,
+		describeDeletion,
+	);
+	if (outcome === "not_found")
+		return c.json({ error: "Recurso no encontrado" }, 404);
+	if (outcome === "forbidden")
+		return c.json({ error: "Permisos insuficientes" }, 403);
+	return c.json({ id, deleted: true });
 });
 
 // --- Draft creation (bypasses required-field validation) ---
@@ -673,24 +675,28 @@ resourceRoutes.post("/bulk-delete", async (c) => {
 
 	const results: Array<{ id: string; ok: boolean; error?: string }> = [];
 	for (const id of ids.ids) {
-		let resource: Awaited<ReturnType<typeof repo.getResourceById>>;
 		try {
-			resource = await repo.getResourceById(db(), id);
-			if (!resource) {
-				results.push({ id, ok: false, error: "Recurso no encontrado" });
-				continue;
-			}
-			if (!canManageResource(user, resource)) {
-				results.push({ id, ok: false, error: "Permisos insuficientes" });
-				continue;
-			}
-			await repo.deleteResource(db(), id);
+			const outcome = await deleteManagedResource(
+				db(),
+				user,
+				id,
+				describeDeletion,
+			);
+			results.push(
+				outcome === "deleted"
+					? { id, ok: true }
+					: {
+							id,
+							ok: false,
+							error:
+								outcome === "not_found"
+									? "Recurso no encontrado"
+									: "Permisos insuficientes",
+						},
+			);
 		} catch (error) {
 			results.push(bulkInternalFailure("bulk-delete", id, error));
-			continue;
 		}
-		await logResourceDeletion(user, resource);
-		results.push({ id, ok: true });
 	}
 	const succeeded = results.filter((result) => result.ok).length;
 	return c.json({ results, succeeded, failed: results.length - succeeded });
