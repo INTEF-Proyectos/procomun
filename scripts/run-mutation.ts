@@ -16,9 +16,11 @@
  * métricas con mutation-testing-metrics (la misma librería que usan los
  * informes de Stryker) y escribe un resumen en Markdown.
  *
- * Código de salida: 1 solo si falla la infraestructura (Stryker no termina, no
- * hay informe o ningún mutante es válido). La puntuación no bloquea nada
- * todavía: no hay umbral obligatorio hasta fijar la línea base.
+ * Código de salida: 1 si falla la infraestructura (Stryker no termina, no hay
+ * informe o ningún mutante es válido) y 2 si una campaña completa queda por
+ * debajo del `minScore` de su componente (#677). Las campañas acotadas
+ * (MUTATION_CHANGED, MUTATION_MUTATE, MUTATION_TEST_FILES) o con los mutantes
+ * estáticos no se comparan: miden otra cosa que la línea base.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
@@ -62,7 +64,10 @@ export type ComponentOutcome = {
 	metrics?: MutationMetrics;
 	files?: FileMetrics[];
 	infraError?: string;
+	belowMinScore?: string;
 };
+
+export const BELOW_MIN_SCORE_EXIT_CODE = 2;
 
 /**
  * Componentes pedidos en la línea de órdenes. `all` equivale a todos los
@@ -130,6 +135,25 @@ export function detectInfraError(
 		return `Ningún mutante válido (${metrics.totalMutants} en total, ${metrics.runtimeErrors} con error de ejecución).`;
 	}
 	return null;
+}
+
+/**
+ * Aviso si la puntuación queda por debajo del mínimo del componente, o null.
+ * Sin mínimo, o en una campaña acotada, no hay nada que comparar.
+ */
+export function checkMinScore(
+	metrics: MutationMetrics | undefined,
+	minScore: number | undefined,
+	env: Record<string, string | undefined>,
+): string | null {
+	const partial =
+		env.MUTATION_CHANGED ||
+		env.MUTATION_MUTATE ||
+		env.MUTATION_TEST_FILES ||
+		env.MUTATION_IGNORE_STATIC === "false";
+	if (!metrics || minScore === undefined || partial) return null;
+	if (metrics.mutationScore >= minScore) return null;
+	return `${formatScore(metrics.mutationScore)} por debajo del mínimo de ${minScore} %.`;
 }
 
 export function formatScore(score: number): string {
@@ -296,7 +320,7 @@ async function loadMetricsLibrary(rootDir: string): Promise<MetricsLibrary> {
 	return (await import(entry)) as MetricsLibrary;
 }
 
-type ComponentConfig = { mutate: string[] };
+type ComponentConfig = { mutate: string[]; minScore?: number };
 
 async function loadComponents(rootDir: string) {
 	const entry = pathToFileURL(join(rootDir, TOOLS_DIR, "components.mjs")).href;
@@ -463,6 +487,14 @@ async function main() {
 			metricsLibrary,
 			scope ? { MUTATION_MUTATE: scope.join(",") } : {},
 		);
+		if (!outcome.infraError) {
+			outcome.belowMinScore =
+				checkMinScore(
+					outcome.metrics,
+					(COMPONENTS[component] as ComponentConfig).minScore,
+					process.env,
+				) ?? undefined;
+		}
 		outcomes.push(outcome);
 		const reportDir = join(rootDir, MUTATION_DIR, "reports", component);
 		mkdirSync(reportDir, { recursive: true });
@@ -483,7 +515,11 @@ async function main() {
 		const score = o.metrics
 			? `${formatScore(o.metrics.mutationScore)} (solo Killed: ${formatScore(killedOnlyScore(o.metrics))})`
 			: "n/a";
-		const status = o.infraError ? `FALLO: ${o.infraError}` : "ok";
+		const status = o.infraError
+			? `FALLO: ${o.infraError}`
+			: o.belowMinScore
+				? `BAJO EL MÍNIMO: ${o.belowMinScore}`
+				: "ok";
 		console.log(
 			`${o.component}: ${score} en ${formatDuration(o.durationMs)} (${status})`,
 		);
@@ -491,6 +527,9 @@ async function main() {
 	console.log(`Informes: ${MUTATION_DIR}/reports/<componente>/mutation.html`);
 
 	if (outcomes.some((o) => o.infraError)) process.exit(1);
+	if (outcomes.some((o) => o.belowMinScore)) {
+		process.exit(BELOW_MIN_SCORE_EXIT_CODE);
+	}
 }
 
 if (import.meta.main) {

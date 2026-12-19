@@ -7,6 +7,7 @@ import {
 } from "../tools/mutation/components.mjs";
 import {
 	type ComponentOutcome,
+	checkMinScore,
 	checkMutateScope,
 	detectInfraError,
 	flattenFileMetrics,
@@ -104,6 +105,44 @@ describe("detectInfraError", () => {
 		expect(detectInfraError(0, allErrors)).toBe(
 			"Ningún mutante válido (6 en total, 6 con error de ejecución).",
 		);
+	});
+});
+
+describe("checkMinScore: mínimo por componente (#677)", () => {
+	test("por encima o en el mínimo no avisa", () => {
+		expect(checkMinScore(metrics({ mutationScore: 74 }), 74, {})).toBeNull();
+	});
+
+	test("por debajo del mínimo avisa con la puntuación", () => {
+		expect(checkMinScore(metrics({ mutationScore: 73.99 }), 74, {})).toBe(
+			"73.99 % por debajo del mínimo de 74 %.",
+		);
+	});
+
+	test("las campañas acotadas o con estáticos no se comparan", () => {
+		const low = metrics({ mutationScore: 10 });
+		for (const env of [
+			{ MUTATION_CHANGED: "main" },
+			{ MUTATION_MUTATE: "packages/db/src/validation.ts" },
+			{ MUTATION_TEST_FILES: "packages/db/src/validation.unit.test.ts" },
+			{ MUTATION_IGNORE_STATIC: "false" },
+		]) {
+			expect(checkMinScore(low, 74, env)).toBeNull();
+		}
+	});
+
+	test("sin mínimo o sin métricas no hay nada que comparar", () => {
+		expect(
+			checkMinScore(metrics({ mutationScore: 10 }), undefined, {}),
+		).toBeNull();
+		expect(checkMinScore(undefined, 74, {})).toBeNull();
+	});
+
+	test("cada componente tiene un mínimo entre 0 y 100", () => {
+		for (const [name, component] of Object.entries(COMPONENTS)) {
+			expect(component.minScore, name).toBeGreaterThan(0);
+			expect(component.minScore, name).toBeLessThan(100);
+		}
 	});
 });
 
