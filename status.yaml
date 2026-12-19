@@ -6687,3 +6687,13 @@ tasks:
       La migración 0049 conserva su fecha y queda con índice 37 tras la 0048.
       Pasan las ocho pruebas seleccionadas de migraciones, API y repositorio
       y la comprobación de tipos.
+  T-2026-12-19-08083301:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Evitar contraste insuficiente al habilitar Guardar cambios en administración"
+    status: Done
+    related: ["#735"]
+    notes: >
+      La transición solo anima transform. La regresión de opacidad falla antes
+      y pasa tres veces en Chromium tras el cambio. Tipos y diez pruebas de la
+      ficha correctos. La auditoría completa del panel se ejecuta en CI.
