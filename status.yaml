@@ -6260,6 +6260,20 @@ tasks:
       (migración 0045). Sin validación de lo publicado (H2/H3), sin
       notificaciones y sin IA, según la decisión de @juanda del 2026-12-14.
       Anotada la adenda en ADR-0049 y en requirements, design y tasks.
+  T-2026-12-14-09494625:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion + documentacion-y-roadmap"
+    task: "Filtros y operaciones masivas de recursos en el panel (#718)"
+    status: In Progress
+    related: ["#718", "#655", "#496", "#729"]
+    notes: >
+      Listado del panel con filtros de tipo, idioma, licencia, correo del autor
+      y rango de fecha de creación (repositorio y API), columna Creado,
+      selección múltiple, publicar/despublicar por fila y en lote, y borrado
+      masivo. Las operaciones masivas reutilizan la misma función de cambio de
+      estado que la ruta individual (permisos, transición por rol, campos
+      obligatorios, motivo y lista de comprobación de #496) y reportan el
+      resultado por recurso. Sin migración nueva.
   T-2026-12-14-08284285:
     date: 2026-12-14
     agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"
@@ -6490,6 +6504,14 @@ tasks:
     status: Done
     related: ["#729"]
     notes: "Se conservaron las pruebas de estado editorial y de carga de colecciones, y todo el historial de seguimiento."
+
+  T-2026-12-17-11581736:
+    date: 2026-12-17
+    agent: "devops-sre + qa-validacion"
+    task: "Resolver conflictos con la base editorial en el PR #736"
+    status: Done
+    related: ["#736", "#729"]
+    notes: "Se incorpor? la base editorial actualizada, conservando el historial de seguimiento de ambas ramas."
   T-2026-12-17-14185663:
     date: 2026-12-17
     agent: "frontend-ux-accesibilidad"
@@ -6559,6 +6581,15 @@ tasks:
       Se integra main en la rama editorial mediante un commit de fusión.
       Se conservan las entradas históricas de ambas ramas en status.yaml.
 
+  T-2026-12-18-09150641:
+    date: 2026-12-18
+    agent: "qa-validacion"
+    task: "Integrar la base editorial en el panel de recursos"
+    status: Done
+    related: ["#736", "#729", "#718"]
+    notes: >
+      Se integra la rama de revisión editorial mediante un commit de fusión
+      y se conservan las entradas históricas de ambas ramas en status.yaml.
   T-2026-12-18-10233574:
     date: 2026-12-18
     agent: "qa-validacion"
@@ -6575,3 +6606,21 @@ tasks:
     status: Done
     related: ["#735"]
     notes: "Se conservan 0045 y 0049 y sus pruebas. Tipos y pruebas dirigidas correctos."
+  T-2026-12-19-07130795:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en la PR #736 de administración"
+    status: Done
+    related: ["#736"]
+    notes: "Git integra main automáticamente. Tipos y 42 pruebas dirigidas correctos."
+  T-2026-12-19-07334361:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Corregir los dos fallos de migraciones de la PR #735 e integrar main"
+    status: Done
+    related: ["#735", "#719"]
+    notes: >
+      Reproducidos los fallos de #622 y #623. Se completa el esquema previo
+      con activity_events y se comprueba el índice tras migrar desde 0032.
+      Pasan los tres casos específicos y check-types. Se conservan los estilos
+      de usuarios y recursos al integrar #736.

@@ -669,6 +669,55 @@ export interface ReviewCommentRecord {
 	createdAt: string;
 }
 
+/** Filtros del listado de recursos del panel (#718). */
+export interface AdminResourceListOptions {
+	q?: string;
+	limit?: number;
+	offset?: number;
+	status?: string;
+	resourceType?: string;
+	language?: string;
+	license?: string;
+	authorEmail?: string;
+	createdFrom?: string;
+	createdTo?: string;
+}
+
+/** Lista de comprobación de la aprobación editorial (#496). */
+export interface ReviewChecklistInput {
+	metadata: boolean;
+	license: boolean;
+	accessibility: boolean;
+}
+
+/** Resultado por recurso de un cambio de estado masivo (#718). */
+export interface BulkStatusResultItem {
+	id: string;
+	ok: boolean;
+	status?: string;
+	error?: string;
+	details?: { field: string; message: string }[];
+}
+
+export interface BulkStatusResult {
+	results: BulkStatusResultItem[];
+	succeeded: number;
+	failed: number;
+}
+
+/** Resultado por recurso de un borrado masivo (#718). */
+export interface BulkDeleteResultItem {
+	id: string;
+	ok: boolean;
+	error?: string;
+}
+
+export interface BulkDeleteResult {
+	results: BulkDeleteResultItem[];
+	succeeded: number;
+	failed: number;
+}
+
 export interface ApiClient {
 	// Public
 	listResources(opts?: {
@@ -778,12 +827,9 @@ export interface ApiClient {
 	signOut(): Promise<void>;
 
 	// Admin
-	listAdminResources(opts?: {
-		q?: string;
-		limit?: number;
-		offset?: number;
-		status?: string;
-	}): Promise<ResourceListResult>;
+	listAdminResources(
+		opts?: AdminResourceListOptions,
+	): Promise<ResourceListResult>;
 	getResourceById(id: string): Promise<Resource | null>;
 	listResourceMediaItems(id: string): Promise<MediaItemRecord[]>;
 	listResourceUploads(id: string): Promise<UploadSessionRecord[]>;
@@ -804,13 +850,18 @@ export interface ApiClient {
 		status: string,
 		options?: {
 			reason?: string;
-			checklist?: {
-				metadata: boolean;
-				license: boolean;
-				accessibility: boolean;
-			};
+			checklist?: ReviewChecklistInput;
 		},
 	): Promise<{ id: string; status: string }>;
+	/** Cambio de estado en lote (#718): mismo ciclo de vida, permiso por recurso. */
+	bulkUpdateResourceStatus(input: {
+		ids: string[];
+		status: string;
+		reason?: string;
+		checklist?: ReviewChecklistInput;
+	}): Promise<BulkStatusResult>;
+	/** Borrado en lote (#718): reporta cada recurso y no aborta el resto. */
+	bulkDeleteResources(ids: string[]): Promise<BulkDeleteResult>;
 	/** Hilo editorial privado del recurso (#496). */
 	getEditorialReview(id: string): Promise<EditorialReview>;
 	addReviewComment(

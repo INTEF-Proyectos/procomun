@@ -7,6 +7,10 @@ import {
 	ADMIN_RESOURCE_STATUS_FILTERS,
 	AdminResourcesSection,
 	buildAdminResourceColumns,
+	buildAdminResourceListParams,
+	EMPTY_ADMIN_RESOURCE_FILTERS,
+	summarizeBulkDelete,
+	summarizeBulkStatus,
 } from "./AdminResourcesSection.tsx";
 
 function resource(
@@ -39,11 +43,11 @@ const curator = user("curator-1", "curator");
 function renderColumn(
 	who: SessionUser,
 	item: Resource,
-	key: "title" | "actions",
+	key: "title" | "actions" | "createdAt",
 ): string {
 	const columns = buildAdminResourceColumns({
 		user: who,
-		busyDelete: false,
+		busyAction: false,
 		onDelete: () => undefined,
 	});
 	const column = columns.find((entry) => entry.key === key);
@@ -180,5 +184,189 @@ describe("AdminResourcesSection — el curator abre el listado (#399)", () => {
 		expect(actionsHtml).toContain(`aria-label="Editar ${published.title}"`);
 		expect(actionsHtml).toContain(`aria-label="Eliminar ${published.title}"`);
 		expect(actionsHtml).not.toContain("Solo lectura");
+	});
+});
+
+describe("AdminResourcesSection — filtros y acciones del panel (#718)", () => {
+	test("buildAdminResourceListParams traduce los filtros y recorta la búsqueda", () => {
+		const params = buildAdminResourceListParams(
+			{
+				search: "  fracciones  ",
+				status: "review",
+				resourceType: "video",
+				language: "es",
+				license: "cc-by",
+				authorEmail: "  ana@example.org ",
+				createdFrom: "2026-01-01",
+				createdTo: "2026-01-31",
+			},
+			2,
+			10,
+		);
+
+		expect(params).toEqual({
+			q: "fracciones",
+			status: "review",
+			resourceType: "video",
+			language: "es",
+			license: "cc-by",
+			authorEmail: "ana@example.org",
+			createdFrom: "2026-01-01",
+			createdTo: "2026-01-31",
+			limit: 10,
+			offset: 10,
+		});
+	});
+
+	test("los filtros vacíos no viajan a la API", () => {
+		expect(
+			buildAdminResourceListParams(EMPTY_ADMIN_RESOURCE_FILTERS, 1, 10),
+		).toEqual({ limit: 10, offset: 0 });
+	});
+
+	test("el listado pinta la columna de fecha de creación", () => {
+		const html = renderColumn(
+			curator,
+			resource({
+				id: "res-created",
+				slug: "creado",
+				title: "Creado en marzo",
+				editorialStatus: "published",
+				createdAt: "2026-03-01T00:00:00.000Z",
+			}),
+			"createdAt",
+		);
+
+		expect(html).toContain("2026");
+		expect(html).toContain("mar");
+	});
+
+	test("el curator publica desde revisión y despublica desde publicado", () => {
+		const inReview = resource({
+			id: "res-review",
+			slug: "en-revision",
+			title: "Pendiente",
+			editorialStatus: "review",
+		});
+		const published = resource({
+			id: "res-published",
+			slug: "publicado",
+			title: "Publicado",
+			editorialStatus: "published",
+			assignedCuratorId: curator.id,
+		});
+
+		const reviewHtml = renderColumn(curator, inReview, "actions");
+		expect(reviewHtml).toContain(`aria-label="Publicar ${inReview.title}"`);
+		expect(reviewHtml).not.toContain(
+			`aria-label="Despublicar ${inReview.title}"`,
+		);
+
+		const publishedHtml = renderColumn(curator, published, "actions");
+		expect(publishedHtml).toContain(
+			`aria-label="Despublicar ${published.title}"`,
+		);
+		expect(publishedHtml).not.toContain(
+			`aria-label="Publicar ${published.title}"`,
+		);
+	});
+
+	test("un author no ve publicar en su propio borrador", () => {
+		const author = user("author-1", "author");
+		const ownDraft = resource({
+			id: "res-draft",
+			slug: "borrador",
+			title: "Mi borrador",
+			editorialStatus: "draft",
+			createdBy: author.id,
+		});
+
+		const html = renderColumn(author, ownDraft, "actions");
+		expect(html).not.toContain("Publicar");
+		expect(html).toContain(`aria-label="Editar ${ownDraft.title}"`);
+	});
+
+	test("un editor publica un borrador completo", () => {
+		const editor = user("editor-1", "editor");
+		const draft = resource({
+			id: "res-draft-2",
+			slug: "borrador-2",
+			title: "Borrador del editor",
+			editorialStatus: "draft",
+			createdBy: editor.id,
+		});
+
+		expect(renderColumn(editor, draft, "actions")).toContain(
+			`aria-label="Publicar ${draft.title}"`,
+		);
+	});
+
+	test("el shell del panel expone los filtros nuevos", () => {
+		const html = renderToStaticMarkup(<AdminResourcesSection />);
+
+		expect(html).toContain("Tipo de recurso");
+		expect(html).toContain("Idioma");
+		expect(html).toContain("Licencia");
+		expect(html).toContain("Correo del autor");
+		expect(html).toContain("Creado desde");
+		expect(html).toContain("Creado hasta");
+	});
+});
+
+describe("resumen de las operaciones masivas (#718)", () => {
+	const titles = { r1: "Fracciones", r2: "Ecosistemas" };
+
+	test("el cambio de estado nombra lo que falló y por qué", () => {
+		const message = summarizeBulkStatus(
+			{
+				results: [
+					{ id: "r1", ok: true, status: "published" },
+					{ id: "r2", ok: false, error: "Permisos insuficientes" },
+				],
+				succeeded: 1,
+				failed: 1,
+			},
+			"published",
+			titles,
+		);
+
+		expect(message).toContain("1 recurso publicado");
+		expect(message).toContain("«Ecosistemas»");
+		expect(message).toContain("Permisos insuficientes");
+		expect(message).not.toContain("«Fracciones»");
+	});
+
+	test("el borrado nombra lo que falló y por qué", () => {
+		const message = summarizeBulkDelete(
+			{
+				results: [
+					{ id: "r1", ok: true },
+					{ id: "r2", ok: false, error: "Recurso no encontrado" },
+				],
+				succeeded: 1,
+				failed: 1,
+			},
+			titles,
+		);
+
+		expect(message).toContain("1 recurso eliminado");
+		expect(message).toContain("«Ecosistemas»");
+		expect(message).toContain("Recurso no encontrado");
+	});
+
+	test("sin título conocido usa el id y resume los fallos de más", () => {
+		const results = Array.from({ length: 7 }, (_, index) => ({
+			id: `x-${index}`,
+			ok: false,
+			error: "Error",
+		}));
+		const message = summarizeBulkStatus(
+			{ results, succeeded: 0, failed: 7 },
+			"published",
+			{},
+		);
+
+		expect(message).toContain("x-0");
+		expect(message).toContain("y 2 más");
 	});
 });

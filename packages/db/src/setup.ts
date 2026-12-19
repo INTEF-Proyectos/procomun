@@ -808,6 +808,17 @@ export const SCHEMA_STATEMENTS = [
 	`CREATE INDEX IF NOT EXISTS idx_favorites_user_id ON favorites(user_id)`,
 	`CREATE INDEX IF NOT EXISTS idx_downloads_resource_id ON downloads(resource_id)`,
 	`CREATE INDEX IF NOT EXISTS idx_activity_events_user_created ON activity_events(user_id, created_at DESC)`,
+	`CREATE TABLE IF NOT EXISTS "api_access_logs" (
+		id TEXT PRIMARY KEY,
+		user_id TEXT REFERENCES "user"(id) ON DELETE SET NULL,
+		method VARCHAR(10) NOT NULL,
+		path TEXT NOT NULL,
+		status INTEGER NOT NULL,
+		ip_address TEXT,
+		user_agent TEXT,
+		latency_ms INTEGER,
+		created_at TIMESTAMP NOT NULL DEFAULT NOW()
+	)`,
 	`CREATE INDEX IF NOT EXISTS idx_resources_slug ON resources(slug)`,
 	`CREATE INDEX IF NOT EXISTS idx_resources_status ON resources(editorial_status)`,
 	`CREATE INDEX IF NOT EXISTS idx_resources_type ON resources(resource_type)`,

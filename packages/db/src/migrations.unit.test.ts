@@ -1385,6 +1385,8 @@ test("el migrador aplica la 0033 sobre una base que ya tiene la 0032 (#622)", as
 			CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
 			-- La 0037, posterior, añade columnas a resources (#420).
 			CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
+			-- La 0001 ya creó la tabla que indexa la 0049 (#719).
+			CREATE TABLE activity_events (id TEXT PRIMARY KEY, user_id TEXT, created_at TIMESTAMP);
 			CREATE TABLE resource_view_counts (
 				resource_id TEXT PRIMARY KEY,
 				view_count INTEGER NOT NULL DEFAULT 0,
@@ -1407,6 +1409,13 @@ test("el migrador aplica la 0033 sobre una base que ya tiene la 0032 (#622)", as
 		);
 
 		await migrate(drizzle(db), { migrationsFolder: migrationsDir });
+		expect(
+			(
+				await db.query(
+					"SELECT to_regclass('idx_activity_events_user_created') AS idx",
+				)
+			).rows,
+		).toEqual([{ idx: "idx_activity_events_user_created" }]);
 
 		expect(
 			(await db.query("SELECT score FROM collection_ratings")).rows,
@@ -1469,6 +1478,8 @@ test("Drizzle aplica los metadatos a una base con el contador de visitas (#623)"
 			CREATE TABLE collections (id TEXT PRIMARY KEY);
 			CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
 			CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
+			-- La 0001 ya creó la tabla que indexa la 0049 (#719).
+			CREATE TABLE activity_events (id TEXT PRIMARY KEY, user_id TEXT, created_at TIMESTAMP);
 			CREATE TABLE resource_view_counts (
 				resource_id TEXT PRIMARY KEY,
 				view_count INTEGER NOT NULL DEFAULT 0,
@@ -2143,6 +2154,69 @@ describe("0041_community_legacy_relations (#495, ADR-0050)", () => {
 			await db.close();
 		}
 	});
+
+	test("toda tabla y columna que deja la cadena de migraciones existe en el arranque (#751)", async () => {
+		// La línea base del migrador asume que SCHEMA_STATEMENTS refleja todas
+		// las migraciones del journal. Si una migración añade una tabla o una
+		// columna que el arranque no tiene, una instalación nueva se la saltaría
+		// en silencio.
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ tag: string }> };
+		const added = new Set<string>();
+		for (const entry of journal.entries) {
+			const sql = await readFile(
+				path.join(migrationsDir, `${entry.tag}.sql`),
+				"utf8",
+			);
+			for (const match of sql.matchAll(
+				/CREATE TABLE (?:IF NOT EXISTS )?"([^"]+)"/g,
+			)) {
+				added.add(`tabla ${match[1]}`);
+			}
+			for (const match of sql.matchAll(
+				/ALTER TABLE "([^"]+)" ADD (?:COLUMN )?(?:IF NOT EXISTS )?"([^"]+)"/g,
+			)) {
+				added.add(`columna ${match[1]}.${match[2]}`);
+			}
+			for (const match of sql.matchAll(
+				/ALTER TABLE "([^"]+)" DROP COLUMN (?:IF EXISTS )?"([^"]+)"/g,
+			)) {
+				added.delete(`columna ${match[1]}.${match[2]}`);
+			}
+			for (const match of sql.matchAll(
+				/DROP TABLE (?:IF EXISTS )?"([^"]+)"/g,
+			)) {
+				added.delete(`tabla ${match[1]}`);
+			}
+		}
+
+		const db = new PGlite();
+		try {
+			for (const statement of SCHEMA_STATEMENTS) await db.exec(statement);
+			const missing: string[] = [];
+			for (const item of added) {
+				const [kind, name] = item.split(" ") as [string, string];
+				if (kind === "tabla") {
+					const { rows } = await db.query<{ t: string | null }>(
+						`SELECT to_regclass('public."${name}"')::text AS t`,
+					);
+					if (!rows[0]?.t) missing.push(item);
+				} else {
+					const [table, column] = name.split(".");
+					const { rows } = await db.query<{ n: number }>(
+						`SELECT count(*)::int AS n FROM information_schema.columns
+						 WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`,
+						[table, column],
+					);
+					if (!rows[0]?.n) missing.push(item);
+				}
+			}
+			expect(missing).toEqual([]);
+		} finally {
+			await db.close();
+		}
+	}, 120_000);
 });
 
 describe("orden de las migraciones 0041 y 0042", () => {
