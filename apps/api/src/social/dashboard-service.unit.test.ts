@@ -51,7 +51,7 @@ describe("dashboard-service", () => {
 });
 
 describe("dashboard-service — contadores de «Mis recursos» (#530)", () => {
-	test("cuenta los cuatro estados y el total cuadra con su suma", async () => {
+	test("cuenta todos los estados y el total cuadra con su suma", async () => {
 		const userId = `dashboard-counts-${crypto.randomUUID()}`;
 		await repo.ensureUser(getDb().db, {
 			id: userId,
@@ -59,7 +59,16 @@ describe("dashboard-service — contadores de «Mis recursos» (#530)", () => {
 			name: "Contadores",
 			role: "author",
 		});
-		const statuses = ["draft", "review", "published", "archived", "review"];
+		const statuses = [
+			"draft",
+			"review",
+			"published",
+			"archived",
+			"review",
+			// #496: los estados de #729 también cuentan en el resumen.
+			"changes_requested",
+			"rejected",
+		];
 		for (const status of statuses) {
 			const created = await repo.createResource(getDb().db, {
 				title: `Contador ${status} ${crypto.randomUUID()}`,
@@ -84,6 +93,8 @@ describe("dashboard-service — contadores de «Mis recursos» (#530)", () => {
 		expect(summary.reviewCount).toBe(2);
 		expect(summary.publishedCount).toBe(1);
 		expect(summary.archivedCount).toBe(1);
-		expect(summary.resourceCount).toBe(5);
+		expect(summary.changesRequestedCount).toBe(1);
+		expect(summary.rejectedCount).toBe(1);
+		expect(summary.resourceCount).toBe(7);
 	});
 });

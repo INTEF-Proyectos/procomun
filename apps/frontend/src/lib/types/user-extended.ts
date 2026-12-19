@@ -40,7 +40,10 @@ export interface DashboardSummary {
 	/** En revisión y archivados (#530): también cuentan en «Mis recursos». */
 	reviewCount: number;
 	archivedCount: number;
-	/** Todos los recursos propios: la suma de los cuatro estados. */
+	/** Correcciones solicitadas y rechazados (#496), los estados de #729. */
+	changesRequestedCount: number;
+	rejectedCount: number;
+	/** Todos los recursos propios: la suma de todos los estados. */
 	resourceCount: number;
 	favoriteCount: number;
 	recentActivity: ActivityItem[];

@@ -402,6 +402,8 @@ export async function listResources(db: DrizzleDB, opts: ResourceListOptions) {
 export type ResourceStatusCounts = {
 	draft: number;
 	review: number;
+	changes_requested: number;
+	rejected: number;
 	published: number;
 	archived: number;
 	total: number;
@@ -428,6 +430,8 @@ export async function countResourcesByStatus(
 	const counts: ResourceStatusCounts = {
 		draft: 0,
 		review: 0,
+		changes_requested: 0,
+		rejected: 0,
 		published: 0,
 		archived: 0,
 		total: 0,

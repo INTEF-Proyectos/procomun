@@ -62,31 +62,47 @@ export function withFavoriteCount(
 }
 
 /**
- * Contadores de «Mis recursos» del resumen (#530). El total es la suma de los
- * cuatro estados: antes solo sumaba publicados y borradores.
+ * Contadores de «Mis recursos» del resumen (#530). El total es la suma de
+ * todos los estados: antes solo sumaba publicados y borradores.
  */
 export function dashboardResourceCounts(data: {
 	draftCount?: number;
 	publishedCount?: number;
 	reviewCount?: number;
 	archivedCount?: number;
+	changesRequestedCount?: number;
+	rejectedCount?: number;
 	resourceCount?: number;
 }): Pick<
 	DashboardSummary,
-	"draftCount" | "publishedCount" | "reviewCount" | "archivedCount"
+	| "draftCount"
+	| "publishedCount"
+	| "reviewCount"
+	| "archivedCount"
+	| "changesRequestedCount"
+	| "rejectedCount"
 > & { resourceCount: number } {
 	const draftCount = Number(data.draftCount ?? 0);
 	const publishedCount = Number(data.publishedCount ?? 0);
 	const reviewCount = Number(data.reviewCount ?? 0);
 	const archivedCount = Number(data.archivedCount ?? 0);
+	const changesRequestedCount = Number(data.changesRequestedCount ?? 0);
+	const rejectedCount = Number(data.rejectedCount ?? 0);
 	return {
 		draftCount,
 		publishedCount,
 		reviewCount,
 		archivedCount,
+		changesRequestedCount,
+		rejectedCount,
 		resourceCount:
 			data.resourceCount ??
-			draftCount + publishedCount + reviewCount + archivedCount,
+			draftCount +
+				publishedCount +
+				reviewCount +
+				archivedCount +
+				changesRequestedCount +
+				rejectedCount,
 	};
 }
 
@@ -903,6 +919,18 @@ export function PublicDashboardIsland() {
 									<strong>{dashboard.reviewCount}</strong>{" "}
 									{m.profile_in_review()}
 								</span>
+								{dashboard.changesRequestedCount > 0 ? (
+									<span className="dashboard-stat">
+										<strong>{dashboard.changesRequestedCount}</strong>{" "}
+										{m.profile_changes_requested()}
+									</span>
+								) : null}
+								{dashboard.rejectedCount > 0 ? (
+									<span className="dashboard-stat">
+										<strong>{dashboard.rejectedCount}</strong>{" "}
+										{m.profile_rejected()}
+									</span>
+								) : null}
 								{dashboard.archivedCount > 0 ? (
 									<span className="dashboard-stat">
 										<strong>{dashboard.archivedCount}</strong>{" "}

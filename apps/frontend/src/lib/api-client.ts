@@ -79,6 +79,8 @@ export interface ResourceListResult {
 export interface ResourceStatusCounts {
 	draft: number;
 	review: number;
+	changes_requested: number;
+	rejected: number;
 	published: number;
 	archived: number;
 	total: number;
@@ -1077,6 +1079,8 @@ export interface ApiClient {
 		publishedCount: number;
 		reviewCount?: number;
 		archivedCount?: number;
+		changesRequestedCount?: number;
+		rejectedCount?: number;
 		resourceCount?: number;
 		favoriteCount: number;
 		ratingCount?: number;

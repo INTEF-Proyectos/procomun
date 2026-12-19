@@ -7,7 +7,13 @@ import { familyFilterFor } from "../../lib/knowledge-area-field.ts";
 
 /** Estados editoriales que se pueden filtrar en «Mis recursos»; vacío es «todos». */
 export type MyResourcesStatus =
-	"" | "published" | "draft" | "review" | "archived";
+	| ""
+	| "published"
+	| "draft"
+	| "review"
+	| "changes_requested"
+	| "rejected"
+	| "archived";
 
 export interface MyResourcesFilters {
 	status: MyResourcesStatus;
@@ -36,6 +42,8 @@ export const EMPTY_MY_RESOURCES_FILTERS: MyResourcesFilters = {
 export const EMPTY_STATUS_COUNTS: ResourceStatusCounts = {
 	draft: 0,
 	review: 0,
+	changes_requested: 0,
+	rejected: 0,
 	published: 0,
 	archived: 0,
 	total: 0,

@@ -20,6 +20,8 @@ describe("HttpApiClient.listMyResources (#530)", () => {
 			statusCounts: {
 				draft: 0,
 				review: 0,
+				changes_requested: 0,
+				rejected: 0,
 				published: 0,
 				archived: 0,
 				total: 0,

@@ -33,6 +33,8 @@ const baseDashboard: DashboardSummary = {
 	publishedCount: 1,
 	reviewCount: 0,
 	archivedCount: 0,
+	changesRequestedCount: 0,
+	rejectedCount: 0,
 	resourceCount: 2,
 	favoriteCount: 1,
 	recentActivity: [],
@@ -85,13 +87,17 @@ describe("dashboardResourceCounts (#530)", () => {
 				publishedCount: 3,
 				reviewCount: 4,
 				archivedCount: 1,
+				changesRequestedCount: 2,
+				rejectedCount: 1,
 			}),
 		).toEqual({
 			draftCount: 2,
 			publishedCount: 3,
 			reviewCount: 4,
 			archivedCount: 1,
-			resourceCount: 10,
+			changesRequestedCount: 2,
+			rejectedCount: 1,
+			resourceCount: 13,
 		});
 	});
 

@@ -6746,6 +6746,17 @@ tasks:
     status: Done
     related: ["#753"]
     notes: "Se unieron las entradas de seguimiento de la rama y de main, con el borrador del toolchain intacto."
+  T-2026-12-19-12153017:
+    date: 2026-12-19
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Mostrar en «Mis recursos» los estados «Correcciones solicitadas» y «Rechazado»"
+    status: Done
+    related: ["#496", "#729"]
+    notes: >
+      Los contadores por estado, las pestañas del filtro, la insignia de la
+      tarjeta y el resumen del perfil incluyen los dos estados de #729. Las
+      pruebas de contadores, insignia y pestañas fallan antes del cambio y
+      pasan después.
   T-2026-12-19-10264426:
     date: 2026-12-19
     agent: "backend-api-servicios + qa-validacion"
