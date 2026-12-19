@@ -12,6 +12,7 @@ import type { AuthEnv } from "../auth/middleware.ts";
 import { requireRole } from "../auth/middleware.ts";
 import { canManageResource } from "../auth/roles.ts";
 import { getDb } from "../db.ts";
+import { deleteManagedResource } from "../resources/delete.ts";
 import { onPublicContentChanged } from "../resources/validation-seal.ts";
 
 const apiResourceRoutes = new Hono<AuthEnv>();
@@ -268,30 +269,25 @@ apiResourceRoutes.delete("/:id", async (c) => {
 	if (!user) return c.json({ error: "No autenticado" }, 401);
 
 	const { id } = c.req.param();
-	const db = getDb().db;
-	const resource = await repo.getResourceById(db, id);
+	// #768: permiso, borrado y actividad sobre la fila bloqueada, en una
+	// transacción.
+	const outcome = await deleteManagedResource(
+		getDb().db,
+		user,
+		id,
+		(title) => `Recurso eliminado vía API: «${title}»`,
+	);
 
-	if (!resource) {
+	if (outcome === "not_found") {
 		return c.json({ error: "Recurso no encontrado" }, 404);
 	}
 
-	if (!canManageResource(user, resource)) {
+	if (outcome === "forbidden") {
 		return c.json(
 			{ error: "No tienes permisos para eliminar este recurso" },
 			403,
 		);
 	}
-
-	await repo.deleteResource(db, id);
-
-	await logActivity({
-		userId: user.id,
-		type: "resource_deleted",
-		resourceId: id,
-		resourceTitle: resource.title,
-		resourceSlug: resource.slug,
-		description: `Recurso eliminado vía API: «${resource.title}»`,
-	});
 
 	return c.json({ id, deleted: true });
 });
