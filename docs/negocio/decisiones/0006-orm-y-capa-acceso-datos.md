@@ -146,3 +146,80 @@ Justificación principal:
      (b) PGlite deja de ser viable para desarrollo o preview.
      (c) Requisitos de negocio exigen capacidades de ORM no cubiertas por Drizzle.
      (d) Prisma u otra alternativa resuelve sus limitaciones con Bun de forma nativa.
+
+## Actualización 2026-12-14 — línea base para instalaciones nuevas (issue #751)
+
+### Contexto
+La cadena histórica de migraciones no se puede reproducir desde cero. La `0000` crea `email_verified` como `integer` y la `0001` lo convierte a `boolean` sin `USING`, así que PostgreSQL aborta en una base vacía. Además el journal tiene la `0002_text_to_jsonb_metadata` con un `when` menor que la `0001` (el migrador la salta en silencio), esa migración altera `elpx_projects` antes de que exista y faltan entradas que sí tienen SQL. El arranque por Docker no lo detectaba porque `seed` crea el esquema desde TypeScript (`SCHEMA_STATEMENTS`), sin journal.
+
+### Decisión
+* `packages/db/src/migrate.ts` prepara la base antes de `migrate()`:
+  - journal con filas → migración normal (actualización);
+  - journal vacío y base vacía → crea el esquema actual desde TypeScript y escribe una línea base;
+  - journal vacío con esquema ya creado por `seed` → solo escribe la línea base, tras comprobar que existe `"user"` (si no, falla en vez de adivinar).
+* La línea base es una fila en `drizzle.__drizzle_migrations` con `created_at` = `when` máximo del journal de la carpeta, la versión de esquema que corresponde al código actual. Las migraciones posteriores se aplican normalmente.
+* `bun run db:migrate` (packages/db) usa este camino; el resto de scripts de drizzle-kit (`generate`, `studio`) no cambian.
+
+### Consecuencias
+* Una instalación nueva funciona con el migrador y con el procedimiento Docker documentado.
+* Las bases existentes conservan su journal y solo reciben las pendientes: no se reescribe ni se reaplica ninguna migración.
+* No se marca ninguna migración a mano fuera de este mecanismo documentado; no se usa un esquema reseteado ni se borra ninguna base.
+* Regresiones: `packages/db/src/migrate.unit.test.ts` (PGlite, en CI) y `migrate.integration.test.ts` (PostgreSQL 17 real, con `TEST_DATABASE_URL`).
+
+## Actualización 2026-12-14 (2) — endurecimiento de la línea base (#751)
+
+### Contexto
+La primera versión de la línea base aceptaba un esquema existente solo porque existiera `"user"`, no era atómica, no impedía dos inicializaciones simultáneas y no detectaba la deriva entre las migraciones y el arranque.
+
+### Decisión
+* **Validación real del esquema.** Antes de registrar la línea base se materializa el esquema esperado en un esquema temporal con las mismas `SCHEMA_STATEMENTS` y se compara con el catálogo de `public`: tablas, columnas (tipo y nulabilidad), índices y claves primarias, únicas y foráneas. Si falta algo, se aborta con un diagnóstico accionable y sin registrar nada. No se comparan expresiones de índices ni textos de `CHECK` (limitación conocida).
+* **Atomicidad.** La comprobación, la creación del esquema y la escritura de la línea base ocurren en una única transacción (PostgreSQL y PGlite admiten DDL transaccional). Un fallo no deja esquema parcial ni línea base, y la siguiente ejecución se recupera.
+* **Concurrencia.** `bun run db:migrate` toma un bloqueo asesor de sesión (`hashtext('procomun:drizzle-migrations')`) que cubre la detección, la línea base y la migración; dos procesos concurrentes inicializan una sola vez.
+* **Consistencia con el arranque.** Una regresión recorre el journal y comprueba que cada tabla y columna que dejan las migraciones existe en `SCHEMA_STATEMENTS`. Encontró que `api_access_logs` faltaba en el arranque y se ha añadido.
+
+### Consecuencias
+* Un esquema antiguo o incompleto nunca recibe una línea base actual: se rechaza con los objetos que faltan.
+* Regresiones: `migrate.unit.test.ts` (PGlite, CI) y `migrate-cli.integration.test.ts` (PostgreSQL 17 real, dos conexiones, CLI concurrente).
+
+## Actualización 2026-12-16 (3) — línea base no destructiva y comparación de índices (#752)
+
+### Contexto
+La revisión de la PR #752 encontró dos defectos en la validación del esquema existente. El esquema temporal de comparación se llamaba siempre `__baseline_expected` y se borraba con `DROP SCHEMA IF EXISTS ... CASCADE` antes de crearlo: un esquema preexistente con ese nombre, y sus datos, desaparecía al ejecutar `bun run db:migrate`, que terminaba con código 0. Además la comparación de índices solo miraba columnas y unicidad: un índice único sobre `lower(name)` pasaba por el de `lower(email)` y un índice parcial con otro `WHERE` también se daba por válido, así que se escribía la línea base sobre un esquema incompatible.
+
+### Decisión
+* El esquema temporal lleva un nombre único por ejecución (`__baseline_expected_<uuid>`) y solo se elimina ese, creado por la misma ejecución con `CREATE SCHEMA` a secas (sin `IF NOT EXISTS`: una colisión falla en vez de borrar). Si algo falla antes, la transacción completa se deshace, incluido el esquema temporal.
+* La comparación de índices incluye ahora la expresión (`pg_get_expr(indexprs, indrelid)`) y el predicado parcial (`pg_get_expr(indpred, indrelid)`), además de columnas y unicidad.
+
+### Consecuencias
+* Ninguna ejecución del migrador puede borrar un esquema o unos datos que no haya creado ella.
+* Un esquema con índices de expresión o parciales distintos se rechaza con diagnóstico y sin registrar la línea base.
+* Regresiones: tres unitarias nuevas en `migrate.unit.test.ts` (PGlite) y tres de integración en `migrate-cli.integration.test.ts` (PostgreSQL 17 real, las tres a través del CLI), todas fallan sin el arreglo. Sigue sin compararse el texto de los `CHECK` ni las clases de operador o colaciones de los índices.
+
+## Actualización 2026-12-16 (4) — comparación de restricciones CHECK en la línea base (#752)
+
+### Contexto
+La revisión de la PR #752 sobre `a79ed1dd` señaló que la validación del esquema existente solo comparaba restricciones de tipo `p`, `u` y `f`. Una base sin journal a la que le faltara, por ejemplo, `community_invitations_closed_without_email` conservaba las mismas tablas, columnas e índices, así que recibía la línea base aunque hubiera perdido la garantía que impide guardar el correo y el hash de una invitación cerrada. La limitación estaba documentada, pero cambia lo que la base garantiza.
+
+### Decisión
+* La consulta a `pg_constraint` incluye las restricciones `CHECK` (`contype = 'c'`) y compara su definición deparseada con `pg_get_expr(conbin, conrelid)` (sin el nombre, que puede variar entre el esquema real y el esperado) y su estado de validación (`convalidated`).
+* El estado de validación se compara también en el resto de restricciones comparadas: una clave foránea `NOT VALID` no garantiza nada sobre las filas existentes y se trata como incompatible.
+* Si falta un `CHECK`, su definición no coincide o no está validado, el migrador aborta con el diagnóstico y sin registrar la línea base ni modificar datos existentes. La comparación se hace en la misma transacción que ya contenía el resto de la validación.
+
+### Consecuencias
+* Una base que perdió o alteró una restricción `CHECK` ya no recibe una línea base; se rechaza con la tabla y la definición esperada en el mensaje.
+* Regresiones: cuatro unitarias nuevas en `migrate.unit.test.ts` (PGlite: `CHECK` ausente, alterado, equivalente válido y `NOT VALID`) y tres de integración en `migrate-cli.integration.test.ts` (PostgreSQL 17 real a través del CLI: ausente, alterado y equivalente válido); las de rechazo fallan sin el arreglo.
+* Limitaciones que siguen abiertas y no se han ampliado aquí para no meter cambios ajenos a la revisión: no se comparan las restricciones de exclusión (`x`) ni los disparadores de restricción (`t`) (el esquema actual no usa ninguno), las restricciones `NOT NULL` de PostgreSQL 17 (`n`) ya quedan cubiertas por la nulabilidad de las columnas, y siguen sin compararse los modificadores de tipo de columna (longitud de `varchar`, precisión numérica), los valores por defecto, ni las clases de operador o colaciones de los índices.
+
+## Actualización 2026-12-17 — valores por defecto, identidad y modificadores de tipo en la línea base (#752)
+
+### Contexto
+La revisión de la PR #752 sobre `a452f889` reprodujo en PGlite que una base sin journal a la que se le quitaba el valor por defecto de `"user".email_verified` recibía la línea base (`baselined-existing`). La columna sigue siendo `NOT NULL`, así que toda inserción que confíe en ese valor por defecto falla. La comparación de columnas solo leía `udt_name` y la nulabilidad.
+
+### Decisión
+* `readSchema` lee de `pg_attribute`/`pg_attrdef` el valor por defecto deparseado (`pg_get_expr(adbin, adrelid)`), la identidad (`attidentity`), las columnas generadas (`attgenerated`) y el tipo con modificadores (`format_type(atttypid, atttypmod)`, para que `varchar(20)` no pase por `varchar(50)`). Las claves foráneas comparan además su acción `ON DELETE`/`ON UPDATE` (`confdeltype`, `confupdtype`): una `CASCADE` perdida deja filas huérfanas o bloquea borrados.
+* La única normalización es la de la secuencia que pertenece a la propia columna (dependencia `a` de `SERIAL` o `i` de identidad en `pg_depend`): su referencia `'<esquema>.<secuencia>'::regclass` se sustituye por un marcador, porque el esquema cambia entre el temporal y `public`. Una secuencia ajena se compara literalmente y no coincide.
+* El diagnóstico distingue valor por defecto ausente, incompatible (incluido uno inesperado donde no se esperaba ninguno) y diferencia de identidad o generación. Todo ocurre en la misma transacción de validación; si algo no coincide no se escribe la línea base ni se tocan datos.
+
+### Consecuencias
+* Regresiones en `migrate.unit.test.ts` (PGlite: valor por defecto ausente, incompatible, equivalente escrito de otra forma, secuencias propias frente a ajena e identidad perdida, longitud de `varchar`, clave foránea sin `ON DELETE CASCADE`) y en `migrate-cli.integration.test.ts` (PostgreSQL 17 real: ausente, incompatible y equivalente a través del CLI, con datos conservados; secuencias con `readSchema`). Las de rechazo fallan sin el arreglo.
+* Siguen sin compararse: las restricciones de exclusión y los disparadores de restricción, las clases de operador, colaciones y métodos de acceso de los índices, la colación de las columnas, el diferimiento (`DEFERRABLE`) y el tipo de coincidencia de las claves foráneas, los disparadores, las vistas, las funciones y las extensiones. Las secuencias en sí (incremento, valor actual) tampoco se comparan; solo que el valor por defecto apunte a la secuencia de la propia columna.
