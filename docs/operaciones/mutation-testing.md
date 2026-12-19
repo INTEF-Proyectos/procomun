@@ -135,6 +135,7 @@ Reglas:
 ## Limitaciones conocidas
 
 * **Mutantes entre workspaces.** En el sandbox, el enlace de `@procomun/db` apunta al `packages/db` original. `scripts/mutation-workspace-preload.ts` (un plugin de Bun que se carga con `--preload`) lo lleva a la copia mutada, y `db` se mide también con los tests de la API (#678). Sin él, un test de la API nunca veía un mutante de `packages/db`.
+* **Ficheros fuera de `apps/` y `packages/`.** El sandbox solo copia esas dos carpetas y unos pocos ficheros de la raíz. Si un test lee otro fichero del repositorio (p. ej. `docker-entrypoint.sh`), la prueba en seco falla con `ENOENT` y no se mide nada: hay que añadir su `!/ruta` a `ignorePatterns` en `components.mjs` (#677). Un test de `scripts/run-mutation.unit.test.ts` lo avisa para las lecturas con `Bun.file("ruta")`.
 * **Expresiones `as const`.** Stryker no muta su contenido (`resource-types.ts` solo tiene un mutante). Son datos declarativos.
 * **`mock.module()`.** No tiene efecto en la prueba en seco sobre un fichero mutado. Hoy lo usan tres ficheros de test, ninguno sobre módulos mutados.
 * **Mutantes estáticos** (código de nivel de módulo). Cada uno ejecuta toda la suite del componente en un proceso nuevo: en `api` eran el 30 % de los mutantes y el 93 % del tiempo. Por defecto se omiten (`ignoreStatic`) y aparecen como `Ignored`. Para medirlos, `MUTATION_IGNORE_STATIC=false`.

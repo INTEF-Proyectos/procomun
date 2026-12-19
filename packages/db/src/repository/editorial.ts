@@ -131,9 +131,11 @@ export async function applyEditorialTransition(
 			if (!reason.valid) throw new EditorialTransitionError(reason);
 		}
 
-		if (
-			transitionRequiresReviewChecklist(current.editorialStatus, input.toStatus)
-		) {
+		const requiresChecklist = transitionRequiresReviewChecklist(
+			current.editorialStatus,
+			input.toStatus,
+		);
+		if (requiresChecklist) {
 			const checklist = validateReviewChecklist(input.checklist);
 			if (!checklist.valid) throw new EditorialTransitionError(checklist);
 		}
@@ -152,8 +154,11 @@ export async function applyEditorialTransition(
 			input.details && typeof input.details === "object"
 				? (input.details as Record<string, unknown>)
 				: {};
+		// #767: the reason and the checklist are only kept when the transition
+		// asks for them. A bulk action shares them across resources whose
+		// transitions differ, and an unvalidated reason broke the 0045 CHECK.
 		const details = {
-			...(input.checklist ? { checklist: input.checklist } : {}),
+			...(requiresChecklist ? { checklist: input.checklist } : {}),
 			...extra,
 		};
 
@@ -182,7 +187,7 @@ export async function applyEditorialTransition(
 			toStatus: input.toStatus,
 			actorId: input.actor.id,
 			actorRole: role,
-			reason: input.reason,
+			reason: reasonRequirement === "none" ? null : input.reason,
 			details: Object.keys(details).length > 0 ? details : undefined,
 		});
 

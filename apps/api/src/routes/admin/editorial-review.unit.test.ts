@@ -211,6 +211,90 @@ describe("PATCH /api/admin/resources/:id/status — revisión del author (#496)"
 		expect((await storedResource(id)).editorialStatus).toBe("review");
 	});
 
+	// #767: enviar a revisión no pide motivo. Antes el motivo se guardaba sin
+	// validar y uno de 5001 caracteres rompía el CHECK de la 0045 con un 500.
+	test("un motivo que la transición no pide se descarta, sin 500 ni historial incoherente", async () => {
+		const authorUser = await sessionUser("author");
+		const author = await appForUser(authorUser);
+		const id = await createComplete(author);
+
+		const res = await changeStatus(author, id, {
+			status: "review",
+			reason: "x".repeat(5001),
+		});
+
+		expect(res.status).toBe(200);
+		expect((await storedResource(id)).editorialStatus).toBe("review");
+		const events = await repo.listEditorialEvents(getDb().db, id);
+		expect(events).toHaveLength(1);
+		expect(events[0]).toMatchObject({
+			action: "submit",
+			fromStatus: "draft",
+			toStatus: "review",
+			actorId: authorUser.id,
+			reason: null,
+		});
+	});
+
+	test("el motivo obligatorio admite 5000 caracteres y rechaza 5001 con 400", async () => {
+		const author = await appFor("author");
+		const tooLongId = await createComplete(author);
+		const okId = await createComplete(author);
+		await changeStatus(author, tooLongId, { status: "review" });
+		await changeStatus(author, okId, { status: "review" });
+		const curator = await appFor("curator");
+
+		const tooLong = await changeStatus(curator, tooLongId, {
+			status: "changes_requested",
+			reason: "x".repeat(5001),
+		});
+		expect(tooLong.status).toBe(400);
+		const body = (await tooLong.json()) as { details: { field: string }[] };
+		expect(body.details[0]?.field).toBe("reason");
+		expect((await storedResource(tooLongId)).editorialStatus).toBe("review");
+		expect(
+			(await repo.listEditorialEvents(getDb().db, tooLongId)).map(
+				(event) => event.action,
+			),
+		).toEqual(["submit"]);
+
+		const ok = await changeStatus(curator, okId, {
+			status: "changes_requested",
+			reason: "x".repeat(5000),
+		});
+		expect(ok.status).toBe(200);
+		const events = await repo.listEditorialEvents(getDb().db, okId);
+		expect(events.at(-1)?.action).toBe("request_changes");
+		expect(events.at(-1)?.reason).toHaveLength(5000);
+	});
+
+	test("el motivo opcional se guarda si viene y no se exige si falta", async () => {
+		const author = await appFor("author");
+		const withReason = await createComplete(author);
+		const withoutReason = await createComplete(author);
+		await changeStatus(author, withReason, { status: "review" });
+		await changeStatus(author, withoutReason, { status: "review" });
+
+		expect(
+			(
+				await changeStatus(author, withReason, {
+					status: "draft",
+					reason: "x".repeat(5000),
+				})
+			).status,
+		).toBe(200);
+		expect(
+			(await repo.listEditorialEvents(getDb().db, withReason)).at(-1)?.reason,
+		).toHaveLength(5000);
+
+		expect(
+			(await changeStatus(author, withoutReason, { status: "draft" })).status,
+		).toBe(200);
+		expect(
+			(await repo.listEditorialEvents(getDb().db, withoutReason)).at(-1),
+		).toMatchObject({ action: "withdraw", reason: null });
+	});
+
 	test("aprobar exige la lista de comprobación y pone el sello", async () => {
 		const author = await appFor("author");
 		const id = await createComplete(author);

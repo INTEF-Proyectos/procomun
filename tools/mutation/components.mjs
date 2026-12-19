@@ -168,7 +168,10 @@ export function buildStrykerOptions(name, env = process.env) {
 			: component.testFiles,
 		// El sandbox es una copia del repositorio. Solo hace falta lo que los
 		// tests cargan: fuera local-data (miles de ficheros sin versionar), el
-		// editor de eXeLearning, docs y los artefactos generados.
+		// editor de eXeLearning, docs y los artefactos generados. Los ficheros de
+		// fuera de apps/ y packages/ que lee algún test van con su `!/ruta`: sin
+		// ellos la prueba en seco falla con ENOENT (#677). La negación de un
+		// fichero reincluye sus directorios, de ahí el `/docs/**` previo.
 		ignorePatterns: [
 			"/*",
 			"!/apps",
@@ -176,6 +179,9 @@ export function buildStrykerOptions(name, env = process.env) {
 			"!/package.json",
 			"!/bunfig.toml",
 			"!/tsconfig.json",
+			"!/docker-entrypoint.sh",
+			"/docs/**",
+			"!/docs/operaciones/despliegue/reset-on-update.sh",
 			"/apps/api/static/exelearning-editor",
 			"/apps/frontend/public/api",
 			"/apps/frontend/public/exelearning-editor",
