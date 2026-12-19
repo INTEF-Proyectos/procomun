@@ -144,3 +144,11 @@ Decisiones de @juanda del 2026-12-14 (adenda de ADR-0049). Se implementa la revi
 - [ ] Notificaciones y correo (fase posterior)
 - [ ] Cola de revisión dedicada, reasignación y comparación de versiones entre rondas
 - [ ] Validación de lo publicado y cambios pendientes (G2), si se decide retomarlos
+
+## Actualización 2026-12-19 — datos de las transiciones (#767)
+
+- [x] `applyEditorialTransition` descarta el motivo cuando la transición no lo pide y la lista cuando no la exige. Lo aplican igual el cambio individual y el masivo, y el historial ya no guarda datos ajenos a la transición.
+- [x] Un motivo de 5001 caracteres en una transición sin motivo ya no provoca un 500 por el CHECK de la 0045.
+- [x] `EditorialActions` deduce de `TRANSITION_RULES` qué acciones piden motivo o lista; `editorialTransitionOptions` construye y valida la petición.
+- [x] Se retira `ResourceEditorIsland`, que ninguna ruta montaba y repetía las acciones editoriales sin motivo ni lista.
+- [x] Pruebas: `editorial-review.unit.test.ts`, `resources-bulk.unit.test.ts` y `EditorialActions.unit.test.tsx`.

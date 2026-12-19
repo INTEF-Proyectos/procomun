@@ -295,3 +295,7 @@ Los JSON/`.elpx` de `ode-export/` contienen datos personales reales (nombres y e
 - [x] Separar los recursos sin datos y los ambiguos. Registrar cuenta, fecha y selección de la última revisión.
 - [x] Ofrecer a curator y administración una cola filtrable y paginada en Áreas de conocimiento.
 - [ ] Revisar el informe en el entorno de migración antes de aplicar la clasificación al fondo real.
+
+## 2026-12-19 · Retirada de ResourceEditorIsland (#767)
+
+- [x] Retirado `ResourceEditorIsland`. Siguen pendientes `ResourceFormIsland`, `catalog-controller.ts` y `elpx-export.ts`.
