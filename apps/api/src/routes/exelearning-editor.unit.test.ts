@@ -1,40 +1,53 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
 import {
 	buildEditorConfigScript,
-	exelearningEditorRoutes,
+	createEditorRoutes,
+	hasIsolatedEditor,
 	toInlineScriptJson,
 } from "./exelearning-editor.ts";
 
+const editorDir = mkdtempSync(path.join(tmpdir(), "procomun-editor-"));
 const app = new Hono();
-app.route("/api/v1/exelearning-editor", exelearningEditorRoutes);
+app.route("/api/v1/exelearning-editor", createEditorRoutes(editorDir));
 
-const editorDir = path.resolve(
-	import.meta.dir,
-	"../../static/exelearning-editor/static",
-);
-const editorAlreadyExists = existsSync(path.join(editorDir, "index.html"));
-let createdMockDir = false;
-
-// Create a minimal mock editor if not present (CI environment)
 beforeAll(() => {
-	if (!editorAlreadyExists) {
-		mkdirSync(path.join(editorDir, "app"), { recursive: true });
-		writeFileSync(
-			path.join(editorDir, "index.html"),
-			"<html><head></head><body>mock editor</body></html>",
-		);
-		writeFileSync(path.join(editorDir, "app", "app.bundle.js"), "// mock");
-		createdMockDir = true;
+	for (const file of [
+		"app/app.bundle.js",
+		"app/preview.html",
+		"app/common/exe_external_media/dist/exe-external-media-child.min.js",
+		"app/common/exe_external_media/dist/exe-external-media-host.min.js",
+	]) {
+		mkdirSync(path.dirname(path.join(editorDir, file)), { recursive: true });
+		writeFileSync(path.join(editorDir, file), "// mock");
 	}
+	writeFileSync(
+		path.join(editorDir, "index.html"),
+		'<html><head><script src="arranque.js"></script></head><body>mock editor</body></html>',
+	);
 });
 
 afterAll(() => {
-	if (createdMockDir) {
-		rmSync(editorDir, { recursive: true, force: true });
-	}
+	rmSync(editorDir, { recursive: true, force: true });
+});
+
+test("el editor anterior no se activa aunque exista el antiguo worker", async () => {
+	const old = path.join(editorDir, "old");
+	mkdirSync(old);
+	writeFileSync(path.join(old, "index.html"), "Editor antiguo");
+	writeFileSync(path.join(old, "preview-sw.js"), "// worker antiguo");
+	const legacy = new Hono();
+	legacy.route("/api/v1/exelearning-editor", createEditorRoutes(old));
+	expect(hasIsolatedEditor(old)).toBe(false);
+	expect(
+		(await legacy.request("/api/v1/exelearning-editor/index.html")).status,
+	).toBe(503);
+	expect(
+		(await legacy.request("/api/v1/exelearning-editor/preview-sw.js")).status,
+	).toBe(404);
 });
 
 describe("GET /api/v1/exelearning-editor/index.html", () => {
@@ -53,31 +66,26 @@ describe("GET /api/v1/exelearning-editor/index.html", () => {
 		expect(res.headers.get("cache-control")).toBe("no-cache");
 	});
 
-	test("inyecta bridge script con soporte de exportación", async () => {
-		const res = await app.request("/api/v1/exelearning-editor/index.html");
-		expect(res.status).toBe(200);
-		const html = await res.text();
-		expect(html).toContain("WP_REQUEST_SAVE");
-		expect(html).toContain("WP_REQUEST_EXPORT");
-		expect(html).toContain("EXELEARNING_READY");
-	});
-
-	test("bridge script declara WP_REQUEST_EXPORT en capabilities", async () => {
-		const res = await app.request("/api/v1/exelearning-editor/index.html");
-		const html = await res.text();
-		expect(html).toContain(
-			"'WP_REQUEST_SAVE', 'WP_REQUEST_EXPORT', 'CONFIGURE'",
+	test("el editor usa su protocolo nativo y la pestaña local antes de cargar el proyecto", async () => {
+		const res = await app.request(
+			"/api/v1/exelearning-editor/index.html?elpxUrl=archivo%24%26.elpx",
 		);
-	});
-
-	test("bridge script valida formatos de exportación", async () => {
-		const res = await app.request("/api/v1/exelearning-editor/index.html");
 		const html = await res.text();
-		expect(html).toContain("scorm12");
-		expect(html).toContain("scorm2004");
-		expect(html).toContain("epub3");
-		expect(html).toContain("html5-sp");
-		expect(html).toContain("WP_EXPORT_FILE");
+		expect(hasIsolatedEditor(editorDir)).toBe(true);
+		expect(html.indexOf("__EXE_EMBEDDING_CONFIG__")).toBeLessThan(
+			html.indexOf("arranque.js"),
+		);
+		expect(html).toContain("parentOrigin: window.location.origin");
+		expect(html).toContain("trustedOrigins: [window.location.origin]");
+		expect(html).toContain("archivo$\\u0026.elpx");
+		expect(html).not.toContain("WP_REQUEST_SAVE");
+		expect(html).not.toContain("previewSnapshot");
+		expect(html).not.toContain("serviceWorker.register");
+		const tab = await app.request(
+			"/api/v1/exelearning-editor/app/preview.html",
+		);
+		expect(tab.status).toBe(200);
+		expect(tab.headers.get("content-type")).toBe("text/html");
 	});
 
 	test("sin elpxUrl pasa null como initialProjectUrl", async () => {
@@ -85,6 +93,7 @@ describe("GET /api/v1/exelearning-editor/index.html", () => {
 		expect(res.status).toBe(200);
 		const html = await res.text();
 		expect(html).toContain("initialProjectUrl: null");
+		expect(html).toContain("usePackageTheme: false");
 	});
 
 	test("escapa payload XSS reflejado en la respuesta HTTP del bootstrap", async () => {
@@ -174,6 +183,12 @@ describe("buildEditorConfigScript — escape de XSS reflejado", () => {
 		expect(resourceIdRaw).toBeDefined();
 		if (!resourceIdRaw) throw new Error("resourceId no está en el script");
 		expect(JSON.parse(resourceIdRaw)).toBe("abc-123");
+		expect(script).toContain("usePackageTheme: false");
+	});
+
+	test("la exportación de la ficha conserva el estilo sin instalarlo", () => {
+		const script = buildEditorConfigScript("/curso.elpx", "", editorBaseUrl);
+		expect(script).toContain("usePackageTheme: true");
 	});
 
 	test("sin elpxUrl produce initialProjectUrl: null", () => {

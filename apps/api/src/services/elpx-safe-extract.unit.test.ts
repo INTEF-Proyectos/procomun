@@ -89,6 +89,10 @@ describe("isUnsafeZipEntry", () => {
 		expect(isUnsafeZipEntry("content.xml")).toBe(false);
 	});
 
+	it("rechaza el signo de interrogación en los paquetes nuevos", () => {
+		expect(isUnsafeZipEntry("what?.txt")).toBe(true);
+	});
+
 	it("rechaza nombre vacío", () => {
 		expect(isUnsafeZipEntry("")).toBe(true);
 	});
@@ -172,14 +176,19 @@ describe("readZipCentralDirectory", () => {
 });
 
 describe("inspectZipEntries", () => {
-	it("acepta un .elpx legítimo", async () => {
+	it("distingue archivos en la raíz y en subcarpetas de un .elpx", async () => {
 		const zipPath = path.join(tempDir, "ok.zip");
 		await createRawZip(zipPath, {
-			files: { "content.xml": "<ode/>", "index.html": "<html></html>" },
+			files: {
+				"content.xml": "<ode/>",
+				"index.html": "<html></html>",
+				"audio1.mp3": "uno",
+				"audio/1.mp3": "dos",
+			},
 		});
 		const buf = Buffer.from(await Bun.file(zipPath).bytes());
 		const entries = inspectZipEntries(buf);
-		expect(entries.length).toBe(2);
+		expect(entries.length).toBe(4);
 	});
 
 	it("rechaza zip slip (entrada con ../)", async () => {

@@ -6792,3 +6792,26 @@ tasks:
       su estado vigente, confirma que se borró una fila y registra la
       actividad en la misma transacción. Las dos carreras del issue fallaban
       antes del cambio contra PostgreSQL 17 real y pasan después.
+  T-2026-12-19-21283493:
+    date: 2026-12-19
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Unificar el visor aislado de eXeLearning y la vista previa local"
+    status: Done
+    related: ["#317", "ADR-0048"]
+    notes: >
+      Una distribución del reproductor para ficha, edición, historial e inserción.
+      El editor compatible previsualiza en el navegador. La subida y el guardado
+      extraen una vez y conservan la versión anterior ante errores. Pasaron 3803
+      pruebas con PostgreSQL 17. El corpus se comprobó en Chromium, Firefox y
+      WebKit. El ADR queda propuesto para revisión en el borrador.
+  T-2026-12-19-22592637:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Comprobar la extracción de paquetes y la disponibilidad del editor con mutaciones"
+    status: Done
+    related: ["#317", "ADR-0048", "ADR-0053"]
+    notes: >
+      Las mediciones por fichero pasan de 89,43 % a 93,04 % en la extracción y
+      de 40,48 % a 47,62 % en el visor. Chromium detecta por separado los tres
+      supervivientes del visor. El frontend completo obtiene 55,65 % y mantiene
+      el mínimo del 50 %. Alcance y límites en la validación de mutation-testing.

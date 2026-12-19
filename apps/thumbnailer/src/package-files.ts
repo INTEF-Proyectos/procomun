@@ -14,15 +14,11 @@ import path from "node:path";
 export const PACKAGE_ORIGIN = "https://elpx-thumb.invalid";
 
 /**
- * CSP propia de la captura (adenda 2026-11-04 de ADR-0046). Parte de
- * `ELPX_HTML_CSP` (apps/api/src/routes/elpx-content.ts): `sandbox` sin
- * `allow-same-origin` deja el JavaScript del autor en origen opaco. Además
- * quita `allow-popups` y `allow-popups-to-escape-sandbox`: el visor los
- * necesita para que el usuario abra enlaces, la captura no. Un test comprueba
- * que las demás directivas siguen siendo las de la API.
+ * Misma política que el visor, sin descargas ni acceso al servidor de
+ * plantillas. La captura sirve el paquete bajo su origen ficticio (ADR-0046).
  */
 export const CAPTURE_HTML_CSP =
-	"default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self' https:; form-action 'self'; base-uri 'self'; sandbox allow-scripts allow-forms";
+	"default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'none'; sandbox allow-scripts allow-forms";
 
 /** Copia de `AUTHOR_ASSET_CSP` de la API, para lo que no es HTML. */
 export const AUTHOR_ASSET_CSP = "sandbox; default-src 'none'";

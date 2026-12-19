@@ -26,6 +26,7 @@ describe("registerRoutes", () => {
 		expect("oidcEndSessionUrl" in config).toBe(true);
 		// #551: la interfaz esconde la recuperación si no se puede mandar correo.
 		expect(config.emailDeliveryEnabled).toBe(true);
+		expect(typeof config.exelearningEditorAvailable).toBe("boolean");
 	});
 
 	test("expone mediaBankUrl desde MEDIA_BANK_URL (#569)", async () => {

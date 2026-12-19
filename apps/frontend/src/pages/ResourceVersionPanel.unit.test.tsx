@@ -55,7 +55,7 @@ describe("ResourceVersionPanel", () => {
 			'src="/api/admin/resources/res-22/versions/v1/preview/"',
 		);
 		expect(html).toContain(
-			'sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"',
+			'sandbox="allow-scripts allow-forms allow-downloads"',
 		);
 	});
 });

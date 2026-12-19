@@ -65,10 +65,10 @@ export const COMPONENTS = {
 	},
 	frontend: {
 		minScore: 50,
-		description: "Lógica de interfaz: apps/frontend/src/lib y hooks",
+		description: "Lógica de interfaz: apps/frontend/src/lib y visor ELPX",
 		mutate: [
 			"apps/frontend/src/lib/**/*.{ts,tsx}",
-			"apps/frontend/src/hooks/**/*.ts",
+			"apps/frontend/src/ui/ElpxViewer.tsx",
 			// Datos de demostración, tipos y el puente generado por Paraglide.
 			"!apps/frontend/src/lib/mock/**",
 			"!apps/frontend/src/lib/types/**",
@@ -76,7 +76,7 @@ export const COMPONENTS = {
 		],
 		testFiles: [
 			"apps/frontend/src/lib/**/*.unit.test.{ts,tsx}",
-			"apps/frontend/src/hooks/**/*.unit.test.{ts,tsx}",
+			"apps/frontend/src/ui/ElpxViewer.unit.test.tsx",
 		],
 	},
 	cli: {

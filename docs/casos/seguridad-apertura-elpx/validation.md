@@ -64,3 +64,47 @@ Nota CORS (ADR-0027): bajo origen opaco los scripts propios del paquete se piden
 ## Estado
 
 Requisitos R1.1–R1.5, R2.1–R2.4 y R3.1–R3.2 (extracción + origen opaco) y reproducción segura de embeds (ADR-0027): **cumplidos** y validados con `bun test` en verde.
+
+## 2026-12-19 · Verificación de #317
+
+El flujo propuesto en [ADR-0048](../../negocio/decisiones/0048-migracion-bridge-medios-compartido-exelearning.md) sustituye el diálogo del apartado anterior.
+
+| Caso | Resultado |
+| --- | --- |
+| Ficha, «Ver online» e inserción | El curso conserva el origen `null`. El vídeo ocupa el hueco del curso y desaparece al cambiar de página. Los enlaces se abren sin acceso a la ventana de origen. |
+| Acceso | La envoltura comprueba la misma ruta y la misma firma que el HTML. Una ruta privada sin firma no abre el visor. Se conservan las comprobaciones del historial. |
+| Importación | Con `DOCUMENT_LOAD_ERROR` el portal deja «Guardar» desactivado. Si falta `projectImported: true` en la carga de un recurso existente, se cancela la exportación y se avisa de que hay que actualizar el editor. |
+| Guardado | Se lee el ZIP de eXe con descriptor. Un archivo rechazado o un error al registrar la versión conserva la entrega anterior. Un reintento correcto genera la versión 2. |
+| Editor | Con 4.0.1 y 4.0.6 se mantienen el visor y la descarga. Con el editor compatible se abre la pestaña en la página seleccionada. Ni la lectura de la ficha ni la reproducción cargan el editor. |
+
+Para repetir los casos automáticos con el portal de pruebas y sus datos iniciales, ejecutar desde la raíz.
+
+```sh
+bun test apps/api/src/services/elpx apps/api/src/routes/elpx-content apps/api/src/routes/exelearning-editor apps/api/src/routes/admin/elpx apps/thumbnailer/src/package-files
+bunx --bun playwright test e2e/tests/public/elpx-embed-facade.e2e.ts e2e/tests/public/elpx-nested-frame.e2e.ts e2e/tests/author/elpx-editor.e2e.ts --project=chromium --workers=1
+```
+
+Playwright simula los mensajes del editor en CI. El guardado de la segunda versión usa la API y un paquete real del repositorio. Los proveedores externos no son necesarios para esas pruebas.
+
+### Prueba local con el editor y contenido reales
+
+Se usaron el [corpus fd5ac00](https://github.com/ateeducacion/elpx-test-corpus/tree/fd5ac008db858b8ebf141086d8bd9f0b4149a272/corpus/valid) y el [editor 3e83b85](https://github.com/ateeducacion/exelearning/commit/3e83b8585981a25411cf6bc9107c3e7eed830f8c) en Chromium, Firefox y WebKit.
+
+- Se importaron 23 archivos válidos. En cada motor se recorrieron 82 páginas y se comprobaron los 51 tipos del paquete completo. Se cotejaron 243 archivos de recursos con los originales. El recuento de páginas comprueba la carga y la presencia de los iDevices, sin resolver cada actividad.
+- En `preview-isolation.elpx` (Signal Studio) se verificaron los scripts del texto y el estilo, el audio de 440 y 880 Hz, las respuestas de verdadero o falso y la ordenación. Se reprodujo YouTube en «Streaming», también al separar la vista previa. Se guardó, se volvió a abrir y se probó la descarga de Web, SCORM, IMS y EPUB. Los cuatro archivos se podían abrir, pero les faltaba el estilo personalizado de la actividad.
+- Con TUS habilitado para `.elpx`, un MP4 de 211 390 440 bytes permitió reproducción y salto al 80 %. Se comprobó el estado 206 al principio, en el centro y al final, y 416 fuera del archivo. Una petición multipart directa desde Chromium con un paquete de 212 159 017 bytes, sin abrir el editor, recibió HTTP 413 con la configuración predeterminada de Bun 1.5.0 y conservó la versión anterior. Con `API_MAX_REQUEST_BODY_BYTES=268435456`, la misma petición multipart obtuvo HTTP 200 y creó la versión 2.
+- Las versiones antiguas de sitio web externo y adjuntos del corpus pueden registrar errores al buscar un marco sustituido o acceder al editor padre. Al guardar `all-idevices.elpx` con el editor compatible, sus 57 páginas se recorrieron sin excepciones de JavaScript. La política siguió bloqueando el marco remoto directo y la biblioteca de GeoGebra de terceros.
+
+### Comprobación tras corregir la importación y la exportación
+
+Con la interfaz compilada del portal y el [editor 6917798](https://github.com/ateeducacion/exelearning/commit/6917798f8a1e42444e6f5d96fdc05946653e2821) se repitieron estas pruebas en Chromium, Firefox y WebKit.
+
+- La ficha no pidió el editor hasta elegir un formato. Los 12 paquetes de Web, SCORM, IMS y EPUB conservaron los bytes del CSS, del JavaScript, de `theme/config.xml` y del vídeo de Signal Studio. Se comprobó el índice de cada ZIP, las referencias desde la primera página y los manifiestos de IMS, SCORM y EPUB.
+- Ante un fallo simulado de la API al guardar, el editor siguió abierto. El reintento real creó la versión 2 y los dos scripts siguieron funcionando al volver a abrirla.
+- Con un MP4 de 209 715 200 bytes se reprodujo el vídeo en la pestaña separada y se saltó al 80 %. El guardado real con el límite HTTP de 256 MiB creó una nueva versión en cada motor. El MP4 dentro del ZIP guardado conservó la misma huella SHA-256. Tras reabrir el recurso se recibieron los primeros 32 bytes mediante HTTP 206.
+- Con el MP4 de 211 390 440 bytes, el editor rechazó el proyecto y envió `DOCUMENT_LOAD_ERROR`. El botón «Guardar» quedó desactivado, no se envió ninguna petición de guardado y se conservó la huella del archivo original.
+- Se repitió el recorrido de los 23 paquetes. En cada motor se cargaron las 82 páginas con origen `null`, sin errores HTTP en las rutas ELPX, y se verificaron los 51 tipos de iDevice. Por separado se cotejaron 243 archivos de 11 paquetes con los originales. Se reprodujeron las excepciones de los dos iDevices antiguos citados arriba. En las 57 páginas de `all-idevices.elpx` guardado con el editor nuevo no aparecieron excepciones. Siguieron bloqueados el marco directo y el script externo de GeoGebra.
+- YouTube se reprodujo en «Ver online» y en la pestaña separada del editor. En las seis reproducciones no hubo solicitudes al proveedor antes del clic. El tiempo de reproducción avanzó, el reproductor coincidió con el rectángulo reservado y el proveedor no recibió la URL del curso como referencia. Al montar el curso en la pestaña separada, `window.opener` ya era `null`.
+- Si falla la consulta de configuración, la ficha conserva el visor y omite la exportación. Se comprobó también con el editor ausente y con las distribuciones 4.0.1 y 4.0.6. Una respuesta del editor que no confirma la importación no permite reemplazar el recurso.
+
+Como control de compatibilidad se ejecutaron también las [cuatro pruebas de integración del editor](https://github.com/ateeducacion/exelearning/blob/ece9fd3d4eb606e1705ad79b9c789fde6494951c/test/e2e/playwright/specs/embedding-import-static.spec.ts) en los tres motores. El arranque sin archivo indicó `projectImported: false` y permitió abrir uno después mediante `OPEN_FILE`. Los otros casos cubren el guardado tras importar, el rechazo tras una descarga fallida y la exportación con el estilo del paquete.

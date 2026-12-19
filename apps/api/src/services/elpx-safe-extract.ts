@@ -44,6 +44,7 @@ export type ZipEntryInfo = {
 	compressedSize: number;
 	compressionMethod: number;
 	flags: number;
+	crc32: number;
 	localHeaderOffset: number;
 	isSymlink: boolean;
 };
@@ -55,6 +56,8 @@ const ZIP64_SENTINEL = 0xffffffff;
 const S_IFMT = 0xf000;
 const S_IFLNK = 0xa000;
 const ZIP_FLAG_ENCRYPTED = 0x0001;
+const ZIP_FLAG_DESCRIPTOR = 0x0008;
+const DESCRIPTOR_SIGNATURE = 0x08074b50;
 const ZIP_METHOD_STORE = 0;
 const ZIP_METHOD_DEFLATE = 8;
 
@@ -68,7 +71,8 @@ export function isUnsafeZipEntry(name: string): boolean {
 	if (name === "") return true;
 	// Null byte: en algunas capas de FS trunca el path y permite colisiones.
 	if (name.includes("\0")) return true;
-	if (name.includes("\\")) return true;
+	// Un ZIP nuevo ha de poder abrirse también en Windows.
+	if (name.includes("?") || name.includes("\\")) return true;
 	if (name.startsWith("/")) return true;
 	// Rutas absolutas estilo Windows (`C:/…`, `C:\…`) además de esquemas `://`.
 	if (/^[a-zA-Z]:/.test(name)) return true;
@@ -159,6 +163,7 @@ export function readZipCentralDirectory(buf: Buffer): ZipEntryInfo[] {
 			compressedSize,
 			compressionMethod,
 			flags,
+			crc32: buf.readUInt32LE(offset + 16),
 			localHeaderOffset,
 			isSymlink,
 		});
@@ -288,6 +293,27 @@ export async function assertExtractionContained(
 
 type ExtractionCounter = { bytes: number };
 
+// fflate en eXe marca el descriptor solo en la cabecera local. Exigimos los tres valores del directorio.
+function matchesStreamingDescriptor(
+	buf: Buffer,
+	entry: ZipEntryInfo,
+	localFlags: number,
+	end: number,
+): boolean {
+	const offset = entry.localHeaderOffset;
+	return (
+		localFlags === (entry.flags | ZIP_FLAG_DESCRIPTOR) &&
+		buf.readUInt32LE(offset + 14) === 0 &&
+		buf.readUInt32LE(offset + 18) === 0 &&
+		buf.readUInt32LE(offset + 22) === 0 &&
+		end + 16 <= buf.length &&
+		buf.readUInt32LE(end) === DESCRIPTOR_SIGNATURE &&
+		buf.readUInt32LE(end + 4) === entry.crc32 &&
+		buf.readUInt32LE(end + 8) === entry.compressedSize &&
+		buf.readUInt32LE(end + 12) === entry.uncompressedSize
+	);
+}
+
 function entryCompressedBytes(buf: Buffer, entry: ZipEntryInfo): Uint8Array {
 	const offset = entry.localHeaderOffset;
 	if (offset + 30 > buf.length || buf.readUInt32LE(offset) !== LFH_SIGNATURE) {
@@ -308,7 +334,8 @@ function entryCompressedBytes(buf: Buffer, entry: ZipEntryInfo): Uint8Array {
 	const localName = buf.toString("utf8", nameStart, nameStart + nameLen);
 	if (
 		localName !== entry.name ||
-		localFlags !== entry.flags ||
+		(localFlags !== entry.flags &&
+			!matchesStreamingDescriptor(buf, entry, localFlags, dataEnd)) ||
 		localMethod !== entry.compressionMethod
 	) {
 		throw new Error(`Cabecera local ZIP inconsistente para ${entry.name}`);
@@ -393,7 +420,7 @@ export async function safeExtractElpx(
 	extractPath: string,
 	limits: ElpxExtractLimits = DEFAULT_ELPX_EXTRACT_LIMITS,
 ): Promise<void> {
-	const buf = Buffer.from(await Bun.file(filePath).bytes());
+	const buf = Buffer.from(await Bun.file(filePath).arrayBuffer());
 
 	try {
 		const entries = inspectZipEntries(buf, limits);

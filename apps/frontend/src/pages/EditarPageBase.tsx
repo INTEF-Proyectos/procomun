@@ -28,6 +28,7 @@ import {
 	selectionsToAssignments,
 } from "../lib/educational-classification.ts";
 import { getApiClient } from "../lib/get-api-client.ts";
+import { postElpx } from "../lib/http-api-client.ts";
 import { familiesToSave } from "../lib/knowledge-area-field.ts";
 import {
 	createOperationLock,
@@ -38,6 +39,11 @@ import { keepsAccessAfterStatusChange } from "../lib/resource-access.ts";
 import { changedResourceFields } from "../lib/resource-form-changes.ts";
 import { hasMinRole } from "../lib/shared-utils.ts";
 import { statusChangeFeedback } from "../lib/status-change-errors.ts";
+import {
+	ElpxViewer,
+	projectImportError,
+	useIsolatedEditor,
+} from "../ui/ElpxViewer.tsx";
 import { ValidatedEditWarning } from "../ui/ValidatedBadge.tsx";
 import {
 	DeleteResourceAction,
@@ -182,11 +188,11 @@ export default function EditarPage() {
 	const exeReadyRef = useRef(false);
 	const exeSavingRef = useRef(false);
 	const exeHasChangesRef = useRef(false);
-	const exeElpxHashRef = useRef<string | null>(null);
-	const exeElpxFileUrlRef = useRef<string | null>(null);
-	const exeElpxFilenameRef = useRef<string | null>(null);
+	const editorAvailable = useIsolatedEditor(
+		!!resource?.elpxPreview?.previewUrl,
+	);
+	const saveRequest = useRef<string | null>(null);
 	const exeResourceIdRef = useRef<string | null>(null);
-	const reqCounterRef = useRef(0);
 	const exeIframeRef = useRef<HTMLIFrameElement>(null);
 
 	// Form field refs
@@ -201,21 +207,6 @@ export default function EditarPage() {
 	const dropzoneRef = useRef<HTMLElement>(null);
 	const uploadStatusRef = useRef<HTMLDivElement>(null);
 
-	const nextReqId = useCallback((p: string) => {
-		return `${p}-${Date.now()}-${++reqCounterRef.current}`;
-	}, []);
-
-	const postToExe = useCallback(
-		(msg: Record<string, unknown>, transferables?: Transferable[]) => {
-			exeIframeRef.current?.contentWindow?.postMessage(
-				msg,
-				"*",
-				transferables ?? [],
-			);
-		},
-		[],
-	);
-
 	const closeExeEditor = useCallback((force = false) => {
 		if (
 			exeHasChangesRef.current &&
@@ -223,6 +214,8 @@ export default function EditarPage() {
 			!confirm("Hay cambios sin guardar. ¿Cerrar?")
 		)
 			return;
+		saveRequest.current = null;
+		exeResourceIdRef.current = null;
 		setExeModalVisible(false);
 		document.body.style.overflow = "";
 		// Reset iframe src to stop the editor
@@ -261,24 +254,14 @@ export default function EditarPage() {
 			setExeStatus("Guardando...");
 			setExeSavingOverlayVisible(true);
 			try {
-				const blob = new Blob([payload.bytes], {
-					type: payload.mimeType || "application/zip",
-				});
-				const fd = new FormData();
-				fd.append("file", blob, payload.filename || "project.elpx");
-				const res = await fetch(
-					url(`api/admin/elpx/save/${exeResourceIdRef.current}`),
+				const file = new File(
+					[payload.bytes],
+					payload.filename || "project.elpx",
 					{
-						method: "POST",
-						credentials: "include",
-						body: fd,
+						type: payload.mimeType || "application/zip",
 					},
 				);
-				if (!res.ok) throw new Error("Error al guardar");
-				postToExe({
-					type: "WP_SAVE_CONFIRMED",
-					requestId: nextReqId("confirmed"),
-				});
+				await postElpx(`save/${exeResourceIdRef.current}`, file);
 				exeHasChangesRef.current = false;
 				setExeStatus("Guardado");
 				setExeSavingOverlayVisible(false);
@@ -287,6 +270,8 @@ export default function EditarPage() {
 					window.location.reload();
 				}, 800);
 			} catch (err) {
+				// SAVE_FILE solo confirma que el editor exportó. Queda persistir el ZIP.
+				exeHasChangesRef.current = true;
 				setExeStatus(`Error: ${(err as Error).message}`);
 				setExeSaveBtnDisabled(false);
 				setExeSavingOverlayVisible(false);
@@ -294,48 +279,54 @@ export default function EditarPage() {
 				exeSavingRef.current = false;
 			}
 		},
-		[postToExe, nextReqId, closeExeEditor],
+		[closeExeEditor],
 	);
 
 	const handleExeMessage = useCallback(
 		(event: MessageEvent) => {
 			if (
 				!event.data?.type ||
+				!exeResourceIdRef.current ||
+				event.origin !== window.location.origin ||
 				event.source !== exeIframeRef.current?.contentWindow
 			)
 				return;
+			const importError = projectImportError(event.data);
+			if (importError) {
+				exeReadyRef.current = false;
+				setExeStatus(importError);
+				setExeSaveBtnDisabled(true);
+				return;
+			}
 			switch (event.data.type) {
-				case "EXELEARNING_READY":
-					exeReadyRef.current = true;
-					setExeStatus("Editor listo");
-					postToExe({
-						type: "CONFIGURE",
-						requestId: nextReqId("cfg"),
-						data: {
-							hideUI: { fileMenu: true, saveButton: true, userMenu: true },
-						},
-					});
-					break;
 				case "DOCUMENT_LOADED":
+					exeReadyRef.current = true;
 					setExeStatus("Documento cargado");
 					setExeSaveBtnDisabled(false);
 					break;
-				case "DOCUMENT_CHANGED":
+				case "EXELEARNING_EVENT":
+					if (!exeReadyRef.current || event.data.event !== "PROJECT_DIRTY")
+						return;
 					exeHasChangesRef.current = true;
 					setExeStatus("Cambios sin guardar");
-					setExeSaveBtnDisabled(false);
 					break;
-				case "WP_SAVE_FILE":
-					if (event.data.bytes)
-						handleExeSave(
-							event.data as {
-								bytes: ArrayBuffer;
-								filename: string;
-								mimeType: string;
-							},
-						);
+				case "SAVE_FILE":
+					if (
+						!saveRequest.current ||
+						event.data.requestId !== saveRequest.current ||
+						!(event.data.bytes instanceof ArrayBuffer)
+					)
+						return;
+					saveRequest.current = null;
+					void handleExeSave(event.data);
 					break;
-				case "WP_REQUEST_SAVE_ERROR":
+				case "REQUEST_SAVE_ERROR":
+					if (
+						!saveRequest.current ||
+						event.data.requestId !== saveRequest.current
+					)
+						return;
+					saveRequest.current = null;
 					setExeStatus(`Error: ${event.data.error}`);
 					setExeSaveBtnDisabled(false);
 					exeSavingRef.current = false;
@@ -343,7 +334,7 @@ export default function EditarPage() {
 					break;
 			}
 		},
-		[postToExe, nextReqId, handleExeSave],
+		[handleExeSave],
 	);
 
 	useEffect(() => {
@@ -747,16 +738,8 @@ export default function EditarPage() {
 		setApplyMetaDone(true);
 	}
 
-	function openExeEditor(
-		resId: string,
-		elpxHash: string | null,
-		elpxFileUrl: string | null,
-		elpxFilename: string | null,
-	) {
+	function openExeEditor(resId: string, elpxFileUrl: string) {
 		exeResourceIdRef.current = resId;
-		exeElpxHashRef.current = elpxHash;
-		exeElpxFileUrlRef.current = elpxFileUrl;
-		exeElpxFilenameRef.current = elpxFilename;
 		exeReadyRef.current = false;
 		exeSavingRef.current = false;
 		exeHasChangesRef.current = false;
@@ -765,8 +748,8 @@ export default function EditarPage() {
 		setExeModalVisible(true);
 		document.body.style.overflow = "hidden";
 
-		const editorPage = url("api/v1/exelearning-editor/index.html");
-		const elpxParam = elpxFileUrl ? encodeURIComponent(elpxFileUrl) : "";
+		const editorPage = "/api/v1/exelearning-editor/index.html";
+		const elpxParam = encodeURIComponent(elpxFileUrl);
 		if (exeIframeRef.current) {
 			exeIframeRef.current.src = `${editorPage}?elpxUrl=${elpxParam}&resourceId=${resId}`;
 		}
@@ -778,7 +761,11 @@ export default function EditarPage() {
 		setExeSaveBtnDisabled(true);
 		setExeStatus("Exportando...");
 		setExeSavingOverlayVisible(true);
-		postToExe({ type: "WP_REQUEST_SAVE", requestId: nextReqId("export") });
+		saveRequest.current = crypto.randomUUID();
+		exeIframeRef.current?.contentWindow?.postMessage(
+			{ type: "REQUEST_SAVE", requestId: saveRequest.current },
+			window.location.origin,
+		);
 	}
 
 	async function handleFileUpload(file: File) {
@@ -789,19 +776,7 @@ export default function EditarPage() {
 		statusEl.className = "edit-upload-status edit-upload-loading";
 		statusEl.style.display = "block";
 		try {
-			const formData = new FormData();
-			formData.append("file", file);
-			const res = await fetch(url(`api/admin/elpx/upload/${resource.id}`), {
-				method: "POST",
-				credentials: "include",
-				body: formData,
-			});
-			if (!res.ok) {
-				const err = await res.json().catch(() => ({}));
-				throw new Error(
-					(err as Record<string, string>).error || "Error al subir",
-				);
-			}
+			await postElpx(`upload/${resource.id}`, file);
 			statusEl.textContent = `Archivo "${file.name}" subido correctamente. Recargando...`;
 			statusEl.className = "edit-upload-status edit-upload-success";
 			setTimeout(() => window.location.reload(), 1000);
@@ -932,35 +907,37 @@ export default function EditarPage() {
 							<div className="edit-preview-section">
 								<div className="edit-preview-header">
 									<h3>Previsualización</h3>
-									<button
-										type="button"
-										className="edit-exe-btn"
-										onClick={async () => {
-											try {
-												const api = await getApiClient();
-												const elpxData = await api.getElpxProject(res.id);
-												if (elpxData) {
-													openExeEditor(
-														res.id,
-														elpxData.hash,
-														elpxData.elpxFileUrl,
-														elpxData.originalFilename,
-													);
+									{editorAvailable && (
+										<button
+											type="button"
+											className="edit-exe-btn"
+											onClick={async () => {
+												try {
+													const api = await getApiClient();
+													const current = await api.getElpxProject(res.id);
+													if (!current?.elpxFileUrl) {
+														setErrorMsg(
+															"No se encontró el archivo del proyecto.",
+														);
+														return;
+													}
+													openExeEditor(res.id, current.elpxFileUrl);
+												} catch {
+													setErrorMsg("No se pudo abrir el editor.");
 												}
-											} catch {
-												// ignore
-											}
-										}}
-									>
-										<span className="material-symbols-outlined">edit_note</span>
-										Editar en eXeLearning
-									</button>
+											}}
+										>
+											<span className="material-symbols-outlined">
+												edit_note
+											</span>
+											Editar en eXeLearning
+										</button>
+									)}
 								</div>
 								<div className="edit-preview-wrapper">
-									<iframe
+									<ElpxViewer
 										src={previewUrl}
 										className="edit-preview-iframe"
-										sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
 										loading="lazy"
 										title="Vista previa"
 									/>
@@ -1385,7 +1362,9 @@ export default function EditarPage() {
 							edit_note
 						</span>
 						<span className="exe-modal-title">Editor eXeLearning</span>
-						<span className="exe-modal-status">{exeStatus}</span>
+						<span className="exe-modal-status" role="status">
+							{exeStatus}
+						</span>
 					</div>
 					<div className="exe-modal-bar-right">
 						<button
@@ -1400,6 +1379,7 @@ export default function EditarPage() {
 						<button
 							type="button"
 							className="exe-close-btn"
+							aria-label="Cerrar editor"
 							onClick={() => closeExeEditor()}
 						>
 							<span className="material-symbols-outlined">close</span>

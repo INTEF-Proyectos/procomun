@@ -46,6 +46,52 @@ afterAll(async () => {
 	await rm(tempDir, { recursive: true, force: true });
 });
 
+describe("guardado del editor eXeLearning", () => {
+	// ZIP real de fflate.Zip con ZipDeflate y ZipPassThrough, sin depender de un editor instalado.
+	const archive = Buffer.from(
+		"UEsDBBQACAAIAAAAIVgAAAAAAAAAAAAAAAAKAAAAaW5kZXguaHRtbLMpsEuNSLXRL7ADAFBLBwgmu5L+DAAAAAoAAABQSwMEFAAIAAAAAAAhWAAAAAAAAAAAAAAAAAgAAABjbGlwLnR4dGF1ZGlvUEsHCJU2fRgFAAAABQAAAFBLAQIUABQAAAAIAAAAIVgmu5L+DAAAAAoAAAAKAAAAAAAAAAAAAAAAAAAAAABpbmRleC5odG1sUEsBAhQAFAAAAAAAAAAhWJU2fRgFAAAABQAAAAgAAAAAAAAAAAAAAAAARAAAAGNsaXAudHh0UEsFBgAAAAACAAIAbgAAAH8AAAAAAA==",
+		"base64",
+	);
+
+	test("extrae las entradas comprimidas y sin comprimir que llevan descriptor", async () => {
+		const zipPath = path.join(tempDir, "editor.elpx");
+		const dest = path.join(tempDir, "editor");
+		await writeFile(zipPath, archive);
+		await safeExtractElpx(zipPath, dest);
+		expect(await Bun.file(path.join(dest, "index.html")).text()).toBe(
+			"<p>eXe</p>",
+		);
+		expect(await Bun.file(path.join(dest, "clip.txt")).text()).toBe("audio");
+	});
+
+	const descriptor = archive.indexOf(Buffer.from([0x50, 0x4b, 0x07, 0x08]));
+	// Indicadores, CRC y tamaños locales. Firma, CRC y tamaños del descriptor.
+	test.each([
+		6,
+		14,
+		18,
+		22,
+		descriptor,
+		descriptor + 4,
+		descriptor + 8,
+		descriptor + 12,
+	])(
+		"rechaza una cabecera o un descriptor incoherentes en el byte %i",
+		async (offset) => {
+			expect(descriptor).toBeGreaterThan(0);
+			const bytes = Buffer.from(archive);
+			bytes.writeUInt8(bytes.readUInt8(offset) ^ 2, offset);
+			const zipPath = path.join(tempDir, "incomplete.elpx");
+			const dest = path.join(tempDir, "incomplete");
+			await writeFile(zipPath, bytes);
+			await expect(safeExtractElpx(zipPath, dest)).rejects.toThrow(
+				/inconsistente/i,
+			);
+			expect(await pathExists(dest)).toBe(false);
+		},
+	);
+});
+
 describe("safeExtractElpx streaming byte limit", () => {
 	test("stops a forged-size zip bomb before it can remain materialized", async () => {
 		const zipPath = path.join(tempDir, "forged-size.elpx");

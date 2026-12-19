@@ -123,6 +123,60 @@ describe("automatic ELPX versioning", () => {
 		expect(existsSync(previous.extractPath)).toBe(true);
 	});
 
+	for (const action of ["upload", "save"]) {
+		test(
+			action + " conserva la copia anterior si falla la extracción",
+			async () => {
+				const app = createApp();
+				const { id } = await seedResource();
+				const previous = await seedWorkingProject(id);
+				const form = new FormData();
+				form.append("file", new File(["incompleto"], "prueba.elpx"));
+				const res = await app.request("/api/admin/elpx/" + action + "/" + id, {
+					method: "POST",
+					body: form,
+				});
+				expect(res.status).toBe(400);
+				const db = getDb().db;
+				expect((await repo.getElpxProjectByResourceId(db, id))?.id).toBe(
+					previous.id,
+				);
+				expect(existsSync(previous.extractPath)).toBe(true);
+				expect(await repo.listMediaItemsForResource(db, id)).toHaveLength(0);
+				expect(
+					(await repo.listUploadSessionsForResource(db, id))[0]?.status,
+				).toBe("cancelled");
+				await rm(previous.extractPath, { recursive: true });
+			},
+		);
+	}
+
+	test("un fallo al registrar la versión no sustituye la descarga anterior", async () => {
+		const app = createApp();
+		const { id } = await seedResource();
+		const first = await uploadFixture(app, id);
+		expect(first.status).toBe(200);
+		const db = getDb().db;
+		const original = await repo.getElpxProjectByResourceId(db, id);
+		const spy = spyOn(repo, "publishResourceVersion").mockRejectedValueOnce(
+			new Error("No disponible"),
+		);
+		app.onError((_error, c) => c.text("Error", 500));
+		try {
+			const failed = await uploadFixture(app, id, "nuevo.elpx");
+			expect(failed.status).toBe(500);
+		} finally {
+			spy.mockRestore();
+		}
+		expect((await repo.getElpxProjectByResourceId(db, id))?.id).toBe(
+			original?.id,
+		);
+		expect(
+			(await repo.listMediaItemsForResource(db, id)).map((m) => m.filename),
+		).toEqual(["nueva-entrega.elpx"]);
+		expect(await repo.listResourceVersions(db, id)).toHaveLength(1);
+	});
+
 	test("an unversioned working copy is retired when the uploaded ELPX becomes v1", async () => {
 		const app = createApp();
 		const { id } = await seedResource();

@@ -1,3 +1,4 @@
+import { getFrontendUrl } from "../auth/urls.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -99,6 +100,51 @@ describe("elpx-content CSP (XSS almacenado vía SVG)", () => {
 	});
 });
 
+describe("reproductor compartido de eXeLearning", () => {
+	test("verifica los bytes publicados en el PR 55 del editor", async () => {
+		const dir = path.join(
+			import.meta.dir,
+			"../../static/elpx/exe_external_media",
+		);
+		const check = Bun.spawn([
+			process.execPath,
+			path.join(dir, "verify.mjs"),
+			dir,
+			"--build-hash",
+			"377612d79bf16eadbd626b6058e86512a2940bf955520c2316f08942ea8d80c0",
+		]);
+		expect(await check.exited).toBe(0);
+		for (const [url, part] of [
+			["embed-shim.js", "child"],
+			["media-host.js", "host"],
+		]) {
+			const res = await app.request(`/api/v1/elpx/${url}`);
+			expect(res.status).toBe(200);
+			expect(await res.text()).toBe(
+				await Bun.file(
+					path.join(dir, `exe-external-media-${part}.min.js`),
+				).text(),
+			);
+		}
+	});
+
+	test("prepara el almacenamiento de las actividades antes del primer script, sin tocar el original", async () => {
+		const file = path.join(tmpRoot, "elpx", HASH, "temprano.html");
+		const html =
+			'<!doctype html><HTML lang="es"><HEAD><script>window.localStorage.getItem("test")</script></HEAD></HTML>';
+		await writeFile(file, html);
+		const res = await app.request(`/api/v1/elpx/${HASH}/temprano.html`);
+		const body = await res.text();
+		expect(body).toStartWith(
+			'<!doctype html><HTML lang="es"><HEAD><script src="/api/v1/elpx/embed-shim.js"',
+		);
+		expect(await Bun.file(file).text()).toBe(html);
+		expect(res.headers.get("content-security-policy")).toContain(
+			`connect-src 'self' ${new URL("/api/v1/elpx/", getFrontendUrl()).href};`,
+		);
+	});
+});
+
 describe("remainingPathAfter", () => {
 	test("resuelve index.html cuando el segmento es el último", () => {
 		expect(remainingPathAfter(`/api/v1/elpx/${HASH}/`, HASH)).toBe(
@@ -153,6 +199,12 @@ describe("HTML de Descartes y eXe (issue #406)", () => {
 		expect(res.headers.get("content-security-policy")).not.toContain(
 			"allow-same-origin",
 		);
+	});
+
+	test("sigue leyendo rutas antiguas con interrogación escapada", async () => {
+		await writeFile(path.join(tmpRoot, "elpx", HASH, "what?.txt"), "anterior");
+		const res = await app.request("/api/v1/elpx/" + HASH + "/what%3F.txt");
+		expect(await res.text()).toBe("anterior");
 	});
 
 	test("un archivo que no está en el paquete responde 404 con CORS", async () => {

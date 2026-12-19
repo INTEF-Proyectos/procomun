@@ -98,15 +98,41 @@ function resourceFilterParams(opts?: {
  * servidor (o el código HTTP si no lo trae). Una respuesta no ok no es una
  * página de datos y no debe devolverse como si lo fuera (#719).
  */
-async function apiError(res: Response): Promise<Error> {
+async function apiError(
+	res: Response,
+	fallback = `HTTP ${res.status}`,
+): Promise<Error> {
 	const body = (await res.json().catch(() => null)) as {
 		error?: unknown;
 	} | null;
 	const message =
 		body && typeof body.error === "string" && body.error
 			? body.error
-			: `HTTP ${res.status}`;
+			: fallback;
 	return new Error(message);
+}
+
+// Tanto el proxy como la cuota del usuario pueden devolver un 413. Prima el mensaje de la API.
+export async function postElpx(
+	action: "analyze" | `upload/${string}` | `save/${string}`,
+	file: File,
+) {
+	const body = new FormData();
+	body.append("file", file);
+	const res = await fetch(`/api/admin/elpx/${action}`, {
+		method: "POST",
+		credentials: "include",
+		body,
+	});
+	if (!res.ok) {
+		throw await apiError(
+			res,
+			res.status === 413
+				? "El archivo supera el límite de guardado del servidor."
+				: "Error al guardar o analizar el archivo .elpx.",
+		);
+	}
+	return res;
 }
 
 /**

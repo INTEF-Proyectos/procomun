@@ -173,15 +173,18 @@ function sandboxTokens(csp: string): string[] | null {
 	return null;
 }
 
-const POPUP_TOKENS = ["allow-popups", "allow-popups-to-escape-sandbox"];
-
-// El contenido del autor corre en la miniatura con las mismas garantías que en
-// el visor, y además sin ventanas emergentes (adenda 2026-11-04 de ADR-0046).
 describe("paridad con routes/elpx-content.ts", () => {
-	test("la CSP de captura es la del visor sin ventanas emergentes", async () => {
+	test("la captura usa la política del visor sin descargas ni conexiones al portal", async () => {
 		const api = await import("../../api/src/routes/elpx-content.ts");
-		// Garantías comunes: mismas directivas de recursos, red y formularios.
-		expect(directives(CAPTURE_HTML_CSP)).toEqual(directives(api.ELPX_HTML_CSP));
+		const { getFrontendUrl } = await import("../../api/src/auth/urls.ts");
+		const expected = directives(CAPTURE_HTML_CSP);
+		expect(expected.get("connect-src")).toBe("'self'");
+		// El visor admite además la ruta local explícita de las plantillas en WebKit.
+		expected.set(
+			"connect-src",
+			"'self' " + new URL("/api/v1/elpx/", getFrontendUrl()).href,
+		);
+		expect(directives(api.ELPX_HTML_CSP)).toEqual(expected);
 		// Origen opaco en las dos.
 		const viewer = sandboxTokens(api.ELPX_HTML_CSP);
 		const capture = sandboxTokens(CAPTURE_HTML_CSP);
@@ -189,12 +192,12 @@ describe("paridad con routes/elpx-content.ts", () => {
 		expect(capture).not.toBeNull();
 		expect(viewer).not.toContain("allow-same-origin");
 		expect(capture).not.toContain("allow-same-origin");
-		// La captura solo quita permisos, nunca añade.
-		for (const token of capture ?? []) expect(viewer).toContain(token);
-		for (const token of POPUP_TOKENS) expect(capture).not.toContain(token);
-		expect(capture?.sort()).toEqual(
-			(viewer ?? []).filter((token) => !POPUP_TOKENS.includes(token)).sort(),
-		);
+		expect(viewer?.sort()).toEqual([
+			"allow-downloads",
+			"allow-forms",
+			"allow-scripts",
+		]);
+		expect(capture?.sort()).toEqual(["allow-forms", "allow-scripts"]);
 	});
 
 	test("misma CSP para los activos", async () => {

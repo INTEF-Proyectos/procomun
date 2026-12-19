@@ -6,7 +6,22 @@ import * as repo from "@procomun/db/repository";
 import { platformSettings } from "@procomun/db/schema";
 import { inArray } from "drizzle-orm";
 import { getDb } from "./db.ts";
-import { app } from "./index.ts";
+import { app, resolveMaxRequestBodySize } from "./index.ts";
+
+test("el límite HTTP de Bun solo cambia si se configura un tamaño válido en bytes", () => {
+	for (const value of [
+		undefined,
+		"",
+		"0",
+		"-1",
+		"1.5",
+		"256M",
+		"9007199254740992",
+	]) {
+		expect(resolveMaxRequestBodySize(value)).toBeUndefined();
+	}
+	expect(resolveMaxRequestBodySize("268435456")).toBe(256 * 1024 * 1024);
+});
 
 // El aviso de portada vive en platform_settings y la suite comparte base de
 // datos: se borra al terminar para no romper el recuento de semillas de
