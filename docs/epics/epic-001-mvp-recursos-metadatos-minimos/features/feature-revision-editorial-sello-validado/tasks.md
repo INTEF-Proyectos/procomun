@@ -152,3 +152,16 @@ Decisiones de @juanda del 2026-12-14 (adenda de ADR-0049). Se implementa la revi
 - [x] `EditorialActions` deduce de `TRANSITION_RULES` qué acciones piden motivo o lista; `editorialTransitionOptions` construye y valida la petición.
 - [x] Se retira `ResourceEditorIsland`, que ninguna ruta montaba y repetía las acciones editoriales sin motivo ni lista.
 - [x] Pruebas: `editorial-review.unit.test.ts`, `resources-bulk.unit.test.ts` y `EditorialActions.unit.test.tsx`.
+
+## Actualización 2026-12-19 — decisiones de retirada, restauración y edición (#496)
+
+Respuestas de @jacoboAlcantara del 2026-12-19 (adenda de ADR-0049).
+
+- [x] Motivo opcional para el creador y obligatorio para curator y admin al retirar desde `review` y desde `changes_requested` (`creatorReason` en `TRANSITION_RULES`)
+- [x] Motivo obligatorio para todos al restaurar un archivado
+- [x] Resolución obligatoria al archivar desde una denuncia (`validateArchiveResolution`), guardada como motivo del evento
+- [x] El creador no edita un recurso en revisión (`resourceEditLockError`) en ninguna ruta de modificación; la página de edición deshabilita los campos y explica cómo retirarlo
+- [x] La interfaz pide el motivo y la resolución en los mismos casos que el servidor
+- [x] Pruebas: `apps/api/src/routes/admin/editorial-decisions.unit.test.ts`, `packages/db/src/editorial.unit.test.ts`, `apps/frontend/src/pages/EditorialActions.unit.test.tsx` y `apps/frontend/src/islands/admin/AdminReportsSection.unit.test.tsx`, y el e2e `e2e/tests/author/review-edit-lock.e2e.ts`
+- [ ] Confirmar los actores de `changes_requested → draft`: cualquier curator o solo el que pidió las correcciones, y si el creador que pasó a `editor` conserva la salida
+- [ ] Confirmar si un rechazado queda de solo lectura para su creador y si necesita alguna depuración

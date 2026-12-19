@@ -119,6 +119,30 @@
 	color: var(--color-on-secondary-fixed);
 }
 
+/* #496: notice for the creator while the resource is in review. */
+.edit-msg-info {
+	background: var(--color-tertiary-fixed);
+	color: var(--color-on-tertiary-fixed);
+}
+
+/* #496: the columns are fieldsets so they can be disabled as a whole. */
+fieldset.edit-main,
+fieldset.edit-sidebar-card {
+	border: 0;
+	margin: 0;
+	min-width: 0;
+}
+
+fieldset.edit-main {
+	padding: 0;
+}
+
+/* The file input is disabled with the fieldset; the drop zone is not. */
+fieldset.edit-main:disabled .edit-dropzone {
+	opacity: 0.6;
+	pointer-events: none;
+}
+
 /* Grid: main + sidebar */
 .edit-grid {
 	display: grid;

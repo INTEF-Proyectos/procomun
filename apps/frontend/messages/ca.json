@@ -485,6 +485,7 @@
 	"admin_reports_action_collection_deactivated": "Arxiva la col·lecció",
 	"admin_reports_action_collection_deleted": "Elimina la col·lecció",
 	"admin_reports_resolution_label": "Notes de resolució (opcional)",
+	"admin_reports_resolution_required_label": "Notes de resolució",
 	"admin_reports_resolution_placeholder": "Descriu la resolució...",
 	"admin_reports_confirm": "Confirma la resolució",
 	"admin_reports_processing": "S'està processant...",

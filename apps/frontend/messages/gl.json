@@ -485,6 +485,7 @@
 	"admin_reports_action_collection_deactivated": "Arquivar a colección",
 	"admin_reports_action_collection_deleted": "Eliminar a colección",
 	"admin_reports_resolution_label": "Notas de resolución (opcional)",
+	"admin_reports_resolution_required_label": "Notas de resolución",
 	"admin_reports_resolution_placeholder": "Describe a resolución...",
 	"admin_reports_confirm": "Confirmar resolución",
 	"admin_reports_processing": "Procesando...",

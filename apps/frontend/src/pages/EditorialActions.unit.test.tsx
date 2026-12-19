@@ -247,12 +247,37 @@ describe("editorialTransitionOptions — datos de la petición (#767)", () => {
 		).toEqual({ options: { checklist: checked } });
 	});
 
-	test("retirar de revisión no pide motivo en el editor", () => {
+	test("retirar de revisión no pide motivo al creador", () => {
+		const own = editorialActionsFor("review", "author", true).find(
+			(action) => action.to === "draft",
+		);
+		if (!own) throw new Error("el creador no puede retirar");
 		expect(
-			editorialTransitionOptions(actionFor("review", "draft", "author"), {
-				reason: "",
-				checklist: unchecked,
-			}),
+			editorialTransitionOptions(own, { reason: "", checklist: unchecked }),
 		).toEqual({ options: {} });
+	});
+
+	// #496, 2026-12-19: the editorial team gives a reason when it withdraws or
+	// restores; the creator withdrawing their own submission does not.
+	test("retirar exige motivo a curator y admin; restaurar, a todos", () => {
+		for (const role of ["curator", "admin"]) {
+			for (const status of ["review", "changes_requested", "archived"]) {
+				const action = editorialActionsFor(status, role, false).find(
+					(candidate) => candidate.to === "draft",
+				);
+				expect(action?.reason).toBe(true);
+				expect(
+					editorialTransitionOptions(action as EditorialAction, {
+						reason: "   ",
+						checklist: unchecked,
+					}),
+				).toEqual({ error: "El motivo es obligatorio" });
+			}
+		}
+		expect(
+			editorialActionsFor("archived", "admin", true).find(
+				(action) => action.to === "draft",
+			)?.reason,
+		).toBe(true);
 	});
 });

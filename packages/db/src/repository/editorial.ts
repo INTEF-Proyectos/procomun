@@ -122,6 +122,7 @@ export async function applyEditorialTransition(
 		const reasonRequirement = transitionReasonRequirement(
 			current.editorialStatus,
 			input.toStatus,
+			current.createdBy === input.actor.id,
 		);
 		if (reasonRequirement !== "none") {
 			const reason =

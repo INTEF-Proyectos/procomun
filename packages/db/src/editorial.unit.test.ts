@@ -6,12 +6,17 @@ import {
 	MAX_REVIEW_REASON_LENGTH,
 	transitionReasonRequirement,
 	transitionRequiresReviewChecklist,
+	validateArchiveResolution,
 	validateOptionalReviewReason,
 	validateReviewChecklist,
 	validateReviewComment,
 	validateReviewReason,
 } from "./editorial.ts";
-import { validateEditorialTransition } from "./validation.ts";
+import {
+	RESOURCE_IN_REVIEW_EDIT_MESSAGE,
+	resourceEditLockError,
+	validateEditorialTransition,
+} from "./validation.ts";
 
 // Flujo de revisión editorial (#496, ADR-0049 y su adenda 2026-12-14):
 // exclusivo del rol `author` para enviar y reenviar, con correcciones
@@ -134,7 +139,33 @@ describe("requisitos de cada transición", () => {
 			"required",
 		);
 		expect(transitionReasonRequirement("draft", "review")).toBe("none");
-		expect(transitionReasonRequirement("review", "draft")).toBe("optional");
+	});
+
+	// #496, 2026-12-19: withdrawing is optional only for the creator; restoring
+	// an archived resource needs a reason from everyone.
+	test("retirar: opcional para el creador y obligatorio para el resto", () => {
+		for (const from of ["review", "changes_requested"]) {
+			expect(transitionReasonRequirement(from, "draft", true)).toBe("optional");
+			expect(transitionReasonRequirement(from, "draft", false)).toBe(
+				"required",
+			);
+			expect(transitionReasonRequirement(from, "draft")).toBe("required");
+		}
+	});
+
+	test("restaurar un archivado exige motivo a todos, también al creador", () => {
+		expect(transitionReasonRequirement("archived", "draft", false)).toBe(
+			"required",
+		);
+		expect(transitionReasonRequirement("archived", "draft", true)).toBe(
+			"required",
+		);
+	});
+
+	test("el creador no relaja las decisiones que exigen motivo", () => {
+		expect(transitionReasonRequirement("published", "archived", true)).toBe(
+			"required",
+		);
 	});
 
 	test("lista de comprobación obligatoria al aprobar y publicar", () => {
@@ -307,5 +338,78 @@ describe("canAccessReviewThread", () => {
 			),
 		).toBe(false);
 		expect(canAccessReviewThread(null, base)).toBe(false);
+	});
+});
+
+describe("allowedEditorialActions: motivo según quién actúa (#496, 2026-12-19)", () => {
+	const resource = { createdBy: "u1", editorialStatus: "review" };
+	const reasonFor = (user: { id: string; role: string }) =>
+		allowedEditorialActions(user, resource).find(
+			(action) => action.to === "draft",
+		)?.reason;
+
+	test("el creador retira con motivo opcional, aunque sea admin", () => {
+		expect(reasonFor({ id: "u1", role: "author" })).toBe("optional");
+		expect(reasonFor({ id: "u1", role: "admin" })).toBe("optional");
+	});
+
+	test("curator y admin ajenos necesitan motivo", () => {
+		expect(reasonFor({ id: "u2", role: "curator" })).toBe("required");
+		expect(reasonFor({ id: "u2", role: "admin" })).toBe("required");
+	});
+});
+
+describe("validateArchiveResolution (#496, 2026-12-19)", () => {
+	test("exige texto no vacío tras recortar", () => {
+		for (const value of [undefined, null, "", "   \n", 42]) {
+			const result = validateArchiveResolution(value);
+			expect(result.valid).toBe(false);
+			expect(result.errors[0]?.field).toBe("resolution");
+		}
+	});
+
+	test("acepta hasta el límite del motivo y rechaza uno más", () => {
+		expect(
+			validateArchiveResolution("x".repeat(MAX_REVIEW_REASON_LENGTH)).valid,
+		).toBe(true);
+		expect(
+			validateArchiveResolution("x".repeat(MAX_REVIEW_REASON_LENGTH + 1)).valid,
+		).toBe(false);
+	});
+});
+
+describe("resourceEditLockError (#496, 2026-12-19)", () => {
+	const inReview = { createdBy: "u1", editorialStatus: "review" };
+
+	test("bloquea al creador author o editor mientras está en revisión", () => {
+		for (const role of ["author", "editor"]) {
+			expect(resourceEditLockError({ id: "u1", role }, inReview)).toBe(
+				RESOURCE_IN_REVIEW_EDIT_MESSAGE,
+			);
+		}
+	});
+
+	test("no bloquea al equipo editorial, aunque sea el creador", () => {
+		for (const role of ["curator", "admin"]) {
+			expect(resourceEditLockError({ id: "u1", role }, inReview)).toBeNull();
+			expect(resourceEditLockError({ id: "u2", role }, inReview)).toBeNull();
+		}
+	});
+
+	test("fuera de revisión no bloquea, tampoco en rechazado (sin decidir)", () => {
+		for (const editorialStatus of [
+			"draft",
+			"changes_requested",
+			"rejected",
+			"published",
+			"archived",
+		]) {
+			expect(
+				resourceEditLockError(
+					{ id: "u1", role: "author" },
+					{ createdBy: "u1", editorialStatus },
+				),
+			).toBeNull();
+		}
 	});
 });
