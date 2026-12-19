@@ -662,6 +662,40 @@ describe("repository — gestión de usuarios (alta y baja)", () => {
 		expect(row?.isActive).toBeFalse();
 	});
 
+	test("updateUser no modifica una cuenta dada de baja (#719)", async () => {
+		await ensureUser(db, {
+			id: "u-upd-baja",
+			email: "upd-baja@example.com",
+			name: "Antes",
+			role: "author",
+		});
+		await softDeleteUser(db, "u-upd-baja");
+
+		// Una pestaña abierta antes de la baja puede guardar después: ni el
+		// nombre, ni el rol, ni el «Sobre mí», ni el desbloqueo deben aplicarse.
+		await updateUser(db, "u-upd-baja", {
+			name: "Después",
+			role: "admin",
+			bio: "Escrito tras la baja",
+			isActive: true,
+		});
+
+		const [row] = await db
+			.select()
+			.from(schema.user)
+			.where(eq(schema.user.id, "u-upd-baja"));
+		expect(row?.name).toBe("Antes");
+		expect(row?.role).toBe("author");
+		expect(row?.isActive).toBeFalse();
+		expect(row?.banned).toBeTrue();
+
+		const profile = await db
+			.select()
+			.from(schema.userProfile)
+			.where(eq(schema.userProfile.userId, "u-upd-baja"));
+		expect(profile[0]?.about ?? null).toBeNull();
+	});
+
 	test("createUserWithCredentials crea el usuario y su cuenta de credenciales", async () => {
 		const created = await createUserWithCredentials(db, {
 			email: "nuevo@example.com",

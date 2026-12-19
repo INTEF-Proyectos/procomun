@@ -6317,6 +6317,19 @@ tasks:
       histórico sin inventar fechas. Registro de bajas de ADR-0051 sin nombre ni
       correo, con retención y purga delegada al mantenimiento de #664.
       Migración 0043. Pendiente de revisión del PR.
+  T-2026-12-14-09154668:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + seguridad-privacidad-legal + qa-validacion"
+    task: "Filtros y ficha de detalle de usuarios en el panel (#719)"
+    status: In Progress
+    related: ["#719", "#655", "#717", "ADR-0037"]
+    notes: >
+      Filtro del listado por cuenta activa o bloqueada y ficha de detalle para
+      administración con último acceso autenticado, recursos asociados y
+      actividad paginada. Reutiliza el seguimiento de #717 (user.last_login_at,
+      activity_events y resources.created_by): no hay campos nuevos ni
+      migración, aunque la 0048 estaba reservada. Sin DNI ni apellidos
+      separados (ADR-0037). Pendiente de revisión del PR.
   T-2026-12-14-09355982:
     date: 2026-12-14
     agent: "backend-api-servicios + frontend-ux-accesibilidad + seguridad-privacidad-legal + qa-validacion"
@@ -6621,6 +6634,13 @@ tasks:
     notes: >
       Se integra main tras la fusión de #764 y se conservan todas las
       entradas históricas de ambas ramas en status.yaml.
+  T-2026-12-19-07130700:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en la PR #735 de administración"
+    status: Done
+    related: ["#735"]
+    notes: "Se conservan 0045 y 0049 y sus pruebas. Tipos y pruebas dirigidas correctos."
   T-2026-12-19-07073885:
     date: 2026-12-19
     agent: "qa-validacion"
@@ -6637,6 +6657,17 @@ tasks:
     status: Done
     related: ["#736"]
     notes: "Git integra main automáticamente. Tipos y 42 pruebas dirigidas correctos."
+  T-2026-12-19-07334361:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Corregir los dos fallos de migraciones de la PR #735 e integrar main"
+    status: Done
+    related: ["#735", "#719"]
+    notes: >
+      Reproducidos los fallos de #622 y #623. Se completa el esquema previo
+      con activity_events y se comprueba el índice tras migrar desde 0032.
+      Pasan los tres casos específicos y check-types. Se conservan los estilos
+      de usuarios y recursos al integrar #736.
   T-2026-12-19-07395490:
     date: 2026-12-19
     agent: "qa-validacion"
@@ -6646,3 +6677,23 @@ tasks:
     notes: >
       Integración automática de b08177a7. Se conserva la secuencia de
       migraciones. Tipos correctos y 90 pruebas dirigidas superadas.
+  T-2026-12-19-07595532:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en la ficha de usuarios tras la fusión de #737"
+    status: Done
+    related: ["#735", "#737"]
+    notes: >
+      La migración 0049 conserva su fecha y queda con índice 37 tras la 0048.
+      Pasan las ocho pruebas seleccionadas de migraciones, API y repositorio
+      y la comprobación de tipos.
+  T-2026-12-19-08083301:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Evitar contraste insuficiente al habilitar Guardar cambios en administración"
+    status: Done
+    related: ["#735"]
+    notes: >
+      La transición solo anima transform. La regresión de opacidad falla antes
+      y pasa tres veces en Chromium tras el cambio. Tipos y diez pruebas de la
+      ficha correctos. La auditoría completa del panel se ejecuta en CI.

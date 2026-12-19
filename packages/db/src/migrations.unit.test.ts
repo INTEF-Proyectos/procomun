@@ -1385,6 +1385,8 @@ test("el migrador aplica la 0033 sobre una base que ya tiene la 0032 (#622)", as
 			CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
 			-- La 0037, posterior, añade columnas a resources (#420).
 			CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
+			-- La 0001 ya creó la tabla que indexa la 0049 (#719).
+			CREATE TABLE activity_events (id TEXT PRIMARY KEY, user_id TEXT, created_at TIMESTAMP);
 			CREATE TABLE resource_view_counts (
 				resource_id TEXT PRIMARY KEY,
 				view_count INTEGER NOT NULL DEFAULT 0,
@@ -1407,6 +1409,13 @@ test("el migrador aplica la 0033 sobre una base que ya tiene la 0032 (#622)", as
 		);
 
 		await migrate(drizzle(db), { migrationsFolder: migrationsDir });
+		expect(
+			(
+				await db.query(
+					"SELECT to_regclass('idx_activity_events_user_created') AS idx",
+				)
+			).rows,
+		).toEqual([{ idx: "idx_activity_events_user_created" }]);
 
 		expect(
 			(await db.query("SELECT score FROM collection_ratings")).rows,
@@ -1469,6 +1478,8 @@ test("Drizzle aplica los metadatos a una base con el contador de visitas (#623)"
 			CREATE TABLE collections (id TEXT PRIMARY KEY);
 			CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
 			CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
+			-- La 0001 ya creó la tabla que indexa la 0049 (#719).
+			CREATE TABLE activity_events (id TEXT PRIMARY KEY, user_id TEXT, created_at TIMESTAMP);
 			CREATE TABLE resource_view_counts (
 				resource_id TEXT PRIMARY KEY,
 				view_count INTEGER NOT NULL DEFAULT 0,
@@ -2388,6 +2399,48 @@ describe("migración del idioma de la cuenta (#570)", () => {
 				db.exec(`UPDATE "user" SET language = 'fr' WHERE id = 'importada'`),
 			).rejects.toThrow();
 			await db.exec(`UPDATE "user" SET language = 'eu' WHERE id = 'importada'`);
+		} finally {
+			await db.close();
+		}
+	});
+});
+
+// #719: la ficha de usuario pagina su actividad por cuenta y fecha. El índice
+// existía solo en setup.ts (PGlite), así que en PostgreSQL real la consulta no
+// lo usaba.
+describe("migración del índice de actividad por usuario (#719)", () => {
+	const INDEX = "idx_activity_events_user_created";
+
+	test("registra la migración 0049 y crea el índice de forma idempotente", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ tag: string }> };
+		expect(journal.entries.map((entry) => entry.tag)).toContain(
+			"0049_activity_events_user_index",
+		);
+
+		const migration = (
+			await readFile(
+				path.join(migrationsDir, "0049_activity_events_user_index.sql"),
+				"utf8",
+			)
+		).replaceAll("--> statement-breakpoint", "");
+		const db = new PGlite();
+		try {
+			await db.exec(
+				`CREATE TABLE "activity_events" (
+					id TEXT PRIMARY KEY,
+					user_id TEXT NOT NULL,
+					created_at TIMESTAMP NOT NULL DEFAULT NOW()
+				)`,
+			);
+			await db.exec(migration);
+			await db.exec(migration);
+			const { rows } = await db.query<{ indexname: string }>(
+				"SELECT indexname FROM pg_indexes WHERE indexname = $1",
+				[INDEX],
+			);
+			expect(rows).toHaveLength(1);
 		} finally {
 			await db.close();
 		}

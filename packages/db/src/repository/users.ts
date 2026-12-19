@@ -69,6 +69,7 @@ const USER_COLUMNS = {
 	>`CASE WHEN ${userProfile.aboutEditedAt} IS NOT NULL THEN ${userProfile.about} END`,
 	role: user.role,
 	isActive: user.isActive,
+	lastLoginAt: user.lastLoginAt,
 	createdAt: user.createdAt,
 	updatedAt: user.updatedAt,
 } as const;
@@ -186,12 +187,21 @@ export async function updateUser(
 	actorId?: string,
 ) {
 	const { isActive, bio, ...rest } = data;
+	// Una cuenta dada de baja no se modifica (#719): la baja puede confirmarse
+	// entre la comprobación de la ruta y esta escritura. El `where` de la
+	// actualización repite la condición para la ventana que quede abierta.
+	const [current] = await db
+		.select({ deletedAt: user.deletedAt })
+		.from(user)
+		.where(eq(user.id, id))
+		.limit(1);
+	if (!current || current.deletedAt) return;
 	if (bio !== undefined) await saveUserAbout(db, id, bio);
 	if (Object.keys(rest).length > 0) {
 		await db
 			.update(user)
 			.set({ ...rest, updatedAt: new Date() })
-			.where(eq(user.id, id));
+			.where(and(eq(user.id, id), isNull(user.deletedAt)));
 	}
 	if (isActive !== undefined)
 		await setUserBlocked(db, id, !isActive, undefined, actorId);

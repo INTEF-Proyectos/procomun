@@ -46,9 +46,11 @@ import type {
 	UpdateResourceInput,
 	UploadConfig,
 	UploadSessionRecord,
+	UserActivityRecord,
 	UserLastAccessReportRow,
 	UserRecord,
 	UserRegistrationReportRow,
+	UserResourceRecord,
 } from "./api-client.ts";
 import { url } from "./paths.ts";
 
@@ -89,6 +91,22 @@ function resourceFilterParams(opts?: {
 		params.set("professionalFamilies", opts.professionalFamilies.join(","));
 	}
 	return params;
+}
+
+/**
+ * Convierte una respuesta de error de la API en un Error con el mensaje del
+ * servidor (o el código HTTP si no lo trae). Una respuesta no ok no es una
+ * página de datos y no debe devolverse como si lo fuera (#719).
+ */
+async function apiError(res: Response): Promise<Error> {
+	const body = (await res.json().catch(() => null)) as {
+		error?: unknown;
+	} | null;
+	const message =
+		body && typeof body.error === "string" && body.error
+			? body.error
+			: `HTTP ${res.status}`;
+	return new Error(message);
 }
 
 /**
@@ -843,12 +861,14 @@ export class HttpApiClient implements ApiClient {
 	async listUsers(opts?: {
 		q?: string;
 		role?: string;
+		status?: "active" | "blocked";
 		limit?: number;
 		offset?: number;
 	}): Promise<PaginatedResult<UserRecord>> {
 		const params = new URLSearchParams();
 		if (opts?.q) params.set("q", opts.q);
 		if (opts?.role) params.set("role", opts.role);
+		if (opts?.status) params.set("status", opts.status);
 		if (opts?.limit) params.set("limit", String(opts.limit));
 		if (opts?.offset) params.set("offset", String(opts.offset));
 		const qs = params.toString();
@@ -863,6 +883,38 @@ export class HttpApiClient implements ApiClient {
 			credentials: "include",
 		});
 		if (!res.ok) return null;
+		return res.json();
+	}
+
+	async listUserActivity(
+		id: string,
+		opts?: { limit?: number; offset?: number },
+	): Promise<PaginatedResult<UserActivityRecord>> {
+		const params = new URLSearchParams();
+		if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
+		if (opts?.offset !== undefined) params.set("offset", String(opts.offset));
+		const qs = params.toString();
+		const res = await fetch(
+			`/api/admin/users/${encodeURIComponent(id)}/activity${qs ? `?${qs}` : ""}`,
+			{ credentials: "include" },
+		);
+		if (!res.ok) throw await apiError(res);
+		return res.json();
+	}
+
+	async listUserResources(
+		id: string,
+		opts?: { limit?: number; offset?: number },
+	): Promise<PaginatedResult<UserResourceRecord>> {
+		const params = new URLSearchParams();
+		if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
+		if (opts?.offset !== undefined) params.set("offset", String(opts.offset));
+		const qs = params.toString();
+		const res = await fetch(
+			`/api/admin/users/${encodeURIComponent(id)}/resources${qs ? `?${qs}` : ""}`,
+			{ credentials: "include" },
+		);
+		if (!res.ok) throw await apiError(res);
 		return res.json();
 	}
 

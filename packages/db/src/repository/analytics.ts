@@ -304,6 +304,50 @@ export async function listMostActiveUsersReport(
 	);
 }
 
+export type UserActivityRow = {
+	id: string;
+	type: string;
+	description: string;
+	resourceId: string | null;
+	resourceTitle: string | null;
+	resourceSlug: string | null;
+	createdAt: Date;
+};
+
+/**
+ * Actividad disponible de una cuenta para su ficha de administración (#719):
+ * los eventos que ya registra `activity_events`, del más reciente al más
+ * antiguo y paginados en la base de datos.
+ */
+export async function listUserActivity(
+	db: DrizzleDB,
+	userId: string,
+	opts: { limit?: number; offset?: number } = {},
+) {
+	const { limit, offset } = normalizePagination(opts.limit, opts.offset);
+	const where = eq(activityEvents.userId, userId);
+	const rows = await db
+		.select({
+			id: activityEvents.id,
+			type: activityEvents.type,
+			description: activityEvents.description,
+			resourceId: activityEvents.resourceId,
+			resourceTitle: activityEvents.resourceTitle,
+			resourceSlug: activityEvents.resourceSlug,
+			createdAt: activityEvents.createdAt,
+		})
+		.from(activityEvents)
+		.where(where)
+		.orderBy(desc(activityEvents.createdAt), desc(activityEvents.id))
+		.limit(limit)
+		.offset(offset);
+	const totalRows = await db
+		.select({ count: sql<string>`count(*)` })
+		.from(activityEvents)
+		.where(where);
+	return paginated(rows, totalRows, limit, offset);
+}
+
 export type AccountRemovalRow = {
 	id: string;
 	userId: string;

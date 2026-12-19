@@ -19,6 +19,7 @@ import {
 	listAccountRemovalsReport,
 	listMostActiveUsersReport,
 	listResourceReport,
+	listUserActivity,
 	listUserLastAccessReport,
 	listUserRegistrationsReport,
 	markAccountRemovalPurged,
@@ -356,5 +357,47 @@ describe("analytics repository (#717)", () => {
 			.from(schema.user)
 			.where(eq(schema.user.id, id));
 		expect(row?.lastLoginAt).toEqual(at);
+	});
+
+	test("la actividad de una cuenta se pagina de la más reciente a la más antigua", async () => {
+		const ana = await user("actividad", new Date("2026-01-01T00:00:00Z"));
+		const luis = await user("otra", new Date("2026-01-01T00:00:00Z"));
+		const events = [
+			{
+				userId: ana,
+				type: "resource_created",
+				at: new Date("2026-02-01T10:00:00Z"),
+			},
+			{
+				userId: ana,
+				type: "resource_updated",
+				at: new Date("2026-02-02T10:00:00Z"),
+			},
+			{
+				userId: luis,
+				type: "auth_login",
+				at: new Date("2026-02-02T11:00:00Z"),
+			},
+			{ userId: ana, type: "auth_login", at: new Date("2026-02-03T10:00:00Z") },
+		];
+		for (const event of events) {
+			await db.insert(schema.activityEvents).values({
+				id: crypto.randomUUID(),
+				userId: event.userId,
+				type: event.type,
+				description: event.type,
+				createdAt: event.at,
+			});
+		}
+
+		const first = await listUserActivity(db, ana, { limit: 2, offset: 0 });
+		expect(first.total).toBe(3);
+		expect(first.data.map((row) => row.type)).toEqual([
+			"auth_login",
+			"resource_updated",
+		]);
+
+		const second = await listUserActivity(db, ana, { limit: 2, offset: 2 });
+		expect(second.data.map((row) => row.type)).toEqual(["resource_created"]);
 	});
 });

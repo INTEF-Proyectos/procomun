@@ -1,8 +1,10 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import {
+	FOCUSABLE_SELECTOR,
+	focusFirst,
+	handleDialogKeyDown,
+} from "./dialog-focus.ts";
 import "./ModalFrame.css";
-
-const FOCUSABLE =
-	"button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
 
 interface ModalFrameProps {
 	open: boolean;
@@ -38,7 +40,10 @@ export function ModalFrame({
 		const dialog = dialogRef.current;
 		if (dialog && !dialog.open) dialog.showModal();
 		if (!contentRef.current?.contains(document.activeElement)) {
-			contentRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+			focusFirst(
+				contentRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR) ??
+					[],
+			);
 		}
 		return () => {
 			dialog?.close();
@@ -53,29 +58,19 @@ export function ModalFrame({
 		document.body.style.overflow = "hidden";
 
 		function handleKeyDown(event: KeyboardEvent) {
-			// El fondo es inerte, pero tras el último control el navegador lleva
-			// el foco a su propia interfaz: se da la vuelta dentro del diálogo.
-			if (event.key === "Tab" && contentRef.current) {
-				const focusable =
-					contentRef.current.querySelectorAll<HTMLElement>(FOCUSABLE);
-				const first = focusable[0];
-				const last = focusable[focusable.length - 1];
-				if (!first || !last) return;
-				if (event.shiftKey && document.activeElement === first) {
-					event.preventDefault();
-					last.focus();
-				} else if (!event.shiftKey && document.activeElement === last) {
-					event.preventDefault();
-					first.focus();
-				}
-				return;
-			}
-			if (event.key === "Escape") {
-				// Sin el cierre nativo: lo decide quien abre el diálogo (p. ej.
-				// no se cierra mientras borra).
-				event.preventDefault();
-				onClose();
-			}
+			// Escape cierra (sin el cierre nativo: lo decide quien abre el
+			// diálogo) y Tab da la vuelta en los extremos.
+			handleDialogKeyDown(event, {
+				focusables:
+					contentRef.current?.querySelectorAll<HTMLElement>(
+						FOCUSABLE_SELECTOR,
+					) ?? [],
+				activeElement:
+					document.activeElement instanceof HTMLElement
+						? document.activeElement
+						: null,
+				onClose,
+			});
 		}
 
 		function handleMouseDown(event: MouseEvent) {

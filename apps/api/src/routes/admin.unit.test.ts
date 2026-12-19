@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
 import {
+	activityEvents,
 	platformSettings,
 	resources as resourcesTable,
 } from "@procomun/db/schema";
@@ -1421,6 +1422,131 @@ describe("Rutas admin — usuarios", () => {
 		const authorApp = createAdminApp({ id: "author-u2", role: "author" });
 		const res = await authorApp.request("/api/admin/users/1");
 		expect(res.status).toBe(403);
+	});
+
+	async function createUser(label: string) {
+		const email = `${label}-${crypto.randomUUID()}@example.test`;
+		const res = await app.request("/api/admin/users", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				email,
+				password: "supersecret8",
+				name: `Usuaria ${label}`,
+				role: "author",
+			}),
+		});
+		expect(res.status).toBe(201);
+		const body = await res.json();
+		return { id: body.id as string, email };
+	}
+
+	test("GET /api/admin/users?status=blocked filtra las cuentas bloqueadas (#719)", async () => {
+		const created = await createUser("bloqueada");
+		const blocked = await app.request(`/api/admin/users/${created.id}`, {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ isActive: false }),
+		});
+		expect(blocked.status).toBe(200);
+
+		const blockedList = await (
+			await app.request(
+				`/api/admin/users?status=blocked&q=${encodeURIComponent(created.email)}`,
+			)
+		).json();
+		expect(blockedList.data.map((u: { id: string }) => u.id)).toEqual([
+			created.id,
+		]);
+		expect(blockedList.data[0].isActive).toBe(false);
+
+		const activeList = await (
+			await app.request(
+				`/api/admin/users?status=active&q=${encodeURIComponent(created.email)}`,
+			)
+		).json();
+		expect(activeList.data).toHaveLength(0);
+	});
+
+	test("GET /api/admin/users/:id incluye el último acceso y la actividad de la cuenta (#719)", async () => {
+		const created = await createUser("ficha");
+		const lastLoginAt = new Date("2026-06-01T08:30:00Z");
+		await repo.touchUserLastLogin(getDb().db, created.id, lastLoginAt);
+		await getDb()
+			.db.insert(activityEvents)
+			.values([
+				{
+					id: crypto.randomUUID(),
+					userId: created.id,
+					type: "auth_login",
+					description: "Inicio de sesión",
+					createdAt: new Date("2026-02-01T10:00:00Z"),
+				},
+				{
+					id: crypto.randomUUID(),
+					userId: created.id,
+					type: "resource_created",
+					description: "Recurso creado",
+					createdAt: new Date("2026-02-02T10:00:00Z"),
+				},
+				{
+					id: crypto.randomUUID(),
+					userId: "1",
+					type: "admin_user_updated",
+					description: "Evento de otra cuenta",
+					createdAt: new Date("2026-02-03T10:00:00Z"),
+				},
+			]);
+
+		const detail = await (
+			await app.request(`/api/admin/users/${created.id}`)
+		).json();
+		expect(new Date(detail.lastLoginAt)).toEqual(lastLoginAt);
+
+		const activityRes = await app.request(
+			`/api/admin/users/${created.id}/activity?limit=1`,
+		);
+		expect(activityRes.status).toBe(200);
+		const activity = await activityRes.json();
+		expect(activity.total).toBe(2);
+		expect(activity.data).toHaveLength(1);
+		expect(activity.data[0].type).toBe("resource_created");
+	});
+
+	test("GET /api/admin/users/:id/resources lista los recursos de la cuenta (#719)", async () => {
+		const created = await createUser("recursos");
+		const own = await repo.createResource(getDb().db, {
+			title: `Recurso de ${created.email}`,
+			description: "descripción",
+			language: "es",
+			license: "cc-by",
+			resourceType: "documento",
+			createdBy: created.id,
+		});
+		await repo.createResource(getDb().db, {
+			title: `Otro recurso ${crypto.randomUUID()}`,
+			description: "descripción",
+			language: "es",
+			license: "cc-by",
+			resourceType: "documento",
+			createdBy: "1",
+		});
+
+		const res = await app.request(`/api/admin/users/${created.id}/resources`);
+		expect(res.status).toBe(200);
+		const body = await res.json();
+		expect(body.total).toBe(1);
+		expect(body.data.map((r: { id: string }) => r.id)).toEqual([own.id]);
+	});
+
+	test("un curator no ve la actividad ni los recursos de otras cuentas (#719)", async () => {
+		const curatorApp = createAdminApp({ id: "curator-719", role: "curator" });
+		expect(
+			(await curatorApp.request("/api/admin/users/1/activity")).status,
+		).toBe(403);
+		expect(
+			(await curatorApp.request("/api/admin/users/1/resources")).status,
+		).toBe(403);
 	});
 });
 

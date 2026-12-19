@@ -143,8 +143,32 @@ export interface UserRecord {
 	bio: string | null;
 	role: string;
 	isActive: boolean;
+	/** Último acceso autenticado (#717, #719). */
+	lastLoginAt?: string | number | Date | null;
 	createdAt?: string | number | Date | null;
 	updatedAt?: string | number | Date | null;
+}
+
+/** Evento de actividad de una cuenta, en su ficha de administración (#719). */
+export interface UserActivityRecord {
+	id: string;
+	type: string;
+	description: string;
+	resourceId: string | null;
+	resourceTitle: string | null;
+	resourceSlug: string | null;
+	createdAt: string | number | Date;
+}
+
+/** Recurso asociado a una cuenta (creado por ella), para su ficha (#719). */
+export interface UserResourceRecord {
+	id: string;
+	slug: string;
+	title: string;
+	resourceType: string;
+	editorialStatus: string;
+	createdAt: string | number | Date;
+	updatedAt: string | number | Date;
 }
 
 /** Centro, localidad y redes del perfil propio (#533). Privados hasta #504. */
@@ -868,10 +892,20 @@ export interface ApiClient {
 	listUsers(opts?: {
 		q?: string;
 		role?: string;
+		/** #719: cuenta activa o bloqueada. */
+		status?: "active" | "blocked";
 		limit?: number;
 		offset?: number;
 	}): Promise<PaginatedResult<UserRecord>>;
 	getUserById(id: string): Promise<UserRecord | null>;
+	listUserActivity(
+		id: string,
+		opts?: { limit?: number; offset?: number },
+	): Promise<PaginatedResult<UserActivityRecord>>;
+	listUserResources(
+		id: string,
+		opts?: { limit?: number; offset?: number },
+	): Promise<PaginatedResult<UserResourceRecord>>;
 	createUser(data: {
 		name?: string;
 		email: string;

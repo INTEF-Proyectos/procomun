@@ -1502,7 +1502,7 @@ a.admin-resource-title:focus-visible,
 	border: none;
 	border-radius: 9999px;
 	cursor: pointer;
-	transition: all 200ms ease-in-out;
+	transition: transform 200ms ease-in-out;
 }
 
 .admin-dev-btn:active:not(:disabled) {
@@ -1720,6 +1720,144 @@ a.admin-resource-title:focus-visible,
 
 .admin-dialog-submit:disabled {
 	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* ---------- Ficha de usuario (#719) ---------- */
+.admin-dialog--wide {
+	max-width: 720px;
+}
+
+.admin-user-detail {
+	display: flex;
+	flex-direction: column;
+	gap: 1.25rem;
+}
+
+.admin-user-detail-header {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+}
+
+.admin-user-detail-identity {
+	flex: 1;
+	min-width: 0;
+}
+
+.admin-user-detail-header h2 {
+	margin: 0;
+	font-family: var(--font-display);
+	font-size: 1.125rem;
+}
+
+.admin-user-detail-muted {
+	color: var(--color-on-surface-variant);
+	font-size: 0.8rem;
+	overflow-wrap: anywhere;
+}
+
+.admin-user-detail-meta {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: 0.75rem;
+	margin: 0;
+}
+
+.admin-user-detail-meta dt {
+	font-size: 0.7rem;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--color-on-surface-variant);
+}
+
+.admin-user-detail-meta dd {
+	margin: 0.15rem 0 0;
+	font-weight: 600;
+	font-size: 0.875rem;
+}
+
+.admin-user-detail-section h3 {
+	margin: 0 0 0.5rem;
+	font-size: 0.9rem;
+}
+
+.admin-user-detail-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.admin-user-detail-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--color-outline-variant, #ddd);
+	border-radius: 0.5rem;
+	font-size: 0.875rem;
+}
+
+.admin-user-detail-link {
+	font-weight: 600;
+	color: var(--color-primary);
+	text-decoration: none;
+}
+
+.admin-user-detail-link:hover {
+	text-decoration: underline;
+}
+
+.admin-user-detail-empty {
+	margin: 0;
+	color: var(--color-on-surface-variant);
+	font-size: 0.85rem;
+}
+
+/* Error de una sección de la ficha, con su reintento (#719). */
+.admin-user-detail-error {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--color-error, #b3261e);
+	border-radius: 0.375rem;
+	color: var(--color-error, #b3261e);
+	font-size: 0.85rem;
+}
+
+.admin-user-detail-error .admin-toggle-btn {
+	flex-shrink: 0;
+}
+
+.admin-user-detail-pager {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin-top: 0.5rem;
+	font-size: 0.8rem;
+	color: var(--color-on-surface-variant);
+}
+
+.admin-user-detail-pager button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--color-outline-variant, #ddd);
+	border-radius: 0.375rem;
+	background: transparent;
+	cursor: pointer;
+	padding: 0.1rem;
+}
+
+.admin-user-detail-pager button:disabled {
+	opacity: 0.4;
 	cursor: not-allowed;
 }
 
