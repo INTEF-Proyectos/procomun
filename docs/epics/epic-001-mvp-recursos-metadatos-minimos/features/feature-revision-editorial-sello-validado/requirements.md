@@ -88,3 +88,15 @@ Con #515 (registro) y #507 (importados), casi todas las cuentas serán `editor`,
 * Un editor no puede enviar a revisión ni por la interfaz ni por la API (#506).
 * Los importados con `certified` activo llevan el sello.
 * El sello se ve en la ficha del recurso.
+
+## Actualización 2026-12-14 — alcance confirmado del flujo de revisión (#496)
+
+Decisiones de @juanda en #496 (detalle en la adenda 2026-12-14 de ADR-0049). Esta fase implementa solo la revisión previa del `author`:
+
+* El flujo de revisión es **exclusivo del `author`**, creador del recurso. Ni el editor, ni el curator, ni el admin lo inician, tampoco con recursos propios.
+* El **editor no solicita validación** de sus recursos y el **curator no valida por su cuenta** lo publicado por un editor. La validación de lo publicado (RF-16, RF-22, RF-23 y RF-24) queda **fuera** de esta fase.
+* Se distingue **solicitar correcciones** (con motivo, el author corrige y reenvía) de **rechazar** (con motivo, definitivo). Un recurso rechazado no se vuelve a enviar a revisión.
+* Hay un **hilo privado** de comentarios entre el author y el equipo editorial, con autor, rol, fecha y aspecto opcional, y un **historial** de decisiones y cambios de estado.
+* Criterios mínimos para aprobar: los campos obligatorios de #408 (incluida la licencia) más la **accesibilidad**, que el curator confirma en una lista de comprobación.
+* Sin IA. Las cuentas nuevas siguen siendo `editor` (#515) y los `author` los asignan las administraciones; no se migran de forma incondicional los existentes.
+* El sello «Validado» conserva su semántica (#420).

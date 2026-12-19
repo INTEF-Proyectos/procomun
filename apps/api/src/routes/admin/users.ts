@@ -18,10 +18,20 @@ userRoutes.get("/", async (c) => {
 	const user = getCurrentUser(c);
 	const { limit, offset, search } = parsePagination(c);
 	const role = c.req.query("role") ?? undefined;
+	// #719: filtro de la ficha de usuarios por cuenta activa o bloqueada.
+	const status = c.req.query("status");
+	const isActive =
+		status === "active" ? true : status === "blocked" ? false : undefined;
 
 	if (hasMinRole(user.role, "admin")) {
 		return c.json(
-			await repo.listUsers(getDb().db, { limit, offset, search, role }),
+			await repo.listUsers(getDb().db, {
+				limit,
+				offset,
+				search,
+				role,
+				isActive,
+			}),
 		);
 	}
 
@@ -125,10 +135,62 @@ userRoutes.get("/:id", async (c) => {
 			name: currentUser.name ?? null,
 			role: currentUser.role ?? "reader",
 			isActive: true,
+			lastLoginAt: null,
 		});
 	}
 	if (!found) return c.json({ error: "Usuario no encontrado" }, 404);
 	return c.json(found);
+});
+
+/**
+ * #719: actividad disponible de una cuenta para su ficha de administración.
+ * Solo administración: los eventos pueden incluir acciones de moderación.
+ */
+userRoutes.get("/:id/activity", async (c) => {
+	const currentUser = getCurrentUser(c);
+	if (!hasMinRole(currentUser.role, "admin")) {
+		return c.json({ error: "Permisos insuficientes" }, 403);
+	}
+	const { id } = c.req.param();
+	const existing = await repo.getUserById(getDb().db, id);
+	if (!existing) return c.json({ error: "Usuario no encontrado" }, 404);
+	const { limit, offset } = parsePagination(c);
+	return c.json(await repo.listUserActivity(getDb().db, id, { limit, offset }));
+});
+
+/**
+ * #719: recursos asociados a la cuenta (los que creó), con los mismos datos
+ * mínimos que necesita la ficha. La administración los ve todos, también los
+ * borradores; no se exponen campos de más.
+ */
+userRoutes.get("/:id/resources", async (c) => {
+	const currentUser = getCurrentUser(c);
+	if (!hasMinRole(currentUser.role, "admin")) {
+		return c.json({ error: "Permisos insuficientes" }, 403);
+	}
+	const { id } = c.req.param();
+	const existing = await repo.getUserById(getDb().db, id);
+	if (!existing) return c.json({ error: "Usuario no encontrado" }, 404);
+	const { limit, offset } = parsePagination(c);
+	const result = await repo.listResources(getDb().db, {
+		createdBy: id,
+		limit,
+		offset,
+	});
+	return c.json({
+		data: result.data.map((resource) => ({
+			id: resource.id,
+			slug: resource.slug,
+			title: resource.title,
+			resourceType: resource.resourceType,
+			editorialStatus: resource.editorialStatus,
+			createdAt: resource.createdAt,
+			updatedAt: resource.updatedAt,
+		})),
+		total: result.total,
+		limit: result.limit,
+		offset: result.offset,
+	});
 });
 
 userRoutes.patch("/:id", async (c) => {

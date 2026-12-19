@@ -94,10 +94,21 @@ async function createComplete(app: App): Promise<string> {
 }
 
 function changeStatus(app: App, id: string, status: string) {
+	// #496: aprobar desde revisión exige la lista de comprobación editorial y
+	// archivar exige motivo (RF-2, ADR-0049 punto 2).
+	const body: Record<string, unknown> = { status };
+	if (status === "published") {
+		body.checklist = {
+			metadata: true,
+			license: true,
+			accessibility: true,
+		};
+	}
+	if (status === "archived") body.reason = "Retirada del catálogo";
 	return app.request(`/api/admin/resources/${id}/status`, {
 		method: "PATCH",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ status }),
+		body: JSON.stringify(body),
 	});
 }
 
@@ -172,7 +183,10 @@ describe("cuándo se pone el sello (#420)", () => {
 		test(`un ${role} que aprueba su propio recurso lo publica sin sello`, async () => {
 			const own = await adminAppFor(role);
 			const id = await createComplete(own.app);
-			await changeStatus(own.app, id, "review");
+			// #496: el flujo de revisión es del author, así que un curator o un
+			// admin no puede enviar su propio recurso. Se coloca en revisión
+			// directamente para probar la regla del sello.
+			await repo.updateEditorialStatus(getDb().db, id, "review", own.user.id);
 
 			expect((await changeStatus(own.app, id, "published")).status).toBe(200);
 
@@ -197,6 +211,18 @@ describe("cuándo se pone el sello (#420)", () => {
 
 	test("archivar lo conserva y restaurar a borrador lo quita", async () => {
 		const { id, curator } = await approvedByCurator();
+
+		// RF-2: archivar es una decisión y exige motivo.
+		const withoutReason = await curator.app.request(
+			`/api/admin/resources/${id}/status`,
+			{
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ status: "archived" }),
+			},
+		);
+		expect(withoutReason.status).toBe(400);
+		expect((await stored(id)).editorialStatus).toBe("published");
 
 		expect((await changeStatus(curator.app, id, "archived")).status).toBe(200);
 		expect((await stored(id)).validatedAt).toBeInstanceOf(Date);
@@ -230,7 +256,8 @@ describe("ediciones posteriores (#420)", () => {
 		const own = await adminAppFor("curator");
 		const other = await adminAppFor("curator");
 		const id = await createComplete(own.app);
-		await changeStatus(own.app, id, "review");
+		// #496: el curator no envía su recurso a revisión; se coloca en revisión.
+		await repo.updateEditorialStatus(getDb().db, id, "review", own.user.id);
 		expect((await changeStatus(other.app, id, "published")).status).toBe(200);
 		expect((await stored(id)).validatedAt).toBeInstanceOf(Date);
 
@@ -351,7 +378,8 @@ describe("restaurar una versión (#420)", () => {
 		const id = await createComplete(own.app);
 		expect((await uploadElpx(own.app, id)).status).toBe(200);
 		expect((await uploadElpx(own.app, id)).status).toBe(200);
-		await changeStatus(own.app, id, "review");
+		// #496: el flujo de revisión es del author; se coloca en revisión.
+		await repo.updateEditorialStatus(getDb().db, id, "review", own.user.id);
 		expect((await changeStatus(reviewer.app, id, "published")).status).toBe(
 			200,
 		);

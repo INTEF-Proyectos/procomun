@@ -172,8 +172,7 @@ export function createAuth(env: NodeJS.ProcessEnv = process.env) {
 				// cookie temporal (mismo origen, 10 minutos) que lee el alta.
 				if (ctx.path !== "/sign-in/social") return;
 				const body = ctx.body as
-					| { provider?: unknown; language?: unknown }
-					| undefined;
+					{ provider?: unknown; language?: unknown } | undefined;
 				if (body?.provider !== "oidc") return;
 				ctx.setCookie(OIDC_LANGUAGE_COOKIE, normalizeLanguage(body.language), {
 					maxAge: 600,

@@ -174,3 +174,21 @@ test.describe("Accessibility - Authenticated pages", () => {
 		await expectNoCriticalA11yViolations(page);
 	});
 });
+
+test("Guardar cambios recupera la opacidad al habilitarse en administración", async ({
+	page,
+}) => {
+	await page.setContent(
+		'<button class="admin-dev-btn admin-dev-btn--primary" disabled>Guardar cambios</button>',
+	);
+	await page.addStyleTag({
+		path: "apps/frontend/src/islands/admin/AdminPageIsland.css",
+	});
+	const opacity = await page.getByRole("button").evaluate((button) => {
+		// Fuerza el cálculo del estado deshabilitado antes de simular la carga.
+		void getComputedStyle(button).opacity;
+		button.removeAttribute("disabled");
+		return getComputedStyle(button).opacity;
+	});
+	expect(opacity).toBe("1");
+});

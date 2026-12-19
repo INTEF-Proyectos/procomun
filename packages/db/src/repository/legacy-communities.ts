@@ -86,11 +86,7 @@ type RelationCounts = {
 
 export interface ImportLegacyCommunityResult {
 	outcome:
-		| "created"
-		| "updated"
-		| "unchanged"
-		| "would_create"
-		| "would_update";
+		"created" | "updated" | "unchanged" | "would_create" | "would_update";
 	/** Nulo en seco cuando la comunidad aún no existe. */
 	communityId: string | null;
 	status: string;

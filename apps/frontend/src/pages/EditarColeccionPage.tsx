@@ -740,7 +740,7 @@ export default function EditarColeccionPage() {
 			.catch(() => setCatalogFailed(true));
 	};
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: loadAttempt fuerza a reintentar la carga.
+	// loadAttempt fuerza a reintentar la carga.
 	useEffect(() => {
 		if (!collectionId) {
 			setState("notfound");

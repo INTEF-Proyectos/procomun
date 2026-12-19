@@ -17,7 +17,7 @@ const SRC = join(import.meta.dir, "..");
 const APP = readFileSync(join(SRC, "App.tsx"), "utf8");
 
 /** Rutas declaradas en App.tsx, tal y como las escribe react-router. */
-export function declaredRoutes(appSource: string): string[] {
+function declaredRoutes(appSource: string): string[] {
 	return [...appSource.matchAll(/<Route\s+path="([^"]+)"/g)]
 		.map((m) => m[1] as string)
 		.filter((p) => p !== ":locale");
@@ -30,7 +30,7 @@ export function declaredRoutes(appSource: string): string[] {
  * portada del editor de eXeLearning, el analisis del .elpx), que no las
  * sirve el router.
  */
-export function literalUrlTargets(source: string): string[] {
+function literalUrlTargets(source: string): string[] {
 	return [...source.matchAll(/\burl\(\s*"([^"`$]*)"/g)]
 		.map((m) => (m[1] as string).replace(/^\//, ""))
 		.filter((target) => !target.startsWith("api/"));
@@ -40,7 +40,7 @@ export function literalUrlTargets(source: string): string[] {
  * Una ruta sirve un destino si coincide, si el destino cae bajo un comodin
  * (`admin/*`) o si encaja con un segmento dinamico (`tags/:slug`).
  */
-export function isServedBy(target: string, route: string): boolean {
+function isServedBy(target: string, route: string): boolean {
 	const clean = (target.split("?")[0] ?? "").split("#")[0] ?? "";
 	if (clean === "" || route === clean) return true;
 	if (route.endsWith("/*")) {

@@ -76,11 +76,11 @@ export function myResourcesRequest(
 export function hasActiveFilters(filters: MyResourcesFilters): boolean {
 	return Boolean(
 		filters.query.trim() ||
-			filters.resourceType ||
-			filters.tag ||
-			filters.educationalCategory ||
-			filters.knowledgeAreas.length ||
-			filters.professionalFamilies.length,
+		filters.resourceType ||
+		filters.tag ||
+		filters.educationalCategory ||
+		filters.knowledgeAreas.length ||
+		filters.professionalFamilies.length,
 	);
 }
 

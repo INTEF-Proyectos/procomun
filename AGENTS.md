@@ -215,11 +215,11 @@ Después: descripción breve
 
 ## Notas prácticas
 
-- `bun run check-types`: compila Paraglide y comprueba los tipos; pásalo además de `bun test`. Un campo nuevo en un tipo rompe los fixtures (#453).
+- `bun run check-types`: compila Paraglide y ejecuta `bun check` (comprobación nativa de tipos); pásalo además de `bun test`. Un campo nuevo en un tipo rompe los fixtures (#453).
 - Migraciones en `packages/db/migrations/NNNN_*.sql`: antes de elegir el número, revisa los PR abiertos, porque varios pueden coger el mismo. El que se mezcla después se renumera.
 - `ci.yml` solo se ejecuta en PR contra `main` o `develop`: un PR apilado no tiene CI hasta que se le cambia la base.
 - `apps/cli/src/index.ts` registra todos los comandos y da conflictos entre PR paralelos.
 - Todo lo público (commits, PR, issues y comentarios) va en español.
-- `biome.json` excluye `.claude/`: en un worktree bajo `.claude/worktrees/`, `bun run lint` sale en verde sin revisar nada. Pasa el lint desde la copia principal del repo o fíate del CI.
+- `bunfig.toml` excluye `.claude/`: en un worktree bajo `.claude/worktrees/`, `bun run lint:check` sale en verde sin revisar nada. Pasa el lint desde la copia principal del repo o fíate del CI.
 - En un worktree recién creado, ejecuta `bun run paraglide:compile` antes de `bun test`: los mensajes generados no están en git.
 - Los e2e del `.elpx` (`elpx-embed-facade`, `elpx-nested-frame`) y los de la ficha y el listado fallan a veces sin motivo. Antes de buscar la causa, relánzalos con `gh run rerun <run> --failed`.

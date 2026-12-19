@@ -1,5 +1,11 @@
 /** Editorial workflow statuses for resources and collections */
-export type EditorialStatus = "draft" | "in_review" | "published" | "archived";
+export type EditorialStatus =
+	| "draft"
+	| "review"
+	| "changes_requested"
+	| "rejected"
+	| "published"
+	| "archived";
 
 /** Status display metadata for UI rendering */
 export interface EditorialStatusInfo {
@@ -20,11 +26,23 @@ export const EDITORIAL_STATUS_MAP: Record<
 		color: "amber",
 		icon: "edit_note",
 	},
-	in_review: {
-		status: "in_review",
+	review: {
+		status: "review",
 		label: "En revisión",
 		color: "blue",
 		icon: "rate_review",
+	},
+	changes_requested: {
+		status: "changes_requested",
+		label: "Correcciones solicitadas",
+		color: "amber",
+		icon: "edit_note",
+	},
+	rejected: {
+		status: "rejected",
+		label: "Rechazado",
+		color: "gray",
+		icon: "block",
 	},
 	published: {
 		status: "published",

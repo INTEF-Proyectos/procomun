@@ -143,8 +143,32 @@ export interface UserRecord {
 	bio: string | null;
 	role: string;
 	isActive: boolean;
+	/** Último acceso autenticado (#717, #719). */
+	lastLoginAt?: string | number | Date | null;
 	createdAt?: string | number | Date | null;
 	updatedAt?: string | number | Date | null;
+}
+
+/** Evento de actividad de una cuenta, en su ficha de administración (#719). */
+export interface UserActivityRecord {
+	id: string;
+	type: string;
+	description: string;
+	resourceId: string | null;
+	resourceTitle: string | null;
+	resourceSlug: string | null;
+	createdAt: string | number | Date;
+}
+
+/** Recurso asociado a una cuenta (creado por ella), para su ficha (#719). */
+export interface UserResourceRecord {
+	id: string;
+	slug: string;
+	title: string;
+	resourceType: string;
+	editorialStatus: string;
+	createdAt: string | number | Date;
+	updatedAt: string | number | Date;
 }
 
 /** Centro, localidad y redes del perfil propio (#533). Privados hasta #504. */
@@ -599,6 +623,101 @@ export interface CreateResourceInput {
 
 export type UpdateResourceInput = Partial<CreateResourceInput>;
 
+/** Entrada del historial editorial o comentario del hilo privado (#496). */
+export interface EditorialTimelineEntry {
+	type: "event" | "comment";
+	id: string;
+	actorId: string | null;
+	actorRole: string | null;
+	createdAt: string;
+	// Evento
+	action?: string;
+	fromStatus?: string;
+	toStatus?: string;
+	reason?: string | null;
+	details?: unknown;
+	// Comentario
+	aspect?: string | null;
+	body?: string;
+	statusAtTime?: string | null;
+}
+
+/** Vista del flujo de revisión de un recurso (#496). */
+export interface EditorialReview {
+	status: string;
+	assignedCuratorId: string | null;
+	validated: boolean;
+	validatedAt: string | null;
+	allowedActions: Array<{
+		action: string;
+		to: string;
+		reason: "required" | "optional" | "none";
+		checklist: boolean;
+	}>;
+	timeline: EditorialTimelineEntry[];
+}
+
+/** Comentario del hilo privado de revisión (#496). */
+export interface ReviewCommentRecord {
+	id: string;
+	resourceId: string;
+	authorId: string | null;
+	authorRole: string | null;
+	aspect: string | null;
+	body: string;
+	statusAtTime: string | null;
+	createdAt: string;
+}
+
+/** Filtros del listado de recursos del panel (#718). */
+export interface AdminResourceListOptions {
+	q?: string;
+	limit?: number;
+	offset?: number;
+	status?: string;
+	resourceType?: string;
+	language?: string;
+	license?: string;
+	authorEmail?: string;
+	createdFrom?: string;
+	createdTo?: string;
+}
+
+/** Lista de comprobación de la aprobación editorial (#496). */
+export interface ReviewChecklistInput {
+	metadata: boolean;
+	license: boolean;
+	accessibility: boolean;
+}
+
+/** Resultado por recurso de un cambio de estado masivo (#718). */
+export interface BulkStatusResultItem {
+	id: string;
+	ok: boolean;
+	status?: string;
+	error?: string;
+	details?: { field: string; message: string }[];
+}
+
+export interface BulkStatusResult {
+	results: BulkStatusResultItem[];
+	succeeded: number;
+	failed: number;
+}
+
+/** Resultado por recurso de un borrado masivo (#718). */
+export interface BulkDeleteResultItem {
+	id: string;
+	ok: boolean;
+	error?: string;
+}
+
+export interface BulkDeleteResult {
+	results: BulkDeleteResultItem[];
+	succeeded: number;
+	failed: number;
+}
+
 export interface ApiClient {
 	// Public
 	listResources(opts?: {
@@ -708,12 +827,9 @@ export interface ApiClient {
 	signOut(): Promise<void>;
 
 	// Admin
-	listAdminResources(opts?: {
-		q?: string;
-		limit?: number;
-		offset?: number;
-		status?: string;
-	}): Promise<ResourceListResult>;
+	listAdminResources(
+		opts?: AdminResourceListOptions,
+	): Promise<ResourceListResult>;
 	getResourceById(id: string): Promise<Resource | null>;
 	listResourceMediaItems(id: string): Promise<MediaItemRecord[]>;
 	listResourceUploads(id: string): Promise<UploadSessionRecord[]>;
@@ -732,7 +848,26 @@ export interface ApiClient {
 	updateResourceStatus(
 		id: string,
 		status: string,
+		options?: {
+			reason?: string;
+			checklist?: ReviewChecklistInput;
+		},
 	): Promise<{ id: string; status: string }>;
+	/** Cambio de estado en lote (#718): mismo ciclo de vida, permiso por recurso. */
+	bulkUpdateResourceStatus(input: {
+		ids: string[];
+		status: string;
+		reason?: string;
+		checklist?: ReviewChecklistInput;
+	}): Promise<BulkStatusResult>;
+	/** Borrado en lote (#718): reporta cada recurso y no aborta el resto. */
+	bulkDeleteResources(ids: string[]): Promise<BulkDeleteResult>;
+	/** Hilo editorial privado del recurso (#496). */
+	getEditorialReview(id: string): Promise<EditorialReview>;
+	addReviewComment(
+		id: string,
+		input: { body: string; aspect?: string },
+	): Promise<ReviewCommentRecord>;
 	deleteResource(id: string): Promise<void>;
 	getUploadConfig(): Promise<UploadConfig>;
 	cancelUpload(id: string): Promise<{ id: string; cancelled: boolean }>;
@@ -757,10 +892,20 @@ export interface ApiClient {
 	listUsers(opts?: {
 		q?: string;
 		role?: string;
+		/** #719: cuenta activa o bloqueada. */
+		status?: "active" | "blocked";
 		limit?: number;
 		offset?: number;
 	}): Promise<PaginatedResult<UserRecord>>;
 	getUserById(id: string): Promise<UserRecord | null>;
+	listUserActivity(
+		id: string,
+		opts?: { limit?: number; offset?: number },
+	): Promise<PaginatedResult<UserActivityRecord>>;
+	listUserResources(
+		id: string,
+		opts?: { limit?: number; offset?: number },
+	): Promise<PaginatedResult<UserResourceRecord>>;
 	createUser(data: {
 		name?: string;
 		email: string;

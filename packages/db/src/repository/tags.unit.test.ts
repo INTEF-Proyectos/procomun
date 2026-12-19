@@ -94,10 +94,9 @@ describe("tags repository (issue #76)", () => {
 		expect(listed).toHaveLength(2);
 
 		// ADR-0042: `keywords` is the original text; tag sync no longer rewrites it.
-		const resource = await (await import("./resources.ts")).getResourceById(
-			db,
-			resourceId,
-		);
+		const resource = await (
+			await import("./resources.ts")
+		).getResourceById(db, resourceId);
 		expect(resource?.keywords).toBe("mates, física");
 
 		const refreshed = await listResourceTags(db, resourceId);

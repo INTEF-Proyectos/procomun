@@ -111,9 +111,13 @@ knowledgeAreaAdminRoutes.post("/curation/:id", async (c) => {
 	const reason = typeof body?.reason === "string" ? body.reason.trim() : null;
 	const areas = body?.areas;
 	const expectedAreas = body?.expectedAreas;
+	const expectedReviewedAt = body?.expectedReviewedAt;
 	if (
 		(areas !== undefined && !Array.isArray(areas)) ||
 		(expectedAreas !== undefined && !Array.isArray(expectedAreas)) ||
+		(expectedReviewedAt !== undefined &&
+			expectedReviewedAt !== null &&
+			typeof expectedReviewedAt !== "string") ||
 		(Array.isArray(areas) && !areas.length && !reason) ||
 		(reason && reason.length > 500) ||
 		(body?.reason != null && !reason)
@@ -131,6 +135,7 @@ knowledgeAreaAdminRoutes.post("/curation/:id", async (c) => {
 				reviewer: user.id,
 				areas,
 				expectedAreas,
+				expectedReviewedAt,
 				reason,
 			});
 			if (result?.changed) await onPublicContentChanged(tx, id, user);
@@ -140,14 +145,19 @@ knowledgeAreaAdminRoutes.post("/curation/:id", async (c) => {
 			? c.json({ saved })
 			: c.json({ error: "Recurso no pendiente" }, 404);
 	} catch (e) {
-		if (e instanceof Error && "status" in e && e.status === 409)
+		if (e instanceof Error && "status" in e && e.status === 409) {
+			// Estado vigente de la revisión para que el formulario la recargue (#755).
+			const current = e as Error & Partial<repo.LegacyAreaReviewState>;
 			return c.json(
 				{
 					error: e.message,
-					areas: (e as Error & { areas?: string[] }).areas ?? [],
+					areas: current.areas ?? [],
+					reason: current.reason ?? null,
+					reviewedAt: current.reviewedAt ?? null,
 				},
 				409,
 			);
+		}
 		if (e instanceof Error && "status" in e && e.status === 400)
 			return c.json({ error: e.message }, 400);
 		throw e;

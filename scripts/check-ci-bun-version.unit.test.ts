@@ -30,35 +30,43 @@ function atLeast(version: string, min: [number, number]): boolean {
 	return major > min[0] || (major === min[0] && minor >= min[1]);
 }
 
+function isExactVersion(version: string): boolean {
+	return /^\d+\.\d+\.\d+$/.test(version);
+}
+
 describe("versión de Bun en los workflows", () => {
 	const versions = bunVersions();
+	const exact = versions;
 
 	it("encuentra setup-bun en los workflows", () => {
 		expect(versions.map((v) => v.file)).toContain("e2e.yml");
 		expect(versions.map((v) => v.file)).toContain("ci.yml");
 	});
 
-	it("fija una versión exacta, la misma en todos", () => {
+	it("cada versión es exacta", () => {
 		for (const { version } of versions) {
-			expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+			expect(isExactVersion(version)).toBe(true);
 		}
-		expect(new Set(versions.map((v) => v.version)).size).toBe(1);
+	});
+
+	it("los pines son el mismo en todos", () => {
+		expect(new Set(exact.map((v) => v.version)).size).toBe(1);
 	});
 
 	it("no baja de Bun 1.4 (PGlite con 1.3 agota la memoria del runner)", () => {
-		for (const { version } of versions) {
+		for (const { version } of exact) {
 			expect(atLeast(version, [1, 4])).toBe(true);
 		}
 	});
 
-	it("la imagen Docker usa la misma versión que los workflows", () => {
+	it("la imagen Docker usa la misma versión exacta que los workflows", () => {
 		const dockerfile = readFileSync("Dockerfile", "utf8");
 		const tags = [...dockerfile.matchAll(/^FROM\s+oven\/bun:(\S+)/gm)].map(
 			(m) => m[1],
 		);
 		expect(tags.length).toBeGreaterThan(0);
 		for (const tag of tags) {
-			expect(tag).toBe(versions[0]?.version);
+			expect(tag).toBe(exact[0]?.version);
 		}
 	});
 

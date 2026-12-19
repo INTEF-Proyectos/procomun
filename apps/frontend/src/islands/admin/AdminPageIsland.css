@@ -1502,7 +1502,7 @@ a.admin-resource-title:focus-visible,
 	border: none;
 	border-radius: 9999px;
 	cursor: pointer;
-	transition: all 200ms ease-in-out;
+	transition: transform 200ms ease-in-out;
 }
 
 .admin-dev-btn:active:not(:disabled) {
@@ -1721,6 +1721,294 @@ a.admin-resource-title:focus-visible,
 .admin-dialog-submit:disabled {
 	opacity: 0.5;
 	cursor: not-allowed;
+}
+
+/* ---------- Ficha de usuario (#719) ---------- */
+.admin-dialog--wide {
+	max-width: 720px;
+}
+
+.admin-user-detail {
+	display: flex;
+	flex-direction: column;
+	gap: 1.25rem;
+}
+
+.admin-user-detail-header {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+}
+
+.admin-user-detail-identity {
+	flex: 1;
+	min-width: 0;
+}
+
+.admin-user-detail-header h2 {
+	margin: 0;
+	font-family: var(--font-display);
+	font-size: 1.125rem;
+}
+
+.admin-user-detail-muted {
+	color: var(--color-on-surface-variant);
+	font-size: 0.8rem;
+	overflow-wrap: anywhere;
+}
+
+.admin-user-detail-meta {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: 0.75rem;
+	margin: 0;
+}
+
+.admin-user-detail-meta dt {
+	font-size: 0.7rem;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--color-on-surface-variant);
+}
+
+.admin-user-detail-meta dd {
+	margin: 0.15rem 0 0;
+	font-weight: 600;
+	font-size: 0.875rem;
+}
+
+.admin-user-detail-section h3 {
+	margin: 0 0 0.5rem;
+	font-size: 0.9rem;
+}
+
+.admin-user-detail-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.admin-user-detail-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--color-outline-variant, #ddd);
+	border-radius: 0.5rem;
+	font-size: 0.875rem;
+}
+
+.admin-user-detail-link {
+	font-weight: 600;
+	color: var(--color-primary);
+	text-decoration: none;
+}
+
+.admin-user-detail-link:hover {
+	text-decoration: underline;
+}
+
+.admin-user-detail-empty {
+	margin: 0;
+	color: var(--color-on-surface-variant);
+	font-size: 0.85rem;
+}
+
+/* Error de una sección de la ficha, con su reintento (#719). */
+.admin-user-detail-error {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--color-error, #b3261e);
+	border-radius: 0.375rem;
+	color: var(--color-error, #b3261e);
+	font-size: 0.85rem;
+}
+
+.admin-user-detail-error .admin-toggle-btn {
+	flex-shrink: 0;
+}
+
+.admin-user-detail-pager {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin-top: 0.5rem;
+	font-size: 0.8rem;
+	color: var(--color-on-surface-variant);
+}
+
+.admin-user-detail-pager button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--color-outline-variant, #ddd);
+	border-radius: 0.375rem;
+	background: transparent;
+	cursor: pointer;
+	padding: 0.1rem;
+}
+
+.admin-user-detail-pager button:disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+}
+
+/* ---------- Recursos: filtros y operaciones masivas (#718) ---------- */
+.admin-filter-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+	gap: 1rem;
+	margin-top: 1.5rem;
+	align-items: end;
+}
+
+.admin-filter-field {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.admin-filter-field select,
+.admin-filter-field input {
+	height: 3rem;
+	padding: 0 0.875rem;
+	background: var(--color-surface-container-lowest);
+	border: none;
+	border-radius: 0.75rem;
+	box-shadow: var(--shadow-sm);
+	font-size: 0.9375rem;
+	font-family: var(--font-body);
+	color: var(--color-on-surface);
+}
+
+.admin-filter-field select:focus,
+.admin-filter-field input:focus {
+	outline: none;
+	box-shadow: 0 0 0 2px rgba(0, 63, 177, 0.4);
+}
+
+.admin-filter-actions {
+	display: flex;
+	gap: 0.5rem;
+	align-items: center;
+	flex-wrap: wrap;
+}
+
+.admin-bulk-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem;
+	background: var(--color-surface-container-low);
+	border-radius: 0.75rem;
+	padding: 0.75rem 1rem;
+	margin-bottom: 1rem;
+}
+
+.admin-bulk-count {
+	font-weight: 700;
+	font-size: 0.875rem;
+	margin-right: auto;
+}
+
+.admin-table-th-select,
+.admin-table-td-select {
+	width: 2.5rem;
+	text-align: center;
+}
+
+.admin-table-th-select input,
+.admin-table-td-select input {
+	width: 1.125rem;
+	height: 1.125rem;
+	accent-color: var(--color-primary);
+	cursor: pointer;
+}
+
+.admin-table-td-select input:disabled {
+	cursor: not-allowed;
+	opacity: 0.4;
+}
+
+.admin-action-btn--publish {
+	color: #006c51;
+}
+
+.admin-action-btn--publish:hover {
+	background: rgba(0, 108, 81, 0.12);
+}
+
+.admin-action-btn--unpublish {
+	color: var(--color-on-surface-variant);
+}
+
+.admin-action-btn--unpublish:hover {
+	background: var(--color-surface-container-high);
+}
+
+.admin-resource-dialog-checklist {
+	border: 1px solid var(--color-outline-variant, #d9dee8);
+	border-radius: 0.75rem;
+	padding: 1rem;
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	margin: 1rem 0;
+}
+
+.admin-resource-dialog-checklist legend {
+	font-weight: 700;
+	font-size: 0.8125rem;
+	padding: 0 0.25rem;
+}
+
+.admin-resource-dialog-check {
+	display: flex;
+	gap: 0.5rem;
+	align-items: flex-start;
+	font-size: 0.875rem;
+}
+
+.admin-dialog-warning {
+	color: var(--color-error);
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+
+/* Motivo de la transición editorial (#736): mismo lenguaje que la lista. */
+.admin-resource-dialog-reason {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	margin: 1rem 0;
+}
+
+.admin-resource-dialog-reason label {
+	font-weight: 700;
+	font-size: 0.8125rem;
+}
+
+.admin-resource-dialog-reason textarea {
+	width: 100%;
+	border: 1px solid var(--color-outline-variant, #d9dee8);
+	border-radius: 0.5rem;
+	padding: 0.625rem 0.75rem;
+	font: inherit;
+	font-size: 0.875rem;
+	resize: vertical;
+}
+
+.admin-dialog-hint {
+	color: var(--color-on-surface-variant);
+	font-size: 0.8125rem;
 }
 
 /* ---------- Avisos de la portada (#720) ---------- */

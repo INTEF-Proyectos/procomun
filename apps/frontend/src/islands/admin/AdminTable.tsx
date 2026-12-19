@@ -18,6 +18,15 @@ interface AdminTableProps<T> {
 	pageSize?: number;
 	onPageChange?: (page: number) => void;
 	emptyMessage?: string;
+	/** Selección múltiple opcional para operaciones masivas (#718). */
+	selectable?: boolean;
+	selectedKeys?: ReadonlySet<string>;
+	onToggleRow?: (key: string, selected: boolean) => void;
+	onToggleAll?: (selected: boolean) => void;
+	/** Filas seleccionables según permisos; por defecto, todas. */
+	isRowSelectable?: (item: T) => boolean;
+	/** Etiqueta accesible de la casilla de cada fila. */
+	rowSelectionLabel?: (item: T) => string;
 }
 
 function buildPageNumbers(
@@ -61,10 +70,25 @@ export function AdminTable<T>({
 	pageSize = 10,
 	onPageChange,
 	emptyMessage = "No hay datos disponibles.",
+	selectable = false,
+	selectedKeys,
+	onToggleRow,
+	onToggleAll,
+	isRowSelectable,
+	rowSelectionLabel,
 }: AdminTableProps<T>) {
 	const totalPages = Math.max(1, Math.ceil(total / pageSize));
 	const start = (page - 1) * pageSize + 1;
 	const end = Math.min(page * pageSize, total);
+	const selectableItems = selectable
+		? data.filter((item) => isRowSelectable?.(item) ?? true)
+		: [];
+	const selectedOnPage = selectableItems.filter((item) =>
+		selectedKeys?.has(getKey(item)),
+	).length;
+	const allSelected =
+		selectableItems.length > 0 && selectedOnPage === selectableItems.length;
+	const columnCount = columns.length + (selectable ? 1 : 0);
 
 	return (
 		<div className="admin-table-wrap">
@@ -72,6 +96,20 @@ export function AdminTable<T>({
 				<table className="admin-table">
 					<thead>
 						<tr>
+							{selectable && (
+								<th className="admin-table-th-select">
+									<input
+										type="checkbox"
+										checked={allSelected}
+										aria-label="Seleccionar todos los recursos de la página"
+										aria-checked={
+											selectedOnPage > 0 && !allSelected ? "mixed" : allSelected
+										}
+										disabled={selectableItems.length === 0}
+										onChange={(event) => onToggleAll?.(event.target.checked)}
+									/>
+								</th>
+							)}
 							{columns.map((col) => (
 								<th key={col.key} className={col.headerClassName ?? ""}>
 									{col.label}
@@ -82,28 +120,47 @@ export function AdminTable<T>({
 					<tbody>
 						{loading && (
 							<tr>
-								<td colSpan={columns.length} className="admin-table-loading">
+								<td colSpan={columnCount} className="admin-table-loading">
 									Cargando...
 								</td>
 							</tr>
 						)}
 						{!loading && data.length === 0 && (
 							<tr>
-								<td colSpan={columns.length} className="admin-table-empty">
+								<td colSpan={columnCount} className="admin-table-empty">
 									{emptyMessage}
 								</td>
 							</tr>
 						)}
 						{!loading &&
-							data.map((item) => (
-								<tr key={getKey(item)}>
-									{columns.map((col) => (
-										<td key={col.key} className={col.className ?? ""}>
-											{col.render(item)}
-										</td>
-									))}
-								</tr>
-							))}
+							data.map((item) => {
+								const key = getKey(item);
+								const canSelect = isRowSelectable?.(item) ?? true;
+								return (
+									<tr key={key}>
+										{selectable && (
+											<td className="admin-table-td-select">
+												<input
+													type="checkbox"
+													checked={selectedKeys?.has(key) ?? false}
+													disabled={!canSelect}
+													aria-label={
+														rowSelectionLabel?.(item) ?? `Seleccionar ${key}`
+													}
+													onChange={(event) =>
+														onToggleRow?.(key, event.target.checked)
+													}
+												/>
+											</td>
+										)}
+										{columns.map((col) => (
+											<td key={col.key} className={col.className ?? ""}>
+												{col.render(item)}
+											</td>
+										))}
+									</tr>
+								);
+							})}
 					</tbody>
 				</table>
 			</div>

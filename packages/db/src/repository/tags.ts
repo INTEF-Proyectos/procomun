@@ -59,6 +59,36 @@ export class TagMergeError extends Error {
 }
 
 /**
+ * Una operación concurrente cambió las etiquetas implicadas mientras esta
+ * esperaba sus bloqueos: la fusión o el borrado pedidos ya no se pueden
+ * aplicar tal como se vieron (#756). La API lo traduce a 409.
+ */
+export class TagConflictError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "TagConflictError";
+	}
+}
+
+const TAG_CONFLICT_MESSAGE =
+	"Otra operación cambió la etiqueta mientras se procesaba; recarga la lista y vuelve a intentarlo";
+
+/**
+ * Estado (`canonicalTagId`) de las etiquetas que existían antes de pedir los
+ * bloqueos. Tras bloquear se compara con lo releído: una etiqueta que estaba y
+ * ya no está, o una canónica que pasó a sinónimo, la cambió otra transacción.
+ */
+type TagStates = Map<string, string | null>;
+
+async function readTagStates(db: DrizzleDB, ids: string[]): Promise<TagStates> {
+	const rows = await db
+		.select({ id: tags.id, canonicalTagId: tags.canonicalTagId })
+		.from(tags)
+		.where(inArray(tags.id, ids));
+	return new Map(rows.map((row) => [row.id, row.canonicalTagId]));
+}
+
+/**
  * Señal interna: al revalidar los sinónimos de una fusión tras los bloqueos
  * aparece un id menor que el mayor retenido; pedirlo rompería el orden
  * ascendente global, así que se deshace la transacción y se reintenta.
@@ -561,8 +591,6 @@ export async function migrateKeywordsToTags(db: DrizzleDB): Promise<{
 			and(isNull(resources.deletedAt), sql`${resources.keywords} IS NOT NULL`),
 		);
 
-	let tagsCreated = 0;
-	let linksCreated = 0;
 	const beforeCount = await db
 		.select({ count: sql<number>`count(*)` })
 		.from(tags);
@@ -589,13 +617,10 @@ export async function migrateKeywordsToTags(db: DrizzleDB): Promise<{
 		.from(resourceTags);
 	const linksAfter = Number(linksAfterRows[0]?.count ?? 0);
 
-	tagsCreated = Math.max(0, tagsAfter - tagsBefore);
-	linksCreated = Math.max(0, linksAfter - linksBefore);
-
 	return {
 		resourcesProcessed: rows.length,
-		tagsCreated,
-		linksCreated,
+		tagsCreated: Math.max(0, tagsAfter - tagsBefore),
+		linksCreated: Math.max(0, linksAfter - linksBefore),
 	};
 }
 
@@ -639,24 +664,30 @@ export async function mergeTags(
 	sourceId: string,
 	targetId: string,
 ): Promise<{ target: TagRecord; reassigned: number }> {
+	const seen = await readTagStates(db, [sourceId, targetId]);
 	for (let attempt = 1; ; attempt++) {
 		try {
 			return await db.transaction((tx) =>
-				mergeTagAssignments(tx, sourceId, targetId),
+				mergeTagAssignments(tx, sourceId, targetId, seen),
 			);
 		} catch (error) {
-			if (
-				error instanceof TagMergeRetryError &&
-				attempt < TAG_MERGE_MAX_ATTEMPTS
-			) {
-				continue;
+			if (error instanceof TagMergeRetryError) {
+				if (attempt < TAG_MERGE_MAX_ATTEMPTS) continue;
+				throw new TagConflictError(TAG_CONFLICT_MESSAGE);
 			}
 			throw error;
 		}
 	}
 }
 
-/** Bloquea origen, destino y sinónimos antes de leer o modificar enlaces. */
+/**
+ * Bloquea origen, destino y sinónimos antes de leer o modificar enlaces.
+ *
+ * Es la única forma de bloquear que usan la fusión y el borrado: todas las
+ * etiquetas implicadas (incluidos los sinónimos, que pueden ordenar antes que
+ * su canónica) en una sola pasada ascendente de id. Si la revalidación pide un
+ * id menor que uno ya retenido, se reintenta desde cero (#711, #725, #756).
+ */
 async function lockTagAndSynonymsInOrder(
 	db: DrizzleDB,
 	sourceId: string,
@@ -692,6 +723,7 @@ async function mergeTagAssignments(
 	db: DrizzleDB,
 	sourceId: string,
 	targetId: string,
+	seen: TagStates,
 ): Promise<{ target: TagRecord; reassigned: number }> {
 	if (sourceId === targetId) {
 		throw new TagMergeError("Cannot merge a tag into itself");
@@ -701,6 +733,18 @@ async function mergeTagAssignments(
 	// mientras la transacción los retiene.
 	const source = await getTagById(db, sourceId);
 	const target = await getTagById(db, targetId);
+	// Revalidar contra lo visto antes de esperar (#756): si otra transacción
+	// borró una de las dos o fusionó una canónica mientras tanto, la fusión
+	// pedida ya no es la que se ve; aplicarla repuntaría sinónimos a un
+	// término distinto del que recibió sus enlaces.
+	const changedMeanwhile = (id: string, now: TagRecord | null) =>
+		seen.has(id) && (!now || (seen.get(id) === null && !!now.canonicalTagId));
+	if (
+		changedMeanwhile(sourceId, source) ||
+		changedMeanwhile(targetId, target)
+	) {
+		throw new TagConflictError(TAG_CONFLICT_MESSAGE);
+	}
 	if (!source) throw new TagNotFoundError(sourceId);
 	if (!target) throw new TagNotFoundError(targetId);
 	if (target.canonicalTagId) {
@@ -830,14 +874,22 @@ export async function deleteTag(
 	id: string,
 	opts: { reassignToId?: string } = {},
 ): Promise<void> {
+	const seen = await readTagStates(
+		db,
+		opts.reassignToId ? [id, opts.reassignToId] : [id],
+	);
 	for (let attempt = 1; ; attempt++) {
 		try {
 			await db.transaction(async (tx) => {
 				if (opts.reassignToId) {
-					await mergeTagAssignments(tx, id, opts.reassignToId);
+					await mergeTagAssignments(tx, id, opts.reassignToId, seen);
 				} else {
+					// Mismo conjunto y orden que la fusión: la etiqueta y todos
+					// sus sinónimos en una pasada ascendente (#756).
 					await lockTagAndSynonymsInOrder(tx, id);
 					if (!(await getTagById(tx, id))) {
+						// Estaba al empezar: la borró otra transacción.
+						if (seen.has(id)) throw new TagConflictError(TAG_CONFLICT_MESSAGE);
 						throw new TagNotFoundError(id);
 					}
 				}
@@ -851,11 +903,9 @@ export async function deleteTag(
 			});
 			return;
 		} catch (error) {
-			if (
-				error instanceof TagMergeRetryError &&
-				attempt < TAG_MERGE_MAX_ATTEMPTS
-			) {
-				continue;
+			if (error instanceof TagMergeRetryError) {
+				if (attempt < TAG_MERGE_MAX_ATTEMPTS) continue;
+				throw new TagConflictError(TAG_CONFLICT_MESSAGE);
 			}
 			throw error;
 		}

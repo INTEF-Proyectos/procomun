@@ -223,6 +223,7 @@ function buildMockDeps(
 			bio: null,
 			role: "admin",
 			isActive: true,
+			lastLoginAt: null as Date | null,
 			createdAt: new Date(0),
 			updatedAt: new Date(0),
 		}),
@@ -876,8 +877,7 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 		test("pasa la base del portal al mapeo y admite su host al copiar", async () => {
 			let mappedWith: unknown;
 			let copyOptions:
-				| Parameters<Deps["copyLegacyPreviewImage"]>[1]
-				| undefined;
+				Parameters<Deps["copyLegacyPreviewImage"]>[1] | undefined;
 			const mapping = buildMockDeps(storageDir).mapLegacyRecord({}, "x.elpx");
 			const deps = buildMockDeps(storageDir, {
 				mapLegacyRecord: ((...args: Parameters<Deps["mapLegacyRecord"]>) => {

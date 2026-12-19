@@ -106,6 +106,7 @@ class FakeUppy {
 	destroyed = false;
 
 	constructor(public readonly options: unknown) {
+		// eslint-disable-next-line @typescript-eslint/no-this-alias -- el doble guarda la instancia que crea el código probado para inspeccionarla.
 		lastUppy = this;
 	}
 

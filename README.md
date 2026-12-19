@@ -51,7 +51,8 @@ No hace falta PostgreSQL instalado para arrancar el proyecto en local. Por defec
 
 ### Requisitos
 
-- Bun
+- Bun 1.4.5 o posterior. El lint (`make lint`, `bun run lint:check`) necesita
+  Bun 1.5, todavía sin release estable (ver [ADR-0057](docs/negocio/decisiones/0057-toolchain-nativo-bun-1-5.md)).
 - Docker, solo si quieres usar PostgreSQL real o los flujos dockerizados
 
 ### Arranque rápido
@@ -93,6 +94,18 @@ make test-e2e-firefox
 make test-e2e-postgres
 make lint
 make format
+```
+
+### Lint, formato y tipos
+
+El toolchain es nativo de Bun (ADR-0057); la configuración vive en
+[`bunfig.toml`](bunfig.toml):
+
+```bash
+bun run lint:check     # bun lint --max-warnings=0
+bun run format         # bun fmt
+bun run format:check   # bun fmt --check
+bun run check-types    # compila Paraglide y ejecuta bun check
 ```
 
 ### Limpieza de miniaturas huérfanas
@@ -139,6 +152,19 @@ ejecutarlo a diario desde el cron.
 ```sh
 bun run --filter '@procomun/cli' cli -- communities:expire-invitations
 ```
+
+### Mantenimiento automático de recursos y cuentas
+
+Retira los recursos publicados sin visitas válidas en 12 meses (aviso al titular), purga físicamente los borradores vencidos y los registros de baja fuera de retención, y suprime los datos personales de las cuentas con baja lógica pasados 30 días. La baja de cuentas inactivas sigue apagada hasta que un administrador la active en el panel; cuando lo está, avisa por correo 30 días antes.
+
+Se puede ejecutar a diario con el programador de la API (`MAINTENANCE_SCHEDULER_ENABLED=true`, apagado por defecto) o desde el cron con el CLI (ver `docs/operaciones/operaciones.md`).
+
+```sh
+bun run --filter '@procomun/cli' cli -- maintenance:run --dry-run
+bun run --filter '@procomun/cli' cli -- maintenance:run
+```
+
+La simulación solo cuenta candidatos: no cambia estados, no borra nada ni envía correos. La puesta en producción de referencia se configura en el panel o con `PRODUCTION_LAUNCH_DATE`.
 
 ### Variables importantes
 
@@ -276,7 +302,7 @@ bun run test:e2e
 
 ### Pruebas de mutación
 
-Miden si los tests detectan cambios en el código, no solo si lo ejecutan. Usan StrykerJS desde un entorno aislado en `tools/mutation` y necesitan Node.js 22 o posterior. No forman parte de `make test`: tardan de minutos a horas.
+Miden si los tests detectan cambios en el código, no solo si lo ejecutan. Usan StrykerJS desde un entorno aislado en `tools/mutation`, ejecutado con Bun. No forman parte de `make test`: tardan de minutos a horas.
 
 ```bash
 make test-mutation              # todos los componentes habilitados

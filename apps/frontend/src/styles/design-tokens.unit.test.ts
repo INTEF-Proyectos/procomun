@@ -16,7 +16,7 @@ import { join } from "node:path";
 const TOKENS = readFileSync(join(import.meta.dir, "design-tokens.css"), "utf8");
 
 /** Valor de una custom property del bloque de tokens. */
-export function tokenValue(name: string): string {
+function tokenValue(name: string): string {
 	const match = TOKENS.match(
 		new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})\\s*;`),
 	);
@@ -40,7 +40,7 @@ function relativeLuminance(hex: string): number {
 }
 
 /** Relacion de contraste de WCAG 2.1 entre dos colores opacos. */
-export function contrastRatio(a: string, b: string): number {
+function contrastRatio(a: string, b: string): number {
 	const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort(
 		(x, y) => y - x,
 	) as [number, number];

@@ -44,8 +44,12 @@ import {
 	DeleteResourceAction,
 	deleteResourceRedirectPath,
 } from "./DeleteResourceAction.tsx";
-import { EditorialActions } from "./EditorialActions.tsx";
+import {
+	EditorialActions,
+	type EditorialTransitionOptions,
+} from "./EditorialActions.tsx";
 import { ResourceVersionPanel } from "./ResourceVersionPanel.tsx";
+import { ReviewThread } from "./ReviewThread.tsx";
 import "../styles/editar.css";
 import { LicenseSelectOptions } from "../islands/resources/LicenseSelectOptions.tsx";
 import { labelFor } from "../lib/labels.ts";
@@ -53,6 +57,11 @@ import { labelFor } from "../lib/labels.ts";
 const STATUS_LABELS: Record<string, { label: string; cssClass: string }> = {
 	draft: { label: "Borrador", cssClass: "edit-badge-draft" },
 	review: { label: "En revisión", cssClass: "edit-badge-review" },
+	changes_requested: {
+		label: "Correcciones solicitadas",
+		cssClass: "edit-badge-review",
+	},
+	rejected: { label: "Rechazado", cssClass: "edit-badge-archived" },
 	published: { label: "Publicado", cssClass: "edit-badge-published" },
 	archived: { label: "Archivado", cssClass: "edit-badge-archived" },
 };
@@ -475,9 +484,8 @@ export default function EditarPage() {
 		> = null;
 		void (async () => {
 			const api = await getApiClient();
-			const { initResourceUploader } = await import(
-				"../lib/resource-uploader.ts"
-			);
+			const { initResourceUploader } =
+				await import("../lib/resource-uploader.ts");
 			if (cancelled) return;
 			uploader = await initResourceUploader({
 				resourceId: id,
@@ -506,10 +514,10 @@ export default function EditarPage() {
 	// #657: referencia para guardar solo lo editado. Se lee del formulario ya
 	// pintado, con la misma normalización que al guardar. También cuando un
 	// alta pasa a edición sin recargar.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: solo al cargar, no en cada edición.
 	useEffect(() => {
 		if (state !== "ready" || isNew || !resource) return;
 		loadedPayloadRef.current = readFormPayload(resource);
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cargar, no en cada edición.
 	}, [state, isNew]);
 
 	/**
@@ -640,13 +648,16 @@ export default function EditarPage() {
 		}
 	}
 
-	async function handleWorkflowBtn(newStatus: string) {
+	async function handleWorkflowBtn(
+		newStatus: string,
+		options?: EditorialTransitionOptions,
+	) {
 		if (!resource || !operationLock.tryAcquire()) return;
 		// Tras el éxito la página se recarga o cambia: sigue bloqueada hasta
 		// entonces para no repetir la transición. Tras un error se puede reintentar.
 		let leavingPage = false;
 		try {
-			leavingPage = await changeStatus(resource, newStatus);
+			leavingPage = await changeStatus(resource, newStatus, options);
 		} finally {
 			if (!leavingPage) operationLock.release();
 		}
@@ -656,6 +667,7 @@ export default function EditarPage() {
 	async function changeStatus(
 		target: Resource,
 		newStatus: string,
+		options?: EditorialTransitionOptions,
 	): Promise<boolean> {
 		// #644: revisar o publicar actúa sobre lo que se ve en el formulario, así
 		// que antes se guarda. El servidor valida lo guardado, y pedía campos que
@@ -671,7 +683,7 @@ export default function EditarPage() {
 		setFieldErrors({});
 		try {
 			const api = await getApiClient();
-			await api.updateResourceStatus(target.id, newStatus);
+			await api.updateResourceStatus(target.id, newStatus, options);
 			setSuccessMsg(
 				`Estado actualizado a "${labelFor(STATUS_LABELS, newStatus)?.label ?? newStatus}"`,
 			);
@@ -1064,6 +1076,7 @@ export default function EditarPage() {
 										? "Actualizar archivo .elpx"
 										: "Subir archivo .elpx directamente"}
 								</h3>
+								{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- arrastrar y soltar es un atajo; el selector de archivo de la zona es la alternativa de teclado. */}
 								<section
 									ref={dropzoneRef}
 									aria-label="Zona para arrastrar el archivo .elpx"
@@ -1354,6 +1367,10 @@ export default function EditarPage() {
 						)}
 					</aside>
 				</form>
+				{/* #729: fuera del formulario de edición. Dentro, el envío del
+				    comentario acababa en el formulario padre (formularios
+				    anidados, HTML inválido) y podía guardar cambios sin guardar. */}
+				{!isNew ? <ReviewThread resourceId={res.id} /> : null}
 			</div>
 
 			{/* eXeLearning editor modal */}

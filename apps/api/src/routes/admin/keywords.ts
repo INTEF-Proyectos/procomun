@@ -125,6 +125,10 @@ keywordAdminRoutes.post("/merge", async (c) => {
 		});
 		return c.json(result);
 	} catch (err) {
+		// Otra fusión o borrado cambió alguno de los términos mientras tanto (#756).
+		if (err instanceof repo.TagConflictError) {
+			return c.json({ error: err.message }, 409);
+		}
 		if (err instanceof repo.TagNotFoundError) {
 			return c.json({ error: repo.KEYWORD_ADMIN_MESSAGES.notFound }, 404);
 		}

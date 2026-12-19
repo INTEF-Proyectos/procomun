@@ -10,5 +10,9 @@
 	"email_expiry_hours_one": "1 hora",
 	"email_expiry_hours_other": "{count} hores",
 	"email_expiry_minutes_one": "1 minut",
-	"email_expiry_minutes_other": "{count} minuts"
+	"email_expiry_minutes_other": "{count} minuts",
+	"email_resource_withdrawn_subject": "El teu recurs «{title}» passa a esborrany per inactivitat",
+	"email_resource_withdrawn_body": "Hola,\n\nEl teu recurs «{title}» fa 12 mesos que no rep visites, així que ha passat a esborrany. El pots revisar i tornar a publicar abans del {deadline} aquí:\n{url}\n\nSi no el republices abans d’aquesta data, s’eliminarà automàticament. Si ho fas, el termini d’inactivitat torna a comptar des de zero.\n\nSi creus que és un error, pots escriure a l’administració des de la plataforma.",
+	"email_account_removal_subject": "El teu compte de Procomún es donarà de baixa el {deadline}",
+	"email_account_removal_body": "Hola,\n\nEl teu compte de Procomún fa més de sis mesos sense accessos i no té recursos associats, així que es donarà de baixa automàticament el {deadline}. També se suprimiran les seves dades personals.\n\nSi el vols conservar, entra a la plataforma abans d’aquesta data:\n{url}\n\nLa baixa queda registrada sense el teu nom ni el teu correu, segons la política de privacitat."
 }

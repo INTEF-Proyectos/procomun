@@ -1,12 +1,15 @@
 import type {
 	AccountRemovalReportRow,
 	AdminCatalogKeyword,
+	AdminResourceListOptions,
 	AnalyticsFilters,
 	AnalyticsReportKind,
 	ApiClient,
 	ApiTokenRecord,
 	ApiTokenStats,
 	AppConfig,
+	BulkDeleteResult,
+	BulkStatusResult,
 	CatalogKeyword,
 	CatalogKeywordUpdate,
 	CollectionDetailRecord,
@@ -14,6 +17,7 @@ import type {
 	CollectionResourceRecord,
 	CollectionVisibility,
 	CreateResourceInput,
+	EditorialReview,
 	KeywordSuggestion,
 	KnowledgeAreaCatalog,
 	KnowledgeAreaInput,
@@ -32,6 +36,8 @@ import type {
 	ResourceListResult,
 	ResourceReportFilters,
 	ResourceReportRow,
+	ReviewChecklistInput,
+	ReviewCommentRecord,
 	SessionData,
 	SignInResult,
 	TagRecord,
@@ -40,9 +46,11 @@ import type {
 	UpdateResourceInput,
 	UploadConfig,
 	UploadSessionRecord,
+	UserActivityRecord,
 	UserLastAccessReportRow,
 	UserRecord,
 	UserRegistrationReportRow,
+	UserResourceRecord,
 } from "./api-client.ts";
 import { url } from "./paths.ts";
 
@@ -83,6 +91,22 @@ function resourceFilterParams(opts?: {
 		params.set("professionalFamilies", opts.professionalFamilies.join(","));
 	}
 	return params;
+}
+
+/**
+ * Convierte una respuesta de error de la API en un Error con el mensaje del
+ * servidor (o el código HTTP si no lo trae). Una respuesta no ok no es una
+ * página de datos y no debe devolverse como si lo fuera (#719).
+ */
+async function apiError(res: Response): Promise<Error> {
+	const body = (await res.json().catch(() => null)) as {
+		error?: unknown;
+	} | null;
+	const message =
+		body && typeof body.error === "string" && body.error
+			? body.error
+			: `HTTP ${res.status}`;
+	return new Error(message);
 }
 
 /**
@@ -576,17 +600,20 @@ export class HttpApiClient implements ApiClient {
 		}
 	}
 
-	async listAdminResources(opts?: {
-		q?: string;
-		limit?: number;
-		offset?: number;
-		status?: string;
-	}): Promise<ResourceListResult> {
+	async listAdminResources(
+		opts?: AdminResourceListOptions,
+	): Promise<ResourceListResult> {
 		const params = new URLSearchParams();
 		if (opts?.q) params.set("q", opts.q);
 		if (opts?.limit != null) params.set("limit", String(opts.limit));
 		if (opts?.offset != null) params.set("offset", String(opts.offset));
 		if (opts?.status) params.set("status", opts.status);
+		if (opts?.resourceType) params.set("resourceType", opts.resourceType);
+		if (opts?.language) params.set("language", opts.language);
+		if (opts?.license) params.set("license", opts.license);
+		if (opts?.authorEmail) params.set("authorEmail", opts.authorEmail);
+		if (opts?.createdFrom) params.set("createdFrom", opts.createdFrom);
+		if (opts?.createdTo) params.set("createdTo", opts.createdTo);
 		const qs = params.toString();
 		const res = await fetch(`/api/admin/resources${qs ? `?${qs}` : ""}`, {
 			credentials: "include",
@@ -666,12 +693,77 @@ export class HttpApiClient implements ApiClient {
 	async updateResourceStatus(
 		id: string,
 		status: string,
+		options?: {
+			reason?: string;
+			checklist?: ReviewChecklistInput;
+		},
 	): Promise<{ id: string; status: string }> {
 		const res = await fetch(`/api/admin/resources/${id}/status`, {
 			method: "PATCH",
 			headers: { "Content-Type": "application/json" },
 			credentials: "include",
-			body: JSON.stringify({ status }),
+			body: JSON.stringify({ status, ...options }),
+		});
+		if (!res.ok) {
+			const err = await res.json().catch(() => ({}));
+			throw err;
+		}
+		return res.json();
+	}
+
+	async bulkUpdateResourceStatus(input: {
+		ids: string[];
+		status: string;
+		reason?: string;
+		checklist?: ReviewChecklistInput;
+	}): Promise<BulkStatusResult> {
+		const res = await fetch("/api/admin/resources/bulk-status", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify(input),
+		});
+		if (!res.ok) {
+			const err = (await res.json().catch(() => ({}))) as { error?: string };
+			throw new Error(err.error ?? "No se pudo cambiar el estado en lote");
+		}
+		return res.json();
+	}
+
+	async bulkDeleteResources(ids: string[]): Promise<BulkDeleteResult> {
+		const res = await fetch("/api/admin/resources/bulk-delete", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify({ ids }),
+		});
+		if (!res.ok) {
+			const err = (await res.json().catch(() => ({}))) as { error?: string };
+			throw new Error(err.error ?? "No se pudieron eliminar los recursos");
+		}
+		return res.json();
+	}
+
+	async getEditorialReview(id: string): Promise<EditorialReview> {
+		const res = await fetch(`/api/admin/resources/${id}/editorial`, {
+			credentials: "include",
+		});
+		if (!res.ok) {
+			const err = await res.json().catch(() => ({}));
+			throw err;
+		}
+		return res.json();
+	}
+
+	async addReviewComment(
+		id: string,
+		input: { body: string; aspect?: string },
+	): Promise<ReviewCommentRecord> {
+		const res = await fetch(`/api/admin/resources/${id}/review-comments`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify(input),
 		});
 		if (!res.ok) {
 			const err = await res.json().catch(() => ({}));
@@ -769,12 +861,14 @@ export class HttpApiClient implements ApiClient {
 	async listUsers(opts?: {
 		q?: string;
 		role?: string;
+		status?: "active" | "blocked";
 		limit?: number;
 		offset?: number;
 	}): Promise<PaginatedResult<UserRecord>> {
 		const params = new URLSearchParams();
 		if (opts?.q) params.set("q", opts.q);
 		if (opts?.role) params.set("role", opts.role);
+		if (opts?.status) params.set("status", opts.status);
 		if (opts?.limit) params.set("limit", String(opts.limit));
 		if (opts?.offset) params.set("offset", String(opts.offset));
 		const qs = params.toString();
@@ -789,6 +883,38 @@ export class HttpApiClient implements ApiClient {
 			credentials: "include",
 		});
 		if (!res.ok) return null;
+		return res.json();
+	}
+
+	async listUserActivity(
+		id: string,
+		opts?: { limit?: number; offset?: number },
+	): Promise<PaginatedResult<UserActivityRecord>> {
+		const params = new URLSearchParams();
+		if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
+		if (opts?.offset !== undefined) params.set("offset", String(opts.offset));
+		const qs = params.toString();
+		const res = await fetch(
+			`/api/admin/users/${encodeURIComponent(id)}/activity${qs ? `?${qs}` : ""}`,
+			{ credentials: "include" },
+		);
+		if (!res.ok) throw await apiError(res);
+		return res.json();
+	}
+
+	async listUserResources(
+		id: string,
+		opts?: { limit?: number; offset?: number },
+	): Promise<PaginatedResult<UserResourceRecord>> {
+		const params = new URLSearchParams();
+		if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
+		if (opts?.offset !== undefined) params.set("offset", String(opts.offset));
+		const qs = params.toString();
+		const res = await fetch(
+			`/api/admin/users/${encodeURIComponent(id)}/resources${qs ? `?${qs}` : ""}`,
+			{ credentials: "include" },
+		);
+		if (!res.ok) throw await apiError(res);
 		return res.json();
 	}
 

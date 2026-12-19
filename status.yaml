@@ -6373,6 +6373,34 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+  T-2026-12-14-08432385:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + metadatos-y-curacion + documentacion-y-roadmap"
+    task: "Flujo de revisión editorial: correcciones, rechazo y hilo privado (#496)"
+    status: In Progress
+    related: ["#496", "#420", "#408", "#506", "#515", "ADR-0049"]
+    notes: >
+      Revisión previa exclusiva del author: envía y reenvía; curator y admin
+      piden correcciones, rechazan (definitivo) o aprueban con lista de
+      comprobación. Estados changes_requested y rejected, historial
+      resource_editorial_events e hilo privado resource_review_comments
+      (migración 0045). Sin validación de lo publicado (H2/H3), sin
+      notificaciones y sin IA, según la decisión de @juanda del 2026-12-14.
+      Anotada la adenda en ADR-0049 y en requirements, design y tasks.
+  T-2026-12-14-09494625:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion + documentacion-y-roadmap"
+    task: "Filtros y operaciones masivas de recursos en el panel (#718)"
+    status: In Progress
+    related: ["#718", "#655", "#496", "#729"]
+    notes: >
+      Listado del panel con filtros de tipo, idioma, licencia, correo del autor
+      y rango de fecha de creación (repositorio y API), columna Creado,
+      selección múltiple, publicar/despublicar por fila y en lote, y borrado
+      masivo. Las operaciones masivas reutilizan la misma función de cambio de
+      estado que la ruta individual (permisos, transición por rol, campos
+      obligatorios, motivo y lista de comprobación de #496) y reportan el
+      resultado por recurso. Sin migración nueva.
   T-2026-12-14-08284285:
     date: 2026-12-14
     agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"
@@ -6416,6 +6444,36 @@ tasks:
       histórico sin inventar fechas. Registro de bajas de ADR-0051 sin nombre ni
       correo, con retención y purga delegada al mantenimiento de #664.
       Migración 0043. Pendiente de revisión del PR.
+  T-2026-12-14-09154668:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + seguridad-privacidad-legal + qa-validacion"
+    task: "Filtros y ficha de detalle de usuarios en el panel (#719)"
+    status: In Progress
+    related: ["#719", "#655", "#717", "ADR-0037"]
+    notes: >
+      Filtro del listado por cuenta activa o bloqueada y ficha de detalle para
+      administración con último acceso autenticado, recursos asociados y
+      actividad paginada. Reutiliza el seguimiento de #717 (user.last_login_at,
+      activity_events y resources.created_by): no hay campos nuevos ni
+      migración, aunque la 0048 estaba reservada. Sin DNI ni apellidos
+      separados (ADR-0037). Pendiente de revisión del PR.
+  T-2026-12-14-09355982:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + seguridad-privacidad-legal + qa-validacion"
+    task: "Política de mantenimiento y depuración de recursos y cuentas (#664)"
+    status: In Progress
+    related: ["#664", "#727", "#728", "ADR-0044", "ADR-0051"]
+    notes: >
+      Pasada diaria del mantenimiento (maintenance:run [--dry-run]) en el orden de
+      las reglas: retirada de recursos publicados sin visitas en 12 meses con aviso
+      único al titular, eliminación a los 90 días de los retirados automáticamente y
+      de los borradores nunca publicados, purga de registros de baja fuera de
+      retención y, solo si un administrador la activa, baja de cuentas inactivas
+      más de 6 meses sin recursos, con aviso 30 días antes y revalidación bajo
+      bloqueo. Referencias de inactividad desde última visita/último acceso,
+      última publicación o puesta en producción. Migración 0046. La nota legal
+      queda documentada en la épica 007 sin redactar los textos del INTEF.
+      Pendiente de revisión del PR.
   T-2026-12-14-07434980:
     date: 2026-12-14
     agent: "backend-api-servicios + qa-validacion"
@@ -6491,6 +6549,44 @@ tasks:
     status: In Progress
     related: ["ADR-0056"]
     notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
+  T-2026-12-15-21525716:
+    date: 2026-12-15
+    agent: "devops-sre + backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Toolchain de desarrollo unificado en Bun 1.5 (ADR-0057)"
+    status: In Progress
+    related: ["ADR-0057", "#489", "#564"]
+    notes: >
+      Biome y tsc fuera: `bun lint`, `bun fmt` y `bun check` nativos, con la
+      configuración en bunfig.toml. Se retiran @biomejs/biome, biome.json,
+      typescript (raíz y frontend) y scripts/check-types.ts con sus tests.
+      Vite se mantiene y se ejecuta con el runtime de Bun (bunx --bun);
+      Playwright pasa a bunx --bun salvo --ui (sin watch bajo Bun); Stryker se
+      lanza con el mismo runtime que el orquestador (Bun) y mutation-testing.md
+      ya no exige Node. Bun 1.5 aún no es estable: el job quality de CI usa
+      canary temporal y el resto sigue en 1.4.5 exacta (Docker incluido).
+      Validación: lint y format:check limpios; bun check 0 errores; unit 2803,
+      integration 118 (4 skip), ui 324 y coverage 93.85 % (≥ 90 %); e2e
+      chromium 94 pasan y firefox 92 pasan (quedan fallos de contraste axe y
+      flaky conocidos); Docker target app construido; mutación de
+      thumbnailer/config.ts 92,11 %. Pendiente de revisión.
+  T-2026-12-14-15530060:
+    date: 2026-12-14
+    agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion + devops-sre"
+    task: "Mantenimiento #664: purga física, datos de cuenta, concurrencia y programador"
+    status: In Progress
+    related: ["#664", "#737", "ADR-0051", "ADR-0044"]
+    notes: >
+      Segunda entrega del mantenimiento. La eliminación de recursos ya es física:
+      borra versiones, ficheros, valoraciones, favoritos, etiquetas, colecciones y
+      comunidades, conserva solo el registro mínimo (id, motivo y fecha) y
+      recalcula contadores. Diario maintenance_resource_purges (0048) para
+      recuperar fallos parciales; los ficheros compartidos no se borran mientras
+      otra fila los referencie. La baja de cuentas suprime a los 30 días todos los
+      datos personales inventariados (no solo las bajas del mantenimiento) y
+      conserva la propiedad en una cuenta de sistema. Carreras cerradas:
+      primera visita sin contador, pasada viva más de 6 h y pasada abandonada,
+      aviso tras republicación o acceso, y verificación de propiedad. Programador
+      diario en la API, apagado por defecto. Sin purgas reales de producción.
   T-2026-12-14-15222447:
     date: 2026-12-14
     agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"
@@ -6594,3 +6690,187 @@ tasks:
       a comprobar la entrada en el mapa tras la espera y responde 404. El lector
       del ZIP es inyectable para cubrir la carrera en
       preview-snapshot-store.unit.test.ts sin esperas temporizadas.
+
+  T-2026-12-17-11563888:
+    date: 2026-12-17
+    agent: "devops-sre + qa-validacion"
+    task: "Resolver conflictos con main en el PR #729"
+    status: Done
+    related: ["#729"]
+    notes: "Se conservaron las pruebas de estado editorial y de carga de colecciones, y todo el historial de seguimiento."
+
+  T-2026-12-17-11581736:
+    date: 2026-12-17
+    agent: "devops-sre + qa-validacion"
+    task: "Resolver conflictos con la base editorial en el PR #736"
+    status: Done
+    related: ["#736", "#729"]
+    notes: "Se incorpor? la base editorial actualizada, conservando el historial de seguimiento de ambas ramas."
+  T-2026-12-17-14185663:
+    date: 2026-12-17
+    agent: "frontend-ux-accesibilidad"
+    task: "Conservar el idioma elegido si la sesión tarda o se pierde la respuesta de guardado (#758)"
+    status: Done
+    related: ["#758", "#570", "#728"]
+    notes: >
+      El selector de idioma pasa a account-language-sync.ts, creado una vez en
+      PublicNavIsland: una elección hecha mientras carga la sesión espera a
+      saber si hay cuenta y entonces se guarda; un guardado fallido deja el
+      idioma de la cuenta como desconocido y la siguiente elección se envía
+      siempre. Pruebas unitarias del sincronizador y tres regresiones de
+      Chromium (sesión retenida con y sin cuenta, respuesta de guardado
+      perdida). Se conservan el aviso y el reintento de #728.
+  T-2026-12-17-13464369:
+    date: 2026-12-17
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Evitar que un formulario de avisos desactualizado reactive el aviso (#757)"
+    status: Done
+    related: ["#757", "#724", "#720"]
+    notes: >
+      El formulario de avisos guarda el aviso tal y como lo leyó y solo envía
+      en el PUT las claves que el administrador ha cambiado. El servidor ya
+      fusionaba cada PUT con lo guardado dentro de la transacción de #724, así
+      que no cambia la API, la validación ni la atomicidad. Tras guardar, el
+      formulario muestra lo que devuelve la API (incluidos los cambios de otra
+      sesión) sin perder lo tecleado durante el guardado; si el guardado falla,
+      el reintento vuelve a mandar lo pendiente. Sin cambios no hay PUT. Prueba
+      e2e con dos sesiones de administrador sobre la API real y pruebas
+      unitarias del cliente y de la ruta.
+  T-2026-12-17-13305300:
+    date: 2026-12-17
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Fusión y borrado simultáneos de etiquetas con sinónimos"
+    status: In Progress
+    related: ["#756", "#711", "#725"]
+    notes: >
+      El interbloqueo 40P01 del informe ya no se da en main desde la
+      integración de #711 y #725: fusión y borrado bloquean la etiqueta, el
+      destino y todos los sinónimos en una sola pasada ascendente de id. Falta
+      el conflicto explícito: la fusión y el borrado revalidan tras bloquear y
+      lanzan TagConflictError (409 en la API) si otra operación borró la
+      etiqueta o convirtió en sinónimo una canónica mientras esperaban, o si
+      se agotan los reintentos. Tres regresiones nuevas con PostgreSQL y dos
+      conexiones; pendiente de revisión.
+  T-2026-12-17-13130898:
+    date: 2026-12-17
+    agent: "backend-api-servicios"
+    task: "Cierre concurrente y áreas obligatorias en la cola de curación de áreas"
+    status: Done
+    related: ["#755", "#712", "#448"]
+    notes: >
+      Todo guardado de la cola envía la base que se abrió (áreas y
+      reviewed_at) y el servidor responde 409 si otra sesión la cambió, sin
+      tocar áreas, motivo ni curador. Quitar la última área de un recurso en
+      revisión o publicado reutiliza validateResourceUpdateForStatus. Sin
+      migración. Regresiones de API con dos sesiones y una con PostgreSQL
+      real y dos conexiones. Pendiente de revisión.
+
+  T-2026-12-18-07472231:
+    date: 2026-12-18
+    agent: "qa-validacion"
+    task: "Integrar main en la rama de revisión editorial"
+    status: Done
+    related: ["#729", "#496"]
+    notes: >
+      Se integra main en la rama editorial mediante un commit de fusión.
+      Se conservan las entradas históricas de ambas ramas en status.yaml.
+
+  T-2026-12-18-09150641:
+    date: 2026-12-18
+    agent: "qa-validacion"
+    task: "Integrar la base editorial en el panel de recursos"
+    status: Done
+    related: ["#736", "#729", "#718"]
+    notes: >
+      Se integra la rama de revisión editorial mediante un commit de fusión
+      y se conservan las entradas históricas de ambas ramas en status.yaml.
+  T-2026-12-18-10233574:
+    date: 2026-12-18
+    agent: "qa-validacion"
+    task: "Resolver el nuevo conflicto de seguimiento de la revisión editorial"
+    status: Done
+    related: ["#729", "#764"]
+    notes: >
+      Se integra main tras la fusión de #764 y se conservan todas las
+      entradas históricas de ambas ramas en status.yaml.
+  T-2026-12-19-07130700:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en la PR #735 de administración"
+    status: Done
+    related: ["#735"]
+    notes: "Se conservan 0045 y 0049 y sus pruebas. Tipos y pruebas dirigidas correctos."
+  T-2026-12-19-07073885:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Resolver el conflicto de migraciones de mantenimiento con main"
+    status: Done
+    related: ["#737", "#664"]
+    notes: >
+      Se conserva 0045 de main y se registran 0046 y 0048 con índices 35 y 36.
+      Verificados los SQL, el orden temporal y los tipos. Suite completa en curso.
+  T-2026-12-19-07130795:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en la PR #736 de administración"
+    status: Done
+    related: ["#736"]
+    notes: "Git integra main automáticamente. Tipos y 42 pruebas dirigidas correctos."
+  T-2026-12-19-07334361:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Corregir los dos fallos de migraciones de la PR #735 e integrar main"
+    status: Done
+    related: ["#735", "#719"]
+    notes: >
+      Reproducidos los fallos de #622 y #623. Se completa el esquema previo
+      con activity_events y se comprueba el índice tras migrar desde 0032.
+      Pasan los tres casos específicos y check-types. Se conservan los estilos
+      de usuarios y recursos al integrar #736.
+  T-2026-12-19-07395490:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en mantenimiento tras la fusión de #736"
+    status: Done
+    related: ["#737", "#736"]
+    notes: >
+      Integración automática de b08177a7. Se conserva la secuencia de
+      migraciones. Tipos correctos y 90 pruebas dirigidas superadas.
+  T-2026-12-19-07595532:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en la ficha de usuarios tras la fusión de #737"
+    status: Done
+    related: ["#735", "#737"]
+    notes: >
+      La migración 0049 conserva su fecha y queda con índice 37 tras la 0048.
+      Pasan las ocho pruebas seleccionadas de migraciones, API y repositorio
+      y la comprobación de tipos.
+  T-2026-12-19-08083301:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Evitar contraste insuficiente al habilitar Guardar cambios en administración"
+    status: Done
+    related: ["#735"]
+    notes: >
+      La transición solo anima transform. La regresión de opacidad falla antes
+      y pasa tres veces en Chromium tras el cambio. Tipos y diez pruebas de la
+      ficha correctos. La auditoría completa del panel se ejecuta en CI.
+  T-2026-12-19-09301781:
+    date: 2026-12-19
+    agent: "devops-sre"
+    task: "Fijar Bun 1.5.0 estable en CI y Docker e integrar main en el toolchain nativo"
+    status: Done
+    related: ["ADR-0057", "#753", "#489"]
+    notes: >
+      Sin canary: ci.yml, e2e.yml y el Dockerfile quedan en la 1.5.0 exacta y
+      @types/bun en la 1.5.0. Se retiran Biome y typescript que main había
+      subido de versión, y las supresiones biome-ignore nuevas pasan a
+      eslint-disable o comentario. Lint, formato y tipos en verde.
+  T-2026-12-17-11564067:
+    date: 2026-12-17
+    agent: "devops-sre + qa-validacion"
+    task: "Resolver conflictos con main en el PR #753"
+    status: Done
+    related: ["#753"]
+    notes: "Se unieron las entradas de seguimiento de la rama y de main, con el borrador del toolchain intacto."

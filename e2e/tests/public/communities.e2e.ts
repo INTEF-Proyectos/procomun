@@ -92,9 +92,8 @@ test("Colecciones y Comunidades son visibles en la navegación móvil", async ({
 });
 
 test("gestionar un miembro de la segunda página", async ({ page }) => {
-	const { communityDetail } = await import(
-		"../../../apps/frontend/src/islands/communities/test-fixtures"
-	);
+	const { communityDetail } =
+		await import("../../../apps/frontend/src/islands/communities/test-fixtures");
 	const detail = communityDetail(
 		{ memberCount: 101 },
 		{ role: "admin", canManage: true },
@@ -143,9 +142,8 @@ test("gestionar un miembro de la segunda página", async ({ page }) => {
 test("un miembro enlaza recursos propios publicados y solo quita sus enlaces", async ({
 	page,
 }) => {
-	const { communityDetail } = await import(
-		"../../../apps/frontend/src/islands/communities/test-fixtures"
-	);
+	const { communityDetail } =
+		await import("../../../apps/frontend/src/islands/communities/test-fixtures");
 	const detail = communityDetail({}, { role: "member" });
 	const own = {
 		id: "own",
@@ -212,9 +210,8 @@ test("un miembro enlaza recursos propios publicados y solo quita sus enlaces", a
 test("el alias nuevo se conserva si falla el reenvío de una solicitud", async ({
 	page,
 }) => {
-	const { communityDetail } = await import(
-		"../../../apps/frontend/src/islands/communities/test-fixtures"
-	);
+	const { communityDetail } =
+		await import("../../../apps/frontend/src/islands/communities/test-fixtures");
 	const rejected = communityDetail(
 		{ status: "rejected", rejectionReason: "Tema demasiado amplio" },
 		{ canEditRequest: true },
@@ -306,9 +303,8 @@ test("el alias nuevo se conserva si falla el reenvío de una solicitud", async (
 test("quitar el último recurso de la página 2 vuelve a la última página válida", async ({
 	page,
 }) => {
-	const { communityDetail } = await import(
-		"../../../apps/frontend/src/islands/communities/test-fixtures"
-	);
+	const { communityDetail } =
+		await import("../../../apps/frontend/src/islands/communities/test-fixtures");
 	const detail = communityDetail(
 		{ resourceCount: 13 },
 		{ role: "admin", canManage: true },

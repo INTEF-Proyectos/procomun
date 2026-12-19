@@ -410,7 +410,7 @@ export function CommunityDetailView({
 					<p className="community-hero-description">{detail.description}</p>
 					<ul
 						className="community-meta-list"
-						/* biome-ignore lint/a11y/noRedundantRoles: Safari requiere el rol en listas con display flex. */
+						/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari requiere el rol en listas con display flex. */
 						role="list"
 						aria-label={m.community_meta_label()}
 					>

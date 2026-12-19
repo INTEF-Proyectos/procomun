@@ -217,7 +217,7 @@ export function CatalogResourceCard({
 					<span className="pill pill-type">{resource.resourceType}</span>
 					<span className="pill pill-lang">
 						{resource.language
-							? `\u2022 ${(resource.language).toUpperCase()}`
+							? `\u2022 ${resource.language.toUpperCase()}`
 							: ""}
 					</span>
 					<ValidatedBadge resource={resource} />

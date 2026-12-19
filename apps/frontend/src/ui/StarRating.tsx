@@ -66,6 +66,7 @@ export function StarRating({
 				const filled = star <= displayValue;
 				const halfFilled = !filled && star - 0.5 <= displayValue;
 				return (
+					// eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- el hover solo previsualiza; el radio que contiene la etiqueta es el control accesible.
 					<label
 						key={star}
 						className={starClassName(filled, halfFilled)}

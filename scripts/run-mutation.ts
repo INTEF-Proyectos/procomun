@@ -9,8 +9,9 @@
  * tests de su componente (#699). No reutiliza resultados: no es el modo
  * incremental que descarta el ADR-0053.
  *
- * StrykerJS corre con Node desde tools/mutation (entorno aislado, con su propio
- * lockfile y TypeScript 6) y lanza `bun test` con @hughescr/stryker-bun-runner.
+ * StrykerJS corre desde tools/mutation (entorno aislado, con su propio lockfile
+ * y TypeScript 6) con el mismo runtime que este script (Bun), y lanza
+ * `bun test` con @hughescr/stryker-bun-runner.
  * Este script elige los componentes, ejecuta Stryker para cada uno, calcula las
  * métricas con mutation-testing-metrics (la misma librería que usan los
  * informes de Stryker) y escribe un resumen en Markdown.
@@ -26,7 +27,6 @@ import { pathToFileURL } from "node:url";
 
 export const TOOLS_DIR = "tools/mutation";
 export const MUTATION_DIR = ".mutation";
-export const MIN_NODE_MAJOR = 22;
 
 const STRYKER_BIN = `${TOOLS_DIR}/node_modules/@stryker-mutator/core/bin/stryker.js`;
 const METRICS_ENTRY = `${TOOLS_DIR}/node_modules/mutation-testing-metrics/dist/src/index.js`;
@@ -285,11 +285,6 @@ function scoreForSort(m: MutationMetrics): number {
 	return Number.isFinite(m.mutationScore) ? m.mutationScore : -1;
 }
 
-export function parseNodeMajor(version: string): number | null {
-	const match = version.trim().match(/^v?(\d+)\./);
-	return match?.[1] ? Number.parseInt(match[1], 10) : null;
-}
-
 type MetricsLibrary = {
 	calculateMutationTestMetrics: (report: unknown) => {
 		systemUnderTestMetrics: MetricsNode;
@@ -353,13 +348,6 @@ function changedFiles(rootDir: string, base: string): string[] {
 }
 
 function checkPrerequisites(rootDir: string) {
-	const node = spawnSync("node", ["--version"], { encoding: "utf8" });
-	const major = node.status === 0 ? parseNodeMajor(node.stdout) : null;
-	if (major === null || major < MIN_NODE_MAJOR) {
-		throw new Error(
-			`StrykerJS 10 necesita Node.js ${MIN_NODE_MAJOR} o posterior en el PATH (encontrado: ${node.stdout?.trim() || "ninguno"}).`,
-		);
-	}
 	if (!existsSync(join(rootDir, STRYKER_BIN))) {
 		throw new Error(
 			`Falta el entorno de mutación. Instálalo con: make mutation-deps (bun install --frozen-lockfile --cwd ${TOOLS_DIR}).`,
@@ -380,7 +368,7 @@ async function runComponent(
 	console.log(`\n▶ Mutación de «${component}»`);
 	const startedAt = Date.now();
 	const result = spawnSync(
-		"node",
+		process.execPath,
 		[STRYKER_BIN, "run", `${TOOLS_DIR}/stryker.config.mjs`],
 		{
 			cwd: rootDir,

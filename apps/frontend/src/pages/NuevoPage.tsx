@@ -392,6 +392,7 @@ export default function NuevoPage() {
 							Arrastra un archivo .elpx de eXeLearning para crear el recurso con
 							sus metadatos automáticamente.
 						</p>
+						{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- arrastrar y soltar es un atajo; el input de archivo de la zona es la alternativa de teclado. */}
 						<section
 							aria-label="Zona para arrastrar el archivo .elpx"
 							className={`elpx-dropzone${isDragover ? " is-dragover" : ""}`}

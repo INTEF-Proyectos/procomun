@@ -120,9 +120,8 @@ async function loadElpxSupport(log: SeedLog) {
 		const { mkdir } = await import("node:fs/promises");
 		await mkdir(storageDir, { recursive: true });
 
-		const { processElpxUpload } = await import(
-			"../../../api/src/services/elpx-processor.ts"
-		);
+		const { processElpxUpload } =
+			await import("../../../api/src/services/elpx-processor.ts");
 		return { processElpx: processElpxUpload, storageDir, repoRoot };
 	} catch (err) {
 		log.log(`  [elpx] No se pudo cargar el procesador: ${err}`);

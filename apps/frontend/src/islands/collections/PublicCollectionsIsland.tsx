@@ -251,7 +251,7 @@ export function CollectionDetailContent({
 					<p>{detail.description}</p>
 					<ul
 						className="collection-detail-meta"
-						/* biome-ignore lint/a11y/noRedundantRoles: Safari requiere el rol en listas con display flex. */
+						/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari requiere el rol en listas con display flex. */
 						role="list"
 						aria-label="Metadatos de la colección"
 					>

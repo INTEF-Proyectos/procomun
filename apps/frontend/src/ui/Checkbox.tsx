@@ -1,8 +1,10 @@
 import { type InputHTMLAttributes, useId } from "react";
 import "./Checkbox.css";
 
-export interface CheckboxProps
-	extends Omit<InputHTMLAttributes<HTMLInputElement>, "type"> {
+export interface CheckboxProps extends Omit<
+	InputHTMLAttributes<HTMLInputElement>,
+	"type"
+> {
 	label: string;
 	description?: string;
 }
