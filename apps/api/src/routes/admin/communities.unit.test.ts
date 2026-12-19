@@ -215,17 +215,26 @@ describe("listado completo de comunidades (#775)", () => {
 		await repo.approveCommunity(db, published, USERS.admin.id);
 		// Varios miembros y dos administradores: el recuento no se infla.
 		await repo.addCommunityMember(db, published, USERS.fran.id, "admin", null);
-		await repo.addCommunityMember(db, published, USERS.carla.id, "member", null);
+		await repo.addCommunityMember(
+			db,
+			published,
+			USERS.carla.id,
+			"member",
+			null,
+		);
 		await repo.addCommunityMember(db, published, USERS.ana.id, "member", null);
 		await make("pending", `Química ${TAG}`, "Laboratorio", "private");
-		await make("described", "Matemáticas", `Comunidad ÁLGEBRA ${TAG}`, "private");
+		await make(
+			"described",
+			"Matemáticas",
+			`Comunidad ÁLGEBRA ${TAG}`,
+			"private",
+		);
 	});
 
 	test("sin sesión da 401 y sin ser admin, 403", async () => {
 		expect((await call(null, "GET", `${base}?q=${TAG}`)).status).toBe(401);
-		expect((await call("curator", "GET", `${base}?q=${TAG}`)).status).toBe(
-			403,
-		);
+		expect((await call("curator", "GET", `${base}?q=${TAG}`)).status).toBe(403);
 	});
 
 	test("lista todas, de la más reciente a la más antigua, con miembros y administradores", async () => {
@@ -265,12 +274,12 @@ describe("listado completo de comunidades (#775)", () => {
 	});
 
 	test("busca en título y descripción sin distinguir mayúsculas ni tildes", async () => {
-		expect((await list(`q=FISICA ${TAG}`)).data.map((row) => row.id)).toEqual(
-			[ids.published],
-		);
-		expect((await list(`q=algebra ${TAG}`)).data.map((row) => row.id)).toEqual(
-			[ids.described],
-		);
+		expect((await list(`q=FISICA ${TAG}`)).data.map((row) => row.id)).toEqual([
+			ids.published,
+		]);
+		expect((await list(`q=algebra ${TAG}`)).data.map((row) => row.id)).toEqual([
+			ids.described,
+		]);
 	});
 
 	test("filtra por modalidad y por estado", async () => {
