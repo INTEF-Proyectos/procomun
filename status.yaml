@@ -6499,6 +6499,20 @@ tasks:
     status: Done
     related: ["#736", "#729"]
     notes: "Se incorpor? la base editorial actualizada, conservando el historial de seguimiento de ambas ramas."
+  T-2026-12-17-14185663:
+    date: 2026-12-17
+    agent: "frontend-ux-accesibilidad"
+    task: "Conservar el idioma elegido si la sesión tarda o se pierde la respuesta de guardado (#758)"
+    status: Done
+    related: ["#758", "#570", "#728"]
+    notes: >
+      El selector de idioma pasa a account-language-sync.ts, creado una vez en
+      PublicNavIsland: una elección hecha mientras carga la sesión espera a
+      saber si hay cuenta y entonces se guarda; un guardado fallido deja el
+      idioma de la cuenta como desconocido y la siguiente elección se envía
+      siempre. Pruebas unitarias del sincronizador y tres regresiones de
+      Chromium (sesión retenida con y sin cuenta, respuesta de guardado
+      perdida). Se conservan el aviso y el reintento de #728.
   T-2026-12-17-13464369:
     date: 2026-12-17
     agent: "frontend-ux-accesibilidad + qa-validacion"
@@ -6563,3 +6577,19 @@ tasks:
     notes: >
       Se integra la rama de revisión editorial mediante un commit de fusión
       y se conservan las entradas históricas de ambas ramas en status.yaml.
+  T-2026-12-18-10233574:
+    date: 2026-12-18
+    agent: "qa-validacion"
+    task: "Resolver el nuevo conflicto de seguimiento de la revisión editorial"
+    status: Done
+    related: ["#729", "#764"]
+    notes: >
+      Se integra main tras la fusión de #764 y se conservan todas las
+      entradas históricas de ambas ramas en status.yaml.
+  T-2026-12-19-07130795:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en la PR #736 de administración"
+    status: Done
+    related: ["#736"]
+    notes: "Git integra main automáticamente. Tipos y 42 pruebas dirigidas correctos."
