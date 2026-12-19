@@ -682,11 +682,14 @@ export async function updateResource(
 	}
 }
 
+/** Soft delete. Returns whether a not-yet-deleted row was deleted (#768). */
 export async function deleteResource(db: DrizzleDB, id: string) {
-	await db
+	const rows = await db
 		.update(resources)
 		.set({ deletedAt: new Date(), updatedAt: new Date() })
-		.where(and(eq(resources.id, id), isNull(resources.deletedAt)));
+		.where(and(eq(resources.id, id), isNull(resources.deletedAt)))
+		.returning({ id: resources.id });
+	return rows.length === 1;
 }
 
 export async function updateEditorialStatus(

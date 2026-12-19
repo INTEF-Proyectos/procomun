@@ -6747,3 +6747,15 @@ tasks:
       enviar a revisión ya no rompe el CHECK de la 0045 con un 500. El editor
       saca de la tabla de transiciones qué datos pide cada acción. Se retira
       ResourceEditorIsland, que no montaba ninguna ruta.
+  T-2026-12-19-10033662:
+    date: 2026-12-19
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Evitar que el borrado de recursos use permisos obsoletos ante cambios concurrentes"
+    status: Done
+    related: ["#768", "#736", "#718"]
+    notes: >
+      El borrado masivo, el individual del panel y el de la API v1 pasan por
+      deleteManagedResource: bloquea la fila, comprueba canManageResource sobre
+      su estado vigente, confirma que se borró una fila y registra la
+      actividad en la misma transacción. Las dos carreras del issue fallaban
+      antes del cambio contra PostgreSQL 17 real y pasan después.

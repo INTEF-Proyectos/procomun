@@ -1,7 +1,10 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
-import { resources as resourcesTable } from "@procomun/db/schema";
-import { eq } from "drizzle-orm";
+import {
+	activityEvents,
+	resources as resourcesTable,
+} from "@procomun/db/schema";
+import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AuthEnv } from "../../auth/middleware.ts";
 import { getDb } from "../../db.ts";
@@ -552,5 +555,47 @@ describe("operaciones masivas con un fallo interno a mitad de lote (#736)", () =
 		expect(
 			await repo.getResourceById(getDb().db, third?.id as string),
 		).toBeNull();
+	});
+});
+
+// #768: el borrado individual y el masivo pasan por la misma transacción. Un
+// recurso ya borrado no cuenta otro éxito ni deja un segundo evento.
+describe("borrado individual y masivo del mismo recurso (#768)", () => {
+	test("tras el DELETE, el lote lo da por no encontrado y hay un único evento", async () => {
+		const admin = await sessionUser("admin");
+		const target = await createResource(admin.id);
+		const app = appFor(admin);
+
+		const single = await app.request(`/api/admin/resources/${target.id}`, {
+			method: "DELETE",
+		});
+		expect(single.status).toBe(200);
+		expect(await single.json()).toEqual({ id: target.id, deleted: true });
+
+		const again = await app.request(`/api/admin/resources/${target.id}`, {
+			method: "DELETE",
+		});
+		expect(again.status).toBe(404);
+
+		const res = await bulkDelete(app, { ids: [target.id] });
+		const body = (await res.json()) as {
+			results: { id: string; ok: boolean; error?: string }[];
+			succeeded: number;
+		};
+		expect(body.succeeded).toBe(0);
+		expect(body.results).toEqual([
+			{ id: target.id, ok: false, error: "Recurso no encontrado" },
+		]);
+
+		const events = await getDb()
+			.db.select()
+			.from(activityEvents)
+			.where(
+				and(
+					eq(activityEvents.resourceId, target.id),
+					eq(activityEvents.type, "resource_deleted"),
+				),
+			);
+		expect(events).toHaveLength(1);
 	});
 });
