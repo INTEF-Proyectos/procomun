@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+	buildLegacyDrupalIdIndex,
 	type LegacyCommunityJson,
 	mapLegacyCommunity,
 	parseLegacyCommunityContent,
@@ -257,5 +258,69 @@ describe("parseLegacyCommunityContent (Q-11)", () => {
 			{ legacyId: "2", searchId: null },
 		]);
 		expect(parsed.invalid).toBe(1);
+	});
+});
+
+describe("índice de IDs de Drupal de ODE y artículos (#493)", () => {
+	test("idDrupal → external_id; repetido con otro destino es ambiguo", () => {
+		const index = buildLegacyDrupalIdIndex([
+			{ idDrupal: "38341", externalId: "es_ode_1" },
+			{ idDrupal: 54004, externalId: "1400000000001" },
+			{ idDrupal: " 85199 ", externalId: "es_ode_3" },
+			// El mismo registro exportado dos veces no es ambiguo.
+			{ idDrupal: "85199", externalId: "es_ode_3" },
+			{ idDrupal: "1", externalId: "es_a" },
+			{ idDrupal: "1", externalId: "es_b" },
+			{ idDrupal: null, externalId: "es_sin_drupal" },
+			{ idDrupal: "x1", externalId: "es_no_numerico" },
+			{ idDrupal: "2", externalId: "" },
+		]);
+		expect(Object.fromEntries(index)).toEqual({
+			"38341": "es_ode_1",
+			"54004": "1400000000001",
+			"85199": "es_ode_3",
+			"1": null,
+		});
+	});
+
+	test("la forma real del exportador: IDs de Drupal sueltos se traducen con el índice", () => {
+		const index = buildLegacyDrupalIdIndex([
+			{ idDrupal: "38341", externalId: "es_ode_1" },
+			{ idDrupal: "54004", externalId: "es_ode_2" },
+			{ idDrupal: "1", externalId: "es_a" },
+			{ idDrupal: "1", externalId: "es_b" },
+			{ idDrupal: "72001", externalId: "1400000000001" },
+		]);
+		const { mapped } = mapLegacyCommunity(
+			community({
+				odes: " 38341,54004 ,  85199, 1 ",
+				posts: "[72001: 1400000000999]",
+				miembros: "-",
+				admins: "3848",
+			}),
+			{ drupalIndex: index },
+		);
+		expect(mapped?.odes).toEqual([
+			{ legacyId: "38341", searchId: "es_ode_1" },
+			{ legacyId: "54004", searchId: "es_ode_2" },
+			{ legacyId: "85199", searchId: null },
+			{ legacyId: "1", searchId: null },
+		]);
+		// El idElasticSearch explícito del JSON manda sobre el índice.
+		expect(mapped?.posts).toEqual([
+			{ legacyId: "72001", searchId: "1400000000999" },
+		]);
+		expect(mapped?.admins.map((ref) => ref.uid)).toEqual(["3848"]);
+		expect(mapped?.members).toEqual([]);
+		expect(mapped?.warnings).toContain(
+			"odes: 1 identificador(es) de Drupal ambiguos: quedan pendientes",
+		);
+	});
+
+	test("sin índice, los IDs sueltos siguen sin id de búsqueda", () => {
+		const { mapped } = mapLegacyCommunity(
+			community({ odes: "38341, 54004, 85199" }),
+		);
+		expect(mapped?.odes.map((ref) => ref.searchId)).toEqual([null, null, null]);
 	});
 });

@@ -26,7 +26,10 @@ export interface LegacyCommunityJson {
 	/** `{ uidDrupal: correo }` o `-`. El correo solo sirve para comprobar. */
 	miembros?: unknown;
 	admins?: unknown;
-	/** `[idDrupal: idElasticSearch], …` o `-` (Q-11). */
+	/**
+	 * `[idDrupal: idElasticSearch], …`, `-` (Q-11) o, en la exportación real
+	 * (#493), solo los IDs de Drupal separados por comas: `38341, 54004`.
+	 */
 	odes?: unknown;
 	posts?: unknown;
 	urlDrupal?: string[] | string | null;
@@ -195,6 +198,45 @@ export function parseLegacyCommunityContent(value: unknown): {
 }
 
 /**
+ * Drupal node id → `external_id` of the imported ODE or article, built from
+ * the resource export (`idDrupal` and `idODE`/`id` of each `.json`). The real
+ * community export lists contents by bare Drupal id (#493), and resources are
+ * imported by `external_id`. A Drupal id that points to two different
+ * resources maps to `null`: it is ambiguous and never resolved.
+ */
+export type LegacyDrupalIdIndex = Map<string, string | null>;
+
+export function buildLegacyDrupalIdIndex(
+	records: Iterable<{ idDrupal: unknown; externalId: string }>,
+): LegacyDrupalIdIndex {
+	const index: LegacyDrupalIdIndex = new Map();
+	for (const { idDrupal, externalId } of records) {
+		const drupalId = asTrimmedString(idDrupal);
+		if (!NUMERIC_ID.test(drupalId) || !externalId) continue;
+		const known = index.get(drupalId);
+		if (known === undefined) index.set(drupalId, externalId);
+		else if (known !== externalId) index.set(drupalId, null);
+	}
+	return index;
+}
+
+/** Fills the missing search id from the index; returns how many were ambiguous. */
+function fillSearchIds(
+	refs: LegacyCommunityContentRef[],
+	index: LegacyDrupalIdIndex | undefined,
+): number {
+	let ambiguous = 0;
+	if (!index) return ambiguous;
+	for (const ref of refs) {
+		if (ref.searchId) continue;
+		const externalId = index.get(ref.legacyId);
+		if (externalId === null) ambiguous++;
+		else if (externalId) ref.searchId = externalId;
+	}
+	return ambiguous;
+}
+
+/**
  * `labelsStr`: el exportador a veces deja las comillas de Elasticsearch
  * (`"\"tic\""`). Cada etiqueta se separa por comas, como en los itinerarios.
  */
@@ -255,6 +297,7 @@ function truncate(value: string, max: number): string {
  */
 export function mapLegacyCommunity(
 	json: LegacyCommunityJson,
+	options: { drupalIndex?: LegacyDrupalIdIndex } = {},
 ): LegacyCommunityMappingResult {
 	const blockingErrors: string[] = [];
 	const warnings: string[] = [];
@@ -317,6 +360,17 @@ export function mapLegacyCommunity(
 		if (invalid > 0) {
 			warnings.push(
 				`${field}: ${invalid} identificador(es) no válidos ignorados`,
+			);
+		}
+	}
+	for (const [field, refs] of [
+		["odes", odes.refs],
+		["posts", posts.refs],
+	] as const) {
+		const ambiguous = fillSearchIds(refs, options.drupalIndex);
+		if (ambiguous > 0) {
+			warnings.push(
+				`${field}: ${ambiguous} identificador(es) de Drupal ambiguos: quedan pendientes`,
 			);
 		}
 	}
