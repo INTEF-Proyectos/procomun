@@ -591,8 +591,6 @@ export async function migrateKeywordsToTags(db: DrizzleDB): Promise<{
 			and(isNull(resources.deletedAt), sql`${resources.keywords} IS NOT NULL`),
 		);
 
-	let tagsCreated = 0;
-	let linksCreated = 0;
 	const beforeCount = await db
 		.select({ count: sql<number>`count(*)` })
 		.from(tags);
@@ -619,13 +617,10 @@ export async function migrateKeywordsToTags(db: DrizzleDB): Promise<{
 		.from(resourceTags);
 	const linksAfter = Number(linksAfterRows[0]?.count ?? 0);
 
-	tagsCreated = Math.max(0, tagsAfter - tagsBefore);
-	linksCreated = Math.max(0, linksAfter - linksBefore);
-
 	return {
 		resourcesProcessed: rows.length,
-		tagsCreated,
-		linksCreated,
+		tagsCreated: Math.max(0, tagsAfter - tagsBefore),
+		linksCreated: Math.max(0, linksAfter - linksBefore),
 	};
 }
 

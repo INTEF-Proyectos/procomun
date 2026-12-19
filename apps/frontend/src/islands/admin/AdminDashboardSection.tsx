@@ -401,7 +401,7 @@ function BadgeSettingsSection() {
 		text: string;
 	} | null>(null);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: reloadToken fuerza a reintentar la carga.
+	// reloadToken fuerza a reintentar la carga.
 	useEffect(() => {
 		let cancelled = false;
 		setLoadState("loading");

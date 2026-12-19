@@ -182,6 +182,7 @@ export function CatalogMultiSelect({
 	}
 
 	return (
+		// eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- onBlur recoge la salida del foco de los botones del grupo; no es una interacción del fieldset.
 		<fieldset
 			className={`catalog-multiselect catalog-multiselect-${variant}`}
 			onBlur={onBlur}

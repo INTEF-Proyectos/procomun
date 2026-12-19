@@ -126,7 +126,9 @@ export function ResourceVersionPanel() {
 								<span className="edit-badge edit-badge-published">Vigente</span>
 							)}{" "}
 							<span className="edit-date">{formatDate(version.createdAt)}</span>
-							{version.createdByName && <span> — {version.createdByName}</span>}{" "}
+							{version.createdByName && (
+								<span> — {version.createdByName}</span>
+							)}{" "}
 							{version.downloadUrl && (
 								<a
 									href={url(version.downloadUrl.replace(/^\//, ""))}

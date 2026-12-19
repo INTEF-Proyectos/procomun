@@ -220,9 +220,8 @@ test("resolver una revisión registra el cambio y no permite repetirlo", async (
 
 test("dos sesiones de curator: un motivo o un cambio desactualizados dan 409", async () => {
 	const { getDb } = await import("../../db.ts");
-	const { resources, legacyAreaReviews, resourceKnowledgeAreas } = await import(
-		"@procomun/db/schema"
-	);
+	const { resources, legacyAreaReviews, resourceKnowledgeAreas } =
+		await import("@procomun/db/schema");
 	const { eq } = await import("drizzle-orm");
 	const db = getDb().db;
 	const id = crypto.randomUUID();
@@ -312,9 +311,8 @@ async function pendingReview(
 	options: { status?: string; areas?: string[]; reason?: string } = {},
 ) {
 	const { getDb } = await import("../../db.ts");
-	const { resources, legacyAreaReviews, resourceKnowledgeAreas } = await import(
-		"@procomun/db/schema"
-	);
+	const { resources, legacyAreaReviews, resourceKnowledgeAreas } =
+		await import("@procomun/db/schema");
 	const { eq } = await import("drizzle-orm");
 	const db = getDb().db;
 	const id = crypto.randomUUID();
@@ -467,9 +465,8 @@ describe("revisión de curación concurrente y áreas obligatorias (#755)", () =
 		const review = await pendingReview({ areas: ["quimica"] });
 		const opened = await review.open(curator);
 		const { getDb } = await import("../../db.ts");
-		const { setResourceKnowledgeAreas } = await import(
-			"@procomun/db/repository"
-		);
+		const { setResourceKnowledgeAreas } =
+			await import("@procomun/db/repository");
 		await setResourceKnowledgeAreas(getDb().db, review.id, ["ingles"]);
 		const res = await send(curator, "POST", review.url, {
 			expectedAreas: opened?.areaIds,

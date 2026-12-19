@@ -107,10 +107,13 @@ describe("servidor del thumbnailer (#470)", () => {
 		const blocked = new Promise<void>((resolve) => {
 			release = resolve;
 		});
-		const h = handler(async () => {
-			await blocked;
-			return { status: "empty" };
-		}, new Limiter(1, 1));
+		const h = handler(
+			async () => {
+				await blocked;
+				return { status: "empty" };
+			},
+			new Limiter(1, 1),
+		);
 
 		const first = h(post(JSON.stringify({ hash: "abc12345" })));
 		const second = h(post(JSON.stringify({ hash: "abc12345" })));

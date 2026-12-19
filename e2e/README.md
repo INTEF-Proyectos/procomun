@@ -4,8 +4,7 @@ Suite de tests end-to-end con [Playwright](https://playwright.dev/) para la plat
 
 ## Requisitos previos
 
-- **Bun** (v1.x+)
-- **Node.js** (para Playwright browsers)
+- **Bun** (v1.x+; Playwright se ejecuta bajo el runtime de Bun)
 - Base de datos con seed ejecutado
 
 ## Configuración rápida
@@ -15,7 +14,7 @@ Suite de tests end-to-end con [Playwright](https://playwright.dev/) para la plat
 bun install
 
 # Instalar navegadores Playwright
-bunx playwright install --with-deps
+bunx --bun playwright install --with-deps
 
 # Ejecutar el seed para tener datos de prueba
 bun run --filter '@procomun/cli' cli -- seed

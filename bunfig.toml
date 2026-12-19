@@ -1,3 +1,90 @@
 [test]
 # Tests unitarios en apps/, e2e en e2e/ (se ejecutan con playwright, no con bun test)
 preload = ["./apps/api/src/test-setup.ts"]
+
+# Lint y formato nativos de Bun (sustituyen a Biome, ver ADR-0057).
+[lint]
+# jsx-a11y viene incorporado en Bun: no instala ningún paquete.
+plugins = ["jsx-a11y"]
+# Directorios que no son código propio o que no se revisan: los copia de
+# worktrees (.claude), los genera la herramienta (paraglide) o son artefactos.
+ignorePatterns = [
+	"node_modules/",
+	"dist/",
+	"build/",
+	".coverage/",
+	"playwright-report/",
+	"test-results/",
+	"local-data/",
+	"apps/api/static/exelearning-editor/",
+	"apps/frontend/src/paraglide/",
+	".claude/",
+	".cursor/",
+	".grok/",
+	".omc/",
+]
+
+[lint.rules]
+# Cargar el plugin jsx-a11y no activa ninguna de sus reglas: se declara aquí
+# el conjunto recomendado de eslint-plugin-jsx-a11y, que cubre lo que
+# revisaba el preset recomendado de Biome. Todas en error para que fallen la
+# puerta. no-redundant-roles tiene cinco supresiones justificadas (Safari pierde
+# la semántica de lista con display: flex), migradas a eslint-disable.
+"jsx-a11y/alt-text" = "error"
+"jsx-a11y/anchor-has-content" = "error"
+"jsx-a11y/anchor-is-valid" = "error"
+"jsx-a11y/aria-activedescendant-has-tabindex" = "error"
+"jsx-a11y/aria-props" = "error"
+"jsx-a11y/aria-proptypes" = "error"
+"jsx-a11y/aria-role" = "error"
+"jsx-a11y/aria-unsupported-elements" = "error"
+"jsx-a11y/autocomplete-valid" = "error"
+"jsx-a11y/click-events-have-key-events" = "error"
+"jsx-a11y/heading-has-content" = "error"
+"jsx-a11y/html-has-lang" = "error"
+"jsx-a11y/iframe-has-title" = "error"
+"jsx-a11y/img-redundant-alt" = "error"
+"jsx-a11y/interactive-supports-focus" = "error"
+"jsx-a11y/label-has-associated-control" = "error"
+"jsx-a11y/media-has-caption" = "error"
+"jsx-a11y/mouse-events-have-key-events" = "error"
+"jsx-a11y/no-access-key" = "error"
+"jsx-a11y/no-autofocus" = "error"
+"jsx-a11y/no-distracting-elements" = "error"
+"jsx-a11y/no-interactive-element-to-noninteractive-role" = "error"
+"jsx-a11y/no-noninteractive-element-interactions" = "error"
+"jsx-a11y/no-noninteractive-element-to-interactive-role" = "error"
+"jsx-a11y/no-noninteractive-tabindex" = "error"
+"jsx-a11y/no-redundant-roles" = "error"
+"jsx-a11y/no-static-element-interactions" = "error"
+"jsx-a11y/role-has-required-aria-props" = "error"
+"jsx-a11y/role-supports-aria-props" = "error"
+"jsx-a11y/scope" = "error"
+"jsx-a11y/tabindex-no-positive" = "error"
+
+[fmt]
+useTabs = true
+# Biome no formateaba Markdown, YAML ni HTML (estaban desactivados en
+# biome.json). Se mantiene para no reformatear documentación, workflows ni
+# plantillas en este cambio. sortImports tampoco se activa: el orden de imports
+# del proyecto es el que dejó Biome y el de Bun difiere en cientos de ficheros.
+ignorePatterns = [
+	"**/*.md",
+	"**/*.mdx",
+	"**/*.yml",
+	"**/*.yaml",
+	"**/*.html",
+	"node_modules/",
+	"dist/",
+	"build/",
+	".coverage/",
+	"playwright-report/",
+	"test-results/",
+	"local-data/",
+	"apps/api/static/exelearning-editor/",
+	"apps/frontend/src/paraglide/",
+	".claude/",
+	".cursor/",
+	".grok/",
+	".omc/",
+]

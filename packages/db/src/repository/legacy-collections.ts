@@ -29,8 +29,7 @@ import { listKeywordCatalog } from "./keyword-catalog.ts";
 import { listKnowledgeAreas } from "./knowledge-areas.ts";
 import type { DrizzleDB } from "./shared.ts";
 
-export interface MissingLegacyCollectionResource
-	extends LegacyItineraryResourceRef {
+export interface MissingLegacyCollectionResource extends LegacyItineraryResourceRef {
 	/** `not_imported`: no hay recurso con ese external_id; `deleted`: está dado de baja. */
 	reason: "not_imported" | "deleted";
 }
@@ -242,11 +241,7 @@ async function applyImportedMetadata(
 
 export interface ImportLegacyCollectionResult {
 	outcome:
-		| "created"
-		| "updated"
-		| "unchanged"
-		| "would_create"
-		| "would_update";
+		"created" | "updated" | "unchanged" | "would_create" | "would_update";
 	/** null en seco cuando la colección aún no existe. */
 	collectionId: string | null;
 	owner: LegacyCollectionOwnerOutcome;

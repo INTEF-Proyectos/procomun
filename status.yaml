@@ -6422,6 +6422,26 @@ tasks:
     status: In Progress
     related: ["ADR-0056"]
     notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
+  T-2026-12-15-21525716:
+    date: 2026-12-15
+    agent: "devops-sre + backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Toolchain de desarrollo unificado en Bun 1.5 (ADR-0057)"
+    status: In Progress
+    related: ["ADR-0057", "#489", "#564"]
+    notes: >
+      Biome y tsc fuera: `bun lint`, `bun fmt` y `bun check` nativos, con la
+      configuración en bunfig.toml. Se retiran @biomejs/biome, biome.json,
+      typescript (raíz y frontend) y scripts/check-types.ts con sus tests.
+      Vite se mantiene y se ejecuta con el runtime de Bun (bunx --bun);
+      Playwright pasa a bunx --bun salvo --ui (sin watch bajo Bun); Stryker se
+      lanza con el mismo runtime que el orquestador (Bun) y mutation-testing.md
+      ya no exige Node. Bun 1.5 aún no es estable: el job quality de CI usa
+      canary temporal y el resto sigue en 1.4.5 exacta (Docker incluido).
+      Validación: lint y format:check limpios; bun check 0 errores; unit 2803,
+      integration 118 (4 skip), ui 324 y coverage 93.85 % (≥ 90 %); e2e
+      chromium 94 pasan y firefox 92 pasan (quedan fallos de contraste axe y
+      flaky conocidos); Docker target app construido; mutación de
+      thumbnailer/config.ts 92,11 %. Pendiente de revisión.
   T-2026-12-14-15530060:
     date: 2026-12-14
     agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion + devops-sre"
@@ -6697,3 +6717,21 @@ tasks:
       La transición solo anima transform. La regresión de opacidad falla antes
       y pasa tres veces en Chromium tras el cambio. Tipos y diez pruebas de la
       ficha correctos. La auditoría completa del panel se ejecuta en CI.
+  T-2026-12-19-09301781:
+    date: 2026-12-19
+    agent: "devops-sre"
+    task: "Fijar Bun 1.5.0 estable en CI y Docker e integrar main en el toolchain nativo"
+    status: Done
+    related: ["ADR-0057", "#753", "#489"]
+    notes: >
+      Sin canary: ci.yml, e2e.yml y el Dockerfile quedan en la 1.5.0 exacta y
+      @types/bun en la 1.5.0. Se retiran Biome y typescript que main había
+      subido de versión, y las supresiones biome-ignore nuevas pasan a
+      eslint-disable o comentario. Lint, formato y tipos en verde.
+  T-2026-12-17-11564067:
+    date: 2026-12-17
+    agent: "devops-sre + qa-validacion"
+    task: "Resolver conflictos con main en el PR #753"
+    status: Done
+    related: ["#753"]
+    notes: "Se unieron las entradas de seguimiento de la rama y de main, con el borrador del toolchain intacto."

@@ -78,6 +78,7 @@ export async function writeRestrictedReport(
 		if ((error as { code?: string }).code === "EEXIST") {
 			throw new Error(
 				`El informe restringido ya existe en ${filePath}: bórralo o elige otra ruta`,
+				{ cause: error },
 			);
 		}
 		throw error;

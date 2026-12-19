@@ -25,7 +25,7 @@ Verificar que lo construido cumple requisitos, no rompe lo existente y mantiene 
 - **Accesibilidad**: `@axe-core/playwright`, Lighthouse
 - **Rendimiento**: Lighthouse CI, k6 para carga
 - **API**: Tests de integración con `bun test` usando `app.request()`
-- **Linting/Formato**: Biome (se valida en CI antes de tests)
+- **Linting/Formato**: Bun nativo (`bun lint`, `bun fmt --check`; se valida en CI antes de tests)
 
 ## Bun test runner: referencia concreta
 

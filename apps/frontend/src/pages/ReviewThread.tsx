@@ -93,9 +93,9 @@ export function ReviewThread({ resourceId }: { resourceId: string }) {
 		}
 	}
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: solo al cambiar de recurso.
 	useEffect(() => {
 		void load();
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar de recurso.
 	}, [resourceId]);
 
 	async function submit(event: FormEvent) {

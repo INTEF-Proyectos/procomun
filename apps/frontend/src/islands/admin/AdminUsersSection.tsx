@@ -639,6 +639,7 @@ function UserDetailDialog({
 	useEffect(() => {
 		void loadActivity();
 		return () => {
+			// eslint-disable-next-line react-hooks/exhaustive-deps -- es un contador, no un nodo: invalidar la petición en curso es justo lo que se busca.
 			activityRequest.current++;
 		};
 	}, [loadActivity]);
@@ -646,6 +647,7 @@ function UserDetailDialog({
 	useEffect(() => {
 		void loadResources();
 		return () => {
+			// eslint-disable-next-line react-hooks/exhaustive-deps -- es un contador, no un nodo: invalidar la petición en curso es justo lo que se busca.
 			resourcesRequest.current++;
 		};
 	}, [loadResources]);

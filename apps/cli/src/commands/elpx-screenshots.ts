@@ -127,9 +127,8 @@ export async function elpxScreenshots(args: string[]) {
 	await waitForDb();
 	const db = getDb().db;
 
-	const { getUploadConfig } = await import(
-		"../../../api/src/uploads/config.ts"
-	);
+	const { getUploadConfig } =
+		await import("../../../api/src/uploads/config.ts");
 	const { storageDir } = getUploadConfig(process.env);
 
 	const report = await runElpxScreenshotBackfill(options, {

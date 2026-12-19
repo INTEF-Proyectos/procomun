@@ -56,9 +56,9 @@ export function createAccountLanguageSync(
 
 	async function process() {
 		setState({ saving: true, failed: false });
-		const session = await deps.session.catch(
-			(): LanguageSession => ({ authenticated: false }),
-		);
+		const session = await deps.session.catch((): LanguageSession => ({
+			authenticated: false,
+		}));
 		if (!session.authenticated) {
 			setState({ saving: false, failed: false });
 			if (latestChoice !== null) deps.navigate(latestChoice);

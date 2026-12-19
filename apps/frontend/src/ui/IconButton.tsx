@@ -2,8 +2,7 @@
 import type { ButtonHTMLAttributes } from "react";
 import "./IconButton.css";
 
-export interface IconButtonProps
-	extends ButtonHTMLAttributes<HTMLButtonElement> {
+export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 	icon: string;
 	label: string;
 	size?: "sm" | "md" | "lg";

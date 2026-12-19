@@ -42,7 +42,7 @@ export function AdminAnnouncementsSection() {
 	);
 	const [reloadToken, setReloadToken] = useState(0);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: reloadToken fuerza a reintentar la carga.
+	// reloadToken fuerza a reintentar la carga.
 	useEffect(() => {
 		let cancelled = false;
 		setLoadState("loading");
