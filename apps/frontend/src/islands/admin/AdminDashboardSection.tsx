@@ -1,4 +1,10 @@
 import { useEffect, useState } from "react";
+import {
+	type BadgeSettings,
+	badgeSettingsFromSettings,
+	badgeSettingsToSettings,
+	DEFAULT_BADGE_SETTINGS,
+} from "../../lib/badge-settings.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
 import type { AdminSection } from "./AdminPageIsland.tsx";
@@ -220,18 +226,19 @@ export function AdminDashboardSection({
 			{/* Badge settings */}
 			<BadgeSettingsSection />
 
+			{/* Mantenimiento automático (#664) */}
+			<MaintenanceSettingsSection />
+
 			{/* Dev tools — only on localhost/preview */}
 			<DevToolsSection />
 		</>
 	);
 }
 
-function BadgeSettingsSection() {
+function MaintenanceSettingsSection() {
 	const [settings, setSettings] = useState({
-		badge_novedad_days: "30",
-		badge_destacado_min_ratings: "3",
-		badge_destacado_min_avg: "4.0",
-		badge_destacado_min_favorites: "3",
+		maintenance_account_removal_enabled: "false",
+		maintenance_launch_date: "",
 	});
 	const [loaded, setLoaded] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -268,6 +275,173 @@ function BadgeSettingsSection() {
 
 	if (!loaded) return null;
 
+	const accountRemovalEnabled =
+		settings.maintenance_account_removal_enabled === "true";
+
+	return (
+		<div style={{ marginTop: "2rem" }}>
+			<div className="admin-section-header">
+				<h2
+					style={{
+						fontFamily: "var(--font-display)",
+						fontSize: "1.25rem",
+						fontWeight: 700,
+					}}
+				>
+					<span
+						className="material-symbols-outlined"
+						style={{
+							fontSize: "20px",
+							marginRight: "0.5rem",
+							verticalAlign: "middle",
+						}}
+					>
+						cleaning_services
+					</span>
+					Mantenimiento automatico
+				</h2>
+				<p>
+					Retira los recursos publicados sin visitas en 12 meses y elimina los
+					borradores vencidos. La baja automatica de cuentas inactivas esta
+					desactivada salvo que se active aqui.
+				</p>
+			</div>
+			<div
+				className="admin-dev-tools"
+				style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}
+			>
+				<label
+					className="admin-dev-tools-row"
+					style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}
+				>
+					<span className="admin-dev-tools-label">
+						Puesta en produccion (referencia de inactividad)
+					</span>
+					<input
+						type="date"
+						className="admin-dev-tools-select"
+						value={settings.maintenance_launch_date}
+						onChange={(e) =>
+							setSettings({
+								...settings,
+								maintenance_launch_date: e.target.value,
+							})
+						}
+						style={{ width: "100%" }}
+					/>
+				</label>
+				<label
+					className="admin-dev-tools-row"
+					style={{
+						display: "flex",
+						alignItems: "center",
+						gap: "0.5rem",
+					}}
+				>
+					<input
+						type="checkbox"
+						checked={accountRemovalEnabled}
+						onChange={(e) =>
+							setSettings({
+								...settings,
+								maintenance_account_removal_enabled: e.target.checked
+									? "true"
+									: "false",
+							})
+						}
+					/>
+					<span className="admin-dev-tools-label">
+						Dar de baja cuentas inactivas sin recursos (aviso 30 dias antes)
+					</span>
+				</label>
+			</div>
+			<div
+				style={{
+					marginTop: "1rem",
+					display: "flex",
+					alignItems: "center",
+					gap: "1rem",
+				}}
+			>
+				<button
+					type="button"
+					className="admin-dev-btn admin-dev-btn--primary"
+					onClick={handleSave}
+					disabled={saving}
+				>
+					<span className="material-symbols-outlined" aria-hidden="true">
+						save
+					</span>
+					{saving ? "Guardando..." : "Guardar el mantenimiento"}
+				</button>
+				{message && (
+					<span style={{ fontSize: "0.875rem", color: "var(--color-primary)" }}>
+						{message}
+					</span>
+				)}
+			</div>
+		</div>
+	);
+}
+
+function BadgeSettingsSection() {
+	const [settings, setSettings] = useState<BadgeSettings>(
+		DEFAULT_BADGE_SETTINGS,
+	);
+	// Sin una carga correcta no se puede guardar: si falla el GET, el formulario
+	// tendría los valores por defecto y guardarlos sobrescribiría los umbrales
+	// reales (#749).
+	const [loadState, setLoadState] = useState<"loading" | "ready" | "error">(
+		"loading",
+	);
+	const [reloadToken, setReloadToken] = useState(0);
+	const [saving, setSaving] = useState(false);
+	const [message, setMessage] = useState<{
+		kind: "success" | "error";
+		text: string;
+	} | null>(null);
+
+	// reloadToken fuerza a reintentar la carga.
+	useEffect(() => {
+		let cancelled = false;
+		setLoadState("loading");
+		void (async () => {
+			try {
+				const api = await getApiClient();
+				const all = await api.getSettings();
+				if (cancelled) return;
+				// Solo los cuatro umbrales de badges: el resto de ajustes de la
+				// plataforma no entra en el formulario ni se reenvía al guardar
+				// (#750).
+				setSettings(badgeSettingsFromSettings(all));
+				setLoadState("ready");
+			} catch {
+				if (!cancelled) setLoadState("error");
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [reloadToken]);
+
+	async function handleSave() {
+		if (loadState !== "ready") return;
+		setSaving(true);
+		setMessage(null);
+		try {
+			const api = await getApiClient();
+			await api.updateSettings(badgeSettingsToSettings(settings));
+			setMessage({ kind: "success", text: "Configuracion guardada" });
+			setTimeout(() => setMessage(null), 3000);
+		} catch {
+			setMessage({ kind: "error", text: "Error al guardar" });
+		} finally {
+			setSaving(false);
+		}
+	}
+
+	const ready = loadState === "ready";
+
 	return (
 		<div style={{ marginTop: "2rem" }}>
 			<div className="admin-section-header">
@@ -295,6 +469,21 @@ function BadgeSettingsSection() {
 					tarjetas de recursos
 				</p>
 			</div>
+			{loadState === "error" && (
+				<p
+					role="alert"
+					style={{ margin: "0 0 1rem", color: "var(--color-error)" }}
+				>
+					No se pudo cargar la configuración de badges.{" "}
+					<button
+						type="button"
+						className="admin-dev-btn"
+						onClick={() => setReloadToken((token) => token + 1)}
+					>
+						Reintentar
+					</button>
+				</p>
+			)}
 			<div
 				className="admin-dev-tools"
 				style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}
@@ -313,6 +502,7 @@ function BadgeSettingsSection() {
 						onChange={(e) =>
 							setSettings({ ...settings, badge_novedad_days: e.target.value })
 						}
+						disabled={!ready}
 						min="1"
 						max="365"
 						style={{ width: "100%" }}
@@ -335,6 +525,7 @@ function BadgeSettingsSection() {
 								badge_destacado_min_ratings: e.target.value,
 							})
 						}
+						disabled={!ready}
 						min="1"
 						max="100"
 						style={{ width: "100%" }}
@@ -355,6 +546,7 @@ function BadgeSettingsSection() {
 								badge_destacado_min_avg: e.target.value,
 							})
 						}
+						disabled={!ready}
 						min="1"
 						max="5"
 						step="0.1"
@@ -378,6 +570,7 @@ function BadgeSettingsSection() {
 								badge_destacado_min_favorites: e.target.value,
 							})
 						}
+						disabled={!ready}
 						min="1"
 						max="100"
 						style={{ width: "100%" }}
@@ -396,14 +589,23 @@ function BadgeSettingsSection() {
 					type="button"
 					className="admin-dev-btn admin-dev-btn--primary"
 					onClick={handleSave}
-					disabled={saving}
+					disabled={saving || !ready}
 				>
 					<span className="material-symbols-outlined">save</span>
 					{saving ? "Guardando..." : "Guardar cambios"}
 				</button>
 				{message && (
-					<span style={{ fontSize: "0.875rem", color: "var(--color-primary)" }}>
-						{message}
+					<span
+						role={message.kind === "error" ? "alert" : "status"}
+						style={{
+							fontSize: "0.875rem",
+							color:
+								message.kind === "error"
+									? "var(--color-error)"
+									: "var(--color-primary)",
+						}}
+					>
+						{message.text}
 					</span>
 				)}
 			</div>

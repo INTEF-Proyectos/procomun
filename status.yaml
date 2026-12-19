@@ -65,6 +65,52 @@ blocking_adrs:
     notes: "Todavía no documentada. ADR pendiente de formalización."
 
 tasks:
+  T-2026-12-14-08203780:
+    date: 2026-12-14
+    agent: "frontend-ux-accesibilidad + backend-api-servicios + metadatos-y-curacion + qa-validacion"
+    task: "Pantalla de gestión del catálogo de palabras clave (#721)"
+    status: In Progress
+    related: ["#721", "#384", "#448", "#655", "ADR-0042", "ADR-0045"]
+    notes: >
+      Sección «Palabras clave» en Administrar: curator la consulta; admin edita
+      denominación y alias, fusiona, retira/reactiva y borra. Renombrar conserva
+      id, slug y asociaciones; fusionar mueve recursos, colecciones y alias;
+      borrar solo si no quedan asociaciones ni sinónimos; retirar conserva el
+      historial y no se reactiva un término que ya es área (#448). El panel de
+      etiquetas deja de renombrar o borrar términos del catálogo. Sin migración:
+      usa tags.retired_at (0014) y tag_aliases (0011).
+      Revisión de #725: las comunidades también cuentan como uso y sus
+      asociaciones se mueven al fusionar; el borrado cuenta y elimina en la
+      misma transacción con FOR UPDATE para no perder un enlace confirmado en
+      paralelo; renombrar un término activo valida el solapamiento con áreas
+      aunque no cambie retired.
+      Revisión conjunta con #711: se elimina la ayuda local lockCatalogTags y
+      se importa lockTagsInIdOrder de tags.ts (orden ascendente de id, FOR NO
+      KEY UPDATE), validada con ambas ramas integradas en PostgreSQL 17.
+  T-2026-12-14-08143534:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Avisos configurables en la página principal (#720)"
+    status: Done
+    related: ["#720", "#655"]
+    notes: >
+      El aviso se guarda en platform_settings (announcement_enabled, _title,
+      _message y _variant) reutilizando GET/PUT /api/admin/settings, sin
+      migración. El PUT valida longitud (120/500), variante del catálogo y que
+      un aviso activo tenga título y mensaje. GET /api/v1/config/announcement
+      solo publica avisos activos y completos; el contenido es texto plano y
+      React lo escapa (sin HTML). Sección «Avisos» en el backoffice solo para
+      admin, con vista previa, y banner accesible en la portada (variantes
+      info, warning y maintenance, no solo color). Validación: check-types,
+      lint, check-test-files, test:unit, test:integration y test:ui en verde.
+  T-2026-12-14-10423165:
+    date: 2026-12-14
+    agent: "qa-validacion"
+    task: "Integrar main en la PR #712"
+    status: Done
+    related: ["#448", "#712"]
+    notes: "Resueltos los conflictos de diseño y del journal. La migración 0042 de revisión de áreas se aplica después de la 0041 de comunidades."
+
   T-2026-12-14-09384254:
     date: 2026-12-14
     agent: "qa-validacion"
@@ -6099,6 +6145,20 @@ tasks:
       el origen usa publicCollectionWhere (privada → 404) y las candidatas
       filtran visibility = 'public'. Regresiones en
       collection-service.unit.test.ts.
+  T-2026-12-11-22151592:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #709"
+    status: In Progress
+    related: ["#709"]
+    notes: "Reproducido en PostgreSQL 17 y validado el orden de bloqueo. Pendiente de revisión."
+  T-2026-12-11-22211956:
+    date: 2026-12-11
+    agent: "qa-validacion"
+    task: "Revisión #448"
+    status: In Progress
+    related: ["#448"]
+    notes: "Fase 3 del catálogo, informe y curación de materias importadas. Pendiente de revisión."
 
   T-2026-12-10-20215907:
     date: 2026-12-10
@@ -6186,6 +6246,137 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+  T-2026-12-14-08432385:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + metadatos-y-curacion + documentacion-y-roadmap"
+    task: "Flujo de revisión editorial: correcciones, rechazo y hilo privado (#496)"
+    status: In Progress
+    related: ["#496", "#420", "#408", "#506", "#515", "ADR-0049"]
+    notes: >
+      Revisión previa exclusiva del author: envía y reenvía; curator y admin
+      piden correcciones, rechazan (definitivo) o aprueban con lista de
+      comprobación. Estados changes_requested y rejected, historial
+      resource_editorial_events e hilo privado resource_review_comments
+      (migración 0045). Sin validación de lo publicado (H2/H3), sin
+      notificaciones y sin IA, según la decisión de @juanda del 2026-12-14.
+      Anotada la adenda en ADR-0049 y en requirements, design y tasks.
+  T-2026-12-14-09494625:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion + documentacion-y-roadmap"
+    task: "Filtros y operaciones masivas de recursos en el panel (#718)"
+    status: In Progress
+    related: ["#718", "#655", "#496", "#729"]
+    notes: >
+      Listado del panel con filtros de tipo, idioma, licencia, correo del autor
+      y rango de fecha de creación (repositorio y API), columna Creado,
+      selección múltiple, publicar/despublicar por fila y en lote, y borrado
+      masivo. Las operaciones masivas reutilizan la misma función de cambio de
+      estado que la ruta individual (permisos, transición por rol, campos
+      obligatorios, motivo y lista de comprobación de #496) y reportan el
+      resultado por recurso. Sin migración nueva.
+  T-2026-12-14-08284285:
+    date: 2026-12-14
+    agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"
+    task: "Edición de colecciones en página propia con secciones (#646)"
+    status: Done
+    related: ["#646"]
+    notes: >
+      Sustituye el modal de edición del CRUD por EditarColeccionPage
+      (/editar-coleccion?id=), con secciones como «Editar recurso»: datos,
+      clasificación, recursos y publicación. El alta sigue en el CRUD y
+      comparte los campos extraídos a CollectionFormFields. Sin migración.
+      Pruebas unitarias de la página, de los campos y del CRUD, y el e2e de
+      «Mis colecciones» adaptado a la página.
+  T-2026-12-14-08322782:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Correos transaccionales en el idioma de la cuenta (#570)"
+    status: In Progress
+    related: ["#570", "#494", "#551", "#552", "#664", "ADR-0031", "ADR-0014"]
+    notes: >
+      user.language (migración 0044) con es por defecto para las cuentas
+      importadas; alta con el idioma de la interfaz, acceso OIDC con cookie
+      temporal y actualización desde el selector con sesión. Los correos de
+      verificación, cambio de correo, recuperación e invitación usan el
+      catálogo Paraglide propio de la API (asunto y cuerpo en es, en, ca, gl,
+      eu, con español de respaldo). La recuperación conserva la misma
+      respuesta y el envío sin esperar al SMTP. Pendiente de revisión y mezcla.
+  T-2026-12-14-08324996:
+    date: 2026-12-14
+    agent: "backend-api-servicios + metadatos-y-curacion + frontend-ux-accesibilidad + seguridad-privacidad-legal + qa-validacion"
+    task: "Informes en el panel de administración (#717)"
+    status: In Progress
+    related: ["#717", "#655", "#664", "ADR-0044", "ADR-0051"]
+    notes: >
+      Sección «Informes» solo para administración, aparte de «Denuncias»:
+      informes de recursos (fechas, licencia, etiqueta, colección y tipo,
+      combinables) y de usuarios (altas, último acceso, más activos y bajas),
+      con exportación CSV neutralizada contra fórmulas. Último acceso duradero
+      en user.last_login_at, última visita en resource_view_counts.last_viewed_at
+      y agregación diaria en resource_view_daily, conservando el acumulado
+      histórico sin inventar fechas. Registro de bajas de ADR-0051 sin nombre ni
+      correo, con retención y purga delegada al mantenimiento de #664.
+      Migración 0043. Pendiente de revisión del PR.
+  T-2026-12-14-09154668:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + seguridad-privacidad-legal + qa-validacion"
+    task: "Filtros y ficha de detalle de usuarios en el panel (#719)"
+    status: In Progress
+    related: ["#719", "#655", "#717", "ADR-0037"]
+    notes: >
+      Filtro del listado por cuenta activa o bloqueada y ficha de detalle para
+      administración con último acceso autenticado, recursos asociados y
+      actividad paginada. Reutiliza el seguimiento de #717 (user.last_login_at,
+      activity_events y resources.created_by): no hay campos nuevos ni
+      migración, aunque la 0048 estaba reservada. Sin DNI ni apellidos
+      separados (ADR-0037). Pendiente de revisión del PR.
+  T-2026-12-14-09355982:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + seguridad-privacidad-legal + qa-validacion"
+    task: "Política de mantenimiento y depuración de recursos y cuentas (#664)"
+    status: In Progress
+    related: ["#664", "#727", "#728", "ADR-0044", "ADR-0051"]
+    notes: >
+      Pasada diaria del mantenimiento (maintenance:run [--dry-run]) en el orden de
+      las reglas: retirada de recursos publicados sin visitas en 12 meses con aviso
+      único al titular, eliminación a los 90 días de los retirados automáticamente y
+      de los borradores nunca publicados, purga de registros de baja fuera de
+      retención y, solo si un administrador la activa, baja de cuentas inactivas
+      más de 6 meses sin recursos, con aviso 30 días antes y revalidación bajo
+      bloqueo. Referencias de inactividad desde última visita/último acceso,
+      última publicación o puesta en producción. Migración 0046. La nota legal
+      queda documentada en la épica 007 sin redactar los textos del INTEF.
+      Pendiente de revisión del PR.
+  T-2026-12-14-07434980:
+    date: 2026-12-14
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #711: alta concurrente de etiquetas"
+    status: In Progress
+    related: ["#711"]
+    notes: >
+      Jacobo reprodujo un interbloqueo al crear las mismas etiquetas nuevas desde
+      dos guardados concurrentes en orden inverso. La edición resuelve las
+      etiquetas en orden estable por slug y el alta es idempotente
+      (onConflictDoNothing y reutilizar la fila ganadora). Regresión con
+      PostgreSQL 17 y dos conexiones: 30 rondas, ambos guardados terminan, una
+      fila por etiqueta y contador igual a los enlaces. Pendiente de revisión.
+  T-2026-12-14-12452614:
+    date: 2026-12-14
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #711: fusión de etiquetas y guardado en paralelo"
+    status: In Progress
+    related: ["#711", "#725"]
+    notes: >
+      Jacobo reprodujo un interbloqueo (40P01) al fusionar etiquetas mientras se
+      guardan las de un recurso: la edición bloqueaba en orden de id y la fusión
+      modificaba primero el origen y luego recalculaba el destino. Ahora
+      lockTagsInIdOrder unifica la adquisición (edición, fusión, borrado y
+      catálogo) siempre en orden ascendente y con FOR NO KEY UPDATE. Regresión
+      determinista con PostgreSQL 17, dos conexiones y una pausa controlada por
+      disparador: antes falla con 40P01 y ahora terminan las dos operaciones y
+      los contadores coinciden con los enlaces. Compatible con #725, que añade
+      trabajo dentro de la fusión pero no cambia el orden de los bloqueos.
+      Pendiente de revisión.
   T-2026-12-14-07554184:
     date: 2026-12-14
     agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion"
@@ -6251,3 +6442,289 @@ tasks:
       chromium 94 pasan y firefox 92 pasan (quedan fallos de contraste axe y
       flaky conocidos); Docker target app construido; mutación de
       thumbnailer/config.ts 92,11 %. Pendiente de revisión.
+  T-2026-12-14-15530060:
+    date: 2026-12-14
+    agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion + devops-sre"
+    task: "Mantenimiento #664: purga física, datos de cuenta, concurrencia y programador"
+    status: In Progress
+    related: ["#664", "#737", "ADR-0051", "ADR-0044"]
+    notes: >
+      Segunda entrega del mantenimiento. La eliminación de recursos ya es física:
+      borra versiones, ficheros, valoraciones, favoritos, etiquetas, colecciones y
+      comunidades, conserva solo el registro mínimo (id, motivo y fecha) y
+      recalcula contadores. Diario maintenance_resource_purges (0048) para
+      recuperar fallos parciales; los ficheros compartidos no se borran mientras
+      otra fila los referencie. La baja de cuentas suprime a los 30 días todos los
+      datos personales inventariados (no solo las bajas del mantenimiento) y
+      conserva la propiedad en una cuenta de sistema. Carreras cerradas:
+      primera visita sin contador, pasada viva más de 6 h y pasada abandonada,
+      aviso tras republicación o acceso, y verificación de propiedad. Programador
+      diario en la API, apagado por defecto. Sin purgas reales de producción.
+  T-2026-12-14-15222447:
+    date: 2026-12-14
+    agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"
+    task: "Umbrales de badges: no guardar si falla la carga (#749)"
+    status: In Progress
+    related: ["#749"]
+    notes: >
+      El GET de /api/admin/settings distingue cargando, cargado y fallo; el
+      guardado queda bloqueado hasta una carga correcta, con aviso accesible
+      y reintento. El cliente HTTP lanza en respuestas no exitosas de GET y
+      PUT. Regresión e2e en Chromium con la API simulada y unitarias del
+      cliente. Pendiente de revisión de la PR.
+
+  T-2026-12-14-12582777:
+    date: 2026-12-14
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Comunidades: una cuenta bloqueada no cuenta como administradora activa (#715)"
+    status: Done
+    related: ["#493", "#715"]
+    notes: >
+      El alta administrativa de Better Auth podía guardar banned = true con
+      is_active = true, y no podía escribir is_active porque el campo no estaba
+      declarado. Ahora is_active está en user.additionalFields y el hook de alta
+      escribe banned e is_active siempre de acuerdo. activeAccountSql incluye
+      banned, así que asignar administradores, aprobar, publicar, bloquear, dar
+      de baja y communities:check lo heredan; también las consultas SQL de
+      administradores y de la lista «Sin administrador». Regresiones con una
+      cuenta ya incoherente, asignación, publicación, diagnóstico y el alta
+      normal del panel.
+  T-2026-12-16-14172134:
+    date: 2026-12-16
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Revisión PR #728: selector de idioma y guardado en la cuenta (#570)"
+    status: In Progress
+    related: ["#570", "#728", "#727"]
+    notes: >
+      Los dos puntos de la revisión de jacoboAlcantara. El selector encadena
+      los guardados y solo envía la última elección, así una respuesta vieja
+      no pisa a la nueva ni se pierde tras navegar. updateLanguage comprueba
+      res.ok: un 5xx o un fallo de red se muestran con aviso y reintento en
+      lugar de cambiar la interfaz en silencio. Regresiones en Chromium con
+      la API simulada. Migraciones: la 0044 debe quedar detrás de la 0043 de
+      la #727 al mezclar. Pendiente de revisión.
+  T-2026-12-16-12404223:
+    date: 2026-12-16
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #725: carreras de la fusión y de la edición del catálogo"
+    status: In Progress
+    related: ["#725", "#721", "#711", "ADR-0042"]
+    notes: >
+      La fusión bloquea origen, destino y sinónimos en orden de id (FOR NO KEY
+      UPDATE) antes de leer asociaciones: un guardado confirmado a la vez o se
+      mueve al destino o recibe un 400 explicado. La edición bloquea y relee la
+      fila dentro de la transacción y valida el estado resultante frente a las
+      áreas activas. Regresiones de concurrencia con PostgreSQL real; pendiente
+      de revisión.
+  T-2026-12-16-12102125:
+    date: 2026-12-16
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Revisión #711: revalidar etiquetas tras los bloqueos"
+    status: In Progress
+    related: ["#711", "#709"]
+    notes: >
+      Cuarta revisión de #711: el guardado calculaba enlaces y canónicas antes
+      de esperar los bloqueos. Ahora revalida tras bloquear en orden de id y
+      reintenta la transacción si tendría que pedir un id menor que uno
+      retenido. Dos regresiones nuevas con PostgreSQL y dos conexiones más una
+      pausa controlada en la fusión. Pendiente de revisión.
+
+  T-2026-12-16-14424834:
+    date: 2026-12-16
+    agent: "frontend-ux-accesibilidad"
+    task: "Corregir el contraste de los iconos sin miniatura de la portada"
+    status: Done
+    related: ["#727"]
+    notes: >
+      Las tarjetas de novedades y destacados usan un color de superficie para
+      el icono sin reducir su opacidad. La prueba de regresión reproduce
+      el fallo de axe en Chromium con una novedad sin miniatura y con la
+      fuente de iconos bloqueada.
+
+  T-2026-12-16-14561929:
+    date: 2026-12-16
+    agent: "qa-validacion"
+    task: "Integrar main en la PR #728 tras la PR #727"
+    status: Done
+    related: ["#570", "#727", "#728", "#758"]
+    notes: >
+      Resueltos los conflictos del registro y de las pruebas de migraciones.
+      La 0043 de informes conserva su entrada y la 0044 del idioma se aplica
+      a continuación con índice 33. Se conservan las pruebas de ambas.
+
+  T-2026-12-17-11563888:
+    date: 2026-12-17
+    agent: "devops-sre + qa-validacion"
+    task: "Resolver conflictos con main en el PR #729"
+    status: Done
+    related: ["#729"]
+    notes: "Se conservaron las pruebas de estado editorial y de carga de colecciones, y todo el historial de seguimiento."
+
+  T-2026-12-17-11581736:
+    date: 2026-12-17
+    agent: "devops-sre + qa-validacion"
+    task: "Resolver conflictos con la base editorial en el PR #736"
+    status: Done
+    related: ["#736", "#729"]
+    notes: "Se incorpor? la base editorial actualizada, conservando el historial de seguimiento de ambas ramas."
+  T-2026-12-17-14185663:
+    date: 2026-12-17
+    agent: "frontend-ux-accesibilidad"
+    task: "Conservar el idioma elegido si la sesión tarda o se pierde la respuesta de guardado (#758)"
+    status: Done
+    related: ["#758", "#570", "#728"]
+    notes: >
+      El selector de idioma pasa a account-language-sync.ts, creado una vez en
+      PublicNavIsland: una elección hecha mientras carga la sesión espera a
+      saber si hay cuenta y entonces se guarda; un guardado fallido deja el
+      idioma de la cuenta como desconocido y la siguiente elección se envía
+      siempre. Pruebas unitarias del sincronizador y tres regresiones de
+      Chromium (sesión retenida con y sin cuenta, respuesta de guardado
+      perdida). Se conservan el aviso y el reintento de #728.
+  T-2026-12-17-13464369:
+    date: 2026-12-17
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Evitar que un formulario de avisos desactualizado reactive el aviso (#757)"
+    status: Done
+    related: ["#757", "#724", "#720"]
+    notes: >
+      El formulario de avisos guarda el aviso tal y como lo leyó y solo envía
+      en el PUT las claves que el administrador ha cambiado. El servidor ya
+      fusionaba cada PUT con lo guardado dentro de la transacción de #724, así
+      que no cambia la API, la validación ni la atomicidad. Tras guardar, el
+      formulario muestra lo que devuelve la API (incluidos los cambios de otra
+      sesión) sin perder lo tecleado durante el guardado; si el guardado falla,
+      el reintento vuelve a mandar lo pendiente. Sin cambios no hay PUT. Prueba
+      e2e con dos sesiones de administrador sobre la API real y pruebas
+      unitarias del cliente y de la ruta.
+  T-2026-12-17-13305300:
+    date: 2026-12-17
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Fusión y borrado simultáneos de etiquetas con sinónimos"
+    status: In Progress
+    related: ["#756", "#711", "#725"]
+    notes: >
+      El interbloqueo 40P01 del informe ya no se da en main desde la
+      integración de #711 y #725: fusión y borrado bloquean la etiqueta, el
+      destino y todos los sinónimos en una sola pasada ascendente de id. Falta
+      el conflicto explícito: la fusión y el borrado revalidan tras bloquear y
+      lanzan TagConflictError (409 en la API) si otra operación borró la
+      etiqueta o convirtió en sinónimo una canónica mientras esperaban, o si
+      se agotan los reintentos. Tres regresiones nuevas con PostgreSQL y dos
+      conexiones; pendiente de revisión.
+  T-2026-12-17-13130898:
+    date: 2026-12-17
+    agent: "backend-api-servicios"
+    task: "Cierre concurrente y áreas obligatorias en la cola de curación de áreas"
+    status: Done
+    related: ["#755", "#712", "#448"]
+    notes: >
+      Todo guardado de la cola envía la base que se abrió (áreas y
+      reviewed_at) y el servidor responde 409 si otra sesión la cambió, sin
+      tocar áreas, motivo ni curador. Quitar la última área de un recurso en
+      revisión o publicado reutiliza validateResourceUpdateForStatus. Sin
+      migración. Regresiones de API con dos sesiones y una con PostgreSQL
+      real y dos conexiones. Pendiente de revisión.
+
+  T-2026-12-18-07472231:
+    date: 2026-12-18
+    agent: "qa-validacion"
+    task: "Integrar main en la rama de revisión editorial"
+    status: Done
+    related: ["#729", "#496"]
+    notes: >
+      Se integra main en la rama editorial mediante un commit de fusión.
+      Se conservan las entradas históricas de ambas ramas en status.yaml.
+
+  T-2026-12-18-09150641:
+    date: 2026-12-18
+    agent: "qa-validacion"
+    task: "Integrar la base editorial en el panel de recursos"
+    status: Done
+    related: ["#736", "#729", "#718"]
+    notes: >
+      Se integra la rama de revisión editorial mediante un commit de fusión
+      y se conservan las entradas históricas de ambas ramas en status.yaml.
+  T-2026-12-18-10233574:
+    date: 2026-12-18
+    agent: "qa-validacion"
+    task: "Resolver el nuevo conflicto de seguimiento de la revisión editorial"
+    status: Done
+    related: ["#729", "#764"]
+    notes: >
+      Se integra main tras la fusión de #764 y se conservan todas las
+      entradas históricas de ambas ramas en status.yaml.
+  T-2026-12-19-07130700:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en la PR #735 de administración"
+    status: Done
+    related: ["#735"]
+    notes: "Se conservan 0045 y 0049 y sus pruebas. Tipos y pruebas dirigidas correctos."
+  T-2026-12-19-07073885:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Resolver el conflicto de migraciones de mantenimiento con main"
+    status: Done
+    related: ["#737", "#664"]
+    notes: >
+      Se conserva 0045 de main y se registran 0046 y 0048 con índices 35 y 36.
+      Verificados los SQL, el orden temporal y los tipos. Suite completa en curso.
+  T-2026-12-19-07130795:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en la PR #736 de administración"
+    status: Done
+    related: ["#736"]
+    notes: "Git integra main automáticamente. Tipos y 42 pruebas dirigidas correctos."
+  T-2026-12-19-07334361:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Corregir los dos fallos de migraciones de la PR #735 e integrar main"
+    status: Done
+    related: ["#735", "#719"]
+    notes: >
+      Reproducidos los fallos de #622 y #623. Se completa el esquema previo
+      con activity_events y se comprueba el índice tras migrar desde 0032.
+      Pasan los tres casos específicos y check-types. Se conservan los estilos
+      de usuarios y recursos al integrar #736.
+  T-2026-12-19-07395490:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en mantenimiento tras la fusión de #736"
+    status: Done
+    related: ["#737", "#736"]
+    notes: >
+      Integración automática de b08177a7. Se conserva la secuencia de
+      migraciones. Tipos correctos y 90 pruebas dirigidas superadas.
+  T-2026-12-19-07595532:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en la ficha de usuarios tras la fusión de #737"
+    status: Done
+    related: ["#735", "#737"]
+    notes: >
+      La migración 0049 conserva su fecha y queda con índice 37 tras la 0048.
+      Pasan las ocho pruebas seleccionadas de migraciones, API y repositorio
+      y la comprobación de tipos.
+  T-2026-12-19-08083301:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Evitar contraste insuficiente al habilitar Guardar cambios en administración"
+    status: Done
+    related: ["#735"]
+    notes: >
+      La transición solo anima transform. La regresión de opacidad falla antes
+      y pasa tres veces en Chromium tras el cambio. Tipos y diez pruebas de la
+      ficha correctos. La auditoría completa del panel se ejecuta en CI.
+  T-2026-12-19-09301781:
+    date: 2026-12-19
+    agent: "devops-sre"
+    task: "Fijar Bun 1.5.0 estable en CI y Docker e integrar main en el toolchain nativo"
+    status: Done
+    related: ["ADR-0057", "#753", "#489"]
+    notes: >
+      Sin canary: ci.yml, e2e.yml y el Dockerfile quedan en la 1.5.0 exacta y
+      @types/bun en la 1.5.0. Se retiran Biome y typescript que main había
+      subido de versión, y las supresiones biome-ignore nuevas pasan a
+      eslint-disable o comentario. Lint, formato y tipos en verde.

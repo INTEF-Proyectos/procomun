@@ -4,8 +4,9 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "NODE_ENV=development bun run --hot src/index.ts",
+		"dev": "bun run i18n:compile && NODE_ENV=development bun run --hot src/index.ts",
 		"start": "bun run src/index.ts",
+		"i18n:compile": "bun node_modules/@inlang/paraglide-js/bin/run.js compile --project project.inlang --outdir src/paraglide --strategy baseLocale --silent",
 		"test": "bun test"
 	},
 	"dependencies": {
@@ -18,12 +19,13 @@
 		"cheerio": "^1.2.0",
 		"drizzle-orm": "0.45.4",
 		"feed": "^6.0.0",
-		"hono": "5.0.1",
+		"hono": "5.0.3",
 		"mammoth": "^1.13.1",
-		"nodemailer": "^10.6.6",
+		"nodemailer": "^10.6.7",
 		"pdf-parse": "^2.4.5"
 	},
 	"devDependencies": {
+		"@inlang/paraglide-js": "^3.5.0",
 		"@types/nodemailer": "^8.0.2"
 	}
 }

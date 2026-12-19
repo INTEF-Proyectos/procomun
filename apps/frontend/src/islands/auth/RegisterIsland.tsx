@@ -3,6 +3,7 @@ import "../../lib/paraglide-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
 import * as m from "../../paraglide/messages.js";
+import { getLocale } from "../../paraglide/runtime.js";
 import "./RegisterIsland.css";
 
 export function RegisterIsland() {
@@ -31,6 +32,8 @@ export function RegisterIsland() {
 				email,
 				password,
 				config.emailVerificationRequired ? url("perfil?verified=1") : undefined,
+				// #570: la cuenta nace con el idioma de la interfaz.
+				getLocale(),
 			);
 			if (result.ok) {
 				if (config.emailVerificationRequired) {

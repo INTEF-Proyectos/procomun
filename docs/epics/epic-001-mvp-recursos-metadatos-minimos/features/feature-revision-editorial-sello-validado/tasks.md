@@ -126,3 +126,21 @@ Decidido en #420 (propuesta del 2026-11-03, aprobada por @jacoboAlcantara): sell
 
 - [x] Las etiquetas libres, el borrado de adjuntos y la restauración de versión anotan `content_changed_at` en la misma transacción que el cambio; `--mark-certified` ya no sella lo que un curator ajeno acababa de guardar.
 - [x] La pasada masiva `migrateKeywordsToTags` conserva `content_changed_at`: enlazar las palabras clave ya importadas no es una edición y no impide recuperar el sello legacy. Regresión en `legacy-certified.unit.test.ts`.
+
+## Actualización 2026-12-14 — flujo de revisión previa del author (#496)
+
+Decisiones de @juanda del 2026-12-14 (adenda de ADR-0049). Se implementa la revisión previa del `author`, sin validación de lo publicado.
+
+- [x] Estados `changes_requested` y `rejected` en `VALID_STATUSES`, con transiciones por listas explícitas de roles
+- [x] `creatorOnly` para enviar y reenviar: solo el `author` creador; el editor nunca; curator y admin tampoco
+- [x] Motivo obligatorio al pedir correcciones y al rechazar, y rechazo definitivo sin salidas
+- [x] Lista de comprobación obligatoria al aprobar: metadatos (#408), licencia y accesibilidad
+- [x] Historial `resource_editorial_events` escrito en la misma transacción que el cambio de estado
+- [x] Hilo privado `resource_review_comments` y acceso limitado a author, admin y curators que ven el recurso
+- [x] `GET /:id/editorial` y `POST /:id/review-comments`; `PATCH /:id/status` amplía el cuerpo con `reason` y `checklist`
+- [x] Migración `0045_editorial_review` y `EDITORIAL_REVIEW_SCHEMA` en `setup.ts`
+- [x] Interfaz: acciones nuevas con motivo y lista, estados en las etiquetas y pestaña «Revisión editorial»
+- [x] Pruebas: `packages/db/src/editorial.unit.test.ts`, `packages/db/src/repository/editorial.unit.test.ts`, `apps/api/src/routes/admin/editorial-review.unit.test.ts`, `apps/frontend/src/pages/EditorialActions.unit.test.tsx` y `ReviewThread.unit.test.tsx`, y `packages/db/src/migrations.unit.test.ts`
+- [ ] Notificaciones y correo (fase posterior)
+- [ ] Cola de revisión dedicada, reasignación y comparación de versiones entre rondas
+- [ ] Validación de lo publicado y cambios pendientes (G2), si se decide retomarlos

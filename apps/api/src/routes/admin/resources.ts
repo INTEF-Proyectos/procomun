@@ -1,14 +1,24 @@
+import {
+	allowedEditorialActions,
+	canAccessReviewThread,
+	transitionReasonRequirement,
+	transitionRequiresReviewChecklist,
+	validateOptionalReviewReason,
+	validateReviewChecklist,
+	validateReviewComment,
+	validateReviewReason,
+} from "@procomun/db/editorial";
 import * as repo from "@procomun/db/repository";
 import {
 	DEFAULT_LICENSE,
 	validateCreateResource,
+	validateEditorialTransition,
 	validateResourceForStatus,
 	validateResourceUpdateForStatus,
 	validateStatus,
-	validateTransition,
 	validateUpdateResource,
 } from "@procomun/db/validation";
-import { validationSealOnStatusChange } from "@procomun/db/validation-seal";
+import { isResourceValidated } from "@procomun/db/validation-seal";
 import { Hono } from "hono";
 import { logActivity } from "../../activity/log.ts";
 import { type AuthEnv, requireRole } from "../../auth/middleware.ts";
@@ -28,6 +38,7 @@ import { contentDisposition, getUploadConfig } from "../../uploads/config.ts";
 import { buildCrudRoutes } from "../crud-builder.ts";
 import { readUploadContent, terminateUpload } from "../uploads.ts";
 import {
+	loadManageableResource,
 	parseJsonBodyOrNull,
 	requireManageableResource,
 	requireUploadSessionForManagedResource,
@@ -35,6 +46,225 @@ import {
 import { registerResourceVersionRoutes } from "./versions.ts";
 
 const db = () => getDb().db;
+
+type CurrentUser = ReturnType<typeof getCurrentUser>;
+
+type CrudDetail = { field: string; message: string };
+
+type StatusChangeInput = {
+	status: string;
+	reason?: string;
+	checklist?: unknown;
+};
+
+type StatusChangeOutcome =
+	| { ok: true; id: string; status: string }
+	| {
+			ok: false;
+			httpStatus: 400 | 403 | 404;
+			error: string;
+			details?: CrudDetail[];
+	  };
+
+/**
+ * Cambia el estado editorial de un recurso aplicando exactamente las mismas
+ * reglas que la ruta individual: permisos sobre el recurso, transición por rol,
+ * campos obligatorios, motivo y lista de comprobación. La comparten el cambio
+ * individual y las operaciones masivas (#718), que nunca se saltan validaciones.
+ */
+async function changeResourceStatus(
+	user: CurrentUser,
+	id: string,
+	input: StatusChangeInput,
+): Promise<StatusChangeOutcome> {
+	const validation = validateStatus(input.status);
+	if (!validation.valid) {
+		return {
+			ok: false,
+			httpStatus: 400,
+			error: "Validación fallida",
+			details: validation.errors,
+		};
+	}
+
+	const check = await loadManageableResource(user, id);
+	if ("error" in check) {
+		return {
+			ok: false,
+			httpStatus: check.error.status,
+			error: check.error.message,
+		};
+	}
+	const existing = check.data;
+	const userRole = user.role ?? "reader";
+
+	// #496: además del rol, la relación con el recurso (solo el author creador
+	// envía y reenvía a revisión).
+	const transitionCheck = validateEditorialTransition(
+		existing.editorialStatus,
+		input.status,
+		userRole,
+		{ userId: user.id, createdBy: existing.createdBy },
+	);
+	if (!transitionCheck.valid) {
+		return {
+			ok: false,
+			httpStatus: 403,
+			error: "Transición no permitida",
+			details: transitionCheck.errors,
+		};
+	}
+
+	// Issue #408: revisión y publicación exigen los mismos campos que el alta
+	// y, desde #448, al menos un área de conocimiento.
+	const completeness = validateResourceForStatus(existing, input.status);
+	if (!completeness.valid) {
+		return {
+			ok: false,
+			httpStatus: 400,
+			error: "Validación fallida",
+			details: completeness.errors,
+		};
+	}
+
+	// #496: pedir correcciones, rechazar o archivar exige motivo; retirar lo
+	// admite. El opcional también se acota para que el CHECK de la 0045 no
+	// acabe en un 500.
+	const reasonRequirement = transitionReasonRequirement(
+		existing.editorialStatus,
+		input.status,
+	);
+	if (reasonRequirement !== "none") {
+		const reason =
+			reasonRequirement === "required"
+				? validateReviewReason(input.reason)
+				: validateOptionalReviewReason(input.reason);
+		if (!reason.valid) {
+			return {
+				ok: false,
+				httpStatus: 400,
+				error: "Validación fallida",
+				details: reason.errors,
+			};
+		}
+	}
+
+	// #496: aprobar exige la lista de comprobación (metadatos de #408,
+	// licencia y accesibilidad).
+	if (
+		transitionRequiresReviewChecklist(existing.editorialStatus, input.status)
+	) {
+		const checklist = validateReviewChecklist(input.checklist);
+		if (!checklist.valid) {
+			return {
+				ok: false,
+				httpStatus: 400,
+				error: "Validación fallida",
+				details: checklist.errors,
+			};
+		}
+	}
+
+	try {
+		// La transición, el historial y el sello se escriben en una
+		// transacción; dentro se vuelven a validar las reglas con la fila
+		// bloqueada.
+		await repo.applyEditorialTransition(db(), {
+			resourceId: id,
+			toStatus: input.status,
+			actor: { id: user.id, role: userRole },
+			reason: input.reason,
+			checklist: input.checklist,
+		});
+	} catch (error) {
+		if (error instanceof repo.EditorialTransitionError) {
+			return {
+				ok: false,
+				httpStatus: 400,
+				error: "Validación fallida",
+				details: error.result.errors,
+			};
+		}
+		throw error;
+	}
+
+	const statusLabels: Record<string, string> = {
+		draft: "borrador",
+		review: "revisión",
+		changes_requested: "correcciones solicitadas",
+		rejected: "rechazado",
+		published: "publicado",
+		archived: "archivado",
+	};
+	const activityType =
+		input.status === "published"
+			? "resource_published"
+			: input.status === "draft"
+				? "resource_drafted"
+				: "resource_status_changed";
+	await logActivity({
+		userId: user.id,
+		type: activityType,
+		resourceId: id,
+		resourceTitle: existing.title,
+		resourceSlug: existing.slug,
+		description: `Cambiaste el estado de «${existing.title}» a ${statusLabels[input.status] ?? input.status}`,
+		metadata: { oldStatus: existing.editorialStatus, newStatus: input.status },
+	});
+
+	return { ok: true, id, status: input.status };
+}
+
+type BulkIdsResult =
+	{ valid: true; ids: string[] } | { valid: false; errors: CrudDetail[] };
+
+/** Ids de un lote: entre 1 y 100, texto no vacío, sin repetidos (#718). */
+function validateBulkIds(value: unknown): BulkIdsResult {
+	if (!Array.isArray(value) || value.length === 0) {
+		return {
+			valid: false,
+			errors: [{ field: "ids", message: "Selecciona al menos un recurso" }],
+		};
+	}
+	if (value.length > 100) {
+		return {
+			valid: false,
+			errors: [
+				{
+					field: "ids",
+					message: "No se pueden operar más de 100 recursos a la vez",
+				},
+			],
+		};
+	}
+	if (value.some((id) => typeof id !== "string" || id.trim().length === 0)) {
+		return {
+			valid: false,
+			errors: [
+				{
+					field: "ids",
+					message: "Los identificadores deben ser texto no vacío",
+				},
+			],
+		};
+	}
+	return { valid: true, ids: [...new Set(value as string[])] };
+}
+
+/** Mismo rastro de actividad que el borrado individual (#718). */
+async function logResourceDeletion(
+	user: CurrentUser,
+	resource: { id: string; title?: string | null; slug?: string | null },
+) {
+	await logActivity({
+		userId: user.id,
+		type: "resource_deleted",
+		resourceId: resource.id,
+		resourceTitle: resource.title ?? null,
+		resourceSlug: resource.slug ?? null,
+		description: `Eliminaste el recurso «${resource.title}»`,
+	});
+}
 
 // --- Upload routes (montadas en /uploads por admin/index.ts) ---
 
@@ -128,6 +358,13 @@ const resourceRoutes = buildCrudRoutes({
 		const isCurator = !isAdmin && hasMinRole(user.role, "curator");
 		return {
 			status: params.status,
+			// #718: los mismos filtros del catálogo, en el listado del panel.
+			resourceType: params.resourceType,
+			language: params.language,
+			license: params.license,
+			authorEmail: params.authorEmail,
+			createdFrom: params.createdFrom,
+			createdTo: params.createdTo,
 			createdBy: isAdmin || isCurator ? undefined : user.id,
 			// #460: el curator no ve los borradores ajenos (misma regla que
 			// canViewResource/canManageResource).
@@ -189,14 +426,7 @@ const resourceRoutes = buildCrudRoutes({
 	},
 	afterDelete: async (user, id, entity) => {
 		const r = entity as { title?: string; slug?: string };
-		await logActivity({
-			userId: user.id,
-			type: "resource_deleted",
-			resourceId: id,
-			resourceTitle: r.title ?? null,
-			resourceSlug: r.slug ?? null,
-			description: `Eliminaste el recurso «${r.title}»`,
-		});
+		await logResourceDeletion(user, { id, ...r });
 	},
 	notFoundMessage: "Recurso no encontrado",
 });
@@ -320,10 +550,13 @@ resourceRoutes.patch("/:id/status", async (c) => {
 	const user = getCurrentUser(c);
 	const id = c.req.param("id");
 	if (!id) return c.json({ error: "Falta id" }, 400);
-	const body = await parseJsonBodyOrNull<{ status?: string }>(c);
+	const body = await parseJsonBodyOrNull<{
+		status?: string;
+		reason?: string;
+		checklist?: unknown;
+	}>(c);
 	if (!body) return c.json({ error: "Cuerpo inválido" }, 400);
-	const status = body.status;
-	if (typeof status !== "string") {
+	if (typeof body.status !== "string") {
 		return c.json(
 			{
 				error: "Validación fallida",
@@ -333,72 +566,222 @@ resourceRoutes.patch("/:id/status", async (c) => {
 		);
 	}
 
-	const validation = validateStatus(status);
+	const result = await changeResourceStatus(user, id, {
+		status: body.status,
+		reason: body.reason,
+		checklist: body.checklist,
+	});
+	if (!result.ok) {
+		return c.json(
+			result.details
+				? { error: result.error, details: result.details }
+				: { error: result.error },
+			result.httpStatus,
+		);
+	}
+	return c.json({ id: result.id, status: result.status });
+});
+
+// --- Operaciones masivas (#718) ---
+
+/**
+ * Revisión de #736: un fallo inesperado de un recurso no corta el lote. Se
+ * registra en el servidor con su detalle y al cliente solo le llega un mensaje
+ * genérico para ese recurso. Cada recurso conserva su propia transacción.
+ */
+function bulkInternalFailure(
+	operation: "bulk-status" | "bulk-delete",
+	id: string,
+	error: unknown,
+): { id: string; ok: false; error: string } {
+	console.error(
+		`[admin/resources ${operation}] Fallo en el recurso ${id}:`,
+		error,
+	);
+	return { id, ok: false, error: "Error interno" };
+}
+
+resourceRoutes.post("/bulk-status", async (c) => {
+	const user = getCurrentUser(c);
+	const body = await parseJsonBodyOrNull<{
+		ids?: unknown;
+		status?: unknown;
+		reason?: unknown;
+		checklist?: unknown;
+	}>(c);
+	if (!body) return c.json({ error: "Cuerpo inválido" }, 400);
+
+	const ids = validateBulkIds(body.ids);
+	if (!ids.valid)
+		return c.json({ error: "Validación fallida", details: ids.errors }, 400);
+	if (typeof body.status !== "string") {
+		return c.json(
+			{
+				error: "Validación fallida",
+				details: [{ field: "status", message: "El estado es obligatorio" }],
+			},
+			400,
+		);
+	}
+	// El estado es del lote entero: uno inválido se rechaza antes de operar.
+	const statusValidation = validateStatus(body.status);
+	if (!statusValidation.valid)
+		return c.json(
+			{ error: "Validación fallida", details: statusValidation.errors },
+			400,
+		);
+
+	const results: Array<
+		| { id: string; ok: true; status: string }
+		| { id: string; ok: false; error: string; details?: CrudDetail[] }
+	> = [];
+	for (const id of ids.ids) {
+		let outcome: StatusChangeOutcome;
+		try {
+			outcome = await changeResourceStatus(user, id, {
+				status: body.status,
+				reason: typeof body.reason === "string" ? body.reason : undefined,
+				checklist: body.checklist,
+			});
+		} catch (error) {
+			results.push(bulkInternalFailure("bulk-status", id, error));
+			continue;
+		}
+		results.push(
+			outcome.ok
+				? { id: outcome.id, ok: true, status: outcome.status }
+				: {
+						id,
+						ok: false,
+						error: outcome.error,
+						...(outcome.details ? { details: outcome.details } : {}),
+					},
+		);
+	}
+	const succeeded = results.filter((result) => result.ok).length;
+	return c.json({ results, succeeded, failed: results.length - succeeded });
+});
+
+resourceRoutes.post("/bulk-delete", async (c) => {
+	const user = getCurrentUser(c);
+	const body = await parseJsonBodyOrNull<{ ids?: unknown }>(c);
+	if (!body) return c.json({ error: "Cuerpo inválido" }, 400);
+
+	const ids = validateBulkIds(body.ids);
+	if (!ids.valid)
+		return c.json({ error: "Validación fallida", details: ids.errors }, 400);
+
+	const results: Array<{ id: string; ok: boolean; error?: string }> = [];
+	for (const id of ids.ids) {
+		let resource: Awaited<ReturnType<typeof repo.getResourceById>>;
+		try {
+			resource = await repo.getResourceById(db(), id);
+			if (!resource) {
+				results.push({ id, ok: false, error: "Recurso no encontrado" });
+				continue;
+			}
+			if (!canManageResource(user, resource)) {
+				results.push({ id, ok: false, error: "Permisos insuficientes" });
+				continue;
+			}
+			await repo.deleteResource(db(), id);
+		} catch (error) {
+			results.push(bulkInternalFailure("bulk-delete", id, error));
+			continue;
+		}
+		await logResourceDeletion(user, resource);
+		results.push({ id, ok: true });
+	}
+	const succeeded = results.filter((result) => result.ok).length;
+	return c.json({ results, succeeded, failed: results.length - succeeded });
+});
+
+/**
+ * #496: vista del hilo editorial. Devuelve el estado, el sello, las acciones
+ * que el servidor permitiría y la línea de tiempo (eventos y comentarios).
+ * Nunca es público: solo el creador, el admin y los curators que ven el
+ * recurso.
+ */
+resourceRoutes.get("/:id/editorial", async (c) => {
+	const user = getCurrentUser(c);
+	const id = c.req.param("id");
+	if (!id) return c.json({ error: "Falta id" }, 400);
+	const resource = await repo.getResourceById(db(), id);
+	if (!resource) return c.json({ error: "Recurso no encontrado" }, 404);
+	if (!canAccessReviewThread(user, resource))
+		return c.json({ error: "Permisos insuficientes" }, 403);
+
+	const [events, comments] = await Promise.all([
+		repo.listEditorialEvents(db(), id),
+		repo.listReviewComments(db(), id),
+	]);
+	const timeline = [
+		...events.map((event) => ({
+			type: "event" as const,
+			id: event.id,
+			action: event.action,
+			fromStatus: event.fromStatus,
+			toStatus: event.toStatus,
+			actorId: event.actorId,
+			actorRole: event.actorRole,
+			reason: event.reason,
+			details: event.details,
+			createdAt: event.createdAt,
+		})),
+		...comments.map((reviewComment) => ({
+			type: "comment" as const,
+			id: reviewComment.id,
+			actorId: reviewComment.authorId,
+			actorRole: reviewComment.authorRole,
+			aspect: reviewComment.aspect,
+			body: reviewComment.body,
+			statusAtTime: reviewComment.statusAtTime,
+			createdAt: reviewComment.createdAt,
+		})),
+	].sort(
+		(a, b) =>
+			new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() ||
+			a.id.localeCompare(b.id),
+	);
+
+	return c.json({
+		status: resource.editorialStatus,
+		assignedCuratorId: resource.assignedCuratorId,
+		validated: isResourceValidated(resource),
+		validatedAt: resource.validatedAt,
+		allowedActions: allowedEditorialActions(user, resource),
+		timeline,
+	});
+});
+
+/** #496: comentario en el hilo privado de revisión (texto plano). */
+resourceRoutes.post("/:id/review-comments", async (c) => {
+	const user = getCurrentUser(c);
+	const id = c.req.param("id");
+	if (!id) return c.json({ error: "Falta id" }, 400);
+	const body = await parseJsonBodyOrNull<{ body?: string; aspect?: string }>(c);
+	if (!body) return c.json({ error: "Cuerpo inválido" }, 400);
+	const validation = validateReviewComment(body);
 	if (!validation.valid)
 		return c.json(
 			{ error: "Validación fallida", details: validation.errors },
 			400,
 		);
 
-	const check = await requireManageableResource(c, id);
-	if ("response" in check) return check.response;
-	const existing = check.data;
+	const resource = await repo.getResourceById(db(), id);
+	if (!resource) return c.json({ error: "Recurso no encontrado" }, 404);
+	if (!canAccessReviewThread(user, resource))
+		return c.json({ error: "Permisos insuficientes" }, 403);
 
-	const userRole = user.role ?? "reader";
-	const transitionCheck = validateTransition(
-		existing.editorialStatus,
-		status,
-		userRole,
-	);
-	if (!transitionCheck.valid)
-		return c.json(
-			{ error: "Transición no permitida", details: transitionCheck.errors },
-			403,
-		);
-
-	// Issue #408: revisión y publicación exigen los mismos campos que el alta
-	// y, desde #448, al menos un área de conocimiento.
-	const completeness = validateResourceForStatus(existing, status);
-	if (!completeness.valid)
-		return c.json(
-			{ error: "Validación fallida", details: completeness.errors },
-			400,
-		);
-
-	// #420: «Aprobar y publicar» (review → published) pone el sello
-	// «Validado», salvo que quien aprueba sea el autor; volver a borrador lo
-	// quita.
-	await repo.updateEditorialStatus(db(), id, status, user.id, {
-		validationSeal: validationSealOnStatusChange(
-			existing.editorialStatus,
-			status,
-			existing.createdBy === user.id,
-		),
-	});
-
-	const statusLabels: Record<string, string> = {
-		draft: "borrador",
-		review: "revisión",
-		published: "publicado",
-		archived: "archivado",
-	};
-	const activityType =
-		status === "published"
-			? "resource_published"
-			: status === "draft"
-				? "resource_drafted"
-				: "resource_status_changed";
-	await logActivity({
-		userId: user.id,
-		type: activityType,
+	const reviewComment = await repo.createReviewComment(db(), {
 		resourceId: id,
-		resourceTitle: existing.title,
-		resourceSlug: existing.slug,
-		description: `Cambiaste el estado de «${existing.title}» a ${statusLabels[status] ?? status}`,
-		metadata: { oldStatus: existing.editorialStatus, newStatus: status },
+		authorId: user.id,
+		authorRole: user.role ?? "reader",
+		aspect: body.aspect ?? null,
+		body: body.body ?? "",
+		statusAtTime: resource.editorialStatus,
 	});
-
-	return c.json({ id, status });
+	return c.json(reviewComment, 201);
 });
 
 export { adminUploadRoutes, resourceRoutes };

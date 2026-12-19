@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
+import { user } from "@procomun/db/schema";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db.ts";
 import { userRoutes } from "../routes/admin/users.ts";
@@ -45,6 +47,24 @@ function cookieHeader(res: Response) {
 
 async function storedRole(email: string) {
 	return (await repo.getUserByEmail(getDb().db, email))?.role ?? null;
+}
+
+/** Estado de bloqueo tal cual queda en la tabla, incluido `banned`. */
+async function storedAccountState(email: string) {
+	const [row] = await getDb()
+		.db.select({ isActive: user.isActive, banned: user.banned })
+		.from(user)
+		.where(eq(user.email, email));
+	return { isActive: row?.isActive, banned: row?.banned };
+}
+
+async function storedLanguage(email: string) {
+	const rows = await getDb()
+		.db.select({ language: user.language })
+		.from(user)
+		.where(eq(user.email, email))
+		.limit(1);
+	return rows[0]?.language ?? null;
 }
 
 async function signUp(body: Record<string, unknown>) {
@@ -104,6 +124,60 @@ describe("registro con email y contraseña (#515)", () => {
 		await signIn(email);
 
 		expect(await storedRole(email)).toBe("author");
+	});
+});
+
+describe("idioma de la cuenta (#570)", () => {
+	test("el alta guarda el idioma de la interfaz y por defecto es español", async () => {
+		const catalan = newEmail("idioma-ca");
+		expect(
+			(
+				await signUp({
+					name: "Docente",
+					email: catalan,
+					password,
+					language: "ca",
+				})
+			).status,
+		).toBe(200);
+		expect(await storedLanguage(catalan)).toBe("ca");
+
+		const withoutLanguage = newEmail("idioma-defecto");
+		expect(
+			(await signUp({ name: "Docente", email: withoutLanguage, password }))
+				.status,
+		).toBe(200);
+		expect(await storedLanguage(withoutLanguage)).toBe("es");
+	});
+
+	test("un idioma no admitido se guarda como español", async () => {
+		const email = newEmail("idioma-fr");
+		expect(
+			(await signUp({ name: "Docente", email, password, language: "fr" }))
+				.status,
+		).toBe(200);
+		expect(await storedLanguage(email)).toBe("es");
+	});
+
+	test("cambiarlo con la sesión iniciada actualiza la cuenta", async () => {
+		const email = newEmail("idioma-cambio");
+		await signUp({ name: "Docente", email, password });
+		const cookie = await signIn(email);
+
+		const res = await authRequest(auth, "/update-user", {
+			body: { language: "eu" },
+			cookie,
+		});
+
+		expect(res.status).toBe(200);
+		expect(await storedLanguage(email)).toBe("eu");
+	});
+
+	test("sin sesión no se puede cambiar el idioma de ninguna cuenta", async () => {
+		const res = await authRequest(auth, "/update-user", {
+			body: { language: "en" },
+		});
+		expect(res.status).toBe(401);
 	});
 });
 
@@ -196,6 +270,52 @@ describe("altas de administración: no son registro (#515)", () => {
 		expect(await storedRole(email)).toBe("curator");
 	});
 
+	test("el alta del plugin admin no guarda una cuenta bloqueada como activa (#715)", async () => {
+		const email = newEmail("alta-admin-bloqueada");
+		await auth.api.createUser({
+			body: {
+				email,
+				password,
+				name: "Bloqueada",
+				data: { banned: true },
+			},
+		});
+
+		expect(await storedAccountState(email)).toEqual({
+			isActive: false,
+			banned: true,
+		});
+	});
+
+	test("el alta del plugin admin no guarda una cuenta inactiva sin bloquear (#715)", async () => {
+		const email = newEmail("alta-admin-inactiva");
+		await auth.api.createUser({
+			body: {
+				email,
+				password,
+				name: "Inactiva",
+				data: { isActive: false },
+			},
+		});
+
+		expect(await storedAccountState(email)).toEqual({
+			isActive: false,
+			banned: true,
+		});
+	});
+
+	test("el alta del plugin admin sin bloqueo queda activa y sin banear", async () => {
+		const email = newEmail("alta-admin-normal");
+		await auth.api.createUser({
+			body: { email, password, name: "Normal" },
+		});
+
+		expect(await storedAccountState(email)).toEqual({
+			isActive: true,
+			banned: false,
+		});
+	});
+
 	function backofficeApp() {
 		const app = new Hono<AuthEnv>();
 		app.use("*", async (c, next) => {
@@ -216,6 +336,11 @@ describe("altas de administración: no son registro (#515)", () => {
 
 		expect(res.status).toBe(201);
 		expect(await storedRole(email)).toBe("author");
+		// El alta habitual del panel deja la cuenta activa y sin bloquear (#715).
+		expect(await storedAccountState(email)).toEqual({
+			isActive: true,
+			banned: false,
+		});
 	});
 
 	test("el backoffice guarda el rol que elige el admin", async () => {

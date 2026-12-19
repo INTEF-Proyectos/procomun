@@ -43,7 +43,7 @@ type Viewer = { id: string; role?: string | null } | null;
  */
 export function communityErrorResponse(c: Context, error: unknown) {
 	const status = (error as { status?: unknown })?.status;
-	if (status === 400 || status === 404 || status === 409) {
+	if (status === 400 || status === 403 || status === 404 || status === 409) {
 		return c.json(
 			{ error: error instanceof Error ? error.message : "Petición no válida" },
 			status,

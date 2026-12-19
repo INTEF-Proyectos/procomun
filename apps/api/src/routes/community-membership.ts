@@ -4,9 +4,10 @@
  *
  * - Cualquier comunidad publicada se pide (Q-13); la decide quien la
  *   administra o un `admin` (`canDecideJoinRequest`).
- * - Invitan los miembros, quienes administran y los `admin`, por correo y
- *   como `member` (Q-4). La respuesta es la misma exista o no una cuenta con
- *   ese correo, y el token solo va en el correo.
+ * - Invitan por correo y como `member` (Q-4) quienes administran la comunidad
+ *   y los `admin`; en una comunidad pública y publicada, también sus miembros
+ *   (decisión de #493 del 2026-12-14). La respuesta es la misma exista o no
+ *   una cuenta con ese correo, y el token solo va en el correo.
  * - Una invitación solo se ve y se responde desde una cuenta activa con el
  *   correo coincidente y verificado (R-6): la regla está en el repositorio,
  *   compartida por el enlace (`/invitations/by-token…`) y por «Mis
@@ -263,6 +264,9 @@ communityMembershipRoutes.post("/:slug/invitations", requireAuth, async (c) => {
 			communityTitle: loaded.community.title,
 			token: created.token,
 			expiresAt: created.expiresAt,
+			// Si el destinatario ya tiene cuenta, la invitación va en su idioma
+			// (#570); si no, español.
+			language: await repo.getUserLanguageByEmail(getDb().db, email),
 		});
 		return c.json(
 			{ id: created.id, status: "pending", expiresAt: created.expiresAt },

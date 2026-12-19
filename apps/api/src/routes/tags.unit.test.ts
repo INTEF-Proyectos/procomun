@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
 import { Hono } from "hono";
 import type { AuthEnv } from "../auth/middleware.ts";
@@ -201,5 +201,46 @@ describe("Admin tags API (#76)", () => {
 		expect(body.label).toBe("New Label");
 		expect(body.description).toBe("desc");
 		expect(body.slug).toBe("new-label");
+	});
+
+	test("fusionar y borrar devuelven 409 si otra operación cambió la etiqueta (#756)", async () => {
+		const db = getDb().db;
+		const a = await repo.ensureTag(db, `Conflicto-${crypto.randomUUID()}`);
+		const b = await repo.ensureTag(db, `Conflicto-${crypto.randomUUID()}`);
+		const conflict = new repo.TagConflictError("cambió mientras tanto");
+
+		const mergeSpy = spyOn(repo, "mergeTags").mockRejectedValueOnce(conflict);
+		const merged = await adminApp.request("/api/admin/tags/merge", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ sourceId: a.id, targetId: b.id }),
+		});
+		mergeSpy.mockRestore();
+		expect(merged.status).toBe(409);
+		expect((await merged.json()).error).toBe("cambió mientras tanto");
+
+		const deleteSpy = spyOn(repo, "deleteTag").mockRejectedValueOnce(conflict);
+		const removed = await adminApp.request(`/api/admin/tags/${a.id}`, {
+			method: "DELETE",
+		});
+		deleteSpy.mockRestore();
+		expect(removed.status).toBe(409);
+		expect(await repo.getTagById(db, a.id)).not.toBeNull();
+	});
+
+	test("no borra ni renombra palabras clave del catálogo desde etiquetas (#721)", async () => {
+		const patch = await adminApp.request("/api/admin/tags/astronomia", {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ label: "Astronomía antigua" }),
+		});
+		expect(patch.status).toBe(400);
+		expect((await patch.json()).error).toContain("Palabras clave");
+
+		const remove = await adminApp.request("/api/admin/tags/astronomia", {
+			method: "DELETE",
+		});
+		expect(remove.status).toBe(400);
+		expect(await repo.getTagById(getDb().db, "astronomia")).not.toBeNull();
 	});
 });

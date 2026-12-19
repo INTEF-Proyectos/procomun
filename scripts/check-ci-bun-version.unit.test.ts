@@ -9,16 +9,9 @@ import { readdirSync, readFileSync } from "node:fs";
  * con 502. Bun 1.4.0 ya no tiene el problema (unos 50 MB). Este test impide
  * volver a fijar una 1.3 en los workflows y que cada workflow fije una versión
  * distinta.
- *
- * Excepción temporal: `bun lint` (job `quality` de ci.yml) solo existe desde Bun
- * 1.5, aún sin release estable, así que ese job usa `canary`. Canary sigue a
- * main, que ya pasa de la 1.4, así que la protección de PGlite se mantiene. El
- * resto de workflows y la imagen Docker siguen en una versión exacta y común.
  */
 
 const WORKFLOWS_DIR = ".github/workflows";
-const CANARY = "canary";
-const CANARY_FILE = "ci.yml";
 
 function bunVersions(): { file: string; version: string }[] {
 	const found: { file: string; version: string }[] = [];
@@ -43,31 +36,21 @@ function isExactVersion(version: string): boolean {
 
 describe("versión de Bun en los workflows", () => {
 	const versions = bunVersions();
-	const exact = versions.filter((v) => isExactVersion(v.version));
-	const canaries = versions.filter((v) => v.version === CANARY);
+	const exact = versions;
 
 	it("encuentra setup-bun en los workflows", () => {
 		expect(versions.map((v) => v.file)).toContain("e2e.yml");
 		expect(versions.map((v) => v.file)).toContain("ci.yml");
 	});
 
-	it("cada versión es exacta o la canary temporal", () => {
+	it("cada versión es exacta", () => {
 		for (const { version } of versions) {
-			expect(isExactVersion(version) || version === CANARY).toBe(true);
+			expect(isExactVersion(version)).toBe(true);
 		}
 	});
 
-	it("los pines exactos son el mismo en todos", () => {
-		// Canary no se puede fijar (setup-bun la resuelve al vuelo), así que se
-		// compara solo la parte reproducible: la versión exacta.
+	it("los pines son el mismo en todos", () => {
 		expect(new Set(exact.map((v) => v.version)).size).toBe(1);
-	});
-
-	it("canary solo aparece en ci.yml y una sola vez", () => {
-		expect(canaries.length).toBeLessThanOrEqual(1);
-		for (const { file } of canaries) {
-			expect(file).toBe(CANARY_FILE);
-		}
 	});
 
 	it("no baja de Bun 1.4 (PGlite con 1.3 agota la memoria del runner)", () => {

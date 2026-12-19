@@ -55,6 +55,41 @@ test.describe("Accessibility - Public pages", () => {
 		await expectNoCriticalA11yViolations(page);
 	});
 
+	test("home news placeholder has enough contrast without icon fonts", async ({
+		page,
+	}) => {
+		await page.route("https://fonts.googleapis.com/**", (route) =>
+			route.abort(),
+		);
+		await page.route(/\/api\/v1\/resources\?limit=20$/, (route) =>
+			route.fulfill({
+				json: {
+					data: [
+						{
+							id: "news-without-thumbnail",
+							slug: "noticia-sin-miniatura",
+							title: "Recurso sin miniatura",
+							thumbnailUrl: null,
+							resourceType: null,
+							createdAt: "2026-01-01T00:00:00.000Z",
+						},
+					],
+					total: 1,
+				},
+			}),
+		);
+
+		await gotoSettled(page, "/");
+		await expect(page.locator(".home-news-placeholder")).toBeVisible();
+		await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+		const results = await new AxeBuilder({ page: page as unknown as AxePage })
+			.include(".home-news-placeholder")
+			.withRules(["color-contrast"])
+			.analyze();
+		expect(results.violations).toEqual([]);
+	});
+
 	test("explore page has no critical accessibility violations", async ({
 		page,
 	}) => {
@@ -138,4 +173,22 @@ test.describe("Accessibility - Authenticated pages", () => {
 		await gotoSettled(page, "/admin");
 		await expectNoCriticalA11yViolations(page);
 	});
+});
+
+test("Guardar cambios recupera la opacidad al habilitarse en administración", async ({
+	page,
+}) => {
+	await page.setContent(
+		'<button class="admin-dev-btn admin-dev-btn--primary" disabled>Guardar cambios</button>',
+	);
+	await page.addStyleTag({
+		path: "apps/frontend/src/islands/admin/AdminPageIsland.css",
+	});
+	const opacity = await page.getByRole("button").evaluate((button) => {
+		// Fuerza el cálculo del estado deshabilitado antes de simular la carga.
+		void getComputedStyle(button).opacity;
+		button.removeAttribute("disabled");
+		return getComputedStyle(button).opacity;
+	});
+	expect(opacity).toBe("1");
 });

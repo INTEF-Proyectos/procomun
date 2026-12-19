@@ -1,9 +1,26 @@
-import { canManageResource } from "@procomun/db/validation";
+import { canManageResource, canTransition } from "@procomun/db/validation";
 import { startTransition, useCallback, useEffect, useState } from "react";
-import type { Resource, SessionData } from "../../lib/api-client.ts";
+import type {
+	AdminResourceListOptions,
+	BulkDeleteResult,
+	BulkStatusResult,
+	Resource,
+	ReviewChecklistInput,
+	SessionData,
+} from "../../lib/api-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
-import { ConfirmDialog } from "../shared/ConfirmDialog.tsx";
+import {
+	LANGUAGE_OPTIONS,
+	LICENSE_OPTIONS,
+	RESOURCE_TYPE_OPTIONS,
+} from "../resources/resource-form-options.ts";
+import { AccessibleFeedback } from "../shared/AccessibleFeedback.tsx";
+import {
+	type AdminResourceAction,
+	AdminResourceActionDialog,
+	bulkRequestIds,
+} from "./AdminResourceActionDialog.tsx";
 import { AdminTable, type Column } from "./AdminTable.tsx";
 
 const PAGE_SIZE = 10;
@@ -11,6 +28,11 @@ const PAGE_SIZE = 10;
 const STATUS_MAP: Record<string, { label: string; className: string }> = {
 	published: { label: "Publicado", className: "status-published" },
 	review: { label: "En Revision", className: "status-review" },
+	changes_requested: {
+		label: "Correcciones solicitadas",
+		className: "status-review",
+	},
+	rejected: { label: "Rechazado", className: "status-archived" },
 	draft: { label: "Borrador", className: "status-draft" },
 	archived: { label: "Archivado", className: "status-archived" },
 };
@@ -20,11 +42,142 @@ export const ADMIN_RESOURCE_STATUS_FILTERS = [
 	{ value: "", label: "Todos" },
 	{ value: "published", label: "Publicado" },
 	{ value: "review", label: "En Revision" },
+	{ value: "changes_requested", label: "Correcciones solicitadas" },
+	{ value: "rejected", label: "Rechazado" },
 	{ value: "draft", label: "Borrador" },
 	{ value: "archived", label: "Archivado" },
 ] as const;
 
-function formatDate(d: Resource["updatedAt"]): string {
+/** Filtros visibles del listado de recursos del panel (#718). */
+export interface AdminResourceFilters {
+	search: string;
+	status: string;
+	resourceType: string;
+	language: string;
+	license: string;
+	authorEmail: string;
+	createdFrom: string;
+	createdTo: string;
+}
+
+export const EMPTY_ADMIN_RESOURCE_FILTERS: AdminResourceFilters = {
+	search: "",
+	status: "",
+	resourceType: "",
+	language: "",
+	license: "",
+	authorEmail: "",
+	createdFrom: "",
+	createdTo: "",
+};
+
+/**
+ * Parámetros del listado del panel a partir de los filtros visibles. Los
+ * vacíos no viajan y el texto se recorta; los filtros son los mismos que ya
+ * acepta el buscador del catálogo, más el correo y la fecha de creación (#718).
+ */
+export function buildAdminResourceListParams(
+	filters: AdminResourceFilters,
+	page: number,
+	pageSize = PAGE_SIZE,
+): AdminResourceListOptions {
+	const params: AdminResourceListOptions = {
+		limit: pageSize,
+		offset: (page - 1) * pageSize,
+	};
+	const q = filters.search.trim();
+	if (q) params.q = q;
+	if (filters.status) params.status = filters.status;
+	if (filters.resourceType) params.resourceType = filters.resourceType;
+	if (filters.language) params.language = filters.language;
+	if (filters.license) params.license = filters.license;
+	const authorEmail = filters.authorEmail.trim();
+	if (authorEmail) params.authorEmail = authorEmail;
+	if (filters.createdFrom) params.createdFrom = filters.createdFrom;
+	if (filters.createdTo) params.createdTo = filters.createdTo;
+	return params;
+}
+
+/**
+ * Transiciones de ciclo de vida que el usuario puede hacer sobre el recurso
+ * desde el listado: publicar y despublicar (archivar). Mismas reglas que la
+ * API, así no se ofrecen acciones que el servidor rechazaría (#718).
+ */
+export function availableListingTransitions(
+	user: SessionData["user"] | null,
+	resource: Resource,
+): ("published" | "archived")[] {
+	if (!user || !canManageResource(user, resource)) return [];
+	return (["published", "archived"] as const).filter((target) =>
+		canTransition(resource.editorialStatus, target, user.role),
+	);
+}
+
+const STATUS_VERBS: Record<string, [string, string]> = {
+	published: ["publicado", "publicados"],
+	archived: ["despublicado", "despublicados"],
+};
+
+/** Tope de fallos que se listan en el resumen; el resto se cuenta. */
+const MAX_FAILURES_IN_SUMMARY = 5;
+
+/**
+ * Fallos de un lote con su título y su error, para que el usuario sepa qué
+ * revisar y no solo cuántos fallaron.
+ */
+function failureSummary(
+	results: Array<{ id: string; ok: boolean; error?: string }>,
+	titles: Record<string, string> = {},
+): string {
+	const failures = results.filter((result) => !result.ok);
+	if (failures.length === 0) return "";
+	const shown = failures.slice(0, MAX_FAILURES_IN_SUMMARY).map((failure) => {
+		const who = titles[failure.id] ? `«${titles[failure.id]}»` : failure.id;
+		return `${who} (${failure.error ?? "sin detalle"})`;
+	});
+	const rest = failures.length - MAX_FAILURES_IN_SUMMARY;
+	return `${shown.join(", ")}${rest > 0 ? ` y ${rest} más` : ""}`;
+}
+
+/** Resumen legible del resultado de un cambio de estado en lote (#718). */
+export function summarizeBulkStatus(
+	result: BulkStatusResult,
+	status: string,
+	titles: Record<string, string> = {},
+): string {
+	const [one, many] = STATUS_VERBS[status] ?? ["actualizado", "actualizados"];
+	const done =
+		result.succeeded === 1
+			? `1 recurso ${one}`
+			: `${result.succeeded} recursos ${many}`;
+	if (result.failed === 0) return `${done} correctamente.`;
+	const detail = failureSummary(result.results, titles);
+	return `${done}. ${
+		result.failed === 1
+			? "1 recurso no cambió"
+			: `${result.failed} recursos no cambiaron`
+	}: ${detail || "revisa permisos o estado"}.`;
+}
+
+/** Resumen legible del resultado de un borrado en lote (#718). */
+export function summarizeBulkDelete(
+	result: BulkDeleteResult,
+	titles: Record<string, string> = {},
+): string {
+	const done =
+		result.succeeded === 1
+			? "1 recurso eliminado"
+			: `${result.succeeded} recursos eliminados`;
+	if (result.failed === 0) return `${done}.`;
+	const detail = failureSummary(result.results, titles);
+	return `${done}. ${
+		result.failed === 1
+			? "1 recurso no se pudo eliminar"
+			: `${result.failed} recursos no se pudieron eliminar`
+	}: ${detail || "revisa permisos o estado"}.`;
+}
+
+function formatDate(d: Resource["createdAt"]): string {
 	if (!d) return "-";
 	return new Date(d).toLocaleDateString("es-ES", {
 		day: "numeric",
@@ -69,10 +222,11 @@ function getInitials(name: string): string {
 
 export function buildAdminResourceColumns(options: {
 	user: SessionData["user"] | null;
-	busyDelete: boolean;
+	busyAction?: boolean;
 	onDelete: (resource: Resource) => void;
+	onTransition?: (resource: Resource, target: "published" | "archived") => void;
 }): Column<Resource>[] {
-	const { user, busyDelete, onDelete } = options;
+	const { user, busyAction = false, onDelete, onTransition } = options;
 	const canEdit = (r: Resource) => !!user && canManageResource(user, r);
 	return [
 		{
@@ -146,6 +300,13 @@ export function buildAdminResourceColumns(options: {
 			},
 		},
 		{
+			key: "createdAt",
+			label: "Creado",
+			render: (r) => (
+				<span className="admin-date-cell">{formatDate(r.createdAt)}</span>
+			),
+		},
+		{
 			key: "updatedAt",
 			label: "Ultima Act.",
 			render: (r) => (
@@ -157,38 +318,59 @@ export function buildAdminResourceColumns(options: {
 			label: "Acciones",
 			headerClassName: "admin-table-th-right",
 			className: "",
-			render: (r) => (
-				<div className="admin-actions-cell">
-					{canEdit(r) ? (
-						<>
+			render: (r) => {
+				const transitions = availableListingTransitions(user, r);
+				return (
+					<div className="admin-actions-cell">
+						{canEdit(r) ? (
+							<>
+								{transitions.map((target) => (
+									<button
+										key={target}
+										type="button"
+										className={`admin-action-btn ${
+											target === "published"
+												? "admin-action-btn--publish"
+												: "admin-action-btn--unpublish"
+										}`}
+										disabled={busyAction}
+										onClick={() => onTransition?.(r, target)}
+										aria-label={`${target === "published" ? "Publicar" : "Despublicar"} ${r.title}`}
+									>
+										<span className="material-symbols-outlined">
+											{target === "published" ? "publish" : "unpublished"}
+										</span>
+									</button>
+								))}
+								<a
+									href={url(`editar?id=${r.id}`)}
+									className="admin-action-btn admin-action-btn--edit"
+									aria-label={`Editar ${r.title}`}
+								>
+									<span className="material-symbols-outlined">edit</span>
+								</a>
+								<button
+									type="button"
+									className="admin-action-btn admin-action-btn--delete"
+									disabled={busyAction}
+									onClick={() => onDelete(r)}
+									aria-label={`Eliminar ${r.title}`}
+								>
+									<span className="material-symbols-outlined">delete</span>
+								</button>
+							</>
+						) : (
 							<a
-								href={url(`editar?id=${r.id}`)}
-								className="admin-action-btn admin-action-btn--edit"
-								aria-label={`Editar ${r.title}`}
+								href={url(`recurso?slug=${r.slug}`)}
+								className="admin-resource-readonly"
+								aria-label={`Solo lectura: ${r.title}`}
 							>
-								<span className="material-symbols-outlined">edit</span>
+								Solo lectura
 							</a>
-							<button
-								type="button"
-								className="admin-action-btn admin-action-btn--delete"
-								disabled={busyDelete}
-								onClick={() => onDelete(r)}
-								aria-label={`Eliminar ${r.title}`}
-							>
-								<span className="material-symbols-outlined">delete</span>
-							</button>
-						</>
-					) : (
-						<a
-							href={url(`recurso?slug=${r.slug}`)}
-							className="admin-resource-readonly"
-							aria-label={`Solo lectura: ${r.title}`}
-						>
-							Solo lectura
-						</a>
-					)}
-				</div>
-			),
+						)}
+					</div>
+				);
+			},
 		},
 	];
 }
@@ -196,13 +378,24 @@ export function buildAdminResourceColumns(options: {
 export function AdminResourcesSection() {
 	const [rows, setRows] = useState<Resource[]>([]);
 	const [session, setSession] = useState<SessionData | null>(null);
-	const [search, setSearch] = useState("");
-	const [statusFilter, setStatusFilter] = useState("");
+	const [filters, setFilters] = useState<AdminResourceFilters>(
+		EMPTY_ADMIN_RESOURCE_FILTERS,
+	);
 	const [page, setPage] = useState(1);
 	const [total, setTotal] = useState(0);
 	const [loading, setLoading] = useState(true);
-	const [deleteTarget, setDeleteTarget] = useState<Resource | null>(null);
-	const [busyDelete, setBusyDelete] = useState(false);
+	const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<string>>(
+		new Set(),
+	);
+	const [pendingAction, setPendingAction] = useState<{
+		action: AdminResourceAction;
+		resources: Resource[];
+	} | null>(null);
+	const [actionBusy, setActionBusy] = useState(false);
+	const [feedback, setFeedback] = useState<{
+		variant: "success" | "error";
+		message: string;
+	} | null>(null);
 
 	// Stat counts
 	const [statTotal, setStatTotal] = useState(0);
@@ -232,20 +425,19 @@ export function AdminResourcesSection() {
 	}, []);
 
 	const loadResources = useCallback(
-		async (nextPage: number, nextSearch: string, nextStatus: string) => {
+		async (nextPage: number, nextFilters: AdminResourceFilters) => {
 			setLoading(true);
 			try {
 				const api = await getApiClient();
-				const result = await api.listAdminResources({
-					q: nextSearch || undefined,
-					status: nextStatus || undefined,
-					limit: PAGE_SIZE,
-					offset: (nextPage - 1) * PAGE_SIZE,
-				});
+				const result = await api.listAdminResources(
+					buildAdminResourceListParams(nextFilters, nextPage),
+				);
 				startTransition(() => {
 					setRows(result.data);
 					setTotal(result.total);
 					setPage(nextPage);
+					setFilters(nextFilters);
+					setSelectedKeys(new Set());
 				});
 			} catch {
 				setRows([]);
@@ -266,33 +458,115 @@ export function AdminResourcesSection() {
 				setSession(null);
 			}
 			await loadStats();
-			await loadResources(1, "", "");
+			await loadResources(1, EMPTY_ADMIN_RESOURCE_FILTERS);
 		})();
 	}, [loadStats, loadResources]);
 
-	function applySearch() {
-		void loadResources(1, search.trim(), statusFilter);
+	const user = session?.user ?? null;
+	const canSelect = (r: Resource) => !!user && canManageResource(user, r);
+
+	function applyFilters(next: AdminResourceFilters) {
+		void loadResources(1, next);
 	}
 
-	function applyStatusFilter(status: string) {
-		setStatusFilter(status);
-		void loadResources(1, search.trim(), status);
+	function clearFilters() {
+		applyFilters(EMPTY_ADMIN_RESOURCE_FILTERS);
 	}
 
-	async function handleDelete() {
-		if (!deleteTarget) return;
-		setBusyDelete(true);
+	function updateFilter<K extends keyof AdminResourceFilters>(
+		key: K,
+		value: AdminResourceFilters[K],
+	) {
+		setFilters((current) => ({ ...current, [key]: value }));
+	}
+
+	function toggleRow(key: string, selected: boolean) {
+		setSelectedKeys((current) => {
+			const next = new Set(current);
+			if (selected) next.add(key);
+			else next.delete(key);
+			return next;
+		});
+	}
+
+	function toggleAll(selected: boolean) {
+		setSelectedKeys(
+			selected ? new Set(rows.filter(canSelect).map((r) => r.id)) : new Set(),
+		);
+	}
+
+	function openAction(action: AdminResourceAction, resources: Resource[]) {
+		if (resources.length === 0) return;
+		setFeedback(null);
+		setPendingAction({ action, resources });
+	}
+
+	async function handleActionConfirm(options: {
+		checklist?: ReviewChecklistInput;
+		reason?: string;
+	}) {
+		if (!pendingAction) return;
+		// Solo viaja lo que el diálogo ha anunciado como elegible.
+		const ids = bulkRequestIds(
+			pendingAction.resources,
+			pendingAction.action,
+			user?.role ?? "reader",
+		);
+		if (ids.length === 0) {
+			setPendingAction(null);
+			setFeedback({
+				variant: "error",
+				message: "Ningún recurso seleccionado permite esta acción.",
+			});
+			return;
+		}
+		const titles = Object.fromEntries(
+			pendingAction.resources.map((resource) => [resource.id, resource.title]),
+		);
+		setActionBusy(true);
 		try {
 			const api = await getApiClient();
-			await api.deleteResource(deleteTarget.id);
-			setDeleteTarget(null);
-			void loadStats();
-			const nextPage = rows.length === 1 && page > 1 ? page - 1 : page;
-			void loadResources(nextPage, search.trim(), statusFilter);
-		} catch {
-			/* error handled silently */
+			if (pendingAction.action === "delete") {
+				const result = await api.bulkDeleteResources(ids);
+				setFeedback({
+					variant: result.failed > 0 ? "error" : "success",
+					message: summarizeBulkDelete(result, titles),
+				});
+			} else {
+				const result = await api.bulkUpdateResourceStatus({
+					ids,
+					status: pendingAction.action,
+					reason: options.reason,
+					checklist: options.checklist,
+				});
+				setFeedback({
+					variant: result.failed > 0 ? "error" : "success",
+					message: summarizeBulkStatus(result, pendingAction.action, titles),
+				});
+			}
+		} catch (error) {
+			// Revisión de #736: un fallo de red o un 500 no dice qué se aplicó;
+			// el lote pudo cambiar recursos antes de cortarse.
+			const reason =
+				error instanceof Error
+					? error.message
+					: "No se pudo completar la operación";
+			setFeedback({
+				variant: "error",
+				message: `${reason}. La lista se ha recargado con el estado actual.`,
+			});
+		}
+		// Con éxito, éxito parcial o error, la lista sale siempre del servidor.
+		const affected = pendingAction.resources.length;
+		setPendingAction(null);
+		try {
+			await loadStats();
+			await loadResources(
+				affected >= rows.length && page > 1 ? page - 1 : page,
+				filters,
+			);
 		} finally {
-			setBusyDelete(false);
+			setActionBusy(false);
 		}
 	}
 
@@ -300,10 +574,13 @@ export function AdminResourcesSection() {
 		statTotal > 0 ? Math.round((statPublished / statTotal) * 100) : 0;
 
 	const columns = buildAdminResourceColumns({
-		user: session?.user ?? null,
-		busyDelete,
-		onDelete: setDeleteTarget,
+		user,
+		busyAction: actionBusy,
+		onDelete: (resource) => openAction("delete", [resource]),
+		onTransition: (resource, target) => openAction(target, [resource]),
 	});
+
+	const selectedResources = rows.filter((r) => selectedKeys.has(r.id));
 
 	return (
 		<>
@@ -400,12 +677,12 @@ export function AdminResourcesSection() {
 								type="search"
 								className="admin-search-input"
 								placeholder="Buscar por titulo, autor o palabra clave..."
-								value={search}
-								onChange={(e) => setSearch(e.target.value)}
+								value={filters.search}
+								onChange={(e) => updateFilter("search", e.target.value)}
 								onKeyDown={(e) => {
 									if (e.key === "Enter") {
 										e.preventDefault();
-										applySearch();
+										applyFilters(filters);
 									}
 								}}
 							/>
@@ -424,8 +701,8 @@ export function AdminResourcesSection() {
 								<button
 									key={f.value}
 									type="button"
-									className={`admin-status-pill${statusFilter === f.value ? " admin-status-pill-active" : ""}`}
-									onClick={() => applyStatusFilter(f.value)}
+									className={`admin-status-pill${filters.status === f.value ? " admin-status-pill-active" : ""}`}
+									onClick={() => applyFilters({ ...filters, status: f.value })}
 								>
 									{f.label}
 								</button>
@@ -433,7 +710,151 @@ export function AdminResourcesSection() {
 						</div>
 					</div>
 				</div>
+
+				<div className="admin-filter-grid">
+					<label className="admin-filter-field">
+						<span className="admin-filter-label">Tipo de recurso</span>
+						<select
+							value={filters.resourceType}
+							onChange={(e) =>
+								applyFilters({ ...filters, resourceType: e.target.value })
+							}
+						>
+							<option value="">Todos</option>
+							{RESOURCE_TYPE_OPTIONS.map((option) => (
+								<option key={option.value} value={option.value}>
+									{option.label}
+								</option>
+							))}
+						</select>
+					</label>
+					<label className="admin-filter-field">
+						<span className="admin-filter-label">Idioma</span>
+						<select
+							value={filters.language}
+							onChange={(e) =>
+								applyFilters({ ...filters, language: e.target.value })
+							}
+						>
+							<option value="">Todos</option>
+							{LANGUAGE_OPTIONS.map((option) => (
+								<option key={option.value} value={option.value}>
+									{option.label}
+								</option>
+							))}
+						</select>
+					</label>
+					<label className="admin-filter-field">
+						<span className="admin-filter-label">Licencia</span>
+						<select
+							value={filters.license}
+							onChange={(e) =>
+								applyFilters({ ...filters, license: e.target.value })
+							}
+						>
+							<option value="">Todas</option>
+							{LICENSE_OPTIONS.map((option) => (
+								<option key={option.value} value={option.value}>
+									{option.label}
+								</option>
+							))}
+						</select>
+					</label>
+					<label className="admin-filter-field">
+						<span className="admin-filter-label">Correo del autor</span>
+						<input
+							type="email"
+							value={filters.authorEmail}
+							placeholder="autor@ejemplo.org"
+							onChange={(e) => updateFilter("authorEmail", e.target.value)}
+							onKeyDown={(e) => {
+								if (e.key === "Enter") {
+									e.preventDefault();
+									applyFilters(filters);
+								}
+							}}
+						/>
+					</label>
+					<label className="admin-filter-field">
+						<span className="admin-filter-label">Creado desde</span>
+						<input
+							type="date"
+							value={filters.createdFrom}
+							onChange={(e) =>
+								applyFilters({ ...filters, createdFrom: e.target.value })
+							}
+						/>
+					</label>
+					<label className="admin-filter-field">
+						<span className="admin-filter-label">Creado hasta</span>
+						<input
+							type="date"
+							value={filters.createdTo}
+							onChange={(e) =>
+								applyFilters({ ...filters, createdTo: e.target.value })
+							}
+						/>
+					</label>
+					<div className="admin-filter-actions">
+						<button
+							type="button"
+							className="admin-btn admin-btn--primary"
+							onClick={() => applyFilters(filters)}
+						>
+							Aplicar filtros
+						</button>
+						<button type="button" className="admin-btn" onClick={clearFilters}>
+							Limpiar
+						</button>
+					</div>
+				</div>
 			</div>
+
+			<AccessibleFeedback
+				message={feedback?.message ?? ""}
+				variant={feedback?.variant ?? "neutral"}
+				polite={feedback?.variant !== "error"}
+			/>
+
+			{selectedKeys.size > 0 ? (
+				<section className="admin-bulk-bar" aria-label="Operaciones masivas">
+					<span className="admin-bulk-count">
+						{selectedKeys.size} seleccionados
+					</span>
+					<button
+						type="button"
+						className="admin-btn admin-btn--primary"
+						disabled={actionBusy}
+						onClick={() => openAction("published", selectedResources)}
+					>
+						Publicar
+					</button>
+					<button
+						type="button"
+						className="admin-btn"
+						disabled={actionBusy}
+						onClick={() => openAction("archived", selectedResources)}
+					>
+						Despublicar
+					</button>
+					<button
+						type="button"
+						className="admin-btn admin-btn--danger"
+						disabled={actionBusy}
+						onClick={() => openAction("delete", selectedResources)}
+					>
+						Eliminar
+					</button>
+					<button
+						type="button"
+						className="admin-btn"
+						disabled={actionBusy}
+						onClick={() => setSelectedKeys(new Set())}
+					>
+						Quitar selección
+					</button>
+				</section>
+			) : null}
 
 			{/* Data table */}
 			<AdminTable<Resource>
@@ -444,19 +865,27 @@ export function AdminResourcesSection() {
 				total={total}
 				page={page}
 				pageSize={PAGE_SIZE}
-				onPageChange={(p) => void loadResources(p, search.trim(), statusFilter)}
+				onPageChange={(p) => void loadResources(p, filters)}
 				emptyMessage="No hay recursos para los filtros actuales."
+				selectable
+				selectedKeys={selectedKeys}
+				onToggleRow={toggleRow}
+				onToggleAll={toggleAll}
+				isRowSelectable={canSelect}
+				rowSelectionLabel={(r) => `Seleccionar ${r.title}`}
 			/>
 
-			<ConfirmDialog
-				open={deleteTarget !== null}
-				title="Eliminar recurso"
-				message={`Seguro que deseas eliminar "${deleteTarget?.title ?? "este recurso"}"?`}
-				confirmLabel="Eliminar"
-				busy={busyDelete}
-				onCancel={() => setDeleteTarget(null)}
-				onConfirm={() => void handleDelete()}
-			/>
+			{pendingAction ? (
+				<AdminResourceActionDialog
+					open
+					action={pendingAction.action}
+					resources={pendingAction.resources}
+					userRole={user?.role ?? "reader"}
+					busy={actionBusy}
+					onCancel={() => setPendingAction(null)}
+					onConfirm={(options) => void handleActionConfirm(options)}
+				/>
+			) : null}
 		</>
 	);
 }

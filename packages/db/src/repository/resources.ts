@@ -3,13 +3,16 @@ import {
 	asc,
 	desc,
 	eq,
+	gte,
 	isNotNull,
 	isNull,
+	lte,
 	ne,
 	or,
 	sql,
 } from "drizzle-orm";
 import { normalizeEducationalAssignments } from "../educational-areas.ts";
+import { publicationReset } from "../maintenance-policy.ts";
 import { user } from "../schema/auth.ts";
 import {
 	mediaItems,
@@ -70,6 +73,11 @@ type ResourceListOptions = {
 	/** Familias profesionales (#448): recursos con cualquiera de ellas. */
 	professionalFamilyIds?: string[];
 	createdBy?: string;
+	/** Correo de la cuenta creadora (#718): búsqueda parcial sin mayúsculas. */
+	authorEmail?: string;
+	/** Rango de fecha de creación en ISO `YYYY-MM-DD`, ambos extremos inclusive (#718). */
+	createdFrom?: string;
+	createdTo?: string;
 	visibleToUserId?: string;
 	/**
 	 * Oculta los borradores que no ha creado este usuario (#460). Es la versión
@@ -220,6 +228,25 @@ async function attachResourceTaxonomies<
 }
 
 /**
+ * Límite de un día ISO (`YYYY-MM-DD`) en UTC: el inicio o el último
+ * milisegundo del día. Devuelve undefined si no es una fecha real (#718).
+ */
+function isoDayBoundary(
+	value: string | undefined,
+	edge: "start" | "end",
+): Date | undefined {
+	if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+	const start = new Date(`${value}T00:00:00.000Z`);
+	// 2026-02-31 se desborda a marzo: se compara la fecha normalizada.
+	if (
+		Number.isNaN(start.getTime()) ||
+		start.toISOString().slice(0, 10) !== value
+	)
+		return undefined;
+	return edge === "start" ? start : new Date(`${value}T23:59:59.999Z`);
+}
+
+/**
  * Condiciones del listado de recursos, compartidas por `listResources` y
  * `countResourcesByStatus` para que los contadores cuadren con la lista (#530).
  */
@@ -313,6 +340,16 @@ function resourceListConditions(opts: ResourceListOptions) {
 		);
 	}
 	if (opts.createdBy) conditions.push(eq(resources.createdBy, opts.createdBy));
+	// #718: filtros del panel de administración, sobre la cuenta creadora.
+	if (opts.authorEmail) {
+		conditions.push(
+			sql`${normalizeSearch(user.email)} LIKE ${buildSearchTerm(opts.authorEmail)}`,
+		);
+	}
+	const createdFrom = isoDayBoundary(opts.createdFrom, "start");
+	if (createdFrom) conditions.push(gte(resources.createdAt, createdFrom));
+	const createdTo = isoDayBoundary(opts.createdTo, "end");
+	if (createdTo) conditions.push(lte(resources.createdAt, createdTo));
 	if (opts.hideOthersDraftsFor) {
 		const ownOrNotDraft = or(
 			ne(resources.editorialStatus, "draft"),
@@ -657,14 +694,21 @@ export async function updateEditorialStatus(
 	id: string,
 	status: string,
 	curatorId: string,
-	options: { validationSeal?: ValidationSealChange } = {},
+	options: {
+		validationSeal?: ValidationSealChange;
+		/**
+		 * #496: solo el equipo editorial se asigna como curator. El envío o la
+		 * retirada del autor no lo cambian (por defecto, se asigna al actor).
+		 */
+		assignCurator?: boolean;
+	} = {},
 ) {
 	const now = new Date();
 	const updates: Record<string, unknown> = {
 		editorialStatus: status,
-		assignedCuratorId: curatorId,
 		updatedAt: now,
 	};
+	if (options.assignCurator !== false) updates.assignedCuratorId = curatorId;
 	if (status === "published" || status === "archived") {
 		updates.curatedAt = now;
 	}
@@ -679,6 +723,9 @@ export async function updateEditorialStatus(
 	}
 	// Volver a borrador abre la edición: `--mark-certified` ya no lo sella.
 	if (status === "draft") updates.contentChangedAt = now;
+	// #664: publicar reinicia el plazo de inactividad y retira las marcas de una
+	// retirada automática anterior.
+	Object.assign(updates, publicationReset(status, now));
 
 	await db
 		.update(resources)

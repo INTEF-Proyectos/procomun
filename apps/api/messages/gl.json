@@ -1,0 +1,18 @@
+{
+	"email_verification_subject": "Verifica o teu correo electrónico en Procomún",
+	"email_verification_body": "Ola,\n\nConfirma o teu enderezo de correo electrónico en Procomún abrindo esta ligazón:\n{url}\n\nSe non creaches unha conta nin pediches cambiar o teu correo en Procomún, ignora esta mensaxe.",
+	"email_change_subject": "Confirma o cambio de correo en Procomún",
+	"email_change_body": "Ola,\n\nPedise cambiar o correo da túa conta de Procomún a {newEmail}. Aínda non cambiou nada.\n\nSe o pediches ti, confirma o cambio abrindo esta ligazón. Despois enviarémosche outra mensaxe á dirección nova para verificala:\n{url}\n\nSe non pediches o cambio, ignora esta mensaxe e cambia o teu contrasinal: quen o pediu entrou na túa conta.",
+	"email_password_reset_subject": "Restablece o teu contrasinal en Procomún",
+	"email_password_reset_body": "Ola,\n\nPediches restablecer o teu contrasinal en Procomún. Abre esta ligazón para escoller un novo:\n{url}\n\nA ligazón vale {expiry} e só se pode usar unha vez.\n\nSe non solicitaches o cambio, ignora esta mensaxe: o teu contrasinal segue sendo o mesmo.",
+	"email_community_invitation_subject": "Convidáronte á comunidade «{communityTitle}» en Procomún",
+	"email_community_invitation_body": "Ola,\n\nConvidáronte a unirte á comunidade «{communityTitle}» en Procomún. Abre esta ligazón para aceptar ou rexeitar a invitación:\n{url}\n\nA invitación vale ata o {until}. Para aceptala tes que entrar cunha conta de Procomún con este enderezo de correo e o correo verificado.\n\nSe non esperabas esta invitación, ignora esta mensaxe.",
+	"email_expiry_hours_one": "1 hora",
+	"email_expiry_hours_other": "{count} horas",
+	"email_expiry_minutes_one": "1 minuto",
+	"email_expiry_minutes_other": "{count} minutos",
+	"email_resource_withdrawn_subject": "O teu recurso «{title}» pasa a borrador por inactividade",
+	"email_resource_withdrawn_body": "Ola,\n\nO teu recurso «{title}» leva 12 meses sen visitas, así que pasou a borrador. Podes revisalo e volver publicalo antes do {deadline} aquí:\n{url}\n\nSe non o republicas antes desa data, eliminarase automaticamente. Se o fas, o prazo de inactividade volve contar desde cero.\n\nSe cres que é un erro, podes escribir á administración desde a plataforma.",
+	"email_account_removal_subject": "A túa conta de Procomún darase de baixa o {deadline}",
+	"email_account_removal_body": "Ola,\n\nA túa conta de Procomún leva máis de seis meses sen accesos e non ten recursos asociados, así que se dará de baixa automaticamente o {deadline}. Tamén se suprimirán os seus datos persoais.\n\nSe queres conservala, entra na plataforma antes desa data:\n{url}\n\nA baixa queda rexistrada sen o teu nome nin o teu correo, segundo a política de privacidade."
+}

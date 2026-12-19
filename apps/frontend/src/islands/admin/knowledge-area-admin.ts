@@ -33,3 +33,47 @@ export function knowledgeAreaErrorMessage(
 		? String((err as { error: unknown }).error)
 		: fallback;
 }
+
+/** Misma selección de áreas, sin importar el orden en que llegue. */
+export function sameKnowledgeAreaSelection(
+	first: readonly string[],
+	second: readonly string[],
+): boolean {
+	return (
+		first.length === second.length &&
+		first.every((areaId) => second.includes(areaId))
+	);
+}
+
+export interface CurationReviewPayload {
+	reason: string | null;
+	areas?: string[];
+	expectedAreas: string[];
+	expectedReviewedAt: string | null;
+}
+
+/** Revisión tal como se abrió: base del control de concurrencia (#755). */
+export interface OpenedCurationReview {
+	areaIds: readonly string[];
+	reviewedAt: string | null;
+}
+
+/**
+ * Cuerpo de la revisión de curación (#448): solo envía las áreas si el curador
+ * las ha cambiado respecto a las que vio al abrirla. Siempre lleva la base que
+ * se abrió (áreas y `reviewedAt`) para que el servidor rechace con 409 un
+ * guardado o un cierre desde una sesión desactualizada (#755).
+ */
+export function curationReviewPayload(
+	areaIds: readonly string[],
+	opened: OpenedCurationReview,
+	reason: string | null,
+): CurationReviewPayload {
+	const base = {
+		reason,
+		expectedAreas: [...opened.areaIds],
+		expectedReviewedAt: opened.reviewedAt,
+	};
+	if (sameKnowledgeAreaSelection(areaIds, opened.areaIds)) return base;
+	return { ...base, areas: [...areaIds] };
+}

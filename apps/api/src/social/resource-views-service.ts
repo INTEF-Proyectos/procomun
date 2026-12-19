@@ -6,12 +6,11 @@
  * par recurso + sesión ya existe dentro de la ventana, no suma.
  */
 import { createHash } from "node:crypto";
-import { publicCollectionWhere } from "@procomun/db/repository";
+import * as repo from "@procomun/db/repository";
 import {
 	collections,
 	collectionViewSessions,
 	resourceViewCounts,
-	resourceViewSessions,
 } from "@procomun/db/schema";
 import { and, eq, lt, sql } from "drizzle-orm";
 import { getDb } from "../db.ts";
@@ -30,9 +29,11 @@ export function hashViewSession(sessionId: string): string {
 	return createHash("sha256").update(sessionId.toLowerCase()).digest("hex");
 }
 
-export async function getResourceViewCount(resourceId: string) {
-	const db = getDb().db;
-	const rows = await db
+export async function getResourceViewCount(
+	resourceId: string,
+	connection: repo.DrizzleDB = getDb().db,
+) {
+	const rows = await connection
 		.select({
 			// #667: en bigint, porque dos `integer` cerca del máximo desbordan.
 			total: sql<string>`${resourceViewCounts.viewCount}::bigint + coalesce(${resourceViewCounts.legacyViewCount}, 0)`,
@@ -46,45 +47,16 @@ export async function getResourceViewCount(resourceId: string) {
 export async function recordResourceView(
 	resourceId: string,
 	sessionId: string,
-	options: { now?: Date; windowMs?: number } = {},
+	options: { now?: Date; windowMs?: number; db?: repo.DrizzleDB } = {},
 ) {
-	const db = getDb().db;
-	const now = options.now ?? new Date();
-	const windowMs = options.windowMs ?? VIEW_SESSION_WINDOW_MS;
-	const sessionHash = hashViewSession(sessionId);
-
-	await db.transaction(async (tx: typeof db) => {
-		await tx
-			.delete(resourceViewSessions)
-			.where(
-				and(
-					eq(resourceViewSessions.resourceId, resourceId),
-					lt(
-						resourceViewSessions.createdAt,
-						new Date(now.getTime() - windowMs),
-					),
-				),
-			);
-		const inserted = await tx
-			.insert(resourceViewSessions)
-			.values({ resourceId, sessionHash, createdAt: now })
-			.onConflictDoNothing()
-			.returning({ resourceId: resourceViewSessions.resourceId });
-		if (!inserted[0]) return;
-
-		await tx
-			.insert(resourceViewCounts)
-			.values({ resourceId, viewCount: 1, updatedAt: now })
-			.onConflictDoUpdate({
-				target: resourceViewCounts.resourceId,
-				set: {
-					viewCount: sql`${resourceViewCounts.viewCount} + 1`,
-					updatedAt: now,
-				},
-			});
+	const db = options.db ?? getDb().db;
+	await repo.recordResourceView(db, {
+		resourceId,
+		sessionHash: hashViewSession(sessionId),
+		now: options.now ?? new Date(),
+		windowMs: options.windowMs ?? VIEW_SESSION_WINDOW_MS,
 	});
-
-	return getResourceViewCount(resourceId);
+	return getResourceViewCount(resourceId, db);
 }
 
 /**
@@ -104,7 +76,7 @@ export async function recordCollectionView(slug: string, sessionId: string) {
 			})
 			.from(collections)
 			// #613: solo cuentan las visitas a una colección pública.
-			.where(and(eq(collections.slug, slug), publicCollectionWhere()))
+			.where(and(eq(collections.slug, slug), repo.publicCollectionWhere()))
 			.for("update");
 		if (!collection) return null;
 		await tx

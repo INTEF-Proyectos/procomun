@@ -1,12 +1,33 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
-import { resources as resourcesTable } from "@procomun/db/schema";
+import {
+	activityEvents,
+	platformSettings,
+	resources as resourcesTable,
+} from "@procomun/db/schema";
+import { inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { auth } from "../auth/config.ts";
 import type { AuthEnv } from "../auth/middleware.ts";
 import { getDb } from "../db.ts";
 import { adminRoutes } from "./admin/index.ts";
 import { publicRoutes } from "./public.ts";
+
+// Los avisos de portada se guardan en platform_settings y este fichero comparte
+// la base de datos con el resto de la suite: al terminar se borran para no
+// alterar el recuento de semillas que comprueba test-pglite-snapshot.
+const ANNOUNCEMENT_SETTING_KEYS = [
+	"announcement_enabled",
+	"announcement_title",
+	"announcement_message",
+	"announcement_variant",
+];
+
+afterAll(async () => {
+	await getDb()
+		.db.delete(platformSettings)
+		.where(inArray(platformSettings.key, ANNOUNCEMENT_SETTING_KEYS));
+});
 
 function createAdminApp(mockUser: Record<string, unknown> | null = null) {
 	const app = new Hono<AuthEnv>();
@@ -254,7 +275,9 @@ describe("Rutas admin — con sesión de admin", () => {
 	});
 
 	test("PATCH /api/admin/resources/:id/status → 200 transición válida (draft→review→published)", async () => {
-		const createRes = await app.request("/api/admin/resources", {
+		// #496: solo el author envía a revisión; el admin aprueba.
+		const authorApp = createAdminApp({ id: "1", role: "author" });
+		const createRes = await authorApp.request("/api/admin/resources", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify(validResource),
@@ -262,18 +285,24 @@ describe("Rutas admin — con sesión de admin", () => {
 		const created = await createRes.json();
 
 		// draft → review
-		const r1 = await app.request(`/api/admin/resources/${created.id}/status`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ status: "review" }),
-		});
+		const r1 = await authorApp.request(
+			`/api/admin/resources/${created.id}/status`,
+			{
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ status: "review" }),
+			},
+		);
 		expect(r1.status).toBe(200);
 
 		// review → published
 		const r2 = await app.request(`/api/admin/resources/${created.id}/status`, {
 			method: "PATCH",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ status: "published" }),
+			body: JSON.stringify({
+				status: "published",
+				checklist: { metadata: true, license: true, accessibility: true },
+			}),
 		});
 		expect(r2.status).toBe(200);
 		const body = await r2.json();
@@ -314,12 +343,20 @@ describe("Rutas admin — con sesión de admin", () => {
 		expect(draftRes.status).toBe(201);
 		const draft = await draftRes.json();
 
-		for (const status of ["review", "published"]) {
-			const res = await app.request(`/api/admin/resources/${draft.id}/status`, {
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status }),
-			});
+		// #496: enviar a revisión es del author; publicar directamente, del admin.
+		const authorApp = createAdminApp({ id: "1", role: "author" });
+		for (const [target, status] of [
+			[authorApp, "review"],
+			[app, "published"],
+		] as const) {
+			const res = await target.request(
+				`/api/admin/resources/${draft.id}/status`,
+				{
+					method: "PATCH",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ status }),
+				},
+			);
 			expect(res.status).toBe(400);
 			const body = await res.json();
 			const fields = body.details.map((d: { field: string }) => d.field);
@@ -404,6 +441,129 @@ describe("Rutas admin — con sesión de admin", () => {
 		expect(body.badge_novedad_days).toBe("15");
 		expect(body.badge_destacado_min_ratings).toBe("5");
 	});
+
+	test("PUT /api/admin/settings valida los avisos de la portada (#720)", async () => {
+		const put = (payload: Record<string, string>) =>
+			app.request("/api/admin/settings", {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(payload),
+			});
+
+		// Los tests comparten la base de datos del proceso: se parte de un aviso
+		// vacío para no depender de lo que dejó otro fichero.
+		await put({
+			announcement_enabled: "false",
+			announcement_title: "",
+			announcement_message: "",
+			announcement_variant: "info",
+		});
+
+		expect(
+			(
+				await put({
+					announcement_enabled: "true",
+					announcement_title: "Aviso",
+					announcement_message: "Mensaje",
+					announcement_variant: "peligro",
+				})
+			).status,
+		).toBe(400);
+
+		expect(
+			(
+				await put({
+					announcement_enabled: "true",
+					announcement_title: "Solo título",
+				})
+			).status,
+		).toBe(400);
+
+		expect(
+			(
+				await put({
+					announcement_title: "x".repeat(121),
+				})
+			).status,
+		).toBe(400);
+
+		const saved = await put({
+			announcement_enabled: " true ",
+			announcement_title: "  Mantenimiento programado  ",
+			announcement_message: "  El servicio no estará disponible esta noche.  ",
+			announcement_variant: "warning",
+		});
+		expect(saved.status).toBe(200);
+		const body = await saved.json();
+		expect(body.announcement_enabled).toBe("true");
+		expect(body.announcement_title).toBe("Mantenimiento programado");
+		expect(body.announcement_message).toBe(
+			"El servicio no estará disponible esta noche.",
+		);
+		expect(body.announcement_variant).toBe("warning");
+	});
+
+	test("PUT /api/admin/settings parcial solo cambia las claves recibidas (#757)", async () => {
+		const put = (payload: Record<string, string>) =>
+			app.request("/api/admin/settings", {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(payload),
+			});
+
+		expect(
+			(
+				await put({
+					announcement_enabled: "true",
+					announcement_title: "Aviso activo",
+					announcement_message: "Mensaje original",
+					announcement_variant: "warning",
+				})
+			).status,
+		).toBe(200);
+		// Otra sesión desactiva el aviso.
+		expect((await put({ announcement_enabled: "false" })).status).toBe(200);
+
+		// El formulario desactualizado solo manda el mensaje.
+		const saved = await put({ announcement_message: "  Mensaje nuevo  " });
+		expect(saved.status).toBe(200);
+		const body = await saved.json();
+		expect(body.announcement_enabled).toBe("false");
+		expect(body.announcement_title).toBe("Aviso activo");
+		expect(body.announcement_message).toBe("Mensaje nuevo");
+		expect(body.announcement_variant).toBe("warning");
+
+		const publicApp = new Hono();
+		publicApp.route("/api/v1", publicRoutes);
+		const publicRes = await publicApp.request("/api/v1/config/announcement");
+		expect((await publicRes.json()).enabled).toBe(false);
+
+		// Un mensaje vacío parcial pasa con el aviso desactivado, pero reactivarlo
+		// sin mensaje sigue rechazándose aunque solo se envíe el estado.
+		expect((await put({ announcement_message: "   " })).status).toBe(200);
+		expect((await put({ announcement_enabled: "true" })).status).toBe(400);
+		expect((await put({ announcement_message: "x".repeat(501) })).status).toBe(
+			400,
+		);
+
+		// Un cambio explícito de estado con el aviso completo se acepta.
+		expect((await put({ announcement_message: "Mensaje nuevo" })).status).toBe(
+			200,
+		);
+		const enabled = await put({ announcement_enabled: "true" });
+		expect(enabled.status).toBe(200);
+		expect((await enabled.json()).announcement_enabled).toBe("true");
+	});
+
+	test("PUT /api/admin/settings parcial rechaza a quien no es admin (#757)", async () => {
+		const editorApp = createAdminApp({ id: "2", role: "editor" });
+		const res = await editorApp.request("/api/admin/settings", {
+			method: "PUT",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ announcement_message: "Intruso" }),
+		});
+		expect(res.status).toBe(403);
+	});
 });
 
 describe("Rutas admin — flujo editorial visible para curator", () => {
@@ -446,15 +606,14 @@ describe("Rutas admin — flujo editorial visible para curator", () => {
 		expect(draftCreateRes.status).toBe(201);
 		const draftCreated = (await draftCreateRes.json()) as { id: string };
 
-		const reviewRes = await adminApp.request(
-			`/api/admin/resources/${reviewCreated.id}/status`,
-			{
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status: "review" }),
-			},
+		// #496: el flujo de revisión lo inicia el author; aquí solo importa que
+		// el recurso esté en review para la cola del curator.
+		await repo.updateEditorialStatus(
+			getDb().db,
+			reviewCreated.id,
+			"review",
+			"admin-review",
 		);
-		expect(reviewRes.status).toBe(200);
 
 		const listAllRes = await curatorApp.request("/api/admin/resources");
 		expect(listAllRes.status).toBe(200);
@@ -509,7 +668,10 @@ describe("Rutas admin — flujo editorial visible para curator", () => {
 			{
 				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status: "published" }),
+				body: JSON.stringify({
+					status: "published",
+					checklist: { metadata: true, license: true, accessibility: true },
+				}),
 			},
 		);
 		expect(publishRes.status).toBe(200);
@@ -543,15 +705,12 @@ describe("Rutas admin — flujo editorial visible para curator", () => {
 		const created = (await createRes.json()) as { id: string };
 
 		// El recurso entra en la cola de revisión.
-		const reviewRes = await adminApp.request(
-			`/api/admin/resources/${created.id}/status`,
-			{
-				method: "PATCH",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status: "review" }),
-			},
+		await repo.updateEditorialStatus(
+			getDb().db,
+			created.id,
+			"review",
+			"admin-review",
 		);
-		expect(reviewRes.status).toBe(200);
 
 		// El curator lo rechaza devolviéndolo a borrador.
 		const draftRes = await curatorApp.request(
@@ -601,18 +760,22 @@ describe("Rutas admin — flujo editorial visible para curator", () => {
 		expect(createRes.status).toBe(201);
 		const created = (await createRes.json()) as { id: string };
 
-		await adminApp.request(`/api/admin/resources/${created.id}/status`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ status: "review" }),
-		});
+		await repo.updateEditorialStatus(
+			getDb().db,
+			created.id,
+			"review",
+			"admin-review",
+		);
 
 		const publishRes = await curatorApp.request(
 			`/api/admin/resources/${created.id}/status`,
 			{
 				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status: "published" }),
+				body: JSON.stringify({
+					status: "published",
+					checklist: { metadata: true, license: true, accessibility: true },
+				}),
 			},
 		);
 		expect(publishRes.status).toBe(200);
@@ -1014,11 +1177,13 @@ describe("Rutas admin — RBAC por rol", () => {
 		});
 		const created = await createRes.json();
 
-		await adminApp.request(`/api/admin/resources/${created.id}/status`, {
-			method: "PATCH",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ status: "review" }),
-		});
+		// #496: el flujo de revisión lo inicia el author.
+		await repo.updateEditorialStatus(
+			getDb().db,
+			created.id,
+			"review",
+			"admin-rbac",
+		);
 
 		// Ahora aprobar como curator
 		const res = await curatorApp.request(
@@ -1026,7 +1191,10 @@ describe("Rutas admin — RBAC por rol", () => {
 			{
 				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status: "published" }),
+				body: JSON.stringify({
+					status: "published",
+					checklist: { metadata: true, license: true, accessibility: true },
+				}),
 			},
 		);
 		expect(res.status).toBe(200);
@@ -1254,6 +1422,131 @@ describe("Rutas admin — usuarios", () => {
 		const authorApp = createAdminApp({ id: "author-u2", role: "author" });
 		const res = await authorApp.request("/api/admin/users/1");
 		expect(res.status).toBe(403);
+	});
+
+	async function createUser(label: string) {
+		const email = `${label}-${crypto.randomUUID()}@example.test`;
+		const res = await app.request("/api/admin/users", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				email,
+				password: "supersecret8",
+				name: `Usuaria ${label}`,
+				role: "author",
+			}),
+		});
+		expect(res.status).toBe(201);
+		const body = await res.json();
+		return { id: body.id as string, email };
+	}
+
+	test("GET /api/admin/users?status=blocked filtra las cuentas bloqueadas (#719)", async () => {
+		const created = await createUser("bloqueada");
+		const blocked = await app.request(`/api/admin/users/${created.id}`, {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ isActive: false }),
+		});
+		expect(blocked.status).toBe(200);
+
+		const blockedList = await (
+			await app.request(
+				`/api/admin/users?status=blocked&q=${encodeURIComponent(created.email)}`,
+			)
+		).json();
+		expect(blockedList.data.map((u: { id: string }) => u.id)).toEqual([
+			created.id,
+		]);
+		expect(blockedList.data[0].isActive).toBe(false);
+
+		const activeList = await (
+			await app.request(
+				`/api/admin/users?status=active&q=${encodeURIComponent(created.email)}`,
+			)
+		).json();
+		expect(activeList.data).toHaveLength(0);
+	});
+
+	test("GET /api/admin/users/:id incluye el último acceso y la actividad de la cuenta (#719)", async () => {
+		const created = await createUser("ficha");
+		const lastLoginAt = new Date("2026-06-01T08:30:00Z");
+		await repo.touchUserLastLogin(getDb().db, created.id, lastLoginAt);
+		await getDb()
+			.db.insert(activityEvents)
+			.values([
+				{
+					id: crypto.randomUUID(),
+					userId: created.id,
+					type: "auth_login",
+					description: "Inicio de sesión",
+					createdAt: new Date("2026-02-01T10:00:00Z"),
+				},
+				{
+					id: crypto.randomUUID(),
+					userId: created.id,
+					type: "resource_created",
+					description: "Recurso creado",
+					createdAt: new Date("2026-02-02T10:00:00Z"),
+				},
+				{
+					id: crypto.randomUUID(),
+					userId: "1",
+					type: "admin_user_updated",
+					description: "Evento de otra cuenta",
+					createdAt: new Date("2026-02-03T10:00:00Z"),
+				},
+			]);
+
+		const detail = await (
+			await app.request(`/api/admin/users/${created.id}`)
+		).json();
+		expect(new Date(detail.lastLoginAt)).toEqual(lastLoginAt);
+
+		const activityRes = await app.request(
+			`/api/admin/users/${created.id}/activity?limit=1`,
+		);
+		expect(activityRes.status).toBe(200);
+		const activity = await activityRes.json();
+		expect(activity.total).toBe(2);
+		expect(activity.data).toHaveLength(1);
+		expect(activity.data[0].type).toBe("resource_created");
+	});
+
+	test("GET /api/admin/users/:id/resources lista los recursos de la cuenta (#719)", async () => {
+		const created = await createUser("recursos");
+		const own = await repo.createResource(getDb().db, {
+			title: `Recurso de ${created.email}`,
+			description: "descripción",
+			language: "es",
+			license: "cc-by",
+			resourceType: "documento",
+			createdBy: created.id,
+		});
+		await repo.createResource(getDb().db, {
+			title: `Otro recurso ${crypto.randomUUID()}`,
+			description: "descripción",
+			language: "es",
+			license: "cc-by",
+			resourceType: "documento",
+			createdBy: "1",
+		});
+
+		const res = await app.request(`/api/admin/users/${created.id}/resources`);
+		expect(res.status).toBe(200);
+		const body = await res.json();
+		expect(body.total).toBe(1);
+		expect(body.data.map((r: { id: string }) => r.id)).toEqual([own.id]);
+	});
+
+	test("un curator no ve la actividad ni los recursos de otras cuentas (#719)", async () => {
+		const curatorApp = createAdminApp({ id: "curator-719", role: "curator" });
+		expect(
+			(await curatorApp.request("/api/admin/users/1/activity")).status,
+		).toBe(403);
+		expect(
+			(await curatorApp.request("/api/admin/users/1/resources")).status,
+		).toBe(403);
 	});
 });
 
@@ -2273,6 +2566,49 @@ describe("Seguridad — mass assignment / bypass del flujo editorial (recursos)"
 		const getRes = await app.request(`/api/admin/resources/${created.id}`);
 		const body = await getRes.json();
 		expect(body.editorialStatus).toBe("published");
+	});
+
+	// Revisión de #729: la ruta valida el recurso que leyó, pero otra edición
+	// quita su última área antes de la transición. La transacción lo vuelve a
+	// comprobar y responde con el mismo 400 que la validación previa.
+	test("quitar la última área entre la lectura y la transición devuelve 400 sin cambiar nada", async () => {
+		const app = createAdminApp({ id: "1", role: "admin" });
+		const createRes = await app.request("/api/admin/resources", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(validResourceSec),
+		});
+		const created = await createRes.json();
+
+		const real = repo.getResourceById;
+		const spy = spyOn(repo, "getResourceById").mockImplementationOnce(
+			async (db, target) => {
+				const read = await real(db, target);
+				await repo.updateResource(db, created.id, { knowledgeAreaIds: [] });
+				return read;
+			},
+		);
+		let res: Response;
+		try {
+			res = await app.request(`/api/admin/resources/${created.id}/status`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ status: "published" }),
+			});
+		} finally {
+			spy.mockRestore();
+		}
+		expect(res.status).toBe(400);
+		const error = await res.json();
+		expect(error.error).toBe("Validación fallida");
+		expect(error.details.map((d: { field: string }) => d.field)).toEqual([
+			"knowledgeAreaIds",
+		]);
+		const db = getDb().db;
+		expect((await repo.getResourceById(db, created.id))?.editorialStatus).toBe(
+			"draft",
+		);
+		expect(await repo.listEditorialEvents(db, created.id)).toEqual([]);
 	});
 });
 

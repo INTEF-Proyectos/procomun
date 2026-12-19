@@ -73,6 +73,7 @@ describe("HttpApiClient.signUp", () => {
 			"test@example.com",
 			"password123",
 			"/perfil?verified=1",
+			"en",
 		);
 
 		expect(result.ok).toBe(true);
@@ -84,6 +85,8 @@ describe("HttpApiClient.signUp", () => {
 		expect(body.email).toBe("test@example.com");
 		expect(body.password).toBe("password123");
 		expect(body.callbackURL).toBe("/perfil?verified=1");
+		// #570: la cuenta nace con el idioma de la interfaz.
+		expect(body.language).toBe("en");
 	});
 
 	test("returns error when sign-up fails (e.g. email already exists)", async () => {
@@ -280,7 +283,7 @@ describe("HttpApiClient", () => {
 			error: "Bad credentials",
 		});
 		await expect(
-			client.signInOidc("/comunidades/invitacion"),
+			client.signInOidc("/comunidades/invitacion", "eu"),
 		).resolves.toMatchObject({
 			ok: true,
 			redirectUrl: "/admin",
@@ -308,6 +311,9 @@ describe("HttpApiClient", () => {
 		expect(bodyAsJson(getCall(calls, 5))).toEqual({
 			provider: "oidc",
 			callbackURL: "/comunidades/invitacion",
+			// #570: el idioma de la interfaz viaja al acceso institucional para
+			// que la cuenta nueva nazca en ese idioma.
+			language: "eu",
 		});
 		// Sin destino (o con uno externo) se mantiene la vuelta de siempre.
 		expect(bodyAsJson(getCall(calls, 6))).toEqual({
@@ -452,6 +458,44 @@ describe("HttpApiClient", () => {
 		expect(getCall(calls, 24).url).toBe("/api/admin/elpx/generate/r1");
 	});
 
+	test("envía el motivo y la lista de comprobación al cambiar de estado (#496)", async () => {
+		const calls = mockFetchQueue([
+			jsonResponse({ id: "r1", status: "changes_requested" }),
+			jsonResponse({ id: "r1", status: "published" }),
+		]);
+		const client = new HttpApiClient();
+
+		await client.updateResourceStatus("r1", "changes_requested", {
+			reason: "Falta la licencia de las imágenes",
+		});
+		await client.updateResourceStatus("r1", "published", {
+			checklist: { metadata: true, license: true, accessibility: true },
+		});
+
+		expect(bodyAsJson(getCall(calls, 0))).toEqual({
+			status: "changes_requested",
+			reason: "Falta la licencia de las imágenes",
+		});
+		expect(bodyAsJson(getCall(calls, 1))).toEqual({
+			status: "published",
+			checklist: { metadata: true, license: true, accessibility: true },
+		});
+	});
+
+	test("getCollectionById distingue 403/404 de un fallo temporal (#646)", async () => {
+		mockFetchQueue([
+			emptyResponse(403),
+			emptyResponse(404),
+			jsonResponse({ error: "No disponible" }, 503),
+		]);
+		const client = new HttpApiClient();
+		await expect(client.getCollectionById("private")).resolves.toBeNull();
+		await expect(client.getCollectionById("missing")).resolves.toBeNull();
+		await expect(client.getCollectionById("temporary")).rejects.toThrow(
+			"getCollectionById failed: 503",
+		);
+	});
+
 	test("covers users, collections and taxonomies", async () => {
 		const calls = mockFetchQueue([
 			jsonResponse({ data: [{ id: "u1" }], total: 1 }),
@@ -516,9 +560,10 @@ describe("HttpApiClient", () => {
 		await expect(client.listCollectionResources("c1")).resolves.toMatchObject([
 			{ resourceId: "r1" },
 		]);
-		await expect(
-			client.listCollectionResources("missing"),
-		).resolves.toMatchObject([]);
+		// #646: un error de la API no puede confundirse con una colección vacía.
+		await expect(client.listCollectionResources("missing")).rejects.toThrow(
+			"listCollectionResources failed: 404",
+		);
 		await expect(
 			client.createCollection({ title: "C", description: "D" }),
 		).resolves.toMatchObject({ id: "c2" });

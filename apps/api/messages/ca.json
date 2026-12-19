@@ -1,0 +1,18 @@
+{
+	"email_verification_subject": "Verifica el teu correu electrònic a Procomún",
+	"email_verification_body": "Hola,\n\nConfirma la teva adreça de correu electrònic a Procomún obrint aquest enllaç:\n{url}\n\nSi no has creat cap compte ni has demanat canviar el teu correu a Procomún, ignora aquest missatge.",
+	"email_change_subject": "Confirma el canvi de correu a Procomún",
+	"email_change_body": "Hola,\n\nS'ha demanat canviar el correu del teu compte de Procomún a {newEmail}. Encara no ha canviat res.\n\nSi ho has demanat tu, confirma el canvi obrint aquest enllaç. Després t'enviarem un altre missatge a l'adreça nova per verificar-la:\n{url}\n\nSi no has demanat el canvi, ignora aquest missatge i canvia la contrasenya: qui ho ha demanat ha entrat al teu compte.",
+	"email_password_reset_subject": "Restableix la teva contrasenya a Procomún",
+	"email_password_reset_body": "Hola,\n\nHas demanat restablir la contrasenya a Procomún. Obre aquest enllaç per triar-ne una de nova:\n{url}\n\nL'enllaç val {expiry} i només es pot fer servir una vegada.\n\nSi no has demanat el canvi, ignora aquest missatge: la contrasenya continua sent la mateixa.",
+	"email_community_invitation_subject": "T'han convidat a la comunitat «{communityTitle}» a Procomún",
+	"email_community_invitation_body": "Hola,\n\nT'han convidat a unir-te a la comunitat «{communityTitle}» a Procomún. Obre aquest enllaç per acceptar o rebutjar la invitació:\n{url}\n\nLa invitació val fins al {until}. Per acceptar-la has d'entrar amb un compte de Procomún amb aquesta adreça de correu i el correu verificat.\n\nSi no esperaves aquesta invitació, ignora aquest missatge.",
+	"email_expiry_hours_one": "1 hora",
+	"email_expiry_hours_other": "{count} hores",
+	"email_expiry_minutes_one": "1 minut",
+	"email_expiry_minutes_other": "{count} minuts",
+	"email_resource_withdrawn_subject": "El teu recurs «{title}» passa a esborrany per inactivitat",
+	"email_resource_withdrawn_body": "Hola,\n\nEl teu recurs «{title}» fa 12 mesos que no rep visites, així que ha passat a esborrany. El pots revisar i tornar a publicar abans del {deadline} aquí:\n{url}\n\nSi no el republices abans d’aquesta data, s’eliminarà automàticament. Si ho fas, el termini d’inactivitat torna a comptar des de zero.\n\nSi creus que és un error, pots escriure a l’administració des de la plataforma.",
+	"email_account_removal_subject": "El teu compte de Procomún es donarà de baixa el {deadline}",
+	"email_account_removal_body": "Hola,\n\nEl teu compte de Procomún fa més de sis mesos sense accessos i no té recursos associats, així que es donarà de baixa automàticament el {deadline}. També se suprimiran les seves dades personals.\n\nSi el vols conservar, entra a la plataforma abans d’aquesta data:\n{url}\n\nLa baixa queda registrada sense el teu nom ni el teu correu, segons la política de privacitat."
+}

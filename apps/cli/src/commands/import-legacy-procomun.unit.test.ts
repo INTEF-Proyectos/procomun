@@ -223,6 +223,7 @@ function buildMockDeps(
 			bio: null,
 			role: "admin",
 			isActive: true,
+			lastLoginAt: null as Date | null,
 			createdAt: new Date(0),
 			updatedAt: new Date(0),
 		}),

@@ -1338,9 +1338,9 @@ test("0033 añade valoraciones acotadas y únicas a colecciones existentes (#609
 	try {
 		await db.exec(`
 			CREATE TABLE collections (id TEXT PRIMARY KEY);
-			CREATE TABLE "user" (id TEXT PRIMARY KEY);
+			CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
 			INSERT INTO collections VALUES ('importada');
-			INSERT INTO "user" VALUES ('cuenta');
+			INSERT INTO "user" (id) VALUES ('cuenta');
 		`);
 		await db.exec(migration);
 		await db.exec(migration);
@@ -1379,9 +1379,17 @@ test("el migrador aplica la 0033 sobre una base que ya tiene la 0032 (#622)", as
 	try {
 		await db.exec(`
 			CREATE TABLE collections (id TEXT PRIMARY KEY);
-			CREATE TABLE "user" (id TEXT PRIMARY KEY);
+			CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
 			-- La 0037, posterior, añade columnas a resources (#420).
-			CREATE TABLE resources (id TEXT PRIMARY KEY);
+			CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
+			-- La 0001 ya creó la tabla que indexa la 0049 (#719).
+			CREATE TABLE activity_events (id TEXT PRIMARY KEY, user_id TEXT, created_at TIMESTAMP);
+			CREATE TABLE resource_view_counts (
+				resource_id TEXT PRIMARY KEY,
+				view_count INTEGER NOT NULL DEFAULT 0,
+				legacy_view_count INTEGER,
+				updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+			);
 			CREATE TABLE tags (id TEXT PRIMARY KEY);
 			CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
 			INSERT INTO collections VALUES ('importada');
@@ -1398,6 +1406,13 @@ test("el migrador aplica la 0033 sobre una base que ya tiene la 0032 (#622)", as
 		);
 
 		await migrate(drizzle(db), { migrationsFolder: migrationsDir });
+		expect(
+			(
+				await db.query(
+					"SELECT to_regclass('idx_activity_events_user_created') AS idx",
+				)
+			).rows,
+		).toEqual([{ idx: "idx_activity_events_user_created" }]);
 
 		expect(
 			(await db.query("SELECT score FROM collection_ratings")).rows,
@@ -1458,8 +1473,16 @@ test("Drizzle aplica los metadatos a una base con el contador de visitas (#623)"
 	try {
 		await db.exec(`
 			CREATE TABLE collections (id TEXT PRIMARY KEY);
-			CREATE TABLE "user" (id TEXT PRIMARY KEY);
-			CREATE TABLE resources (id TEXT PRIMARY KEY);
+			CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
+			CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
+			-- La 0001 ya creó la tabla que indexa la 0049 (#719).
+			CREATE TABLE activity_events (id TEXT PRIMARY KEY, user_id TEXT, created_at TIMESTAMP);
+			CREATE TABLE resource_view_counts (
+				resource_id TEXT PRIMARY KEY,
+				view_count INTEGER NOT NULL DEFAULT 0,
+				legacy_view_count INTEGER,
+				updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+			);
 			CREATE TABLE tags (id TEXT PRIMARY KEY);
 			CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
 			INSERT INTO collections VALUES ('coleccion-previa');
@@ -1820,6 +1843,8 @@ describe("migración 0038_collection_visibility (#613)", () => {
 		const db = new PGlite();
 		try {
 			await db.exec(`
+				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				CREATE TABLE "user" (id TEXT PRIMARY KEY);
 				CREATE TABLE collections (id TEXT PRIMARY KEY, editorial_status VARCHAR(50) NOT NULL DEFAULT 'draft');
 				INSERT INTO collections (id, editorial_status) VALUES ('importada', 'published');
 				CREATE SCHEMA drizzle;
@@ -1863,8 +1888,14 @@ describe("0040_communities (#493, ADR-0050)", () => {
 		const db = new PGlite();
 		try {
 			await db.exec(`
-				CREATE TABLE "user" (id TEXT PRIMARY KEY);
-				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
+				CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
+			CREATE TABLE resource_view_counts (
+				resource_id TEXT PRIMARY KEY,
+				view_count INTEGER NOT NULL DEFAULT 0,
+				legacy_view_count INTEGER,
+				updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+			);
 				CREATE TABLE tags (id TEXT PRIMARY KEY);
 				CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
 				CREATE TABLE collections (id TEXT PRIMARY KEY, visibility TEXT, view_count INTEGER, legacy_view_count INTEGER);
@@ -1918,11 +1949,17 @@ describe("0040_communities (#493, ADR-0050)", () => {
 		const db = new PGlite();
 		try {
 			await db.exec(`
-				CREATE TABLE "user" (id TEXT PRIMARY KEY);
-				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
+				CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
+			CREATE TABLE resource_view_counts (
+				resource_id TEXT PRIMARY KEY,
+				view_count INTEGER NOT NULL DEFAULT 0,
+				legacy_view_count INTEGER,
+				updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+			);
 				CREATE TABLE tags (id TEXT PRIMARY KEY);
 				CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
-				INSERT INTO "user" VALUES ('u1');
+				INSERT INTO "user" (id) VALUES ('u1');
 			`);
 			await db.exec(migration);
 			await db.exec(migration);
@@ -1947,6 +1984,88 @@ describe("0040_communities (#493, ADR-0050)", () => {
 			}
 			await db.exec(
 				"INSERT INTO community_invitations (id, community_id, status, expires_at) VALUES ('i3', 'c1', 'expired', NOW())",
+			);
+		} finally {
+			await db.close();
+		}
+	});
+});
+
+// #717: informes de administración, última visita, agregación diaria y
+// registro de bajas (ADR-0051). La migración 0043 está reservada a esta tarea.
+describe("migración 0043_admin_reports_activity (#717)", () => {
+	test("va detrás de 0040 en el journal", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ idx: number; tag: string; when: number }> };
+		const communities = journal.entries.find(
+			(entry) => entry.tag === "0040_communities",
+		);
+		const reports = journal.entries.find(
+			(entry) => entry.tag === "0043_admin_reports_activity",
+		);
+		expect(reports).toBeDefined();
+		// Puede no ser el siguiente índice si otra migración en paralelo entra
+		// antes: lo que importa es que vaya después y con una fecha posterior.
+		expect(reports?.idx ?? -1).toBeGreaterThan(communities?.idx ?? -1);
+		expect(reports?.when ?? 0).toBeGreaterThan(communities?.when ?? 0);
+	});
+
+	test("coincide con setup.ts, se aplica dos veces y crea tablas, columna y restricciones", async () => {
+		const migration = await readFile(
+			path.join(migrationsDir, "0043_admin_reports_activity.sql"),
+			"utf8",
+		);
+		const { ADMIN_REPORTS_ACTIVITY_SCHEMA, SCHEMA_STATEMENTS } =
+			await import("./setup.ts");
+		const statements = migration
+			.replace(/^--[^\n]*\n/, "")
+			.split("--> statement-breakpoint")
+			.map((statement) => statement.trim().replace(/;$/, ""));
+		expect(statements).toEqual([...ADMIN_REPORTS_ACTIVITY_SCHEMA]);
+		for (const statement of ADMIN_REPORTS_ACTIVITY_SCHEMA) {
+			expect(SCHEMA_STATEMENTS).toContain(statement);
+		}
+
+		const db = new PGlite();
+		try {
+			await db.exec(
+				`CREATE TABLE "user" (id TEXT PRIMARY KEY, last_login_at TIMESTAMP, created_at TIMESTAMP, deleted_at TIMESTAMP);
+				CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
+				CREATE TABLE resource_view_counts (
+					resource_id TEXT PRIMARY KEY REFERENCES resources(id) ON DELETE CASCADE,
+					view_count INTEGER NOT NULL DEFAULT 0,
+					legacy_view_count INTEGER,
+					updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+				);`,
+			);
+			const sql = migration.replaceAll("--> statement-breakpoint", "");
+			await db.exec(sql);
+			await db.exec(sql);
+
+			const column = await db.query<{ column_name: string }>(
+				`SELECT column_name FROM information_schema.columns
+				WHERE table_name = 'resource_view_counts' AND column_name = 'last_viewed_at'`,
+			);
+			expect(column.rows.map((row) => row.column_name)).toEqual([
+				"last_viewed_at",
+			]);
+			const tables = await db.query<{ table_name: string }>(
+				`SELECT table_name FROM information_schema.tables
+				WHERE table_name IN ('account_removals', 'resource_view_daily')
+				ORDER BY table_name`,
+			);
+			expect(tables.rows.map((row) => row.table_name)).toEqual([
+				"account_removals",
+				"resource_view_daily",
+			]);
+			await expect(
+				db.exec(
+					"INSERT INTO account_removals (id, user_id, origin, purge_after) VALUES ('x', 'u', 'inventado', NOW())",
+				),
+			).rejects.toThrow();
+			await db.exec(
+				"INSERT INTO account_removals (id, user_id, origin, purge_after) VALUES ('x', 'u', 'admin', NOW())",
 			);
 		} finally {
 			await db.close();
@@ -2026,6 +2145,297 @@ describe("0041_community_legacy_relations (#495, ADR-0050)", () => {
 				"SELECT count(*)::int AS count FROM community_legacy_resolutions",
 			);
 			expect(rows[0]?.count).toBe(0);
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("toda tabla y columna que deja la cadena de migraciones existe en el arranque (#751)", async () => {
+		// La línea base del migrador asume que SCHEMA_STATEMENTS refleja todas
+		// las migraciones del journal. Si una migración añade una tabla o una
+		// columna que el arranque no tiene, una instalación nueva se la saltaría
+		// en silencio.
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ tag: string }> };
+		const added = new Set<string>();
+		for (const entry of journal.entries) {
+			const sql = await readFile(
+				path.join(migrationsDir, `${entry.tag}.sql`),
+				"utf8",
+			);
+			for (const match of sql.matchAll(
+				/CREATE TABLE (?:IF NOT EXISTS )?"([^"]+)"/g,
+			)) {
+				added.add(`tabla ${match[1]}`);
+			}
+			for (const match of sql.matchAll(
+				/ALTER TABLE "([^"]+)" ADD (?:COLUMN )?(?:IF NOT EXISTS )?"([^"]+)"/g,
+			)) {
+				added.add(`columna ${match[1]}.${match[2]}`);
+			}
+			for (const match of sql.matchAll(
+				/ALTER TABLE "([^"]+)" DROP COLUMN (?:IF EXISTS )?"([^"]+)"/g,
+			)) {
+				added.delete(`columna ${match[1]}.${match[2]}`);
+			}
+			for (const match of sql.matchAll(
+				/DROP TABLE (?:IF EXISTS )?"([^"]+)"/g,
+			)) {
+				added.delete(`tabla ${match[1]}`);
+			}
+		}
+
+		const db = new PGlite();
+		try {
+			for (const statement of SCHEMA_STATEMENTS) await db.exec(statement);
+			const missing: string[] = [];
+			for (const item of added) {
+				const [kind, name] = item.split(" ") as [string, string];
+				if (kind === "tabla") {
+					const { rows } = await db.query<{ t: string | null }>(
+						`SELECT to_regclass('public."${name}"')::text AS t`,
+					);
+					if (!rows[0]?.t) missing.push(item);
+				} else {
+					const [table, column] = name.split(".");
+					const { rows } = await db.query<{ n: number }>(
+						`SELECT count(*)::int AS n FROM information_schema.columns
+						 WHERE table_schema = 'public' AND table_name = $1 AND column_name = $2`,
+						[table, column],
+					);
+					if (!rows[0]?.n) missing.push(item);
+				}
+			}
+			expect(missing).toEqual([]);
+		} finally {
+			await db.close();
+		}
+	}, 120_000);
+});
+
+describe("orden de las migraciones 0041 y 0042", () => {
+	test("Drizzle añade las relaciones de comunidades y las revisiones de áreas después de la 0040", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ idx: number; tag: string; when: number }> };
+		const previous = journal.entries.find(
+			({ tag }) => tag === "0040_communities",
+		);
+		if (!previous) throw new Error("Falta la migración 0040 en el journal");
+		const next = journal.entries.slice(
+			journal.entries.indexOf(previous) + 1,
+			journal.entries.indexOf(previous) + 3,
+		);
+		expect(next.map(({ idx, tag }) => ({ idx, tag }))).toEqual([
+			{ idx: previous.idx + 1, tag: "0041_community_legacy_relations" },
+			{ idx: previous.idx + 2, tag: "0042_legacy_area_reviews" },
+		]);
+
+		const db = new PGlite();
+		try {
+			await db.exec(`
+				CREATE TABLE "user" (id TEXT PRIMARY KEY);
+				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				CREATE TABLE tags (id TEXT PRIMARY KEY);
+				CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
+				CREATE SCHEMA drizzle;
+				CREATE TABLE drizzle.__drizzle_migrations (
+					id SERIAL PRIMARY KEY, hash TEXT NOT NULL, created_at BIGINT
+				);
+			`);
+			await db.exec(
+				await readFile(path.join(migrationsDir, `${previous.tag}.sql`), "utf8"),
+			);
+			await db.query(
+				"INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)",
+				[previous.tag, previous.when],
+			);
+
+			await migrateThrough(db, "0042_legacy_area_reviews");
+			const applied = await db.query<{ timestamp: string }>(
+				"SELECT created_at::text AS timestamp FROM drizzle.__drizzle_migrations ORDER BY id",
+			);
+			expect(applied.rows.map(({ timestamp }) => timestamp)).toEqual(
+				[previous, ...next].map(({ when }) => String(when)),
+			);
+			expect(
+				(await db.query("SELECT id FROM community_legacy_relations")).rows,
+			).toEqual([]);
+			expect(
+				(await db.query("SELECT resource_id FROM legacy_area_reviews")).rows,
+			).toEqual([]);
+		} finally {
+			await db.close();
+		}
+	});
+});
+
+// Issue #496, ADR-0049 (adenda 2026-12-14): historial editorial y hilo privado.
+describe("0045_editorial_review (#496)", () => {
+	async function readEditorialMigration() {
+		return readFile(
+			path.join(migrationsDir, "0045_editorial_review.sql"),
+			"utf8",
+		);
+	}
+
+	test("contiene las mismas sentencias que EDITORIAL_REVIEW_SCHEMA de setup.ts", async () => {
+		const migration = await readEditorialMigration();
+		const { EDITORIAL_REVIEW_SCHEMA } = await import("./setup.ts");
+		const statements = migration
+			.replace(/^(--[^\n]*\n)+/, "")
+			.split("--> statement-breakpoint")
+			.map((statement) => statement.trim().replace(/;$/, ""));
+		expect(statements).toEqual(EDITORIAL_REVIEW_SCHEMA);
+		expect(SCHEMA_STATEMENTS).toEqual(
+			expect.arrayContaining(EDITORIAL_REVIEW_SCHEMA),
+		);
+	});
+
+	test("se aplica dos veces, acota el texto y cae con el recurso", async () => {
+		const migration = await readEditorialMigration();
+		const db = new PGlite();
+		try {
+			await db.exec(`
+				CREATE TABLE "user" (id TEXT PRIMARY KEY);
+				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				INSERT INTO "user" VALUES ('u1');
+				INSERT INTO resources VALUES ('r1');
+			`);
+			await db.exec(migration);
+			await db.exec(migration);
+			await db.exec(`
+				INSERT INTO resource_editorial_events (id, resource_id, action, from_status, to_status, actor_id, reason)
+					VALUES ('e1', 'r1', 'request_changes', 'review', 'changes_requested', 'u1', 'Falta la licencia');
+				INSERT INTO resource_review_comments (id, resource_id, author_id, aspect, body, status_at_time)
+					VALUES ('c1', 'r1', 'u1', 'license', 'Revisa las imágenes', 'changes_requested');
+			`);
+			for (const invalid of [
+				// El comentario no puede quedar vacío ni pasar de 5000 caracteres.
+				"INSERT INTO resource_review_comments (id, resource_id, body) VALUES ('c2', 'r1', '')",
+				`INSERT INTO resource_review_comments (id, resource_id, body) VALUES ('c3', 'r1', '${"x".repeat(5001)}')`,
+				// Solo los aspectos conocidos.
+				"INSERT INTO resource_review_comments (id, resource_id, aspect, body) VALUES ('c4', 'r1', 'inventado', 'Hola')",
+				// Un motivo de más de 5000 caracteres no cabe.
+				`INSERT INTO resource_editorial_events (id, resource_id, action, from_status, to_status, reason)
+					VALUES ('e2', 'r1', 'reject', 'review', 'rejected', '${"x".repeat(5001)}')`,
+			]) {
+				await expect(db.exec(invalid)).rejects.toThrow();
+			}
+			// Al borrar al usuario, el historial se queda sin actor.
+			await db.exec(`DELETE FROM "user" WHERE id = 'u1'`);
+			expect(
+				(await db.query("SELECT actor_id FROM resource_editorial_events")).rows,
+			).toEqual([{ actor_id: null }]);
+			// Al borrar el recurso, se va todo.
+			await db.exec(`DELETE FROM resources WHERE id = 'r1'`);
+			expect(
+				(await db.query("SELECT * FROM resource_editorial_events")).rows,
+			).toEqual([]);
+			expect(
+				(await db.query("SELECT * FROM resource_review_comments")).rows,
+			).toEqual([]);
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("va en el journal detrás de la 0040 con un when mayor", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ idx: number; tag: string; when: number }> };
+		const entry = journal.entries.find(
+			(item) => item.tag === "0045_editorial_review",
+		);
+		const previous = journal.entries.find(
+			(item) => item.tag === "0040_communities",
+		);
+		// Puede no ser el siguiente índice si otra migración en paralelo entra
+		// antes: lo que importa es que vaya después y con una fecha posterior.
+		expect(entry?.idx ?? -1).toBeGreaterThan(previous?.idx ?? -1);
+		expect(entry?.when ?? 0).toBeGreaterThan(previous?.when ?? Infinity);
+	});
+});
+
+// #570: el idioma preferido de los correos se guarda en la cuenta. Las cuentas
+// que ya existen (importadas del Procomún antiguo) empiezan en español.
+describe("migración del idioma de la cuenta (#570)", () => {
+	test("registra la 0044 y añade language con español por defecto", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ idx: number; tag: string; when: number }> };
+		const reports = journal.entries.find(
+			(entry) => entry.tag === "0043_admin_reports_activity",
+		);
+		const language = journal.entries.find(
+			(entry) => entry.tag === "0044_user_language",
+		);
+		expect(reports).toBeDefined();
+		expect(language?.idx).toBeGreaterThan(reports?.idx ?? -1);
+		expect(language?.when).toBeGreaterThan(reports?.when ?? 0);
+
+		const migration = (
+			await readFile(path.join(migrationsDir, "0044_user_language.sql"), "utf8")
+		).replaceAll("--> statement-breakpoint", "");
+		const db = new PGlite();
+		try {
+			await db.exec('CREATE TABLE "user" (id TEXT PRIMARY KEY)');
+			await db.exec(`INSERT INTO "user" (id) VALUES ('importada')`);
+			await db.exec(migration);
+			await db.exec(migration); // idempotente
+
+			const { rows } = await db.query<{ language: string }>(
+				`SELECT language FROM "user" WHERE id = 'importada'`,
+			);
+			expect(rows[0]?.language).toBe("es");
+			// Solo los idiomas de la interfaz: un valor inventado no entra.
+			await expect(
+				db.exec(`UPDATE "user" SET language = 'fr' WHERE id = 'importada'`),
+			).rejects.toThrow();
+			await db.exec(`UPDATE "user" SET language = 'eu' WHERE id = 'importada'`);
+		} finally {
+			await db.close();
+		}
+	});
+});
+
+// #719: la ficha de usuario pagina su actividad por cuenta y fecha. El índice
+// existía solo en setup.ts (PGlite), así que en PostgreSQL real la consulta no
+// lo usaba.
+describe("migración del índice de actividad por usuario (#719)", () => {
+	const INDEX = "idx_activity_events_user_created";
+
+	test("registra la migración 0049 y crea el índice de forma idempotente", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ tag: string }> };
+		expect(journal.entries.map((entry) => entry.tag)).toContain(
+			"0049_activity_events_user_index",
+		);
+
+		const migration = (
+			await readFile(
+				path.join(migrationsDir, "0049_activity_events_user_index.sql"),
+				"utf8",
+			)
+		).replaceAll("--> statement-breakpoint", "");
+		const db = new PGlite();
+		try {
+			await db.exec(
+				`CREATE TABLE "activity_events" (
+					id TEXT PRIMARY KEY,
+					user_id TEXT NOT NULL,
+					created_at TIMESTAMP NOT NULL DEFAULT NOW()
+				)`,
+			);
+			await db.exec(migration);
+			await db.exec(migration);
+			const { rows } = await db.query<{ indexname: string }>(
+				"SELECT indexname FROM pg_indexes WHERE indexname = $1",
+				[INDEX],
+			);
+			expect(rows).toHaveLength(1);
 		} finally {
 			await db.close();
 		}

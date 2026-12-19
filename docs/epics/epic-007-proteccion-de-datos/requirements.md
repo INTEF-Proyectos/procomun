@@ -77,3 +77,14 @@ Ver `design.md`, §11. Las preguntas al INTEF se publican en #504: menores, recu
 
 - **RF-003 (ampliación).** El enlace a cada documento que se pide aceptar, en el registro, en `/condiciones` y en el primer acceso, apunta a la fuente exacta de la versión presentada. El servidor guarda las versiones presentadas y, si alguna cambia con el formulario abierto, no registra la aceptación hasta que se muestren los textos vigentes y la persona los confirme (`design.md`, §13.1).
 - **RF-014 (ampliación).** Restaurar una versión de un recurso no hace reaparecer una atribución retirada: la restauración mantiene la atribución vigente, o aplica las retiradas aprobadas antes de guardar y reindexar, respetando a los demás coautores y sin suprimir por coincidencia de nombres (`design.md`, §13.2).
+
+## Ampliación del 2026-12-14 (#664): política de mantenimiento y eliminación automática
+
+Decisiones de #664 acordadas el 2026-12-14: todos los puntos propuestos, aviso por correo 30 días antes de la baja de la cuenta y la política de eliminación reflejada en la nota legal sin consultar #504.
+
+- **RF-015** La información legal (aviso legal y política de privacidad) informa de la política de eliminación automática: recursos publicados sin visitas durante 12 meses que pasan a borrador y se eliminan a los 90 días si no se republican; borradores que nunca se publicaron eliminados a los 90 días de su creación; y cuentas inactivas más de 6 meses sin recursos, avisadas por correo al menos 30 días antes de su baja y de la supresión de sus datos.
+- **RF-016** La baja automática de cuentas está desactivada por defecto y solo un administrador la activa desde el panel de administración. La plataforma no la ejecuta mientras esté desactivada.
+- **RF-017** Cada recurso retirado recibe un único aviso por correo en el idioma de la cuenta, con el motivo, el enlace al recurso y la fecha límite para republicarlo. Un fallo de envío no marca el aviso como enviado y se reintenta.
+- **RNF-018** Cada pasada del mantenimiento deja un registro mínimo con recuentos, sin nombres ni correos (ADR-0051), y no puede solaparse con otra pasada.
+
+**Pendiente del INTEF, no se inventa aquí:** la redacción exacta de los textos legales. Mientras el INTEF no la facilite, esta épica deja el requisito documentado y enlaza los textos vigentes del Procomún antiguo, como el resto del aviso legal (ADR-0051, punto 4).

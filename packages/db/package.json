@@ -10,6 +10,7 @@
 		"./db-errors": "./src/db-errors.ts",
 		"./repository": "./src/repository.ts",
 		"./validation": "./src/validation.ts",
+		"./editorial": "./src/editorial.ts",
 		"./community-access": "./src/community-access.ts",
 		"./validation-seal": "./src/validation-seal.ts",
 		"./user-profile": "./src/user-profile.ts",
@@ -20,12 +21,13 @@
 		"./resource-types": "./src/resource-types.ts",
 		"./educational-areas": "./src/educational-areas.ts",
 		"./knowledge-areas": "./src/knowledge-areas.ts",
+		"./maintenance-policy": "./src/maintenance-policy.ts",
 		"./tags": "./src/tags/normalize.ts",
 		"./keyword-catalog": "./src/tags/keyword-catalog.ts"
 	},
 	"scripts": {
 		"db:generate": "drizzle-kit generate",
-		"db:migrate": "drizzle-kit migrate",
+		"db:migrate": "bun src/migrate-cli.ts",
 		"db:studio": "drizzle-kit studio",
 		"seed:json": "bun run src/generate-seed-json.ts",
 		"test": "bun test"

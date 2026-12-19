@@ -153,6 +153,19 @@ ejecutarlo a diario desde el cron.
 bun run --filter '@procomun/cli' cli -- communities:expire-invitations
 ```
 
+### Mantenimiento automático de recursos y cuentas
+
+Retira los recursos publicados sin visitas válidas en 12 meses (aviso al titular), purga físicamente los borradores vencidos y los registros de baja fuera de retención, y suprime los datos personales de las cuentas con baja lógica pasados 30 días. La baja de cuentas inactivas sigue apagada hasta que un administrador la active en el panel; cuando lo está, avisa por correo 30 días antes.
+
+Se puede ejecutar a diario con el programador de la API (`MAINTENANCE_SCHEDULER_ENABLED=true`, apagado por defecto) o desde el cron con el CLI (ver `docs/operaciones/operaciones.md`).
+
+```sh
+bun run --filter '@procomun/cli' cli -- maintenance:run --dry-run
+bun run --filter '@procomun/cli' cli -- maintenance:run
+```
+
+La simulación solo cuenta candidatos: no cambia estados, no borra nada ni envía correos. La puesta en producción de referencia se configura en el panel o con `PRODUCTION_LAUNCH_DATE`.
+
 ### Variables importantes
 
 - `DATABASE_URL`: activa PostgreSQL real en lugar de PGlite
@@ -258,7 +271,7 @@ make cli ARGS="import:legacy-communities revoke --resolution <id> --by <id o cor
 ```
 
 Detalle en el `design.md` de la épica 006 («Implementación de F4»).
-**Datos personales en los informes (#543).** Los informes generales (`informe_*.json` en `--report-dir`) y la consola no llevan datos personales: ni correos ni el texto de los errores de la base de datos, que llevan la consulta y sus parámetros. De un recurso sin cuenta de autor solo dan el identificador, el resultado y el motivo. Para localizar las cuentas que faltan, la importación y `--link-authors` admiten `--restricted-report <ruta>`: escribe aparte el identificador, el correo de origen y el motivo. Sí lleva datos personales, y es solo para quien resuelve las incidencias de la migración. La ruta la elige el operador, tiene que estar fuera de `--report-dir`, el fichero se crea nuevo (no pisa otro) con permisos `0600` y hay que borrarlo al terminar. Sin la opción, el correo no se guarda en ningún sitio.
+**Datos personales en los informes (#543).** Los informes generales (`informe_*.json` en `--report-dir`) y la consola no llevan datos personales: ni correos ni el texto de los errores de la base de datos, que llevan la consulta y sus parámetros. De un recurso sin cuenta de autor solo dan el identificador, el resultado y el motivo. Para localizar las cuentas que faltan, la importación y `--link-authors` admiten `--restricted-report <ruta>`: escribe aparte el identificador, el correo de origen y el motivo. Sí lleva datos personales, y es solo para quien resuelve las incidencias de la migración. La ruta la elige el operador, tiene que estar fuera de `--report-dir`, el fichero se crea nuevo (no pisa otro) con permisos `0600` y hay que borrarlo al terminar. Sin la opción, el correo no se guarda en ningún sitio. En la migración real se guarda en el servidor de migración, en una carpeta de quien la ejecuta y fuera del directorio de informes generales (ver ADR-0029).
 
 **Con PGlite (por defecto, sin `DATABASE_URL`)**: detén el servidor de desarrollo (`make up` / `make up-api`) antes de lanzar el import — PGlite es una base de datos embebida de un solo proceso y no soporta que dos procesos abran el mismo directorio de datos a la vez. Con PostgreSQL real (`make up-postgres` o `DATABASE_URL` configurada) no hace falta parar nada, ya que Postgres sí admite conexiones concurrentes de varios procesos.
 

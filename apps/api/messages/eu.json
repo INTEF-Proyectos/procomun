@@ -1,0 +1,18 @@
+{
+	"email_verification_subject": "Egiaztatu zure helbide elektronikoa Procomunen",
+	"email_verification_body": "Kaixo,\n\nEgiaztatu zure helbide elektronikoa Procomunen esteka hau irekiz:\n{url}\n\nEz baduzu konturik sortu edo zure posta aldatzeko eskatu Procomunen, ez ikusi mezu hau.",
+	"email_change_subject": "Berretsi posta-helbidearen aldaketa Procomunen",
+	"email_change_body": "Kaixo,\n\nNorbaitek zure Procomun kontuko posta {newEmail} helbidera aldatzeko eskatu du. Oraindik ez da ezer aldatu.\n\nZeuk eskatu baduzu, berretsi aldaketa esteka hau irekiz. Ondoren beste mezu bat bidaliko dizugu helbide berrira, egiaztatzeko:\n{url}\n\nAldaketa eskatu ez baduzu, ez ikusi mezu hau eta aldatu zure pasahitza: eskatu duenak zure kontuan sartu da.",
+	"email_password_reset_subject": "Berrezarri zure pasahitza Procomunen",
+	"email_password_reset_body": "Kaixo,\n\nZure pasahitza Procomunen berrezartzeko eskatu duzu. Ireki esteka hau berri bat aukeratzeko:\n{url}\n\nEstekak {expiry} balio du eta behin bakarrik erabil daiteke.\n\nAldaketa eskatu ez baduzu, ez ikusi mezu hau: zure pasahitza bera da oraindik.",
+	"email_community_invitation_subject": "«{communityTitle}» komunitatera gonbidatu zaituzte Procomunen",
+	"email_community_invitation_body": "Kaixo,\n\n«{communityTitle}» komunitatean sartzeko gonbidapena jaso duzu Procomunen. Ireki esteka hau gonbidapena onartzeko edo uzeko:\n{url}\n\nGonbidapenak {until} arte balio du. Onartzeko, Procomun kontu batekin sartu behar duzu, helbide elektroniko honekin eta posta egiaztatuta.\n\nGonbidapen hau espero ez bazenuen, ez ikusi mezu hau.",
+	"email_expiry_hours_one": "ordu 1",
+	"email_expiry_hours_other": "{count} ordu",
+	"email_expiry_minutes_one": "minutu 1",
+	"email_expiry_minutes_other": "{count} minutu",
+	"email_resource_withdrawn_subject": "Zure «{title}» baliabidea zirriborroan geratu da inaktibitateagatik",
+	"email_resource_withdrawn_body": "Kaixo,\n\nZure «{title}» baliabideak 12 hilabete daramatza bisitarik gabe, beraz zirriborroan geratu da. Berrikusi eta berriro argitaratu dezakezu {deadline} baino lehen hemen:\n{url}\n\nData hori baino lehen berriro argitaratzen ez baduzu, automatikoki ezabatuko da. Argitaratzen baduzu, inaktibitate epea zerotik hasiko da berriro.\n\nErrorea dela uste baduzu, plataformatik idatz diezaiokezu administrazioari.",
+	"email_account_removal_subject": "Zure Procomún kontua {deadline} kenduko da",
+	"email_account_removal_body": "Kaixo,\n\nZure Procomún kontuak sei hilabete baino gehiago daramatza sarrerarik gabe eta ez du baliabiderik lotuta, beraz automatikoki kenduko da {deadline}. Zure datu pertsonalak ere ezabatuko dira.\n\nMantendu nahi baduzu, sartu plataforman data hori baino lehen:\n{url}\n\nKenketa zure izenik eta postarik gabe erregistratzen da, pribatutasun-politikaren arabera."
+}

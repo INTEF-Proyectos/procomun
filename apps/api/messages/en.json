@@ -1,0 +1,18 @@
+{
+	"email_verification_subject": "Verify your email address at Procomún",
+	"email_verification_body": "Hi,\n\nConfirm your email address at Procomún by opening this link:\n{url}\n\nIf you haven't created an account or asked to change your email at Procomún, ignore this message.",
+	"email_change_subject": "Confirm your email change at Procomún",
+	"email_change_body": "Hi,\n\nSomeone asked to change the email of your Procomún account to {newEmail}. Nothing has changed yet.\n\nIf it was you, confirm the change by opening this link. We will then send another message to the new address to verify it:\n{url}\n\nIf you didn't ask for this change, ignore this message and change your password: whoever asked for it has accessed your account.",
+	"email_password_reset_subject": "Reset your password at Procomún",
+	"email_password_reset_body": "Hi,\n\nYou asked to reset your password at Procomún. Open this link to choose a new one:\n{url}\n\nThe link is valid for {expiry} and can only be used once.\n\nIf you didn't ask for this, ignore this message: your password stays the same.",
+	"email_community_invitation_subject": "You've been invited to the community “{communityTitle}” at Procomún",
+	"email_community_invitation_body": "Hi,\n\nYou've been invited to join the community “{communityTitle}” at Procomún. Open this link to accept or decline the invitation:\n{url}\n\nThe invitation is valid until {until}. To accept it you must sign in with a Procomún account using this email address and a verified email.\n\nIf you weren't expecting this invitation, ignore this message.",
+	"email_expiry_hours_one": "1 hour",
+	"email_expiry_hours_other": "{count} hours",
+	"email_expiry_minutes_one": "1 minute",
+	"email_expiry_minutes_other": "{count} minutes",
+	"email_resource_withdrawn_subject": "Your resource «{title}» has been moved to draft due to inactivity",
+	"email_resource_withdrawn_body": "Hello,\n\nYour resource «{title}» has had no visits for 12 months, so it has been moved to draft. You can review it and publish it again before {deadline} here:\n{url}\n\nIf you do not republish it before that date, it will be deleted automatically. If you do, the inactivity period starts again from zero.\n\nIf you think this is a mistake, you can contact the administration from the platform.",
+	"email_account_removal_subject": "Your Procomún account will be removed on {deadline}",
+	"email_account_removal_body": "Hello,\n\nYour Procomún account has had no sign-ins for more than six months and has no associated resources, so it will be removed automatically on {deadline}. Its personal data will also be deleted.\n\nIf you want to keep it, sign in to the platform before that date:\n{url}\n\nThe removal is recorded without your name or email address, in line with the privacy policy."
+}

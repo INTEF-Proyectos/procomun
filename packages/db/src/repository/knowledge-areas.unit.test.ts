@@ -7,11 +7,13 @@ import {
 	test,
 } from "bun:test";
 import { PGlite } from "@electric-sql/pglite";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import {
 	KNOWLEDGE_AREA_MESSAGES,
 	KNOWLEDGE_AREA_SEED,
 } from "../knowledge-areas.ts";
+import * as repo from "../repository.ts";
 import {
 	createResource,
 	ensureUser,
@@ -71,6 +73,211 @@ describe("repositorio de áreas de conocimiento (#448)", () => {
 		});
 	});
 
+	test("curación legacy conserva el origen, separa vacíos y respeta las revisiones", async () => {
+		const id = await newResource({
+			subjects: ["Ciencias Biológicas", "Lengua", "Quimica"],
+		});
+		const empty = await newResource();
+		await db.update(schema.resources).set({ importSource: "legacy-procomun" });
+		expect(await repo.migrateLegacyAreas(db, false)).toMatchObject({
+			processed: 2,
+			missing: 1,
+			pending: 2,
+			mapped: 2,
+		});
+		expect(await listResourceKnowledgeAreas(db, id)).toEqual([]);
+		await repo.migrateLegacyAreas(db, true);
+		const rows = await repo.pendingLegacyAreas(db, "", 0);
+		expect(rows.find((r) => r.resourceId === empty)?.reason).toBe(
+			"Sin dato de origen",
+		);
+		expect(rows.find((r) => r.resourceId === id)?.source).toContain("Lengua");
+		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
+			["biologia", "quimica"],
+		);
+		await repo.reviewLegacyAreas(db, id, {
+			reviewer: userId,
+			areas: ["ingles"],
+			expectedAreas: ["biologia", "quimica"],
+			expectedReviewedAt: null,
+			reason: null,
+		});
+		await repo.reviewLegacyAreas(db, empty, {
+			reviewer: userId,
+			areas: [],
+			expectedAreas: [],
+			expectedReviewedAt: null,
+			reason: "Falta contexto",
+		});
+		await repo.migrateLegacyAreas(db, true);
+		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
+			["ingles"],
+		);
+		expect(await repo.pendingLegacyAreas(db, "Falta", 0)).toHaveLength(1);
+		const [review] = await db
+			.select()
+			.from(schema.legacyAreaReviews)
+			.where(eq(schema.legacyAreaReviews.resourceId, id));
+		expect(review).toMatchObject({
+			reviewer: userId,
+			areaIds: ["ingles"],
+			reason: null,
+		});
+		expect(review?.reviewedAt).toBeInstanceOf(Date);
+		expect(
+			await db
+				.select()
+				.from(schema.resourceSubjects)
+				.where(eq(schema.resourceSubjects.resourceId, id)),
+		).toHaveLength(3);
+	});
+
+	test("dos sesiones de curator: un guardado desactualizado da conflicto y no pisa la revisión (#755)", async () => {
+		const id = await newResource({
+			subjects: ["Química", "Materia sin equivalencia"],
+		});
+		await db
+			.update(schema.resources)
+			.set({ importSource: "legacy-procomun" })
+			.where(eq(schema.resources.id, id));
+		await repo.migrateLegacyAreas(db, true);
+
+		// La migración asigna Química y deja pendiente la materia sin equivalencia.
+		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
+			["quimica"],
+		);
+		const opened = (await repo.pendingLegacyAreas(db, "", 0)).find(
+			(row) => row.resourceId === id,
+		);
+		expect(opened?.source).toContain("Materia sin equivalencia");
+		expect(opened?.areaIds).toEqual(["quimica"]);
+		expect(opened?.reviewedAt).toBeNull();
+
+		// La segunda sesión guarda Inglés y deja el recurso pendiente.
+		await repo.reviewLegacyAreas(db, id, {
+			reviewer: userId,
+			areas: ["ingles"],
+			expectedAreas: ["quimica"],
+			expectedReviewedAt: null,
+			reason: "Pendiente",
+		});
+		const stored = async () =>
+			(
+				await db
+					.select()
+					.from(schema.legacyAreaReviews)
+					.where(eq(schema.legacyAreaReviews.resourceId, id))
+			)[0];
+		const afterSecond = await stored();
+		expect(afterSecond).toMatchObject({
+			areaIds: ["ingles"],
+			reason: "Pendiente",
+		});
+
+		// La primera, con la base que abrió, no puede cerrar ni dejar otro motivo.
+		for (const input of [
+			{ reason: null },
+			{ reason: "Solo motivo" },
+			{ areas: ["quimica"], reason: "Pendiente" },
+		]) {
+			await expect(
+				repo.reviewLegacyAreas(db, id, {
+					reviewer: userId,
+					expectedAreas: ["quimica"],
+					expectedReviewedAt: null,
+					...input,
+				}),
+			).rejects.toMatchObject({
+				status: 409,
+				areas: ["ingles"],
+				reason: "Pendiente",
+			});
+		}
+		expect(await stored()).toEqual(afterSecond);
+		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
+			["ingles"],
+		);
+
+		// Sin base tampoco se guarda: el servidor no puede saber si es vigente.
+		await expect(
+			repo.reviewLegacyAreas(db, id, {
+				reviewer: userId,
+				areas: ["quimica"],
+				reason: "Pendiente",
+			}),
+		).rejects.toMatchObject({ status: 400 });
+
+		// Con la base recargada el cambio se aplica.
+		const reloaded = (await repo.pendingLegacyAreas(db, "", 0)).find(
+			(row) => row.resourceId === id,
+		);
+		await repo.reviewLegacyAreas(db, id, {
+			reviewer: userId,
+			areas: ["matematicas"],
+			expectedAreas: reloaded?.areaIds,
+			expectedReviewedAt: reloaded?.reviewedAt?.toISOString() ?? null,
+			reason: "Pendiente",
+		});
+		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
+			["matematicas"],
+		);
+	});
+
+	test("la cola no deja sin áreas un recurso publicado o en revisión (#755)", async () => {
+		const id = await newResource();
+		await db
+			.update(schema.resources)
+			.set({ importSource: "legacy-procomun", editorialStatus: "published" })
+			.where(eq(schema.resources.id, id));
+		await setResourceKnowledgeAreas(db, id, ["quimica"]);
+		await db.insert(schema.legacyAreaReviews).values({
+			resourceId: id,
+			source: ["Química"],
+			areaIds: ["quimica"],
+			reason: "Revisar: Química",
+		});
+		const [before] = await db
+			.select()
+			.from(schema.legacyAreaReviews)
+			.where(eq(schema.legacyAreaReviews.resourceId, id));
+		await expect(
+			repo.reviewLegacyAreas(db, id, {
+				reviewer: userId,
+				areas: [],
+				expectedAreas: ["quimica"],
+				expectedReviewedAt: null,
+				reason: "Sin área equivalente",
+			}),
+		).rejects.toMatchObject({
+			status: 400,
+			message: KNOWLEDGE_AREA_MESSAGES.requiredWhilePublished,
+		});
+		const [after] = await db
+			.select()
+			.from(schema.legacyAreaReviews)
+			.where(eq(schema.legacyAreaReviews.resourceId, id));
+		expect(after).toEqual(before);
+		expect((await listResourceKnowledgeAreas(db, id)).map((a) => a.id)).toEqual(
+			["quimica"],
+		);
+	});
+
+	test("una materia sin equivalencia sigue en la cola de curación", async () => {
+		const id = await newResource({ subjects: ["Materia histórica"] });
+		await db
+			.update(schema.resources)
+			.set({ importSource: "legacy-procomun" })
+			.where(eq(schema.resources.id, id));
+		await repo.migrateLegacyAreas(db, true);
+
+		// No se inventa un área nueva, pero el origen se conserva para revisarlo.
+		expect(await listResourceKnowledgeAreas(db, id)).toEqual([]);
+		const pending = (
+			await repo.pendingLegacyAreas(db, "Materia histórica", 0)
+		).find((row) => row.resourceId === id);
+		expect(pending?.source).toEqual(["Materia histórica"]);
+		expect(pending?.reason).toContain("Materia histórica");
+	});
 	test("siembra el catálogo inicial en el orden de los bloques", async () => {
 		const areas = await listKnowledgeAreas(db);
 		expect(areas).toHaveLength(KNOWLEDGE_AREA_SEED.length);

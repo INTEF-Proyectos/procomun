@@ -85,3 +85,10 @@ Se añaden dos criterios de diseño, sin cambiar el estado (sigue Propuesto, pen
 
 * **Punto 2.** La aceptación se vincula al texto exacto presentado: el enlace del formulario apunta a la fuente de la versión mostrada, el servidor guarda las versiones presentadas y, si cambian con el formulario abierto, vuelve a mostrarlas y pide confirmación antes de registrar la aceptación (`design.md` §13.1).
 * **Punto 6.** La restauración de una versión de un recurso mantiene la atribución vigente, o aplica las retiradas aprobadas antes de guardar y reindexar, para que no reaparezca un nombre retirado (`design.md` §13.2).
+
+## Nota de implementación (2026-12-14, #664)
+
+- **Purga a los 30 días.** Cualquier cuenta con baja lógica (propia, de administración o del mantenimiento) ve suprimidos sus datos personales 30 días después, no solo las que da de baja el proceso automático de inactividad. La baja automática de cuentas inactivas sigue desactivada por defecto.
+- **Qué se suprime.** Correo, nombre, imagen, último acceso, credenciales, sesiones (IP y agente de usuario incluidos), perfil, tokens de API, valoraciones, favoritos, puntuaciones de colecciones, actividad, descargas asociadas, membresías y solicitudes de comunidad, invitaciones pendientes al correo (revocadas y sin correo ni token) y tokens de verificación del correo. La propiedad de recursos y colecciones conservados pasa a una cuenta de sistema sin credenciales. La fila de `user` se conserva como lápida sin datos identificativos.
+- **Qué se conserva.** El registro de bajas de `account_removals` (id interno, fechas, origen, expediente y elección) durante 3 años, y los registros de auditoría de la API mientras la política institucional fije su plazo.
+- **Pendiente de decisión institucional.** El plazo de retención de `api_access_logs` (IP y agente de usuario, finalidad de auditoría ENS) y el tratamiento de los avisos de recursos cuyo titular ya no tiene correo entregable (hoy no se eliminan).

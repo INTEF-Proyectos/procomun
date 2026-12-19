@@ -16,9 +16,11 @@ export const CLI_COMMANDS = [
 	"elpx:thumbnails",
 	"thumbnails:prune",
 	"catalog:area-keywords",
+	"catalog:legacy-areas",
 	"import:legacy-keywords",
 	"communities:check",
 	"communities:expire-invitations",
+	"maintenance:run",
 ] as const;
 
 const commandLoaders: Record<
@@ -49,6 +51,8 @@ const commandLoaders: Record<
 		(await import("./commands/elpx-thumbnails.ts")).elpxThumbnails,
 	"thumbnails:prune": async () =>
 		(await import("./commands/thumbnails-prune.ts")).thumbnailsPrune,
+	"catalog:legacy-areas": async () =>
+		(await import("./commands/catalog-area-keywords.ts")).migrateLegacyAreas,
 	"catalog:area-keywords": async () =>
 		(await import("./commands/catalog-area-keywords.ts")).catalogAreaKeywords,
 	"import:legacy-keywords": async () =>
@@ -58,6 +62,8 @@ const commandLoaders: Record<
 	"communities:expire-invitations": async () =>
 		(await import("./commands/communities-expire-invitations.ts"))
 			.communitiesExpireInvitations,
+	"maintenance:run": async () =>
+		(await import("./commands/maintenance-run.ts")).maintenanceRun,
 };
 
 export function printHelp(log: Pick<typeof console, "log"> = console) {
@@ -140,6 +146,9 @@ export function printHelp(log: Pick<typeof console, "log"> = console) {
 		"  thumbnails:prune [--dry-run]  Elimina miniaturas huérfanas de más de siete días",
 	);
 	log.log(
+		"  catalog:legacy-areas [--apply]  Clasifica las materias importadas y genera el informe de curación",
+	);
+	log.log(
 		"  catalog:area-keywords [--apply] [--include <id,id>] [--report-dir <ruta>]",
 	);
 	log.log(
@@ -153,7 +162,10 @@ export function printHelp(log: Pick<typeof console, "log"> = console) {
 		"  communities:check  Lista las comunidades publicadas sin administrador activo y falla si hay alguna (#493)",
 	);
 	log.log(
-		"  communities:expire-invitations  Caduca las invitaciones vencidas y borra su correo y su token (#493)",
+		"  communities:expire-invitations [--loop]  Caduca las invitaciones vencidas y borra su correo y su token; --loop las repite cada 24 h (#493)",
+	);
+	log.log(
+		"  maintenance:run [--dry-run]  Retira recursos inactivos, elimina borradores vencidos y, si está activada, da de baja cuentas inactivas (#664)",
 	);
 }
 

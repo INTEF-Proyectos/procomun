@@ -303,22 +303,34 @@ describe("solicitudes de ingreso e invitaciones (#493, F3)", () => {
 		expect(canDecideJoinRequest(admin, community("pending"), null)).toBe(false);
 	});
 
-	test("canInviteToCommunity: miembros en una publicada; administradores y admin también en borrador (Q-4)", () => {
+	test("canInviteToCommunity: en una privada solo administradores; en una pública también los miembros (Q-4, 2026-12-14)", () => {
+		const privatePublished = community("published", "private");
+		expect(canInviteToCommunity(null, privatePublished, null)).toBe(false);
+		expect(canInviteToCommunity(other, privatePublished, null)).toBe(false);
+		expect(canInviteToCommunity(curator, privatePublished, null)).toBe(false);
+		expect(canInviteToCommunity(member, privatePublished, "member")).toBe(
+			false,
+		);
+		expect(
+			canInviteToCommunity(communityAdmin, privatePublished, "admin"),
+		).toBe(true);
+		expect(canInviteToCommunity(admin, privatePublished, null)).toBe(true);
+
+		const publicPublished = community("published", "public");
+		expect(canInviteToCommunity(member, publicPublished, "member")).toBe(true);
+		expect(canInviteToCommunity(communityAdmin, publicPublished, "admin")).toBe(
+			true,
+		);
+		expect(canInviteToCommunity(admin, publicPublished, null)).toBe(true);
+		expect(canInviteToCommunity(other, publicPublished, null)).toBe(false);
+		expect(canInviteToCommunity(member, publicPublished, null)).toBe(false);
+
 		for (const visibility of VISIBILITIES) {
-			const published = community("published", visibility);
-			expect(canInviteToCommunity(null, published, null)).toBe(false);
-			expect(canInviteToCommunity(other, published, null)).toBe(false);
-			expect(canInviteToCommunity(curator, published, null)).toBe(false);
-			expect(canInviteToCommunity(member, published, "member")).toBe(true);
-			expect(canInviteToCommunity(communityAdmin, published, "admin")).toBe(
-				true,
-			);
-			expect(canInviteToCommunity(admin, published, null)).toBe(true);
+			const draft = community("draft", visibility);
+			expect(canInviteToCommunity(member, draft, "member")).toBe(false);
+			expect(canInviteToCommunity(communityAdmin, draft, "admin")).toBe(true);
+			expect(canInviteToCommunity(admin, draft, null)).toBe(true);
 		}
-		const draft = community("draft");
-		expect(canInviteToCommunity(member, draft, "member")).toBe(false);
-		expect(canInviteToCommunity(communityAdmin, draft, "admin")).toBe(true);
-		expect(canInviteToCommunity(admin, draft, null)).toBe(true);
 		for (const status of ["pending", "rejected"] as const) {
 			expect(canInviteToCommunity(admin, community(status), null)).toBe(false);
 			expect(canInviteToCommunity(creator, community(status), null)).toBe(

@@ -25,6 +25,7 @@ import {
 	getTaxonomyById,
 	getUserByEmail,
 	getUserById,
+	getUserLanguageByEmail,
 	importLegacyResourceWithElpx,
 	listCollectionResources,
 	listCollections,
@@ -530,6 +531,24 @@ describe("repository — gestión de usuarios (alta y baja)", () => {
 		expect(missing).toBeNull();
 	});
 
+	test("getUserLanguageByEmail devuelve el idioma de la cuenta o null (#570)", async () => {
+		await ensureUser(db, {
+			id: "u-lang",
+			email: "Lang@Example.com",
+			name: "Lang",
+			role: "author",
+		});
+		expect(await getUserLanguageByEmail(db, "lang@example.com")).toBe("es");
+
+		await db
+			.update(schema.user)
+			.set({ language: "gl" })
+			.where(eq(schema.user.id, "u-lang"));
+		expect(await getUserLanguageByEmail(db, " LANG@example.com ")).toBe("gl");
+
+		expect(await getUserLanguageByEmail(db, "nadie@example.com")).toBeNull();
+	});
+
 	test("updateUser persiste el campo bio y getUserById lo devuelve (DEF-004 / #201)", async () => {
 		await ensureUser(db, {
 			id: "u-bio",
@@ -641,6 +660,40 @@ describe("repository — gestión de usuarios (alta y baja)", () => {
 			.where(eq(schema.user.id, "u-baja"));
 		expect(row?.banned).toBeTrue();
 		expect(row?.isActive).toBeFalse();
+	});
+
+	test("updateUser no modifica una cuenta dada de baja (#719)", async () => {
+		await ensureUser(db, {
+			id: "u-upd-baja",
+			email: "upd-baja@example.com",
+			name: "Antes",
+			role: "author",
+		});
+		await softDeleteUser(db, "u-upd-baja");
+
+		// Una pestaña abierta antes de la baja puede guardar después: ni el
+		// nombre, ni el rol, ni el «Sobre mí», ni el desbloqueo deben aplicarse.
+		await updateUser(db, "u-upd-baja", {
+			name: "Después",
+			role: "admin",
+			bio: "Escrito tras la baja",
+			isActive: true,
+		});
+
+		const [row] = await db
+			.select()
+			.from(schema.user)
+			.where(eq(schema.user.id, "u-upd-baja"));
+		expect(row?.name).toBe("Antes");
+		expect(row?.role).toBe("author");
+		expect(row?.isActive).toBeFalse();
+		expect(row?.banned).toBeTrue();
+
+		const profile = await db
+			.select()
+			.from(schema.userProfile)
+			.where(eq(schema.userProfile.userId, "u-upd-baja"));
+		expect(profile[0]?.about ?? null).toBeNull();
 	});
 
 	test("createUserWithCredentials crea el usuario y su cuenta de credenciales", async () => {
@@ -1256,5 +1309,131 @@ describe("legacy import repository (epic-004-migracion-legacy-procomun)", () => 
 		expect(resourceRow?.createdAt.getTime()).toBeGreaterThanOrEqual(
 			before.getTime(),
 		);
+	});
+});
+
+describe("listResources — filtros del panel de administración (#718)", () => {
+	let db: DrizzleDB;
+	let pglite: PGlite;
+
+	async function seedAdminFilters() {
+		await ensureUser(db, {
+			id: "author-ana",
+			email: "ana@example.org",
+			name: "Ana Autora",
+			role: "author",
+		});
+		await ensureUser(db, {
+			id: "author-luis",
+			email: "luis@otro.example",
+			name: "Luis Autor",
+			role: "author",
+		});
+		const base = {
+			description: "Descripción de prueba",
+			createdBy: "author-ana",
+		};
+		const doc = await createResource(db, {
+			...base,
+			title: "Documento en español",
+			language: "es",
+			license: "cc-by",
+			resourceType: "documento",
+		});
+		const video = await createResource(db, {
+			...base,
+			title: "Vídeo en inglés",
+			language: "en",
+			license: "cc-by-sa",
+			resourceType: "video",
+		});
+		const luisVideo = await createResource(db, {
+			title: "Vídeo de Luis",
+			description: "Otra descripción",
+			language: "es",
+			license: "cc-by",
+			resourceType: "video",
+			createdBy: "author-luis",
+		});
+		await db
+			.update(schema.resources)
+			.set({ createdAt: new Date("2026-01-10T12:00:00.000Z") })
+			.where(eq(schema.resources.id, doc.id));
+		await db
+			.update(schema.resources)
+			.set({ createdAt: new Date("2026-03-15T12:00:00.000Z") })
+			.where(eq(schema.resources.id, video.id));
+		await db
+			.update(schema.resources)
+			.set({ createdAt: new Date("2026-05-20T12:00:00.000Z") })
+			.where(eq(schema.resources.id, luisVideo.id));
+		return { doc, video, luisVideo };
+	}
+
+	beforeEach(async () => {
+		pglite = new PGlite();
+		await createTables(pglite);
+		db = drizzle(pglite, { schema });
+	});
+
+	afterEach(async () => {
+		await pglite.close();
+	});
+
+	test("filtra por correo del autor, parcial y sin distinguir mayúsculas", async () => {
+		await seedAdminFilters();
+
+		const result = await listResources(db, {
+			authorEmail: "ANA@EXAMPLE",
+			limit: 20,
+		});
+
+		expect(result.data.map((r) => r.title)).toEqual([
+			"Vídeo en inglés",
+			"Documento en español",
+		]);
+		expect(result.total).toBe(2);
+	});
+
+	test("filtra por rango de fecha de creación, ambos extremos inclusive", async () => {
+		await seedAdminFilters();
+
+		const result = await listResources(db, {
+			createdFrom: "2026-03-15",
+			createdTo: "2026-05-20",
+			limit: 20,
+		});
+
+		expect(result.data.map((r) => r.title).sort()).toEqual([
+			"Vídeo de Luis",
+			"Vídeo en inglés",
+		]);
+		expect(result.total).toBe(2);
+	});
+
+	test("una fecha inválida no filtra ni rompe el listado", async () => {
+		await seedAdminFilters();
+
+		const result = await listResources(db, {
+			createdFrom: "no-es-fecha",
+			createdTo: "2026-13-45",
+			limit: 20,
+		});
+
+		expect(result.total).toBe(3);
+	});
+
+	test("combina tipo, idioma y licencia con el resto de filtros", async () => {
+		await seedAdminFilters();
+
+		const result = await listResources(db, {
+			resourceType: "video",
+			language: "es",
+			license: "cc-by",
+			limit: 20,
+		});
+
+		expect(result.data.map((r) => r.title)).toEqual(["Vídeo de Luis"]);
+		expect(result.total).toBe(1);
 	});
 });

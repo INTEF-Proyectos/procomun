@@ -197,3 +197,93 @@ describe("HttpApiClient.deleteUser (DEF-020)", () => {
 		expect(result).toEqual({ ok: false, error: "Usuario no encontrado" });
 	});
 });
+
+describe("HttpApiClient usuarios del panel (#719)", () => {
+	const originalFetch = globalThis.fetch;
+	afterEach(() => {
+		mock.restore();
+		globalThis.fetch = originalFetch;
+	});
+
+	test("el listado envía el filtro de cuenta activa o bloqueada", async () => {
+		const { calls } = captureFetch(
+			jsonResponse({ data: [], total: 0, limit: 10, offset: 20 }),
+		);
+		const client = new HttpApiClient();
+
+		await client.listUsers({
+			q: "ana",
+			role: "author",
+			status: "blocked",
+			limit: 10,
+			offset: 20,
+		});
+
+		expect(getCall(calls, 0).url).toBe(
+			"/api/admin/users?q=ana&role=author&status=blocked&limit=10&offset=20",
+		);
+	});
+
+	test("pide la actividad de la cuenta paginada", async () => {
+		const { calls } = captureFetch(
+			jsonResponse({ data: [], total: 0, limit: 20, offset: 0 }),
+		);
+		const client = new HttpApiClient();
+
+		await client.listUserActivity("u-1", { limit: 20, offset: 0 });
+
+		expect(getCall(calls, 0).url).toBe(
+			"/api/admin/users/u-1/activity?limit=20&offset=0",
+		);
+		expect(getCall(calls, 0).init?.credentials).toBe("include");
+	});
+
+	test("pide los recursos asociados a la cuenta", async () => {
+		const { calls } = captureFetch(
+			jsonResponse({ data: [], total: 0, limit: 10, offset: 0 }),
+		);
+		const client = new HttpApiClient();
+
+		await client.listUserResources("u-2", { limit: 10, offset: 0 });
+
+		expect(getCall(calls, 0).url).toBe(
+			"/api/admin/users/u-2/resources?limit=10&offset=0",
+		);
+	});
+
+	test("un error HTTP de la actividad no se devuelve como página de datos", async () => {
+		captureFetch(jsonResponse({ error: "Permisos insuficientes" }, 403));
+		const client = new HttpApiClient();
+
+		await expect(client.listUserActivity("u-1")).rejects.toThrow(
+			"Permisos insuficientes",
+		);
+	});
+
+	test("un error HTTP de los recursos no se devuelve como página de datos", async () => {
+		captureFetch(jsonResponse({ error: "Usuario no encontrado" }, 404));
+		const client = new HttpApiClient();
+
+		await expect(client.listUserResources("u-2")).rejects.toThrow(
+			"Usuario no encontrado",
+		);
+	});
+
+	test("un error HTTP sin cuerpo JSON conserva el código de estado", async () => {
+		captureFetch(new Response("", { status: 500 }));
+		const client = new HttpApiClient();
+
+		await expect(client.listUserActivity("u-1")).rejects.toThrow("HTTP 500");
+	});
+
+	test("una caída de red se propaga como rechazo", async () => {
+		globalThis.fetch = mock(async () => {
+			throw new TypeError("Failed to fetch");
+		}) as unknown as typeof fetch;
+		const client = new HttpApiClient();
+
+		await expect(client.listUserResources("u-2")).rejects.toThrow(
+			"Failed to fetch",
+		);
+	});
+});

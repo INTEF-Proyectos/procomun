@@ -88,3 +88,13 @@ La configuración de lint y formato vive en `bunfig.toml`.
   momento.
 * `apps/api/static/` no se excluye entero: `elpx/embed-shim.js` es código
   propio (ADR-0027). Solo se excluye `exelearning-editor/`, que es de terceros.
+
+## Actualización 2026-12-19: Bun 1.5.0 estable
+
+Bun 1.5.0 salió el 2026-12-18 y se retira la excepción temporal:
+
+* `ci.yml` (incluido el job `quality`), `e2e.yml` y las dos etapas del
+  `Dockerfile` quedan fijados a la 1.5.0 exacta. Ya no hay `canary`.
+* `scripts/check-ci-bun-version.unit.test.ts` vuelve a exigir una versión
+  exacta y común en todos los workflows y en la imagen Docker.
+* `@types/bun` pasa a la 1.5.0.

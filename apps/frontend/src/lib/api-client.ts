@@ -143,8 +143,32 @@ export interface UserRecord {
 	bio: string | null;
 	role: string;
 	isActive: boolean;
+	/** Último acceso autenticado (#717, #719). */
+	lastLoginAt?: string | number | Date | null;
 	createdAt?: string | number | Date | null;
 	updatedAt?: string | number | Date | null;
+}
+
+/** Evento de actividad de una cuenta, en su ficha de administración (#719). */
+export interface UserActivityRecord {
+	id: string;
+	type: string;
+	description: string;
+	resourceId: string | null;
+	resourceTitle: string | null;
+	resourceSlug: string | null;
+	createdAt: string | number | Date;
+}
+
+/** Recurso asociado a una cuenta (creado por ella), para su ficha (#719). */
+export interface UserResourceRecord {
+	id: string;
+	slug: string;
+	title: string;
+	resourceType: string;
+	editorialStatus: string;
+	createdAt: string | number | Date;
+	updatedAt: string | number | Date;
 }
 
 /** Centro, localidad y redes del perfil propio (#533). Privados hasta #504. */
@@ -253,6 +277,25 @@ export interface KeywordSuggestion extends CatalogKeyword {
 	match: "label" | "alias" | "tag";
 }
 
+/** Palabra clave en la pantalla de gestión del catálogo (#721). */
+export interface AdminCatalogKeyword {
+	id: string;
+	slug: string;
+	label: string;
+	aliases: string[];
+	retired: boolean;
+	resources: number;
+	collections: number;
+	communities: number;
+	synonyms: number;
+}
+
+export interface CatalogKeywordUpdate {
+	label?: string;
+	aliases?: string[];
+	retired?: boolean;
+}
+
 /** Área de conocimiento del catálogo (#448, ADR-0045). */
 export interface KnowledgeAreaRecord {
 	id: string;
@@ -348,6 +391,71 @@ export interface ReportRecord {
 	resolvedAt?: string | null;
 }
 
+/** Informes de administración (#717). */
+export interface ResourceReportRow {
+	id: string;
+	slug: string;
+	title: string;
+	license: string;
+	resourceType: string;
+	editorialStatus: string;
+	createdAt: string;
+	viewCount: number;
+	lastViewedAt: string | null;
+	visitsInRange: number | null;
+}
+
+export interface UserRegistrationReportRow {
+	id: string;
+	name: string | null;
+	role: string;
+	createdAt: string;
+	lastLoginAt: string | null;
+}
+
+export interface UserLastAccessReportRow {
+	id: string;
+	name: string | null;
+	role: string;
+	lastLoginAt: string;
+}
+
+export interface MostActiveUserReportRow {
+	id: string;
+	name: string | null;
+	role: string;
+	activityCount: number;
+	lastActivityAt: string;
+}
+
+export interface AccountRemovalReportRow {
+	id: string;
+	userId: string;
+	requestedAt: string;
+	purgedAt: string | null;
+	origin: string;
+	caseReference: string | null;
+	resourcesChoice: string | null;
+	attributionWithdrawalRequested: boolean;
+}
+
+export type AnalyticsReportKind =
+	"resources" | "registrations" | "last-access" | "most-active" | "removals";
+
+export interface AnalyticsFilters {
+	from?: string;
+	to?: string;
+	limit?: number;
+	offset?: number;
+}
+
+export interface ResourceReportFilters extends AnalyticsFilters {
+	license?: string;
+	tag?: string;
+	collectionId?: string;
+	resourceType?: string;
+}
+
 export interface MediaItemRecord {
 	id: string;
 	resourceId: string;
@@ -420,6 +528,8 @@ export interface SessionUser {
 	email: string;
 	name: string;
 	role: string;
+	/** Idioma de los correos de la cuenta (#570), uno de es, en, ca, gl, eu. */
+	language?: string;
 }
 
 export interface SessionData {
@@ -466,12 +576,28 @@ export interface BadgeConfig {
 	destacadoMinFavorites: number;
 }
 
+export type AnnouncementVariant = "info" | "warning" | "maintenance";
+
+/** Aviso configurable de la portada (#720). */
+export interface AnnouncementConfig {
+	enabled: boolean;
+	title: string;
+	message: string;
+	variant: AnnouncementVariant;
+}
+
 export interface SignInResult {
 	ok: boolean;
 	error?: string;
 	/** Código de better-auth, p. ej. `BANNED_USER` para una cuenta bloqueada. */
 	code?: string;
 	redirectUrl?: string;
+}
+
+/** #570: resultado de guardar el idioma de los correos en la cuenta. */
+export interface UpdateLanguageResult {
+	ok: boolean;
+	error?: string;
 }
 
 export interface CreateResourceInput {
@@ -496,6 +622,101 @@ export interface CreateResourceInput {
 }
 
 export type UpdateResourceInput = Partial<CreateResourceInput>;
+
+/** Entrada del historial editorial o comentario del hilo privado (#496). */
+export interface EditorialTimelineEntry {
+	type: "event" | "comment";
+	id: string;
+	actorId: string | null;
+	actorRole: string | null;
+	createdAt: string;
+	// Evento
+	action?: string;
+	fromStatus?: string;
+	toStatus?: string;
+	reason?: string | null;
+	details?: unknown;
+	// Comentario
+	aspect?: string | null;
+	body?: string;
+	statusAtTime?: string | null;
+}
+
+/** Vista del flujo de revisión de un recurso (#496). */
+export interface EditorialReview {
+	status: string;
+	assignedCuratorId: string | null;
+	validated: boolean;
+	validatedAt: string | null;
+	allowedActions: Array<{
+		action: string;
+		to: string;
+		reason: "required" | "optional" | "none";
+		checklist: boolean;
+	}>;
+	timeline: EditorialTimelineEntry[];
+}
+
+/** Comentario del hilo privado de revisión (#496). */
+export interface ReviewCommentRecord {
+	id: string;
+	resourceId: string;
+	authorId: string | null;
+	authorRole: string | null;
+	aspect: string | null;
+	body: string;
+	statusAtTime: string | null;
+	createdAt: string;
+}
+
+/** Filtros del listado de recursos del panel (#718). */
+export interface AdminResourceListOptions {
+	q?: string;
+	limit?: number;
+	offset?: number;
+	status?: string;
+	resourceType?: string;
+	language?: string;
+	license?: string;
+	authorEmail?: string;
+	createdFrom?: string;
+	createdTo?: string;
+}
+
+/** Lista de comprobación de la aprobación editorial (#496). */
+export interface ReviewChecklistInput {
+	metadata: boolean;
+	license: boolean;
+	accessibility: boolean;
+}
+
+/** Resultado por recurso de un cambio de estado masivo (#718). */
+export interface BulkStatusResultItem {
+	id: string;
+	ok: boolean;
+	status?: string;
+	error?: string;
+	details?: { field: string; message: string }[];
+}
+
+export interface BulkStatusResult {
+	results: BulkStatusResultItem[];
+	succeeded: number;
+	failed: number;
+}
+
+/** Resultado por recurso de un borrado masivo (#718). */
+export interface BulkDeleteResultItem {
+	id: string;
+	ok: boolean;
+	error?: string;
+}
+
+export interface BulkDeleteResult {
+	results: BulkDeleteResultItem[];
+	succeeded: number;
+	failed: number;
+}
 
 export interface ApiClient {
 	// Public
@@ -533,6 +754,18 @@ export interface ApiClient {
 		error?: string;
 		keyword?: CatalogKeyword;
 	}>;
+	// Gestión del catálogo en el panel (#721). Modificar, fusionar, retirar y
+	// borrar es solo de administración; la API lo comprueba.
+	listAdminCatalogKeywords(): Promise<AdminCatalogKeyword[]>;
+	updateAdminCatalogKeyword(
+		id: string,
+		input: CatalogKeywordUpdate,
+	): Promise<AdminCatalogKeyword>;
+	mergeAdminCatalogKeywords(
+		sourceId: string,
+		targetId: string,
+	): Promise<{ target: AdminCatalogKeyword; reassigned: number }>;
+	deleteAdminCatalogKeyword(id: string): Promise<void>;
 	/** Ficha pública de quien publica (#458); null si no existe. */
 	getPublicAuthor(
 		id: string,
@@ -573,6 +806,7 @@ export interface ApiClient {
 		email: string,
 		password: string,
 		callbackURL?: string,
+		language?: string,
 	): Promise<SignInResult>;
 	signIn(email: string, password: string): Promise<SignInResult>;
 	/** #531: respuesta genérica, exista o no una cuenta con ese correo. */
@@ -587,16 +821,15 @@ export interface ApiClient {
 	changeEmail(newEmail: string): Promise<SignInResult>;
 	/** #532: false en las cuentas solo de acceso institucional (OIDC). */
 	hasPasswordAccount(): Promise<boolean>;
-	signInOidc(returnPath?: string): Promise<SignInResult>;
+	signInOidc(returnPath?: string, language?: string): Promise<SignInResult>;
+	/** #570: guarda en la cuenta el idioma de la interfaz. */
+	updateLanguage(language: string): Promise<UpdateLanguageResult>;
 	signOut(): Promise<void>;
 
 	// Admin
-	listAdminResources(opts?: {
-		q?: string;
-		limit?: number;
-		offset?: number;
-		status?: string;
-	}): Promise<ResourceListResult>;
+	listAdminResources(
+		opts?: AdminResourceListOptions,
+	): Promise<ResourceListResult>;
 	getResourceById(id: string): Promise<Resource | null>;
 	listResourceMediaItems(id: string): Promise<MediaItemRecord[]>;
 	listResourceUploads(id: string): Promise<UploadSessionRecord[]>;
@@ -615,7 +848,26 @@ export interface ApiClient {
 	updateResourceStatus(
 		id: string,
 		status: string,
+		options?: {
+			reason?: string;
+			checklist?: ReviewChecklistInput;
+		},
 	): Promise<{ id: string; status: string }>;
+	/** Cambio de estado en lote (#718): mismo ciclo de vida, permiso por recurso. */
+	bulkUpdateResourceStatus(input: {
+		ids: string[];
+		status: string;
+		reason?: string;
+		checklist?: ReviewChecklistInput;
+	}): Promise<BulkStatusResult>;
+	/** Borrado en lote (#718): reporta cada recurso y no aborta el resto. */
+	bulkDeleteResources(ids: string[]): Promise<BulkDeleteResult>;
+	/** Hilo editorial privado del recurso (#496). */
+	getEditorialReview(id: string): Promise<EditorialReview>;
+	addReviewComment(
+		id: string,
+		input: { body: string; aspect?: string },
+	): Promise<ReviewCommentRecord>;
 	deleteResource(id: string): Promise<void>;
 	getUploadConfig(): Promise<UploadConfig>;
 	cancelUpload(id: string): Promise<{ id: string; cancelled: boolean }>;
@@ -640,10 +892,20 @@ export interface ApiClient {
 	listUsers(opts?: {
 		q?: string;
 		role?: string;
+		/** #719: cuenta activa o bloqueada. */
+		status?: "active" | "blocked";
 		limit?: number;
 		offset?: number;
 	}): Promise<PaginatedResult<UserRecord>>;
 	getUserById(id: string): Promise<UserRecord | null>;
+	listUserActivity(
+		id: string,
+		opts?: { limit?: number; offset?: number },
+	): Promise<PaginatedResult<UserActivityRecord>>;
+	listUserResources(
+		id: string,
+		opts?: { limit?: number; offset?: number },
+	): Promise<PaginatedResult<UserResourceRecord>>;
 	createUser(data: {
 		name?: string;
 		email: string;
@@ -874,8 +1136,30 @@ export interface ApiClient {
 		data: { status?: string; resolution?: string; actionTaken?: string },
 	): Promise<ReportRecord>;
 
+	// Admin analytics reports (#717)
+	listResourceReport(
+		opts?: ResourceReportFilters,
+	): Promise<PaginatedResult<ResourceReportRow>>;
+	listUserRegistrationsReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<UserRegistrationReportRow>>;
+	listUserLastAccessReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<UserLastAccessReportRow>>;
+	listMostActiveUsersReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<MostActiveUserReportRow>>;
+	listAccountRemovalsReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<AccountRemovalReportRow>>;
+	exportAnalyticsReport(
+		kind: AnalyticsReportKind,
+		opts?: ResourceReportFilters,
+	): Promise<{ filename: string; csv: string }>;
+
 	// Badges / Settings
 	getBadgeConfig(): Promise<BadgeConfig>;
+	getAnnouncement(): Promise<AnnouncementConfig>;
 	getSettings(): Promise<Record<string, string>>;
 	updateSettings(
 		settings: Record<string, string>,

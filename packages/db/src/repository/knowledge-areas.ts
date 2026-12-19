@@ -1,10 +1,23 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	eq,
+	gt,
+	ilike,
+	inArray,
+	isNotNull,
+	isNull,
+	or,
+	sql,
+} from "drizzle-orm";
 import {
 	KEYWORD_AREA_REVIEW_CANDIDATES,
 	KNOWLEDGE_AREA_BLOCKS,
 	KNOWLEDGE_AREA_FIELD,
 	KNOWLEDGE_AREA_MESSAGES,
+	KNOWLEDGE_AREA_SEED,
 	type KnowledgeAreaInput,
+	MAX_KNOWLEDGE_AREAS,
 	normalizeKnowledgeAreaKey,
 	PROFESSIONAL_FAMILIES,
 	PROFESSIONAL_FAMILY_CATEGORY_ID,
@@ -18,10 +31,16 @@ import {
 	knowledgeAreas,
 	resourceKnowledgeAreas,
 	resourceProfessionalFamilies,
+	legacyAreaReviews as reviews,
 } from "../schema/knowledge-areas.ts";
-import { resourceEducationalAreas } from "../schema/resources.ts";
+import {
+	resourceEducationalAreas,
+	resourceSubjects,
+	resources,
+} from "../schema/resources.ts";
 import { resourceTags, tags } from "../schema/tags.ts";
 import { tagSlugFromLabel } from "../tags/normalize.ts";
+import { validateResourceUpdateForStatus } from "../validation.ts";
 import type { DrizzleDB } from "./shared.ts";
 
 export interface KnowledgeAreaRecord {
@@ -522,4 +541,285 @@ export async function retireCatalogKeywords(
 		)
 		.returning({ id: tags.id });
 	return rows.map((row) => row.id);
+}
+
+// #448: solo la semilla acordada y estas equivalencias, nunca nombres creados después.
+const legacyAreas = new Map(
+	KNOWLEDGE_AREA_SEED.map((a) => [normalizeKnowledgeAreaKey(a.label), a.id]),
+);
+for (const [label, id] of Object.entries({
+	"Ciencias Biológicas": "biologia",
+	"Artes Gráficas": "diseno-y-artes-graficas",
+	Diseño: "diseno-y-artes-graficas",
+	Deportes: "educacion-fisica-y-deporte",
+	"Educación Física": "educacion-fisica-y-deporte",
+	"Educación Cívica": "educacion-civica-y-etica",
+	Ética: "educacion-civica-y-etica",
+	"Informática y Tecnologías de la Información":
+		"informatica-y-pensamiento-computacional",
+	Tecnologías: "tecnologia",
+	"Formación Empresarial": "empresa-y-emprendimiento",
+	"Orientación Académica": "orientacion-academica-y-profesional",
+	"Educación Ambiental": "educacion-ambiental-y-sostenibilidad",
+	"Educación para el Consumo": "educacion-para-el-consumo-responsable",
+	"Educación para la Paz": "educacion-para-la-paz-y-la-convivencia",
+	"Ciencias de la Educación": "pedagogia-y-practica-docente",
+}))
+	legacyAreas.set(normalizeKnowledgeAreaKey(label), id);
+
+export async function migrateLegacyAreas(db: DrizzleDB, apply: boolean) {
+	const report = {
+		processed: 0,
+		missing: 0,
+		pending: 0,
+		mapped: 0,
+		skipped: 0,
+	};
+	const active = new Set((await listKnowledgeAreas(db)).map((a) => a.id));
+	let cursor = "";
+	while (true) {
+		const batch = await db
+			.select({ id: resources.id })
+			.from(resources)
+			.where(
+				and(
+					eq(resources.importSource, "legacy-procomun"),
+					isNull(resources.deletedAt),
+					gt(resources.id, cursor),
+				),
+			)
+			.orderBy(resources.id)
+			.limit(200);
+		if (!batch.length) return report;
+		for (const { id } of batch) {
+			cursor = id;
+			await db.transaction(async (tx: DrizzleDB) => {
+				const [row] = await tx
+					.select({ id: resources.id })
+					.from(resources)
+					.where(and(eq(resources.id, id), isNull(resources.deletedAt)))
+					.for("update");
+				if (!row) return;
+				const [previous] = await tx
+					.select()
+					.from(reviews)
+					.where(eq(reviews.resourceId, id));
+				if (previous) {
+					report.skipped++;
+					return;
+				}
+				const source = (
+					await tx
+						.select()
+						.from(resourceSubjects)
+						.where(eq(resourceSubjects.resourceId, id))
+				)
+					.map((r) => r.subject)
+					.filter((v) => v.trim());
+				const ids = new Set<string>();
+				const unknown: string[] = [];
+				for (const value of source) {
+					const area = legacyAreas.get(normalizeKnowledgeAreaKey(value));
+					if (area && active.has(area)) ids.add(area);
+					else unknown.push(value);
+				}
+				const current = await currentResourceAreaIds(tx, id);
+				const overflow = ids.size > MAX_KNOWLEDGE_AREAS;
+				const areaIds = current.length ? current : overflow ? [] : [...ids];
+				const reason = overflow
+					? "Más de tres áreas"
+					: unknown.length
+						? "Revisar: " + unknown.join(", ")
+						: !source.length && !current.length
+							? "Sin dato de origen"
+							: null;
+				report.processed++;
+				if (!source.length) report.missing++;
+				if (reason) report.pending++;
+				if (!current.length) report.mapped += areaIds.length;
+				if (!apply) return;
+				if (!current.length) await setResourceKnowledgeAreas(tx, id, areaIds);
+				await tx
+					.insert(reviews)
+					.values({ resourceId: id, source, areaIds, reason });
+			});
+		}
+	}
+}
+export async function pendingLegacyAreas(
+	db: DrizzleDB,
+	q: string,
+	offset: number,
+) {
+	return db
+		.select({
+			resourceId: resources.id,
+			title: resources.title,
+			slug: resources.slug,
+			source: reviews.source,
+			reason: reviews.reason,
+			reviewedAt: reviews.reviewedAt,
+			areaIds: sql<
+				string[]
+			>`ARRAY(SELECT area_id FROM resource_knowledge_areas WHERE resource_id=${resources.id} ORDER BY area_id)`,
+		})
+		.from(reviews)
+		.innerJoin(resources, eq(resources.id, reviews.resourceId))
+		.where(
+			and(
+				isNull(resources.deletedAt),
+				isNotNull(reviews.reason),
+				or(
+					ilike(resources.title, "%" + q + "%"),
+					ilike(reviews.reason, "%" + q + "%"),
+				),
+			),
+		)
+		.orderBy(resources.id)
+		.limit(21)
+		.offset(offset);
+}
+/** Misma selección de áreas, sin importar el orden en que llegue. */
+export function sameKnowledgeAreaIds(
+	first: readonly string[],
+	second: readonly string[],
+): boolean {
+	return (
+		first.length === second.length &&
+		first.every((areaId) => second.includes(areaId))
+	);
+}
+
+/** Estado vigente de una revisión, para que el formulario pueda recargarla. */
+export interface LegacyAreaReviewState {
+	areas: string[];
+	reason: string | null;
+	reviewedAt: Date | null;
+}
+
+/** Error que la ruta de curación devuelve como 409 con la revisión vigente. */
+function reviewConflict(
+	message: string,
+	current: LegacyAreaReviewState,
+): Error {
+	return Object.assign(new Error(message), { status: 409, ...current });
+}
+
+/** Misma versión de la revisión: la que se abrió frente a la guardada. */
+function sameReviewVersion(expected: unknown, current: Date | null): boolean {
+	if (expected === null) return current === null;
+	if (typeof expected !== "string" || current === null) return false;
+	return Date.parse(expected) === current.getTime();
+}
+
+export interface LegacyAreaReviewInput {
+	reviewer: string;
+	/**
+	 * Base de la revisión tal como se abrió (#755): las áreas que mostraba y
+	 * su `reviewedAt` (`null` si nadie la había guardado). Obligatoria en todo
+	 * guardado, también al cerrar o al dejar solo un motivo.
+	 */
+	expectedAreas?: unknown;
+	expectedReviewedAt?: unknown;
+	/** `undefined` deja las áreas actuales: guardar solo el motivo no las toca. */
+	areas?: unknown;
+	reason: string | null;
+}
+
+/**
+ * Guarda una revisión de curación (#448). Distingue un motivo de un cambio
+ * explícito de áreas: sin `areas` conserva la clasificación vigente.
+ *
+ * Control optimista (#755): con el recurso bloqueado, el guardado solo se
+ * aplica si la base enviada (`expectedAreas` y `expectedReviewedAt`) sigue
+ * siendo la vigente. Si otra sesión guardó la revisión o cambió las áreas,
+ * lanza un error con `status: 409` y el estado vigente para recargarla. Quitar
+ * todas las áreas sigue la regla de la edición habitual
+ * ({@link validateResourceUpdateForStatus}). Todo se comprueba antes de
+ * escribir, así que un error no deja cambios a medias.
+ */
+export async function reviewLegacyAreas(
+	db: DrizzleDB,
+	id: string,
+	input: LegacyAreaReviewInput,
+): Promise<{ changed: boolean } | null> {
+	return db.transaction(async (tx: DrizzleDB) => {
+		const [resource] = await tx
+			.select({ id: resources.id, editorialStatus: resources.editorialStatus })
+			.from(resources)
+			.where(and(eq(resources.id, id), isNull(resources.deletedAt)))
+			.for("update");
+		const [pending] = await tx
+			.select()
+			.from(reviews)
+			.where(and(eq(reviews.resourceId, id), isNotNull(reviews.reason)));
+		if (!resource || !pending) return null;
+
+		if (
+			input.expectedAreas === undefined ||
+			input.expectedReviewedAt === undefined
+		) {
+			throw badRequest(
+				KNOWLEDGE_AREA_MESSAGES.reviewReloadRequired,
+				KNOWLEDGE_AREA_FIELD,
+			);
+		}
+		const expected = validateKnowledgeAreaSelection(input.expectedAreas);
+		if (!expected.ok) throw badRequest(expected.message, KNOWLEDGE_AREA_FIELD);
+
+		const current = await currentResourceAreaIds(tx, id);
+		if (
+			!sameKnowledgeAreaIds(expected.ids, current) ||
+			!sameReviewVersion(input.expectedReviewedAt, pending.reviewedAt)
+		) {
+			throw reviewConflict(KNOWLEDGE_AREA_MESSAGES.reviewChanged, {
+				areas: current,
+				reason: pending.reason,
+				reviewedAt: pending.reviewedAt,
+			});
+		}
+
+		let areaIds = current;
+		let changed = false;
+		if (input.areas !== undefined) {
+			const requested = await assertResourceKnowledgeAreaIds(
+				tx,
+				id,
+				input.areas,
+			);
+			// Enviar la misma selección no es una modificación.
+			changed = !sameKnowledgeAreaIds(requested, current);
+			if (changed) {
+				const forStatus = validateResourceUpdateForStatus(
+					{
+						editorialStatus: resource.editorialStatus,
+						knowledgeAreas: current,
+					},
+					{ knowledgeAreaIds: requested },
+				);
+				if (!forStatus.valid) {
+					throw badRequest(
+						forStatus.errors[0]?.message ??
+							KNOWLEDGE_AREA_MESSAGES.requiredWhilePublished,
+						KNOWLEDGE_AREA_FIELD,
+					);
+				}
+				areaIds = requested;
+			}
+		}
+		if (!areaIds.length && !input.reason) {
+			throw badRequest("Selecciona al menos un área", KNOWLEDGE_AREA_FIELD);
+		}
+		if (changed) await writeResourceKnowledgeAreas(tx, id, areaIds);
+		await tx
+			.update(reviews)
+			.set({
+				reviewer: input.reviewer,
+				reviewedAt: new Date(),
+				areaIds,
+				reason: input.reason,
+			})
+			.where(eq(reviews.resourceId, id));
+		return { changed };
+	});
 }
