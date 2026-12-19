@@ -340,6 +340,39 @@ describe("POST /api/admin/resources/bulk-status (#718)", () => {
 	});
 });
 
+describe("POST /api/admin/resources/bulk-status — datos que la transición no pide (#767)", () => {
+	test("publica borrador y revisión sin guardar el motivo ni la lista donde no tocan", async () => {
+		const admin = await sessionUser("admin");
+		const draft = await createResource(admin.id, { editorialStatus: "draft" });
+		const inReview = await createResource(admin.id, {
+			editorialStatus: "review",
+		});
+		const app = appFor(admin);
+
+		const res = await bulkStatus(app, {
+			ids: [draft.id, inReview.id],
+			status: "published",
+			reason: "x".repeat(5001),
+			checklist,
+		});
+
+		const body = (await res.json()) as { succeeded: number; failed: number };
+		expect(body).toMatchObject({ succeeded: 2, failed: 0 });
+		const [direct] = await repo.listEditorialEvents(getDb().db, draft.id);
+		expect(direct).toMatchObject({
+			action: "publish_direct",
+			reason: null,
+			details: null,
+		});
+		const [approve] = await repo.listEditorialEvents(getDb().db, inReview.id);
+		expect(approve).toMatchObject({
+			action: "approve",
+			reason: null,
+			details: { checklist },
+		});
+	});
+});
+
 describe("POST /api/admin/resources/bulk-delete (#718)", () => {
 	test("borra en lote lo que el usuario gestiona y reporta lo que no", async () => {
 		const admin = await sessionUser("admin");

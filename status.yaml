@@ -6735,6 +6735,18 @@ tasks:
     status: Done
     related: ["#753"]
     notes: "Se unieron las entradas de seguimiento de la rama y de main, con el borrador del toolchain intacto."
+  T-2026-12-19-10264426:
+    date: 2026-12-19
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Descartar el motivo y la lista que la transición editorial no pide y retirar ResourceEditorIsland"
+    status: Done
+    related: ["#767", "#496", "#729"]
+    notes: >
+      applyEditorialTransition solo guarda el motivo si la transición lo pide
+      o lo admite, y la lista si la exige; un motivo de 5001 caracteres al
+      enviar a revisión ya no rompe el CHECK de la 0045 con un 500. El editor
+      saca de la tabla de transiciones qué datos pide cada acción. Se retira
+      ResourceEditorIsland, que no montaba ninguna ruta.
   T-2026-12-19-10033662:
     date: 2026-12-19
     agent: "backend-api-servicios + qa-validacion"
