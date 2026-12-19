@@ -20,7 +20,13 @@ async function createUser(prefix: string) {
 async function createOwn(
 	userId: string,
 	title: string,
-	status: "draft" | "review" | "published" | "archived",
+	status:
+		| "draft"
+		| "review"
+		| "changes_requested"
+		| "rejected"
+		| "published"
+		| "archived",
 	extra: { resourceType?: string; knowledgeAreaIds?: string[] } = {},
 ) {
 	const db = getDb().db;
@@ -56,22 +62,27 @@ describe("listMyResources (#530)", () => {
 		expect(ids.size).toBe(7);
 	});
 
-	test("incluye los cuatro estados y cuenta cada uno, también en revisión y archivados", async () => {
+	test("incluye todos los estados y cuenta cada uno, también en revisión y archivados", async () => {
 		const userId = await createUser("mis-recursos-estados");
 		await createOwn(userId, "Borrador", "draft");
 		await createOwn(userId, "En revisión", "review");
 		await createOwn(userId, "Publicado A", "published");
 		await createOwn(userId, "Publicado B", "published");
 		await createOwn(userId, "Archivado", "archived");
+		// #496: los estados de #729 también se cuentan y se filtran.
+		await createOwn(userId, "Con correcciones", "changes_requested");
+		await createOwn(userId, "Rechazado", "rejected");
 
 		const all = await listMyResources(userId, { limit: 20, offset: 0 });
-		expect(all.total).toBe(5);
+		expect(all.total).toBe(7);
 		expect(all.statusCounts).toEqual({
 			draft: 1,
 			review: 1,
+			changes_requested: 1,
+			rejected: 1,
 			published: 2,
 			archived: 1,
-			total: 5,
+			total: 7,
 		});
 
 		const review = await listMyResources(userId, {
@@ -82,7 +93,7 @@ describe("listMyResources (#530)", () => {
 		expect(review.data.map((r) => r.title)).toEqual(["En revisión"]);
 		expect(review.total).toBe(1);
 		// Los contadores no dependen del estado elegido: cuadran con «Todos».
-		expect(review.statusCounts.total).toBe(5);
+		expect(review.statusCounts.total).toBe(7);
 
 		const archived = await listMyResources(userId, {
 			status: "archived",
@@ -90,6 +101,15 @@ describe("listMyResources (#530)", () => {
 			offset: 0,
 		});
 		expect(archived.data.map((r) => r.title)).toEqual(["Archivado"]);
+
+		const changesRequested = await listMyResources(userId, {
+			status: "changes_requested",
+			limit: 20,
+			offset: 0,
+		});
+		expect(changesRequested.data.map((r) => r.title)).toEqual([
+			"Con correcciones",
+		]);
 	});
 
 	test("no enseña recursos ajenos ni eliminados", async () => {
@@ -125,6 +145,8 @@ describe("listMyResources (#530)", () => {
 		expect(byText.statusCounts).toEqual({
 			draft: 1,
 			review: 0,
+			changes_requested: 0,
+			rejected: 0,
 			published: 1,
 			archived: 0,
 			total: 2,

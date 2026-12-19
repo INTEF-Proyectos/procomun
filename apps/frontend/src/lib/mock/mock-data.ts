@@ -292,6 +292,8 @@ export const MOCK_DASHBOARD: DashboardSummary = {
 	publishedCount: 12,
 	reviewCount: 1,
 	archivedCount: 0,
+	changesRequestedCount: 0,
+	rejectedCount: 0,
 	resourceCount: 16,
 	favoriteCount: 47,
 	recentActivity: [

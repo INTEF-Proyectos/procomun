@@ -75,6 +75,20 @@ export function statusFilterOptions(
 			label: m.my_resources_status_review({ count: String(counts.review) }),
 		},
 		{
+			value: "changes_requested",
+			count: counts.changes_requested,
+			label: m.my_resources_status_changes_requested({
+				count: String(counts.changes_requested),
+			}),
+		},
+		{
+			value: "rejected",
+			count: counts.rejected,
+			label: m.my_resources_status_rejected({
+				count: String(counts.rejected),
+			}),
+		},
+		{
 			value: "archived",
 			count: counts.archived,
 			label: m.my_resources_status_archived({
@@ -93,6 +107,11 @@ export function statusBadge(
 			return { text: m.resource_draft(), variant: "draft" };
 		case "review":
 			return { text: m.resource_in_review(), variant: "review" };
+		// #496: same variants as the admin lists (review / archived styles).
+		case "changes_requested":
+			return { text: m.resource_changes_requested(), variant: "review" };
+		case "rejected":
+			return { text: m.resource_rejected(), variant: "tertiary" };
 		case "archived":
 			return { text: m.resource_archived(), variant: "tertiary" };
 		default:
