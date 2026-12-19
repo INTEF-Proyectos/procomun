@@ -65,6 +65,17 @@ blocking_adrs:
     notes: "Todavía no documentada. ADR pendiente de formalización."
 
 tasks:
+  T-2026-12-19-12422777:
+    date: 2026-12-19
+    agent: "qa-validacion + devops-sre"
+    task: "Copiar al sandbox de Stryker los ficheros de la raíz que leen los tests de la CLI"
+    status: Done
+    related: ["#677", "#716"]
+    notes: >
+      La prueba en seco de cli fallaba con ENOENT al leer docker-entrypoint.sh
+      y reset-on-update.sh. Se añaden a ignorePatterns y un test unitario
+      comprueba que toda lectura Bun.file de fuera de apps/ y packages/ tiene
+      su negación. La prueba en seco de cli vuelve a pasar (249 tests).
   T-2026-12-14-08203780:
     date: 2026-12-14
     agent: "frontend-ux-accesibilidad + backend-api-servicios + metadatos-y-curacion + qa-validacion"
