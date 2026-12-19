@@ -226,9 +226,161 @@ export function AdminDashboardSection({
 			{/* Badge settings */}
 			<BadgeSettingsSection />
 
+			{/* Mantenimiento automático (#664) */}
+			<MaintenanceSettingsSection />
+
 			{/* Dev tools — only on localhost/preview */}
 			<DevToolsSection />
 		</>
+	);
+}
+
+function MaintenanceSettingsSection() {
+	const [settings, setSettings] = useState({
+		maintenance_account_removal_enabled: "false",
+		maintenance_launch_date: "",
+	});
+	const [loaded, setLoaded] = useState(false);
+	const [saving, setSaving] = useState(false);
+	const [message, setMessage] = useState("");
+
+	useEffect(() => {
+		void (async () => {
+			try {
+				const api = await getApiClient();
+				const all = await api.getSettings();
+				setSettings((prev) => ({ ...prev, ...all }));
+			} catch {
+				/* use defaults */
+			} finally {
+				setLoaded(true);
+			}
+		})();
+	}, []);
+
+	async function handleSave() {
+		setSaving(true);
+		setMessage("");
+		try {
+			const api = await getApiClient();
+			await api.updateSettings(settings);
+			setMessage("Configuracion guardada");
+			setTimeout(() => setMessage(""), 3000);
+		} catch {
+			setMessage("Error al guardar");
+		} finally {
+			setSaving(false);
+		}
+	}
+
+	if (!loaded) return null;
+
+	const accountRemovalEnabled =
+		settings.maintenance_account_removal_enabled === "true";
+
+	return (
+		<div style={{ marginTop: "2rem" }}>
+			<div className="admin-section-header">
+				<h2
+					style={{
+						fontFamily: "var(--font-display)",
+						fontSize: "1.25rem",
+						fontWeight: 700,
+					}}
+				>
+					<span
+						className="material-symbols-outlined"
+						style={{
+							fontSize: "20px",
+							marginRight: "0.5rem",
+							verticalAlign: "middle",
+						}}
+					>
+						cleaning_services
+					</span>
+					Mantenimiento automatico
+				</h2>
+				<p>
+					Retira los recursos publicados sin visitas en 12 meses y elimina los
+					borradores vencidos. La baja automatica de cuentas inactivas esta
+					desactivada salvo que se active aqui.
+				</p>
+			</div>
+			<div
+				className="admin-dev-tools"
+				style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}
+			>
+				<label
+					className="admin-dev-tools-row"
+					style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}
+				>
+					<span className="admin-dev-tools-label">
+						Puesta en produccion (referencia de inactividad)
+					</span>
+					<input
+						type="date"
+						className="admin-dev-tools-select"
+						value={settings.maintenance_launch_date}
+						onChange={(e) =>
+							setSettings({
+								...settings,
+								maintenance_launch_date: e.target.value,
+							})
+						}
+						style={{ width: "100%" }}
+					/>
+				</label>
+				<label
+					className="admin-dev-tools-row"
+					style={{
+						display: "flex",
+						alignItems: "center",
+						gap: "0.5rem",
+					}}
+				>
+					<input
+						type="checkbox"
+						checked={accountRemovalEnabled}
+						onChange={(e) =>
+							setSettings({
+								...settings,
+								maintenance_account_removal_enabled: e.target.checked
+									? "true"
+									: "false",
+							})
+						}
+					/>
+					<span className="admin-dev-tools-label">
+						Dar de baja cuentas inactivas sin recursos (aviso 30 dias antes)
+					</span>
+				</label>
+			</div>
+			<div
+				style={{
+					marginTop: "1rem",
+					display: "flex",
+					alignItems: "center",
+					gap: "1rem",
+				}}
+			>
+				<button
+					type="button"
+					className="admin-dev-btn admin-dev-btn--primary"
+					onClick={handleSave}
+					disabled={saving}
+				>
+					<span className="material-symbols-outlined" aria-hidden="true">
+						save
+					</span>
+					{saving ? "Guardando..." : "Guardar el mantenimiento"}
+				</button>
+				{message && (
+					<span style={{ fontSize: "0.875rem", color: "var(--color-primary)" }}>
+						{message}
+					</span>
+				)}
+			</div>
+		</div>
 	);
 }
 

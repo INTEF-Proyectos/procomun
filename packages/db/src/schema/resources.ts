@@ -87,6 +87,13 @@ export const resources = pgTable(
 		// Sistema
 		deletedAt: timestamp("deleted_at"),
 
+		// Mantenimiento (#664): última publicación, retirada automática por
+		// inactividad y aviso enviado. `published_at` nulo = nunca publicado.
+		publishedAt: timestamp("published_at"),
+		autoWithdrawnAt: timestamp("auto_withdrawn_at"),
+		autoWithdrawalReason: varchar("auto_withdrawal_reason", { length: 30 }),
+		autoWithdrawalNotifiedAt: timestamp("auto_withdrawal_notified_at"),
+
 		createdAt: timestamp("created_at").notNull().defaultNow(),
 		updatedAt: timestamp("updated_at").notNull().defaultNow(),
 	},

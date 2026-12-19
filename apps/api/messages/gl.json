@@ -10,5 +10,9 @@
 	"email_expiry_hours_one": "1 hora",
 	"email_expiry_hours_other": "{count} horas",
 	"email_expiry_minutes_one": "1 minuto",
-	"email_expiry_minutes_other": "{count} minutos"
+	"email_expiry_minutes_other": "{count} minutos",
+	"email_resource_withdrawn_subject": "O teu recurso «{title}» pasa a borrador por inactividade",
+	"email_resource_withdrawn_body": "Ola,\n\nO teu recurso «{title}» leva 12 meses sen visitas, así que pasou a borrador. Podes revisalo e volver publicalo antes do {deadline} aquí:\n{url}\n\nSe non o republicas antes desa data, eliminarase automaticamente. Se o fas, o prazo de inactividade volve contar desde cero.\n\nSe cres que é un erro, podes escribir á administración desde a plataforma.",
+	"email_account_removal_subject": "A túa conta de Procomún darase de baixa o {deadline}",
+	"email_account_removal_body": "Ola,\n\nA túa conta de Procomún leva máis de seis meses sen accesos e non ten recursos asociados, así que se dará de baixa automaticamente o {deadline}. Tamén se suprimirán os seus datos persoais.\n\nSe queres conservala, entra na plataforma antes desa data:\n{url}\n\nA baixa queda rexistrada sen o teu nome nin o teu correo, segundo a política de privacidade."
 }
