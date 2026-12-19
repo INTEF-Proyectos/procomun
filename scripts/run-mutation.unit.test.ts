@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
 import {
 	buildStrykerOptions,
 	COMPONENTS,
@@ -367,6 +368,30 @@ describe("configuración de Stryker (tools/mutation/components.mjs)", () => {
 		expect(
 			buildStrykerOptions("cli", { MUTATION_CONCURRENCY: "x" }).concurrency,
 		).toBe(2);
+	});
+
+	// El sandbox solo copia apps/, packages/ y unos pocos ficheros de la raíz.
+	// Un test que lee otro fichero del repositorio con una ruta relativa falla
+	// en la prueba en seco con ENOENT y tumba toda la campaña del componente
+	// (#677: docker-entrypoint.sh y reset-on-update.sh, leídos desde la CLI).
+	test("el sandbox copia los ficheros de fuera de apps/ y packages/ que leen los tests", () => {
+		const { ignorePatterns } = buildStrykerOptions("cli", {});
+		const readsOutsideWorkspaces = new Set<string>();
+		for (const file of new Bun.Glob(
+			"{apps,packages}/**/*.test.{ts,tsx}",
+		).scanSync(".")) {
+			if (file.includes("node_modules/")) continue;
+			const source = readFileSync(file, "utf8");
+			for (const [, path = ""] of source.matchAll(/Bun\.file\(\s*"([^"]+)"/g)) {
+				if (!/^(apps|packages)\//.test(path) && existsSync(path)) {
+					readsOutsideWorkspaces.add(path);
+				}
+			}
+		}
+		expect(readsOutsideWorkspaces.size).toBeGreaterThan(0);
+		for (const path of readsOutsideWorkspaces) {
+			expect(ignorePatterns).toContain(`!/${path}`);
+		}
 	});
 
 	// Si se renombra un directorio, el componente pasaría a medir cero
