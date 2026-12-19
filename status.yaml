@@ -6330,6 +6330,23 @@ tasks:
       activity_events y resources.created_by): no hay campos nuevos ni
       migración, aunque la 0048 estaba reservada. Sin DNI ni apellidos
       separados (ADR-0037). Pendiente de revisión del PR.
+  T-2026-12-14-09355982:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + seguridad-privacidad-legal + qa-validacion"
+    task: "Política de mantenimiento y depuración de recursos y cuentas (#664)"
+    status: In Progress
+    related: ["#664", "#727", "#728", "ADR-0044", "ADR-0051"]
+    notes: >
+      Pasada diaria del mantenimiento (maintenance:run [--dry-run]) en el orden de
+      las reglas: retirada de recursos publicados sin visitas en 12 meses con aviso
+      único al titular, eliminación a los 90 días de los retirados automáticamente y
+      de los borradores nunca publicados, purga de registros de baja fuera de
+      retención y, solo si un administrador la activa, baja de cuentas inactivas
+      más de 6 meses sin recursos, con aviso 30 días antes y revalidación bajo
+      bloqueo. Referencias de inactividad desde última visita/último acceso,
+      última publicación o puesta en producción. Migración 0046. La nota legal
+      queda documentada en la épica 007 sin redactar los textos del INTEF.
+      Pendiente de revisión del PR.
   T-2026-12-14-07434980:
     date: 2026-12-14
     agent: "backend-api-servicios + qa-validacion"
@@ -6405,6 +6422,24 @@ tasks:
     status: In Progress
     related: ["ADR-0056"]
     notes: "Pendiente de revisión. Comprobar el lock en las PR de seguridad de npm."
+  T-2026-12-14-15530060:
+    date: 2026-12-14
+    agent: "backend-api-servicios + seguridad-privacidad-legal + qa-validacion + devops-sre"
+    task: "Mantenimiento #664: purga física, datos de cuenta, concurrencia y programador"
+    status: In Progress
+    related: ["#664", "#737", "ADR-0051", "ADR-0044"]
+    notes: >
+      Segunda entrega del mantenimiento. La eliminación de recursos ya es física:
+      borra versiones, ficheros, valoraciones, favoritos, etiquetas, colecciones y
+      comunidades, conserva solo el registro mínimo (id, motivo y fecha) y
+      recalcula contadores. Diario maintenance_resource_purges (0048) para
+      recuperar fallos parciales; los ficheros compartidos no se borran mientras
+      otra fila los referencie. La baja de cuentas suprime a los 30 días todos los
+      datos personales inventariados (no solo las bajas del mantenimiento) y
+      conserva la propiedad en una cuenta de sistema. Carreras cerradas:
+      primera visita sin contador, pasada viva más de 6 h y pasada abandonada,
+      aviso tras republicación o acceso, y verificación de propiedad. Programador
+      diario en la API, apagado por defecto. Sin purgas reales de producción.
   T-2026-12-14-15222447:
     date: 2026-12-14
     agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"
@@ -6606,6 +6641,15 @@ tasks:
     status: Done
     related: ["#735"]
     notes: "Se conservan 0045 y 0049 y sus pruebas. Tipos y pruebas dirigidas correctos."
+  T-2026-12-19-07073885:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Resolver el conflicto de migraciones de mantenimiento con main"
+    status: Done
+    related: ["#737", "#664"]
+    notes: >
+      Se conserva 0045 de main y se registran 0046 y 0048 con índices 35 y 36.
+      Verificados los SQL, el orden temporal y los tipos. Suite completa en curso.
   T-2026-12-19-07130795:
     date: 2026-12-19
     agent: "qa-validacion"
@@ -6624,3 +6668,22 @@ tasks:
       con activity_events y se comprueba el índice tras migrar desde 0032.
       Pasan los tres casos específicos y check-types. Se conservan los estilos
       de usuarios y recursos al integrar #736.
+  T-2026-12-19-07395490:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en mantenimiento tras la fusión de #736"
+    status: Done
+    related: ["#737", "#736"]
+    notes: >
+      Integración automática de b08177a7. Se conserva la secuencia de
+      migraciones. Tipos correctos y 90 pruebas dirigidas superadas.
+  T-2026-12-19-07595532:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en la ficha de usuarios tras la fusión de #737"
+    status: Done
+    related: ["#735", "#737"]
+    notes: >
+      La migración 0049 conserva su fecha y queda con índice 37 tras la 0048.
+      Pasan las ocho pruebas seleccionadas de migraciones, API y repositorio
+      y la comprobación de tipos.

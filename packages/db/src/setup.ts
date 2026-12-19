@@ -62,6 +62,54 @@ export const ADMIN_REPORTS_ACTIVITY_SCHEMA = [
 	`CREATE INDEX IF NOT EXISTS account_removals_purge_after_idx ON account_removals(purge_after)`,
 ];
 
+/**
+ * DDL de la migración 0046_maintenance_policy (#664): marcas de retirada y
+ * aviso en los recursos, ejecuciones del mantenimiento y avisos de baja de
+ * cuenta. `published_at` nulo distingue un borrador que nunca se publicó.
+ */
+export const MAINTENANCE_POLICY_SCHEMA = [
+	`ALTER TABLE "resources" ADD COLUMN IF NOT EXISTS published_at TIMESTAMP`,
+	`ALTER TABLE "resources" ADD COLUMN IF NOT EXISTS auto_withdrawn_at TIMESTAMP`,
+	`ALTER TABLE "resources" ADD COLUMN IF NOT EXISTS auto_withdrawal_reason VARCHAR(30)`,
+	`ALTER TABLE "resources" ADD COLUMN IF NOT EXISTS auto_withdrawal_notified_at TIMESTAMP`,
+	`UPDATE "resources" SET published_at = curated_at WHERE published_at IS NULL AND curated_at IS NOT NULL`,
+	`CREATE INDEX IF NOT EXISTS resources_published_at_idx ON resources(published_at)`,
+	`CREATE INDEX IF NOT EXISTS resources_auto_withdrawn_at_idx ON resources(auto_withdrawn_at)`,
+	`CREATE TABLE IF NOT EXISTS "maintenance_runs" (
+		id TEXT PRIMARY KEY,
+		started_at TIMESTAMP NOT NULL DEFAULT NOW(),
+		heartbeat_at TIMESTAMP,
+		finished_at TIMESTAMP,
+		dry_run BOOLEAN NOT NULL DEFAULT false,
+		status VARCHAR(20) NOT NULL DEFAULT 'running',
+		counts JSONB NOT NULL DEFAULT '{}'::jsonb,
+		CONSTRAINT maintenance_runs_status_check CHECK (status IN ('running', 'completed', 'failed', 'abandoned'))
+	)`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS maintenance_runs_single_running_idx ON maintenance_runs(status) WHERE status = 'running'`,
+	`CREATE INDEX IF NOT EXISTS maintenance_runs_started_at_idx ON maintenance_runs(started_at)`,
+	`CREATE TABLE IF NOT EXISTS "maintenance_account_notices" (
+		user_id TEXT PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
+		notified_at TIMESTAMP NOT NULL,
+		remove_after TIMESTAMP NOT NULL,
+		completed_at TIMESTAMP
+	)`,
+	`CREATE INDEX IF NOT EXISTS maintenance_account_notices_remove_after_idx ON maintenance_account_notices(remove_after)`,
+	`CREATE TABLE IF NOT EXISTS "maintenance_resource_purges" (
+		id TEXT PRIMARY KEY,
+		resource_id TEXT NOT NULL,
+		reason VARCHAR(30) NOT NULL,
+		requested_at TIMESTAMP NOT NULL DEFAULT NOW(),
+		storage_refs JSONB NOT NULL DEFAULT '{}'::jsonb,
+		attempts INTEGER NOT NULL DEFAULT 0,
+		last_error TEXT,
+		files_purged_at TIMESTAMP,
+		completed_at TIMESTAMP,
+		CONSTRAINT maintenance_resource_purges_reason_check CHECK (reason IN ('auto-withdrawn', 'never-published', 'account-removal'))
+	)`,
+	`CREATE INDEX IF NOT EXISTS maintenance_resource_purges_requested_at_idx ON maintenance_resource_purges(requested_at)`,
+	`CREATE INDEX IF NOT EXISTS maintenance_resource_purges_pending_idx ON maintenance_resource_purges(completed_at) WHERE completed_at IS NULL`,
+];
+
 /** DDL de la migración 0032_collection_views (#608). */ export const COLLECTION_VIEWS_SCHEMA =
 	[
 		`ALTER TABLE "collections" ADD COLUMN IF NOT EXISTS view_count INTEGER NOT NULL DEFAULT 0`,
@@ -791,6 +839,7 @@ export const SCHEMA_STATEMENTS = [
 	)`,
 	...RESOURCE_VIEWS_SCHEMA,
 	...ADMIN_REPORTS_ACTIVITY_SCHEMA,
+	...MAINTENANCE_POLICY_SCHEMA,
 	// Indexes
 	`CREATE TABLE IF NOT EXISTS "activity_events" (
 		id TEXT PRIMARY KEY,

@@ -10,5 +10,9 @@
 	"email_expiry_hours_one": "1 hour",
 	"email_expiry_hours_other": "{count} hours",
 	"email_expiry_minutes_one": "1 minute",
-	"email_expiry_minutes_other": "{count} minutes"
+	"email_expiry_minutes_other": "{count} minutes",
+	"email_resource_withdrawn_subject": "Your resource «{title}» has been moved to draft due to inactivity",
+	"email_resource_withdrawn_body": "Hello,\n\nYour resource «{title}» has had no visits for 12 months, so it has been moved to draft. You can review it and publish it again before {deadline} here:\n{url}\n\nIf you do not republish it before that date, it will be deleted automatically. If you do, the inactivity period starts again from zero.\n\nIf you think this is a mistake, you can contact the administration from the platform.",
+	"email_account_removal_subject": "Your Procomún account will be removed on {deadline}",
+	"email_account_removal_body": "Hello,\n\nYour Procomún account has had no sign-ins for more than six months and has no associated resources, so it will be removed automatically on {deadline}. Its personal data will also be deleted.\n\nIf you want to keep it, sign in to the platform before that date:\n{url}\n\nThe removal is recorded without your name or email address, in line with the privacy policy."
 }

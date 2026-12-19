@@ -20,6 +20,7 @@ export const CLI_COMMANDS = [
 	"import:legacy-keywords",
 	"communities:check",
 	"communities:expire-invitations",
+	"maintenance:run",
 ] as const;
 
 const commandLoaders: Record<
@@ -61,6 +62,8 @@ const commandLoaders: Record<
 	"communities:expire-invitations": async () =>
 		(await import("./commands/communities-expire-invitations.ts"))
 			.communitiesExpireInvitations,
+	"maintenance:run": async () =>
+		(await import("./commands/maintenance-run.ts")).maintenanceRun,
 };
 
 export function printHelp(log: Pick<typeof console, "log"> = console) {
@@ -160,6 +163,9 @@ export function printHelp(log: Pick<typeof console, "log"> = console) {
 	);
 	log.log(
 		"  communities:expire-invitations [--loop]  Caduca las invitaciones vencidas y borra su correo y su token; --loop las repite cada 24 h (#493)",
+	);
+	log.log(
+		"  maintenance:run [--dry-run]  Retira recursos inactivos, elimina borradores vencidos y, si está activada, da de baja cuentas inactivas (#664)",
 	);
 }
 
