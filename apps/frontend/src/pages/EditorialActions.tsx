@@ -1,6 +1,8 @@
 import {
 	REVIEW_CHECKLIST_ITEMS,
 	type ReviewChecklist,
+	transitionReasonRequirement,
+	transitionRequiresReviewChecklist,
 	validateReviewChecklist,
 	validateReviewReason,
 } from "@procomun/db/editorial";
@@ -27,7 +29,12 @@ export interface EditorialTransitionOptions {
 
 // Solo la presentación: quién puede hacer cada transición lo decide
 // canTransition, la misma regla que aplica la API (#506 y #496).
-const EDITORIAL_ACTIONS: Record<string, EditorialAction[]> = {
+// #767: whether an action asks for a reason or the checklist also comes from
+// TRANSITION_RULES, in editorialActionsFor.
+const EDITORIAL_ACTIONS: Record<
+	string,
+	Omit<EditorialAction, "reason" | "checklist">[]
+> = {
 	draft: [
 		{
 			to: "review",
@@ -54,21 +61,18 @@ const EDITORIAL_ACTIONS: Record<string, EditorialAction[]> = {
 			label: "Solicitar correcciones",
 			icon: "edit_note",
 			cssClass: "edit-wf-btn-gold",
-			reason: true,
 		},
 		{
 			to: "rejected",
 			label: "Rechazar",
 			icon: "block",
 			cssClass: "edit-wf-btn-danger",
-			reason: true,
 		},
 		{
 			to: "published",
 			label: "Aprobar y publicar",
 			icon: "check_circle",
 			cssClass: "edit-wf-btn-green",
-			checklist: true,
 		},
 	],
 	changes_requested: [
@@ -94,8 +98,6 @@ const EDITORIAL_ACTIONS: Record<string, EditorialAction[]> = {
 			label: "Archivar",
 			icon: "archive",
 			cssClass: "edit-wf-btn-outline",
-			// RF-2: archivar pide motivo al servidor.
-			reason: true,
 		},
 	],
 	archived: [
@@ -113,9 +115,13 @@ export function editorialActionsFor(
 	status: string,
 	role: string,
 ): EditorialAction[] {
-	return (EDITORIAL_ACTIONS[status] ?? []).filter((action) =>
-		canTransition(status, action.to, role),
-	);
+	return (EDITORIAL_ACTIONS[status] ?? [])
+		.filter((action) => canTransition(status, action.to, role))
+		.map((action) => ({
+			...action,
+			reason: transitionReasonRequirement(status, action.to) === "required",
+			checklist: transitionRequiresReviewChecklist(status, action.to),
+		}));
 }
 
 /**
@@ -136,6 +142,22 @@ export function validateEditorialActionInput(
 			return checklist.errors[0]?.message ?? "Falta la lista";
 	}
 	return null;
+}
+
+/**
+ * Request options for an action, holding only the data it asks for (#767), or
+ * the first error to fix before sending it.
+ */
+export function editorialTransitionOptions(
+	action: EditorialAction,
+	input: { reason: string; checklist: ReviewChecklist },
+): { options: EditorialTransitionOptions } | { error: string } {
+	const options: EditorialTransitionOptions = {
+		...(action.reason ? { reason: input.reason } : {}),
+		...(action.checklist ? { checklist: input.checklist } : {}),
+	};
+	const error = validateEditorialActionInput(action, options);
+	return error ? { error } : { options };
 }
 
 interface EditorialActionsProps {
@@ -177,16 +199,12 @@ export function EditorialActions({
 
 	function confirm() {
 		if (!pending) return;
-		const options: EditorialTransitionOptions = {
-			...(pending.reason ? { reason } : {}),
-			...(pending.checklist ? { checklist } : {}),
-		};
-		const failure = validateEditorialActionInput(pending, options);
-		if (failure) {
-			setError(failure);
+		const result = editorialTransitionOptions(pending, { reason, checklist });
+		if ("error" in result) {
+			setError(result.error);
 			return;
 		}
-		onTransition(pending.to, options);
+		onTransition(pending.to, result.options);
 		setPending(null);
 	}
 

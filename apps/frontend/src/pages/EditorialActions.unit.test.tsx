@@ -1,9 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import {
+	transitionReasonRequirement,
+	transitionRequiresReviewChecklist,
+} from "@procomun/db/editorial";
+import { VALID_STATUSES } from "@procomun/db/validation";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
 	type EditorialAction,
 	EditorialActions,
 	editorialActionsFor,
+	editorialTransitionOptions,
 	validateEditorialActionInput,
 } from "./EditorialActions.tsx";
 
@@ -160,5 +166,93 @@ describe("validateEditorialActionInput (#496)", () => {
 				checklist: { metadata: true, license: true, accessibility: true },
 			}),
 		).toBeNull();
+	});
+});
+
+describe("editorialTransitionOptions — datos de la petición (#767)", () => {
+	const roles = ["author", "editor", "curator", "admin"];
+	const unchecked = { metadata: false, license: false, accessibility: false };
+	const checked = { metadata: true, license: true, accessibility: true };
+
+	function actionFor(status: string, to: string, role: string) {
+		const action = editorialActionsFor(status, role).find((a) => a.to === to);
+		if (!action) throw new Error(`${role} no tiene ${status} → ${to}`);
+		return action;
+	}
+
+	test("cada acción pide el motivo y la lista que exige la tabla de transiciones", () => {
+		for (const status of VALID_STATUSES) {
+			for (const role of roles) {
+				for (const action of editorialActionsFor(status, role)) {
+					expect({ to: action.to, reason: action.reason }).toEqual({
+						to: action.to,
+						reason:
+							transitionReasonRequirement(status, action.to) === "required",
+					});
+					expect(action.checklist).toBe(
+						transitionRequiresReviewChecklist(status, action.to),
+					);
+				}
+			}
+		}
+	});
+
+	test("el author envía su borrador a revisión sin motivo ni lista", () => {
+		expect(
+			editorialTransitionOptions(actionFor("draft", "review", "author"), {
+				reason: "texto que no se pide",
+				checklist: checked,
+			}),
+		).toEqual({ options: {} });
+	});
+
+	test("pedir correcciones, rechazar y archivar exigen motivo de hasta 5000 caracteres", () => {
+		for (const [status, to] of [
+			["review", "changes_requested"],
+			["review", "rejected"],
+			["published", "archived"],
+		] as const) {
+			const action = actionFor(status, to, "curator");
+			expect(
+				editorialTransitionOptions(action, {
+					reason: "  ",
+					checklist: unchecked,
+				}),
+			).toEqual({ error: "El motivo es obligatorio" });
+			expect(
+				editorialTransitionOptions(action, {
+					reason: "x".repeat(5001),
+					checklist: unchecked,
+				}),
+			).toHaveProperty("error");
+			expect(
+				editorialTransitionOptions(action, {
+					reason: "x".repeat(5000),
+					checklist: unchecked,
+				}),
+			).toEqual({ options: { reason: "x".repeat(5000) } });
+		}
+	});
+
+	test("aprobar envía la lista completa y no el motivo", () => {
+		const approve = actionFor("review", "published", "curator");
+		expect(
+			editorialTransitionOptions(approve, { reason: "", checklist: unchecked }),
+		).toHaveProperty("error");
+		expect(
+			editorialTransitionOptions(approve, {
+				reason: "no se pide",
+				checklist: checked,
+			}),
+		).toEqual({ options: { checklist: checked } });
+	});
+
+	test("retirar de revisión no pide motivo en el editor", () => {
+		expect(
+			editorialTransitionOptions(actionFor("review", "draft", "author"), {
+				reason: "",
+				checklist: unchecked,
+			}),
+		).toEqual({ options: {} });
 	});
 });
