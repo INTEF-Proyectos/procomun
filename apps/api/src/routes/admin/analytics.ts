@@ -305,4 +305,61 @@ analyticsRoutes.get("/users/:kind", (c) => handleUserReport(c, false));
 
 analyticsRoutes.get("/users/:kind/export", (c) => handleUserReport(c, true));
 
+// ---------------------------------------------------------------------------
+// Comunidades (#773)
+// ---------------------------------------------------------------------------
+
+const COMMUNITY_HEADERS = [
+	"id",
+	"slug",
+	"titulo",
+	"modalidad",
+	"estado",
+	"recursos_publicados_periodo",
+] as const;
+
+// Same labels as the table in the admin panel, so the CSV reads the same.
+const COMMUNITY_VISIBILITY_LABELS: Record<string, string> = {
+	public: "Pública",
+	private: "Privada",
+};
+const COMMUNITY_STATUS_LABELS: Record<string, string> = {
+	draft: "Borrador",
+	published: "Publicada",
+};
+
+function communityRow(item: repo.CommunityReportRow): unknown[] {
+	return [
+		item.id,
+		item.slug,
+		item.title,
+		COMMUNITY_VISIBILITY_LABELS[item.visibility] ?? item.visibility,
+		COMMUNITY_STATUS_LABELS[item.status] ?? item.status,
+		item.publishedResources,
+	];
+}
+
+analyticsRoutes.get("/communities", async (c) => {
+	const range = dateRange(c);
+	if (range instanceof Response) return range;
+	const { limit, offset } = parsePagination(c);
+	return c.json(
+		await repo.listCommunityReport(getDb().db, { ...range, limit, offset }),
+	);
+});
+
+analyticsRoutes.get("/communities/export", async (c) => {
+	const range = dateRange(c);
+	if (range instanceof Response) return range;
+	await auditExport(c, "comunidades", range);
+	return csvResponse(
+		c,
+		"comunidades",
+		COMMUNITY_HEADERS,
+		(limit, offset) =>
+			repo.listCommunityReport(getDb().db, { ...range, limit, offset }),
+		communityRow,
+	);
+});
+
 export { analyticsRoutes };
