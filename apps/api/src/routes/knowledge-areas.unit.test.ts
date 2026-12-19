@@ -50,6 +50,8 @@ function send(
 }
 
 const admin = appAs({ id: "1", role: "admin" });
+// #496: enviar a revisión es del author; publicar directamente, del admin.
+const author = appAs({ id: "1", role: "author" });
 const anonymous = appAs(null);
 const fp = [{ categoryId: "formacion-profesional", optionId: null }];
 
@@ -203,9 +205,12 @@ describe("áreas y familias en el alta y la edición (#448)", () => {
 describe("al menos un área para salir de borrador (#448)", () => {
 	test("enviar a revisión y publicar sin áreas → 400 con el campo", async () => {
 		const { id } = await createAsAdmin();
-		for (const status of ["review", "published"]) {
+		for (const [app, status] of [
+			[author, "review"],
+			[admin, "published"],
+		] as const) {
 			const res = await send(
-				admin,
+				app,
 				"PATCH",
 				`/api/admin/resources/${id}/status`,
 				{
@@ -225,7 +230,7 @@ describe("al menos un área para salir de borrador (#448)", () => {
 			knowledgeAreaIds: ["quimica"],
 		});
 		const review = await send(
-			admin,
+			author,
 			"PATCH",
 			`/api/admin/resources/${id}/status`,
 			{ status: "review" },
@@ -235,7 +240,7 @@ describe("al menos un área para salir de borrador (#448)", () => {
 
 	test("un recurso en revisión no puede quedarse sin áreas al editarlo", async () => {
 		const { id } = await createAsAdmin({ knowledgeAreaIds: ["quimica"] });
-		await send(admin, "PATCH", `/api/admin/resources/${id}/status`, {
+		await send(author, "PATCH", `/api/admin/resources/${id}/status`, {
 			status: "review",
 		});
 		const res = await send(admin, "PATCH", `/api/admin/resources/${id}`, {
@@ -256,7 +261,7 @@ describe("al menos un área para salir de borrador (#448)", () => {
 
 	test("la API de publicación exige un área para crear en revisión", async () => {
 		const withoutArea = await send(
-			admin,
+			author,
 			"POST",
 			"/api/v1/publish/resources",
 			resourceBody({ editorialStatus: "review" }),
@@ -278,7 +283,7 @@ describe("al menos un área para salir de borrador (#448)", () => {
 		expect(draft.status).toBe(201);
 
 		const review = await send(
-			admin,
+			author,
 			"POST",
 			"/api/v1/publish/resources",
 			resourceBody({

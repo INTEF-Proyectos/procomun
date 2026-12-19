@@ -489,11 +489,11 @@ describe("validateStatusTransition", () => {
 		expect(r.valid).toBe(false);
 	});
 
-	test("rol insuficiente falla", () => {
+	test("rol sin permiso falla", () => {
 		const r = validateTransition("review", "published", "author");
 		expect(r.valid).toBe(false);
 		expect(r.errors.find((e) => e.field === "status")?.message).toContain(
-			"Rol insuficiente",
+			"author",
 		);
 	});
 });

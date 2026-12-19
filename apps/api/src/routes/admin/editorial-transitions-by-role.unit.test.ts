@@ -119,13 +119,13 @@ describe("PATCH /api/admin/resources/:id/status — los demás roles no cambian 
 	});
 
 	for (const role of ["curator", "admin"]) {
-		test(`${role} puede enviar a revisión o publicar su borrador`, async () => {
+		test(`${role} publica su borrador pero no lo envía a revisión (#496)`, async () => {
 			const app = await adminAppFor(role);
 			const toReview = await createComplete(app);
 			const toPublish = await createComplete(app);
 
-			expect((await changeStatus(app, toReview, "review")).status).toBe(200);
-			expect(await storedStatus(toReview)).toBe("review");
+			expect((await changeStatus(app, toReview, "review")).status).toBe(403);
+			expect(await storedStatus(toReview)).toBe("draft");
 			expect((await changeStatus(app, toPublish, "published")).status).toBe(
 				200,
 			);
@@ -139,7 +139,15 @@ describe("PATCH /api/admin/resources/:id/status — los demás roles no cambian 
 		expect((await changeStatus(author, id, "review")).status).toBe(200);
 
 		const curator = await adminAppFor("curator");
-		expect((await changeStatus(curator, id, "published")).status).toBe(200);
+		const res = await curator.request(`/api/admin/resources/${id}/status`, {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				status: "published",
+				checklist: { metadata: true, license: true, accessibility: true },
+			}),
+		});
+		expect(res.status).toBe(200);
 		expect(await storedStatus(id)).toBe("published");
 	});
 });
@@ -188,15 +196,23 @@ describe("POST /api/v1/publish/resources en revisión (#506)", () => {
 		).toBe("draft");
 	});
 
-	for (const role of ["author", "curator", "admin"]) {
-		test(`${role} sigue pudiendo crear en revisión`, async () => {
+	// #496: el flujo de revisión previa es exclusivo del author.
+	test("solo el author puede crear en revisión", async () => {
+		const { app } = await tokenAppFor("author");
+		const res = await createVia(app, "review");
+
+		expect(res.status).toBe(201);
+		expect(
+			((await res.json()) as { editorialStatus: string }).editorialStatus,
+		).toBe("review");
+	});
+
+	for (const role of ["curator", "admin"]) {
+		test(`${role} ya no puede crear en revisión (#496)`, async () => {
 			const { app } = await tokenAppFor(role);
 			const res = await createVia(app, "review");
 
-			expect(res.status).toBe(201);
-			expect(
-				((await res.json()) as { editorialStatus: string }).editorialStatus,
-			).toBe("review");
+			expect(res.status).toBe(403);
 		});
 	}
 });

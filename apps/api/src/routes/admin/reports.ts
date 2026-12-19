@@ -1,3 +1,7 @@
+import {
+	editorialActionFor,
+	MAX_REVIEW_REASON_LENGTH,
+} from "@procomun/db/editorial";
 import * as repo from "@procomun/db/repository";
 import { Hono } from "hono";
 import { type AuthEnv, requireRole } from "../../auth/middleware.ts";
@@ -132,6 +136,29 @@ reportRoutes.patch("/:id", async (c) => {
 		);
 	}
 
+	// Review de #729: al desactivar, la resolución se copia al motivo del
+	// evento editorial y el CHECK de la 0045 lo limita a 5000 caracteres. Se
+	// valida antes de escribir para responder un error de campo y no un 500.
+	if (
+		body.actionTaken === "resource_deactivated" &&
+		report.resourceId &&
+		typeof body.resolution === "string" &&
+		body.resolution.trim().length > MAX_REVIEW_REASON_LENGTH
+	) {
+		return c.json(
+			{
+				error: "Validación fallida",
+				details: [
+					{
+						field: "resolution",
+						message: `La resolución no puede superar ${MAX_REVIEW_REASON_LENGTH} caracteres`,
+					},
+				],
+			},
+			400,
+		);
+	}
+
 	// La resolución y la acción van en una transacción: si falla la acción, la
 	// denuncia no queda resuelta con el contenido intacto.
 	const resolved = await getDb().db.transaction(async (tx: repo.DrizzleDB) => {
@@ -141,17 +168,29 @@ reportRoutes.patch("/:id", async (c) => {
 		// Review de #661: en las de colecciones se comprueba siempre, aunque no
 		// haya acción: si la colección ha pasado a privada, el curator ajeno no
 		// puede ni cambiar el estado de la denuncia.
+		// El estado de origen del recurso bloqueado se guarda para el historial
+		// editorial de la desactivación (review de #729).
+		let lockedResourceStatus: string | null = null;
 		if (body.actionTaken || report.collectionId) {
-			const locked = report.collectionId
-				? await repo.lockCollectionForUpdate(tx, report.collectionId)
-				: report.resourceId
-					? await repo.lockResourceForUpdate(tx, report.resourceId)
-					: null;
-			if (!locked) return "not_found" as const;
-			const allowed = report.collectionId
-				? canManageCollection(currentUser, locked)
-				: canManageResource(currentUser, locked);
-			if (!allowed) return "forbidden" as const;
+			if (report.collectionId) {
+				const locked = await repo.lockCollectionForUpdate(
+					tx,
+					report.collectionId,
+				);
+				if (!locked) return "not_found" as const;
+				if (!canManageCollection(currentUser, locked)) {
+					return "forbidden" as const;
+				}
+			} else if (report.resourceId) {
+				const locked = await repo.lockResourceForUpdate(tx, report.resourceId);
+				if (!locked) return "not_found" as const;
+				lockedResourceStatus = locked.editorialStatus;
+				if (!canManageResource(currentUser, locked)) {
+					return "forbidden" as const;
+				}
+			} else {
+				return "not_found" as const;
+			}
 		}
 		await repo.updateReport(tx, id, {
 			status: body.status as repo.ReportStatus | undefined,
@@ -164,12 +203,33 @@ reportRoutes.patch("/:id", async (c) => {
 		const updated = await repo.getReportById(tx, id);
 
 		if (body.actionTaken === "resource_deactivated" && report.resourceId) {
-			await repo.updateEditorialStatus(
-				tx,
-				report.resourceId,
-				"archived",
-				currentUser.id,
-			);
+			// Review de #729: rechazado es terminal (#496) y archivar lo
+			// reabriría (archived → draft). La desactivación no toca un recurso
+			// rechazado: la denuncia se resuelve y el rechazo se conserva.
+			if (lockedResourceStatus !== "rejected") {
+				await repo.updateEditorialStatus(
+					tx,
+					report.resourceId,
+					"archived",
+					currentUser.id,
+				);
+				// Review de #729: archivar desde una denuncia también es una
+				// decisión editorial. Se anota con su actor y su motivo en la misma
+				// transacción que resuelve la denuncia; si falla, no queda nada a
+				// medias. El CHECK de la 0025 garantiza que la denuncia apunta a un
+				// recurso o a una colección, así que aquí ya se bloqueó el recurso.
+				const fromStatus = lockedResourceStatus ?? "published";
+				await repo.recordEditorialEvent(tx, {
+					resourceId: report.resourceId,
+					action: editorialActionFor(fromStatus, "archived"),
+					fromStatus,
+					toStatus: "archived",
+					actorId: currentUser.id,
+					actorRole: currentUser.role ?? null,
+					reason: body.resolution,
+					details: { reportId: id, actionTaken: "resource_deactivated" },
+				});
+			}
 		} else if (body.actionTaken === "resource_deleted" && report.resourceId) {
 			await repo.deleteResource(tx, report.resourceId);
 		} else if (

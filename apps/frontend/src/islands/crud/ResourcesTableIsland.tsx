@@ -11,6 +11,8 @@ const PAGE_SIZE = 10;
 const STATUS_LABELS: Record<string, string> = {
 	draft: "Borrador",
 	review: "En revision",
+	changes_requested: "Correcciones solicitadas",
+	rejected: "Rechazado",
 	published: "Publicado",
 	archived: "Archivado",
 };
@@ -18,6 +20,8 @@ const STATUS_LABELS: Record<string, string> = {
 const STATUS_BADGES: Record<string, string> = {
 	draft: "admin-badge--draft",
 	review: "admin-badge--review",
+	changes_requested: "admin-badge--review",
+	rejected: "admin-badge--archived",
 	published: "admin-badge--published",
 	archived: "admin-badge--archived",
 };
