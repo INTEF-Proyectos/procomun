@@ -6246,6 +6246,20 @@ tasks:
     status: In Progress
     related: ["#691"]
     notes: "Retirada por titularidad, cierre de solicitudes y barrido diario en Docker. Pendiente de revisión."
+  T-2026-12-14-08432385:
+    date: 2026-12-14
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + metadatos-y-curacion + documentacion-y-roadmap"
+    task: "Flujo de revisión editorial: correcciones, rechazo y hilo privado (#496)"
+    status: In Progress
+    related: ["#496", "#420", "#408", "#506", "#515", "ADR-0049"]
+    notes: >
+      Revisión previa exclusiva del author: envía y reenvía; curator y admin
+      piden correcciones, rechazan (definitivo) o aprueban con lista de
+      comprobación. Estados changes_requested y rejected, historial
+      resource_editorial_events e hilo privado resource_review_comments
+      (migración 0045). Sin validación de lo publicado (H2/H3), sin
+      notificaciones y sin IA, según la decisión de @juanda del 2026-12-14.
+      Anotada la adenda en ADR-0049 y en requirements, design y tasks.
   T-2026-12-14-08284285:
     date: 2026-12-14
     agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"
@@ -6468,3 +6482,96 @@ tasks:
       Resueltos los conflictos del registro y de las pruebas de migraciones.
       La 0043 de informes conserva su entrada y la 0044 del idioma se aplica
       a continuación con índice 33. Se conservan las pruebas de ambas.
+
+  T-2026-12-17-11563888:
+    date: 2026-12-17
+    agent: "devops-sre + qa-validacion"
+    task: "Resolver conflictos con main en el PR #729"
+    status: Done
+    related: ["#729"]
+    notes: "Se conservaron las pruebas de estado editorial y de carga de colecciones, y todo el historial de seguimiento."
+  T-2026-12-17-14185663:
+    date: 2026-12-17
+    agent: "frontend-ux-accesibilidad"
+    task: "Conservar el idioma elegido si la sesión tarda o se pierde la respuesta de guardado (#758)"
+    status: Done
+    related: ["#758", "#570", "#728"]
+    notes: >
+      El selector de idioma pasa a account-language-sync.ts, creado una vez en
+      PublicNavIsland: una elección hecha mientras carga la sesión espera a
+      saber si hay cuenta y entonces se guarda; un guardado fallido deja el
+      idioma de la cuenta como desconocido y la siguiente elección se envía
+      siempre. Pruebas unitarias del sincronizador y tres regresiones de
+      Chromium (sesión retenida con y sin cuenta, respuesta de guardado
+      perdida). Se conservan el aviso y el reintento de #728.
+  T-2026-12-17-13464369:
+    date: 2026-12-17
+    agent: "frontend-ux-accesibilidad + qa-validacion"
+    task: "Evitar que un formulario de avisos desactualizado reactive el aviso (#757)"
+    status: Done
+    related: ["#757", "#724", "#720"]
+    notes: >
+      El formulario de avisos guarda el aviso tal y como lo leyó y solo envía
+      en el PUT las claves que el administrador ha cambiado. El servidor ya
+      fusionaba cada PUT con lo guardado dentro de la transacción de #724, así
+      que no cambia la API, la validación ni la atomicidad. Tras guardar, el
+      formulario muestra lo que devuelve la API (incluidos los cambios de otra
+      sesión) sin perder lo tecleado durante el guardado; si el guardado falla,
+      el reintento vuelve a mandar lo pendiente. Sin cambios no hay PUT. Prueba
+      e2e con dos sesiones de administrador sobre la API real y pruebas
+      unitarias del cliente y de la ruta.
+  T-2026-12-17-13305300:
+    date: 2026-12-17
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Fusión y borrado simultáneos de etiquetas con sinónimos"
+    status: In Progress
+    related: ["#756", "#711", "#725"]
+    notes: >
+      El interbloqueo 40P01 del informe ya no se da en main desde la
+      integración de #711 y #725: fusión y borrado bloquean la etiqueta, el
+      destino y todos los sinónimos en una sola pasada ascendente de id. Falta
+      el conflicto explícito: la fusión y el borrado revalidan tras bloquear y
+      lanzan TagConflictError (409 en la API) si otra operación borró la
+      etiqueta o convirtió en sinónimo una canónica mientras esperaban, o si
+      se agotan los reintentos. Tres regresiones nuevas con PostgreSQL y dos
+      conexiones; pendiente de revisión.
+  T-2026-12-17-13130898:
+    date: 2026-12-17
+    agent: "backend-api-servicios"
+    task: "Cierre concurrente y áreas obligatorias en la cola de curación de áreas"
+    status: Done
+    related: ["#755", "#712", "#448"]
+    notes: >
+      Todo guardado de la cola envía la base que se abrió (áreas y
+      reviewed_at) y el servidor responde 409 si otra sesión la cambió, sin
+      tocar áreas, motivo ni curador. Quitar la última área de un recurso en
+      revisión o publicado reutiliza validateResourceUpdateForStatus. Sin
+      migración. Regresiones de API con dos sesiones y una con PostgreSQL
+      real y dos conexiones. Pendiente de revisión.
+
+  T-2026-12-18-07472231:
+    date: 2026-12-18
+    agent: "qa-validacion"
+    task: "Integrar main en la rama de revisión editorial"
+    status: Done
+    related: ["#729", "#496"]
+    notes: >
+      Se integra main en la rama editorial mediante un commit de fusión.
+      Se conservan las entradas históricas de ambas ramas en status.yaml.
+
+  T-2026-12-18-10233574:
+    date: 2026-12-18
+    agent: "qa-validacion"
+    task: "Resolver el nuevo conflicto de seguimiento de la revisión editorial"
+    status: Done
+    related: ["#729", "#764"]
+    notes: >
+      Se integra main tras la fusión de #764 y se conservan todas las
+      entradas históricas de ambas ramas en status.yaml.
+  T-2026-12-19-07130700:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Integrar main en la PR #735 de administración"
+    status: Done
+    related: ["#735"]
+    notes: "Se conservan 0045 y 0049 y sus pruebas. Tipos y pruebas dirigidas correctos."

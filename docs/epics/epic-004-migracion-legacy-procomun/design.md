@@ -461,3 +461,10 @@ Tras importar recursos, ejecutar `bun apps/cli/src/index.ts catalog:legacy-areas
 La migración 0042 conserva una copia de las materias de resource_subjects y registra la última revisión. Los límites de la importación original siguen vigentes, incluido el máximo de 255 caracteres por materia. Se reconocen las denominaciones de la semilla por su id estable y las equivalencias de #448. Una categoría creada después no entra en el cruce automáticamente. Se respetan las selecciones existentes. Si hay más de tres equivalencias se deja la elección al equipo editorial. No se asignan familias profesionales.
 
 En Administración → Áreas de conocimiento → Revisar recursos importados se filtra por título o motivo. Guardar con motivo mantiene el recurso pendiente. Sin motivo se exige al menos un área. La ruta de escritura registra la cuenta de sesión y aplica la regla del sello cuando cambia la selección. Los pendientes se consultan en páginas de 20. No se ofrecen datos del revisor en la ficha pública.
+
+## 2026-12-17 · Cierre concurrente y áreas obligatorias en la cola de curación (#755)
+
+- Todo guardado de la cola, también cerrar la revisión o dejar solo un motivo, lleva la base que se abrió: `expectedAreas` y `expectedReviewedAt` (`null` si nadie la había guardado). Con el recurso bloqueado (`FOR UPDATE`), el servidor compara esa base con las áreas y el `reviewed_at` vigentes. Si no coinciden responde 409 con las áreas, el motivo y la versión actuales, y el formulario ofrece recargar la revisión. Sin base responde 400 y pide recargar.
+- Un cambio de áreas desde la cola aplica la misma regla que la edición habitual (`validateResourceUpdateForStatus`): no se puede dejar sin áreas un recurso en revisión o publicado que ya las tenía. Un importado que sigue sin clasificar puede quedar pendiente, y un borrador puede vaciarlas.
+- Las comprobaciones se hacen antes de escribir y dentro de la misma transacción: un rechazo no cambia el recurso ni la revisión.
+- No hace falta migración: `reviewed_at` ya existía (0042) y sirve de versión de la revisión.

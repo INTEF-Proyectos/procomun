@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { KEYWORD_MESSAGES } from "@procomun/db/keyword-catalog";
 import * as repo from "@procomun/db/repository";
 import { resources } from "@procomun/db/schema";
@@ -330,5 +330,18 @@ describe("Catálogo de palabras clave (#384)", () => {
 			{ method: "DELETE" },
 		);
 		expect(missing.status).toBe(404);
+	});
+
+	test("la fusión devuelve 409 si otra operación cambió el término (#756)", async () => {
+		const spy = spyOn(repo, "mergeCatalogKeywords").mockRejectedValueOnce(
+			new repo.TagConflictError("cambió mientras tanto"),
+		);
+		const res = await send(admin, "POST", "/api/admin/keywords/merge", {
+			sourceId: "origen",
+			targetId: "destino",
+		});
+		spy.mockRestore();
+		expect(res.status).toBe(409);
+		expect((await res.json()).error).toBe("cambió mientras tanto");
 	});
 });

@@ -623,6 +623,52 @@ export interface CreateResourceInput {
 
 export type UpdateResourceInput = Partial<CreateResourceInput>;
 
+/** Entrada del historial editorial o comentario del hilo privado (#496). */
+export interface EditorialTimelineEntry {
+	type: "event" | "comment";
+	id: string;
+	actorId: string | null;
+	actorRole: string | null;
+	createdAt: string;
+	// Evento
+	action?: string;
+	fromStatus?: string;
+	toStatus?: string;
+	reason?: string | null;
+	details?: unknown;
+	// Comentario
+	aspect?: string | null;
+	body?: string;
+	statusAtTime?: string | null;
+}
+
+/** Vista del flujo de revisión de un recurso (#496). */
+export interface EditorialReview {
+	status: string;
+	assignedCuratorId: string | null;
+	validated: boolean;
+	validatedAt: string | null;
+	allowedActions: Array<{
+		action: string;
+		to: string;
+		reason: "required" | "optional" | "none";
+		checklist: boolean;
+	}>;
+	timeline: EditorialTimelineEntry[];
+}
+
+/** Comentario del hilo privado de revisión (#496). */
+export interface ReviewCommentRecord {
+	id: string;
+	resourceId: string;
+	authorId: string | null;
+	authorRole: string | null;
+	aspect: string | null;
+	body: string;
+	statusAtTime: string | null;
+	createdAt: string;
+}
+
 export interface ApiClient {
 	// Public
 	listResources(opts?: {
@@ -756,7 +802,21 @@ export interface ApiClient {
 	updateResourceStatus(
 		id: string,
 		status: string,
+		options?: {
+			reason?: string;
+			checklist?: {
+				metadata: boolean;
+				license: boolean;
+				accessibility: boolean;
+			};
+		},
 	): Promise<{ id: string; status: string }>;
+	/** Hilo editorial privado del recurso (#496). */
+	getEditorialReview(id: string): Promise<EditorialReview>;
+	addReviewComment(
+		id: string,
+		input: { body: string; aspect?: string },
+	): Promise<ReviewCommentRecord>;
 	deleteResource(id: string): Promise<void>;
 	getUploadConfig(): Promise<UploadConfig>;
 	cancelUpload(id: string): Promise<{ id: string; cancelled: boolean }>;

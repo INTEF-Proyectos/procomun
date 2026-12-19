@@ -1393,7 +1393,6 @@ test("el migrador aplica la 0033 sobre una base que ya tiene la 0032 (#622)", as
 			);
 			CREATE TABLE tags (id TEXT PRIMARY KEY);
 			CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
-			CREATE TABLE activity_events (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT NOW());
 			INSERT INTO collections VALUES ('importada');
 			CREATE SCHEMA drizzle;
 			CREATE TABLE drizzle.__drizzle_migrations (
@@ -1437,7 +1436,6 @@ test("la migración de metadatos conserva las colecciones existentes (#611)", as
 			CREATE TABLE collections (id TEXT PRIMARY KEY);
 			CREATE TABLE tags (id TEXT PRIMARY KEY);
 			CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
-			CREATE TABLE activity_events (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT NOW());
 			INSERT INTO collections (id) VALUES ('coleccion-previa');
 		`);
 		await db.exec(migration);
@@ -1479,7 +1477,6 @@ test("Drizzle aplica los metadatos a una base con el contador de visitas (#623)"
 			);
 			CREATE TABLE tags (id TEXT PRIMARY KEY);
 			CREATE TABLE knowledge_areas (id TEXT PRIMARY KEY);
-			CREATE TABLE activity_events (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT NOW());
 			INSERT INTO collections VALUES ('coleccion-previa');
 			CREATE SCHEMA drizzle;
 			CREATE TABLE drizzle.__drizzle_migrations (
@@ -2205,45 +2202,90 @@ describe("orden de las migraciones 0041 y 0042", () => {
 	});
 });
 
-// #719: la ficha de usuario pagina su actividad por cuenta y fecha. El índice
-// existía solo en setup.ts (PGlite), así que en PostgreSQL real la consulta no
-// lo usaba.
-describe("migración del índice de actividad por usuario (#719)", () => {
-	const INDEX = "idx_activity_events_user_created";
-
-	test("registra la migración 0049 y crea el índice de forma idempotente", async () => {
-		const journal = JSON.parse(
-			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
-		) as { entries: Array<{ tag: string }> };
-		expect(journal.entries.map((entry) => entry.tag)).toContain(
-			"0049_activity_events_user_index",
+// Issue #496, ADR-0049 (adenda 2026-12-14): historial editorial y hilo privado.
+describe("0045_editorial_review (#496)", () => {
+	async function readEditorialMigration() {
+		return readFile(
+			path.join(migrationsDir, "0045_editorial_review.sql"),
+			"utf8",
 		);
+	}
 
-		const migration = (
-			await readFile(
-				path.join(migrationsDir, "0049_activity_events_user_index.sql"),
-				"utf8",
-			)
-		).replaceAll("--> statement-breakpoint", "");
+	test("contiene las mismas sentencias que EDITORIAL_REVIEW_SCHEMA de setup.ts", async () => {
+		const migration = await readEditorialMigration();
+		const { EDITORIAL_REVIEW_SCHEMA } = await import("./setup.ts");
+		const statements = migration
+			.replace(/^(--[^\n]*\n)+/, "")
+			.split("--> statement-breakpoint")
+			.map((statement) => statement.trim().replace(/;$/, ""));
+		expect(statements).toEqual(EDITORIAL_REVIEW_SCHEMA);
+		expect(SCHEMA_STATEMENTS).toEqual(
+			expect.arrayContaining(EDITORIAL_REVIEW_SCHEMA),
+		);
+	});
+
+	test("se aplica dos veces, acota el texto y cae con el recurso", async () => {
+		const migration = await readEditorialMigration();
 		const db = new PGlite();
 		try {
-			await db.exec(
-				`CREATE TABLE "activity_events" (
-					id TEXT PRIMARY KEY,
-					user_id TEXT NOT NULL,
-					created_at TIMESTAMP NOT NULL DEFAULT NOW()
-				)`,
-			);
+			await db.exec(`
+				CREATE TABLE "user" (id TEXT PRIMARY KEY);
+				CREATE TABLE resources (id TEXT PRIMARY KEY);
+				INSERT INTO "user" VALUES ('u1');
+				INSERT INTO resources VALUES ('r1');
+			`);
 			await db.exec(migration);
 			await db.exec(migration);
-			const { rows } = await db.query<{ indexname: string }>(
-				"SELECT indexname FROM pg_indexes WHERE indexname = $1",
-				[INDEX],
-			);
-			expect(rows).toHaveLength(1);
+			await db.exec(`
+				INSERT INTO resource_editorial_events (id, resource_id, action, from_status, to_status, actor_id, reason)
+					VALUES ('e1', 'r1', 'request_changes', 'review', 'changes_requested', 'u1', 'Falta la licencia');
+				INSERT INTO resource_review_comments (id, resource_id, author_id, aspect, body, status_at_time)
+					VALUES ('c1', 'r1', 'u1', 'license', 'Revisa las imágenes', 'changes_requested');
+			`);
+			for (const invalid of [
+				// El comentario no puede quedar vacío ni pasar de 5000 caracteres.
+				"INSERT INTO resource_review_comments (id, resource_id, body) VALUES ('c2', 'r1', '')",
+				`INSERT INTO resource_review_comments (id, resource_id, body) VALUES ('c3', 'r1', '${"x".repeat(5001)}')`,
+				// Solo los aspectos conocidos.
+				"INSERT INTO resource_review_comments (id, resource_id, aspect, body) VALUES ('c4', 'r1', 'inventado', 'Hola')",
+				// Un motivo de más de 5000 caracteres no cabe.
+				`INSERT INTO resource_editorial_events (id, resource_id, action, from_status, to_status, reason)
+					VALUES ('e2', 'r1', 'reject', 'review', 'rejected', '${"x".repeat(5001)}')`,
+			]) {
+				await expect(db.exec(invalid)).rejects.toThrow();
+			}
+			// Al borrar al usuario, el historial se queda sin actor.
+			await db.exec(`DELETE FROM "user" WHERE id = 'u1'`);
+			expect(
+				(await db.query("SELECT actor_id FROM resource_editorial_events")).rows,
+			).toEqual([{ actor_id: null }]);
+			// Al borrar el recurso, se va todo.
+			await db.exec(`DELETE FROM resources WHERE id = 'r1'`);
+			expect(
+				(await db.query("SELECT * FROM resource_editorial_events")).rows,
+			).toEqual([]);
+			expect(
+				(await db.query("SELECT * FROM resource_review_comments")).rows,
+			).toEqual([]);
 		} finally {
 			await db.close();
 		}
+	});
+
+	test("va en el journal detrás de la 0040 con un when mayor", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ idx: number; tag: string; when: number }> };
+		const entry = journal.entries.find(
+			(item) => item.tag === "0045_editorial_review",
+		);
+		const previous = journal.entries.find(
+			(item) => item.tag === "0040_communities",
+		);
+		// Puede no ser el siguiente índice si otra migración en paralelo entra
+		// antes: lo que importa es que vaya después y con una fecha posterior.
+		expect(entry?.idx ?? -1).toBeGreaterThan(previous?.idx ?? -1);
+		expect(entry?.when ?? 0).toBeGreaterThan(previous?.when ?? Infinity);
 	});
 });
 
@@ -2283,6 +2325,48 @@ describe("migración del idioma de la cuenta (#570)", () => {
 				db.exec(`UPDATE "user" SET language = 'fr' WHERE id = 'importada'`),
 			).rejects.toThrow();
 			await db.exec(`UPDATE "user" SET language = 'eu' WHERE id = 'importada'`);
+		} finally {
+			await db.close();
+		}
+	});
+});
+
+// #719: la ficha de usuario pagina su actividad por cuenta y fecha. El índice
+// existía solo en setup.ts (PGlite), así que en PostgreSQL real la consulta no
+// lo usaba.
+describe("migración del índice de actividad por usuario (#719)", () => {
+	const INDEX = "idx_activity_events_user_created";
+
+	test("registra la migración 0049 y crea el índice de forma idempotente", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ tag: string }> };
+		expect(journal.entries.map((entry) => entry.tag)).toContain(
+			"0049_activity_events_user_index",
+		);
+
+		const migration = (
+			await readFile(
+				path.join(migrationsDir, "0049_activity_events_user_index.sql"),
+				"utf8",
+			)
+		).replaceAll("--> statement-breakpoint", "");
+		const db = new PGlite();
+		try {
+			await db.exec(
+				`CREATE TABLE "activity_events" (
+					id TEXT PRIMARY KEY,
+					user_id TEXT NOT NULL,
+					created_at TIMESTAMP NOT NULL DEFAULT NOW()
+				)`,
+			);
+			await db.exec(migration);
+			await db.exec(migration);
+			const { rows } = await db.query<{ indexname: string }>(
+				"SELECT indexname FROM pg_indexes WHERE indexname = $1",
+				[INDEX],
+			);
+			expect(rows).toHaveLength(1);
 		} finally {
 			await db.close();
 		}

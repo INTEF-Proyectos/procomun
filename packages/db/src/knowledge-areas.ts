@@ -279,8 +279,8 @@ export const KNOWLEDGE_AREA_MESSAGES = {
 	requiredWhilePublished:
 		"Un recurso en revisión o publicado necesita al menos un área de conocimiento",
 	reviewChanged:
-		"Las áreas han cambiado desde que abriste la revisión: recárgala antes de guardar",
-	reviewReloadRequired: "Recarga la revisión antes de cambiar las áreas",
+		"Otra sesión ha cambiado esta revisión desde que la abriste: recárgala antes de guardar",
+	reviewReloadRequired: "Recarga la revisión antes de guardarla",
 } as const;
 
 /** Clave para comparar denominaciones: sin mayúsculas, tildes ni espacios extra. */
