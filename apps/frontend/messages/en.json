@@ -725,7 +725,7 @@
 	"community_unlink_named": "Remove «{title}» from the community",
 	"community_unlinked": "«{title}» removed from the community.",
 	"admin_community_title": "Communities",
-	"admin_community_intro": "Review creation requests and assign administrators to communities left without one.",
+	"admin_community_intro": "Browse all communities, review creation requests and assign administrators to communities left without one.",
 	"admin_community_queues": "Community lists",
 	"admin_community_queue_pending": "Community requests",
 	"admin_community_queue_without_admin": "Without administrator",
@@ -752,5 +752,10 @@
 	"admin_community_deleted": "«{title}» deleted.",
 	"admin_community_empty_pending": "There are no pending community requests.",
 	"admin_community_empty_without_admin": "All communities have at least one active administrator.",
-	"admin_community_load_error": "The list could not be loaded."
+	"admin_community_load_error": "The list could not be loaded.",
+	"admin_community_queue_all": "All communities",
+	"admin_community_col_admins": "Administrators",
+	"admin_community_search": "Search by title or description",
+	"admin_community_status_all": "All",
+	"admin_community_empty_all": "No communities match these filters."
 }

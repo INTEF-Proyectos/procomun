@@ -90,18 +90,25 @@ describe("cliente de la API de comunidades", () => {
 	test("las rutas del panel van a /api/admin/communities", async () => {
 		const calls = stub(200, { data: [], total: 0, limit: 20, offset: 0 });
 		await communityApi.admin.list({ withoutAdmin: true, limit: 20 });
+		await communityApi.admin.list({
+			q: "fp y",
+			visibility: "private",
+			status: "draft",
+			newestFirst: true,
+		});
 		await communityApi.admin.reject("id 1", "Motivo");
 		await communityApi.admin.assignAdmin("id1", "u1");
 		await communityApi.admin.approve("id1");
 		await communityApi.admin.remove("id1");
 		expect(calls.map(({ method, url }) => `${method} ${url}`)).toEqual([
 			"GET /api/admin/communities?withoutAdmin=true&limit=20",
+			"GET /api/admin/communities?status=draft&visibility=private&q=fp+y&sort=newest",
 			"POST /api/admin/communities/id%201/reject",
 			"PUT /api/admin/communities/id1/admins",
 			"POST /api/admin/communities/id1/approve",
 			"DELETE /api/admin/communities/id1",
 		]);
-		expect(calls[1]?.body).toEqual({ reason: "Motivo" });
+		expect(calls[2]?.body).toEqual({ reason: "Motivo" });
 	});
 
 	test("cada acción usa su método y su ruta", async () => {

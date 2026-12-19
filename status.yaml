@@ -6792,3 +6792,17 @@ tasks:
       su estado vigente, confirma que se borró una fila y registra la
       actividad en la misma transacción. Las dos carreras del issue fallaban
       antes del cambio contra PostgreSQL 17 real y pasan después.
+  T-2026-12-19-23211570:
+    date: 2026-12-19
+    agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"
+    task: "Listado completo de comunidades en el panel de administración"
+    status: Done
+    related: ["#775", "#655", "#493"]
+    notes: >
+      La sección «Comunidades» añade la pestaña «Todas las comunidades»:
+      búsqueda por título y descripción, filtros de modalidad y estado, y en
+      cada fila modalidad, estado, miembros, administración y fecha de alta.
+      «Gestionar» enlaza a la página de gestión de la comunidad, como «Editar»
+      en recursos y colecciones; aprobar, rechazar, asignar administrador y
+      borrar reutilizan las acciones de las colas. Una consulta por página,
+      con miembros y administración en subconsultas.
