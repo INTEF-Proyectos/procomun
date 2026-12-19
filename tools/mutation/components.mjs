@@ -59,19 +59,15 @@ export const COMPONENTS = {
 		],
 	},
 	frontend: {
-		description: "Lógica de interfaz: apps/frontend/src/lib y hooks",
+		description: "Lógica de interfaz: apps/frontend/src/lib",
 		mutate: [
 			"apps/frontend/src/lib/**/*.{ts,tsx}",
-			"apps/frontend/src/hooks/**/*.ts",
 			// Datos de demostración, tipos y el puente generado por Paraglide.
 			"!apps/frontend/src/lib/mock/**",
 			"!apps/frontend/src/lib/types/**",
 			"!apps/frontend/src/lib/paraglide-client.ts",
 		],
-		testFiles: [
-			"apps/frontend/src/lib/**/*.unit.test.{ts,tsx}",
-			"apps/frontend/src/hooks/**/*.unit.test.{ts,tsx}",
-		],
+		testFiles: ["apps/frontend/src/lib/**/*.unit.test.{ts,tsx}"],
 	},
 	cli: {
 		description: "Comandos de la CLI e importadores",

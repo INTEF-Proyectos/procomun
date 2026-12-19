@@ -2,6 +2,13 @@
 # Tests unitarios en apps/, e2e en e2e/ (se ejecutan con playwright, no con bun test)
 preload = ["./apps/api/src/test-setup.ts"]
 
+# The elpx/ bridge runtime (exe_embed_relay.js, exe_media_host.js, exe_media_policy.js,
+# embed-shim.js) is vendored byte-for-byte from mod_exelearning — the canonical source where
+# its unit tests and coverage live. Here it is verified by the sync check (tools/check-embed-sync)
+# and by the adversarial reconstructProvider/e2e suites, not by line coverage of the vendored
+# copy. Excluding it keeps the coverage gate measuring this repo's own source.
+coveragePathIgnorePatterns = ["**/public/elpx/**", "**/static/elpx/**"]
+
 # Lint y formato nativos de Bun (sustituyen a Biome, ver ADR-0057).
 [lint]
 # jsx-a11y viene incorporado en Bun: no instala ningún paquete.
@@ -17,6 +24,10 @@ ignorePatterns = [
 	"test-results/",
 	"local-data/",
 	"apps/api/static/exelearning-editor/",
+	# Runtime del puente .elpx vendorizado byte a byte desde eXeLearning (ver
+	# [test] arriba): se verifica contra su manifiesto, no se lintea ni formatea aquí.
+	"apps/frontend/public/elpx/",
+	"apps/api/static/elpx/",
 	"apps/frontend/src/paraglide/",
 	".claude/",
 	".cursor/",
@@ -82,6 +93,10 @@ ignorePatterns = [
 	"test-results/",
 	"local-data/",
 	"apps/api/static/exelearning-editor/",
+	# Runtime del puente .elpx vendorizado byte a byte desde eXeLearning (ver
+	# [test] arriba): se verifica contra su manifiesto, no se lintea ni formatea aquí.
+	"apps/frontend/public/elpx/",
+	"apps/api/static/elpx/",
 	"apps/frontend/src/paraglide/",
 	".claude/",
 	".cursor/",
