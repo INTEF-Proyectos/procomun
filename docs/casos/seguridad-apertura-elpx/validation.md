@@ -116,3 +116,11 @@ Se instaló el mismo ZIP estático de eXeLearning `3f85d4795` (SHA-256 `3d8c898c
 - En Chromium, Firefox y WebKit, ambas instancias abrieron Signal Studio y mostraron el borrador sin escribir en el servidor, en el editor y en otra pestaña. Un error 503 dejó intacta la versión 1. El reintento creó solo la versión 2. Se verificaron el contenido, el estilo y los archivos enlazados de las exportaciones Web, SCORM, IMS y EPUB.
 - Con la adaptación, el editor siguió indicando cambios tras el 503. Se retuvo la respuesta del reintento y se editó de nuevo. La confirmación de la versión 2 mantuvo abierto el editor con cambios pendientes. Tras guardar otra vez, al reabrir la versión 3 se recuperaron ambas ediciones.
 - Los 17 casos de Playwright pasaron en los tres motores. Incluyen el atajo de teclado, mensajes atrasados o repetidos y un ZIP vacío. El control de cobertura registró un 93,37 % de líneas. Se ejecutaron aparte las 189 pruebas de integración con PostgreSQL 17, incluidas las 69 omitidas con PGlite.
+
+### Recuperación del guardado y editor compartido
+
+El ZIP de pruebas `v0.0.0-pr55.20261220.2` corresponde al [editor e277695be](https://github.com/ateeducacion/exelearning/commit/e277695be7e211461986433b7715dae3c0b47a7d). Su SHA-256 es `74fcdac2f53dc157f37dfca850242ceff7db896da7b82cfa5ca422dcfabe0a97`.
+
+- Pasaron 110 casos del portal real en Chromium, Firefox, WebKit y dos perfiles móviles emulados. Incluyen 45 comprobaciones de edición con el editor simulado. Al agotarse los 60 segundos de exportación, el autor pudo reintentar sin cerrar el editor. La respuesta antigua se descartó.
+- Una subida en curso siguió bloqueando el botón de guardado al avanzar el reloj dos minutos. Al perder la respuesta de la API se pidió comprobar la versión antes de reintentar. Al perder solo la confirmación del editor, la versión 2 se conservó sin repetir la petición.
+- Con el ZIP real y Signal Studio se comprobó en los tres motores de escritorio la recuperación tras un 503, la conservación de cambios posteriores al guardado y la exportación a Web, SCORM, IMS y EPUB.

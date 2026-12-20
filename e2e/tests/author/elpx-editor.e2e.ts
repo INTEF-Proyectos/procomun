@@ -36,6 +36,11 @@ test.beforeEach(async ({ page }) => {
 	);
 });
 
+// A successful save reloads the page while the config route may still be fetching.
+test.afterEach(async ({ page }) => {
+	await page.unrouteAll({ behavior: "wait" });
+});
+
 async function openResource(page: Page) {
 	const slug = PUBLISHED_RESOURCE.slug;
 	await page.route(`**/api/v1/resources/${slug}`, async (route) => {
@@ -266,4 +271,115 @@ test("an empty export leaves the editor open for retry without writing", async (
 	);
 	await expect(page.locator(".exe-save-btn")).toBeEnabled();
 	expect(writes).toBe(0);
+});
+
+test("el plazo de exportación no cancela ni duplica una escritura en curso", async ({
+	page,
+}) => {
+	const id = await createProject(page);
+	const endpoint = "/api/admin/elpx/save/" + id;
+	await page.clock.install();
+	await page.route(editorPath, (route) =>
+		route.fulfill({
+			contentType: "text/html",
+			body: `<body><script>
+				let first;
+				addEventListener('message', ({data}) => {
+					if (data.type !== 'REQUEST_SAVE') return;
+					if (!first) {
+						first = data.requestId;
+						document.body.dataset.pending = "true";
+						return;
+					}
+					const send = (requestId, name) => parent.postMessage({
+						type:'SAVE_FILE', requestId, filename:name+'.elpx', bytes:new TextEncoder().encode(name).buffer,
+					},location.origin);
+					send(first, "discarded");
+					send(data.requestId, "latest");
+				});
+				parent.postMessage({type:'DOCUMENT_LOADED',projectImported:true},location.origin);
+			</script>`,
+		}),
+	);
+	let release!: () => void;
+	const pending = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let writes = 0;
+	await page.route("**" + endpoint, async (route) => {
+		writes++;
+		await pending;
+		await route.abort();
+	});
+	await page.goto("/editar?id=" + id);
+	await page.getByRole("button", { name: /Editar en eXeLearning/ }).click();
+	const save = page.locator(".exe-save-btn");
+	const status = page.locator(".exe-modal-status");
+	await save.click();
+	await expect(
+		page.frameLocator("#exe-iframe").locator("body"),
+	).toHaveAttribute("data-pending", "true");
+	await page.clock.fastForward(60001);
+	await expect(status).toContainText("No se ha enviado");
+	await expect(save).toBeEnabled();
+	expect(writes).toBe(0);
+	try {
+		const next = page.waitForRequest((r) => r.url().endsWith(endpoint));
+		await save.click();
+		// WebKit includes the part headers but omits file bytes from intercepted requests.
+		expect((await next).postDataBuffer()?.toString()).toContain(
+			'filename="latest.elpx"',
+		);
+		await page.clock.fastForward(120000);
+		await expect(save).toBeDisabled();
+		await expect(status).toContainText("Guardando");
+	} finally {
+		release();
+	}
+	await expect(status).toContainText("Comprueba la versión");
+	await expect(save).toBeEnabled();
+	await expect(page.locator("#exe-editor-modal")).toBeVisible();
+	expect(writes).toBe(1);
+});
+
+test("una confirmación perdida no repite una versión ya creada", async ({
+	page,
+}) => {
+	const id = await createProject(page);
+	const endpoint = "/api/admin/elpx/save/" + id;
+	await page.clock.install();
+	await page.route(editorPath, (route) =>
+		route.fulfill({
+			contentType: "text/html",
+			body: `<body><script>
+				addEventListener('message', async ({data}) => {
+					if (data.type === 'REQUEST_SAVE') {
+						const bytes = await (await fetch(new URLSearchParams(location.search).get("elpxUrl"))).arrayBuffer();
+						parent.postMessage({type:'SAVE_FILE', requestId:data.requestId, bytes},location.origin);
+					}
+					if (data.type === 'CONFIRM_SAVE') document.body.dataset.saved = 'true';
+				});
+				parent.postMessage({type:'EXELEARNING_READY',capabilities:['CONFIRM_SAVE']},location.origin);
+				parent.postMessage({type:'DOCUMENT_LOADED',projectImported:true},location.origin);
+			</script>`,
+		}),
+	);
+	let writes = 0;
+	page.on("request", (r) => {
+		if (r.url().endsWith(endpoint)) writes++;
+	});
+	await page.goto("/editar?id=" + id);
+	await page.getByRole("button", { name: /Editar en eXeLearning/ }).click();
+	const response = page.waitForResponse((r) => r.url().endsWith(endpoint));
+	await page.locator(".exe-save-btn").click();
+	expect(await (await response).json()).toMatchObject({ versionNumber: 2 });
+	await expect(
+		page.frameLocator("#exe-iframe").locator("body"),
+	).toHaveAttribute("data-saved", "true");
+	await page.clock.fastForward(15001);
+	await expect(page.locator(".exe-modal-status")).toContainText(
+		"Versión guardada",
+	);
+	await expect(page.locator(".exe-save-btn")).toBeEnabled();
+	expect(writes).toBe(1);
 });

@@ -257,6 +257,11 @@ export default function EditarPage() {
 	const dropSealIfLostRef = useRef(dropSealIfLost);
 	dropSealIfLostRef.current = dropSealIfLost;
 
+	const unknownSave =
+		"No se pudo confirmar el guardado. Comprueba la versión del recurso antes de volver a guardar.";
+	const savedWithoutState =
+		"Versión guardada. El editor no ha confirmado si hay cambios pendientes.";
+
 	const finishExeSave = useCallback(
 		(dirty: boolean, error?: string) => {
 			const request = saveRequest.current;
@@ -329,7 +334,8 @@ export default function EditarPage() {
 			if (request.phase === "confirm") {
 				if (message.type === "STATE")
 					finishExeSave(request.edited || message.isDirty !== false);
-				if (message.type === "CONFIRM_SAVE_ERROR") finishExeSave(true);
+				if (message.type === "CONFIRM_SAVE_ERROR")
+					finishExeSave(true, savedWithoutState);
 				return;
 			}
 			if (request.phase !== "export") return;
@@ -345,6 +351,8 @@ export default function EditarPage() {
 				finishExeSave(true, "El editor ha devuelto un archivo vacío.");
 				return;
 			}
+			// A slow upload may already have created a version. Never retry it on the export timer.
+			clearTimeout(request.timer);
 			request.phase = "write";
 			setExeStatus("Guardando...");
 			try {
@@ -355,21 +363,34 @@ export default function EditarPage() {
 						type: message.mimeType || "application/zip",
 					},
 				);
-				await postElpx(`save/${exeResourceIdRef.current}`, file);
+				const response = await postElpx(
+					`save/${exeResourceIdRef.current}`,
+					file,
+				);
+				const result = await response.json().catch(() => null);
 				if (saveRequest.current !== request) return;
+				if (result?.ok !== true) {
+					finishExeSave(true, unknownSave);
+					return;
+				}
 				if (!confirmsSave.current) {
 					finishExeSave(request.edited);
 					return;
 				}
 				request.phase = "confirm";
-				request.timer = window.setTimeout(() => finishExeSave(true), 15000);
+				request.timer = window.setTimeout(
+					() => finishExeSave(true, savedWithoutState),
+					15000,
+				);
 				editor.postMessage(
 					{ type: "CONFIRM_SAVE", requestId: request.id },
 					window.location.origin,
 				);
 			} catch (err) {
-				if (saveRequest.current === request)
-					finishExeSave(true, "Error: " + (err as Error).message);
+				if (saveRequest.current !== request) return;
+				if (request.phase === "confirm") finishExeSave(true, savedWithoutState);
+				else if (err instanceof TypeError) finishExeSave(true, unknownSave);
+				else finishExeSave(true, "Error: " + (err as Error).message);
 			}
 		},
 		[finishExeSave, resetSave],
@@ -811,6 +832,12 @@ export default function EditarPage() {
 			id: crypto.randomUUID(),
 			phase: "export",
 			edited: false,
+			timer: window.setTimeout(() => {
+				finishExeSave(
+					true,
+					"El editor no ha respondido. No se ha enviado el archivo. Vuelve a guardar.",
+				);
+			}, 60000),
 		};
 		exeIframeRef.current?.contentWindow?.postMessage(
 			{
