@@ -3,7 +3,10 @@
  * Implementación actual: HttpApiClient (contra la API del servidor).
  */
 
-import type { CollectionVisibility } from "@procomun/db/validation";
+import type {
+	CollectionVisibility,
+	EditorialStatus,
+} from "@procomun/db/validation";
 import type { RatingSummary } from "./types/social.ts";
 
 export type { CollectionVisibility };
@@ -441,12 +444,48 @@ export interface AccountRemovalReportRow {
 	attributionWithdrawalRequested: boolean;
 }
 
+/** Resource counts (#774): all editorial states, total and per state. */
+export interface ResourceCounts {
+	total: number;
+	byStatus: Record<EditorialStatus, number>;
+}
+
+export interface TagResourceCountRow extends ResourceCounts {
+	id: string;
+	slug: string;
+	label: string;
+}
+
+export interface CollectionResourceCountRow extends ResourceCounts {
+	id: string;
+	slug: string;
+	title: string;
+	visibility: string;
+	editorialStatus: string;
+}
+
+export interface ResourceTypeCountRow extends ResourceCounts {
+	/** Stored type; `null` for resources without one. */
+	resourceType: string | null;
+}
+
+export type ResourceCountSort = "total" | "published" | "name";
+
 export type AnalyticsReportKind =
-	"resources" | "registrations" | "last-access" | "most-active" | "removals";
+	| "resources"
+	| "registrations"
+	| "last-access"
+	| "most-active"
+	| "removals"
+	| "tag-counts"
+	| "collection-counts"
+	| "type-counts";
 
 export interface AnalyticsFilters {
 	from?: string;
 	to?: string;
+	/** Only the tag and collection count reports sort (#774). */
+	sort?: ResourceCountSort;
 	limit?: number;
 	offset?: number;
 }
@@ -1144,6 +1183,15 @@ export interface ApiClient {
 	listResourceReport(
 		opts?: ResourceReportFilters,
 	): Promise<PaginatedResult<ResourceReportRow>>;
+	listTagResourceCountReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<TagResourceCountRow>>;
+	listCollectionResourceCountReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<CollectionResourceCountRow>>;
+	getResourceTypeCountReport(
+		opts?: AnalyticsFilters,
+	): Promise<{ data: ResourceTypeCountRow[]; totals: ResourceCounts }>;
 	listUserRegistrationsReport(
 		opts?: AnalyticsFilters,
 	): Promise<PaginatedResult<UserRegistrationReportRow>>;
