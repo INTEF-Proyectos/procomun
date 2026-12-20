@@ -119,7 +119,7 @@ Se instaló el mismo ZIP estático de eXeLearning `3f85d4795` (SHA-256 `3d8c898c
 
 ### Recuperación del guardado y editor compartido
 
-El ZIP de pruebas `v0.0.0-pr55.20261220.2` corresponde al [editor e277695be](https://github.com/ateeducacion/exelearning/commit/e277695be7e211461986433b7715dae3c0b47a7d). Su SHA-256 es `74fcdac2f53dc157f37dfca850242ceff7db896da7b82cfa5ca422dcfabe0a97`.
+El ZIP de pruebas `v0.0.0-pr55.20261220.3` corresponde al [editor b02ee9961](https://github.com/ateeducacion/exelearning/commit/b02ee9961f95c7bc052bde25f94fd3009994663d). Su SHA-256 es `c3774c8a9bc060ad0197291e35b72d80634a5dbe0ef39001054e109870eaf354`.
 
 - Pasaron 110 casos del portal real en Chromium, Firefox, WebKit y dos perfiles móviles emulados. Incluyen 45 comprobaciones de edición con el editor simulado. Al agotarse los 60 segundos de exportación, el autor pudo reintentar sin cerrar el editor. La respuesta antigua se descartó.
 - Una subida en curso siguió bloqueando el botón de guardado al avanzar el reloj dos minutos. Al perder la respuesta de la API se pidió comprobar la versión antes de reintentar. Al perder solo la confirmación del editor, la versión 2 se conservó sin repetir la petición.
