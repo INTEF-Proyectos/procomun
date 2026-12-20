@@ -180,3 +180,90 @@ test("el autor puede reintentar si la API falla tras exportar el archivo", async
 	});
 	await expect(page.locator("#exe-editor-modal")).toBeHidden();
 });
+
+test("a late save keeps newer edits open and only acknowledges stored bytes", async ({
+	page,
+}) => {
+	const id = await createProject(page);
+	const endpoint = "/api/admin/elpx/save/" + id;
+	const writes: number[] = [];
+	page.on("response", (response) => {
+		if (response.url().endsWith(endpoint)) writes.push(response.status());
+	});
+	await page.route(editorPath, (route) =>
+		route.fulfill({
+			contentType: "text/html",
+			body: `<body tabindex="0">Editing<script>
+				let revision = 0;
+				addEventListener('message', async ({data}) => {
+					const requestId = data.requestId;
+					if (data.type === 'REQUEST_SAVE' && data.data?.confirmSave) {
+						const bytes = await (await fetch(new URLSearchParams(location.search).get("elpxUrl"))).arrayBuffer();
+						const file = {type:'SAVE_FILE', requestId, bytes};
+						parent.postMessage({...file,requestId:'old'},location.origin);
+						parent.postMessage(file,location.origin);
+						parent.postMessage(file,location.origin);
+					}
+					if (data.type === 'CONFIRM_SAVE') {
+						document.body.dataset.stored = String(++revision);
+						parent.postMessage({type:'STATE',requestId:'old',isDirty:false},location.origin);
+						parent.postMessage({type:'STATE',requestId,isDirty:revision===1},location.origin);
+					}
+				});
+				parent.postMessage({type:'EXELEARNING_READY',capabilities:['CONFIRM_SAVE']},location.origin);
+				parent.postMessage({type:'DOCUMENT_LOADED',projectImported:true},location.origin);
+			</script>`,
+		}),
+	);
+	await page.route("**" + endpoint, (route) => route.fulfill({ status: 413 }), {
+		times: 1,
+	});
+	await page.goto("/editar?id=" + id);
+	await page.getByRole("button", { name: /Editar en eXeLearning/ }).click();
+	const save = page.locator(".exe-save-btn");
+	const body = page.frameLocator("#exe-iframe").locator("body");
+	await expect(save).toBeEnabled();
+	await body.press("Control+s");
+	await expect(page.locator(".exe-modal-status")).toContainText(
+		"supera el límite",
+	);
+	await expect(body).not.toHaveAttribute("data-stored");
+	await save.click();
+	await expect(body).toHaveAttribute("data-stored", "1");
+	await expect(page.locator(".exe-modal-status")).toContainText(
+		"Cambios sin guardar",
+	);
+	await expect(save).toBeEnabled();
+	const response = page.waitForResponse((r) => r.url().endsWith(endpoint));
+	await save.click();
+	expect(await (await response).json()).toMatchObject({ versionNumber: 3 });
+	await expect(page.locator("#exe-editor-modal")).toBeHidden();
+	expect(writes).toEqual([413, 200, 200]);
+});
+
+test("an empty export leaves the editor open for retry without writing", async ({
+	page,
+}) => {
+	const id = await createProject(page);
+	await page.route(editorPath, (route) =>
+		route.fulfill({
+			contentType: "text/html",
+			body: `<script>
+			addEventListener('message', ({data}) => parent.postMessage({type:'SAVE_FILE',requestId:data.requestId,bytes:new ArrayBuffer(0)},location.origin));
+			parent.postMessage({type:'DOCUMENT_LOADED',projectImported:true},location.origin);
+		</script>`,
+		}),
+	);
+	let writes = 0;
+	page.on("request", (r) => {
+		if (r.url().includes("/api/admin/elpx/save/")) writes++;
+	});
+	await page.goto("/editar?id=" + id);
+	await page.getByRole("button", { name: /Editar en eXeLearning/ }).click();
+	await page.locator(".exe-save-btn").click();
+	await expect(page.locator(".exe-modal-status")).toContainText(
+		"archivo vacío",
+	);
+	await expect(page.locator(".exe-save-btn")).toBeEnabled();
+	expect(writes).toBe(0);
+});

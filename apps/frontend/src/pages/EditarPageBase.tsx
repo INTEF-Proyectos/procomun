@@ -186,12 +186,17 @@ export default function EditarPage() {
 
 	const uploadPanelRef = useRef<HTMLDivElement>(null);
 	const exeReadyRef = useRef(false);
-	const exeSavingRef = useRef(false);
+	const confirmsSave = useRef(false);
 	const exeHasChangesRef = useRef(false);
 	const editorAvailable = useIsolatedEditor(
 		!!resource?.elpxPreview?.previewUrl,
 	);
-	const saveRequest = useRef<string | null>(null);
+	const saveRequest = useRef<{
+		id: string;
+		phase: "export" | "write" | "confirm" | "stored";
+		edited: boolean;
+		timer?: number;
+	} | null>(null);
 	const exeResourceIdRef = useRef<string | null>(null);
 	const exeIframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -207,23 +212,32 @@ export default function EditarPage() {
 	const dropzoneRef = useRef<HTMLElement>(null);
 	const uploadStatusRef = useRef<HTMLDivElement>(null);
 
-	const closeExeEditor = useCallback((force = false) => {
-		if (
-			exeHasChangesRef.current &&
-			!force &&
-			!confirm("Hay cambios sin guardar. ¿Cerrar?")
-		)
-			return;
+	const resetSave = useCallback(() => {
+		clearTimeout(saveRequest.current?.timer);
 		saveRequest.current = null;
-		exeResourceIdRef.current = null;
-		setExeModalVisible(false);
-		document.body.style.overflow = "";
-		// Reset iframe src to stop the editor
-		if (exeIframeRef.current) {
-			exeIframeRef.current.src = "about:blank";
-		}
-		exeHasChangesRef.current = false;
+		setExeSavingOverlayVisible(false);
 	}, []);
+
+	const closeExeEditor = useCallback(
+		(force = false) => {
+			if (
+				exeHasChangesRef.current &&
+				!force &&
+				!confirm("Hay cambios sin guardar. ¿Cerrar?")
+			)
+				return;
+			resetSave();
+			exeResourceIdRef.current = null;
+			setExeModalVisible(false);
+			document.body.style.overflow = "";
+			// Reset iframe src to stop the editor
+			if (exeIframeRef.current) {
+				exeIframeRef.current.src = "about:blank";
+			}
+			exeHasChangesRef.current = false;
+		},
+		[resetSave],
+	);
 
 	// #420: tras guardar, la API ya ha quitado el sello si quien edita no lo
 	// conserva; se refleja en la copia local para retirar el aviso.
@@ -243,103 +257,131 @@ export default function EditarPage() {
 	const dropSealIfLostRef = useRef(dropSealIfLost);
 	dropSealIfLostRef.current = dropSealIfLost;
 
-	const handleExeSave = useCallback(
-		async (payload: {
-			bytes: ArrayBuffer;
-			filename: string;
-			mimeType: string;
-		}) => {
-			exeSavingRef.current = true;
-			setExeSaveBtnDisabled(true);
-			setExeStatus("Guardando...");
-			setExeSavingOverlayVisible(true);
-			try {
-				const file = new File(
-					[payload.bytes],
-					payload.filename || "project.elpx",
-					{
-						type: payload.mimeType || "application/zip",
-					},
-				);
-				await postElpx(`save/${exeResourceIdRef.current}`, file);
-				exeHasChangesRef.current = false;
-				setExeStatus("Guardado");
-				setExeSavingOverlayVisible(false);
-				setTimeout(() => {
-					closeExeEditor(true);
-					window.location.reload();
-				}, 800);
-			} catch (err) {
-				// SAVE_FILE solo confirma que el editor exportó. Queda persistir el ZIP.
-				exeHasChangesRef.current = true;
-				setExeStatus(`Error: ${(err as Error).message}`);
-				setExeSaveBtnDisabled(false);
-				setExeSavingOverlayVisible(false);
-			} finally {
-				exeSavingRef.current = false;
+	const finishExeSave = useCallback(
+		(dirty: boolean, error?: string) => {
+			const request = saveRequest.current;
+			if (!request) return;
+			exeHasChangesRef.current = dirty;
+			if (dirty) {
+				resetSave();
+				setExeStatus(error || "Cambios sin guardar");
+				setExeSaveBtnDisabled(!exeReadyRef.current);
+				return;
 			}
+			clearTimeout(request.timer);
+			request.phase = "stored";
+			setExeStatus("Guardado");
+			setExeSavingOverlayVisible(false);
+			request.timer = window.setTimeout(() => {
+				if (request.edited) {
+					resetSave();
+					setExeSaveBtnDisabled(false);
+					return;
+				}
+				closeExeEditor(true);
+				window.location.reload();
+			}, 800);
 		},
-		[closeExeEditor],
+		[closeExeEditor, resetSave],
 	);
 
 	const handleExeMessage = useCallback(
-		(event: MessageEvent) => {
+		async (event: MessageEvent) => {
+			const editor = exeIframeRef.current?.contentWindow;
+			const message = event.data;
 			if (
-				!event.data?.type ||
+				!editor ||
+				!message?.type ||
 				!exeResourceIdRef.current ||
 				event.origin !== window.location.origin ||
-				event.source !== exeIframeRef.current?.contentWindow
+				event.source !== editor
 			)
 				return;
-			const importError = projectImportError(event.data);
+			const importError = projectImportError(message);
 			if (importError) {
+				resetSave();
 				exeReadyRef.current = false;
 				setExeStatus(importError);
 				setExeSaveBtnDisabled(true);
 				return;
 			}
-			switch (event.data.type) {
+			const request = saveRequest.current;
+			switch (message.type) {
+				case "EXELEARNING_READY":
+					confirmsSave.current =
+						Array.isArray(message.capabilities) &&
+						message.capabilities.includes("CONFIRM_SAVE");
+					return;
 				case "DOCUMENT_LOADED":
 					exeReadyRef.current = true;
+					exeHasChangesRef.current = message.isDirty === true;
 					setExeStatus("Documento cargado");
-					setExeSaveBtnDisabled(false);
-					break;
+					setExeSaveBtnDisabled(!!request);
+					return;
 				case "EXELEARNING_EVENT":
-					if (!exeReadyRef.current || event.data.event !== "PROJECT_DIRTY")
-						return;
+					if (!exeReadyRef.current || message.event !== "PROJECT_DIRTY") return;
+					if (request) request.edited = true;
 					exeHasChangesRef.current = true;
 					setExeStatus("Cambios sin guardar");
-					break;
-				case "SAVE_FILE":
-					if (
-						!saveRequest.current ||
-						event.data.requestId !== saveRequest.current ||
-						!(event.data.bytes instanceof ArrayBuffer)
-					)
-						return;
-					saveRequest.current = null;
-					void handleExeSave(event.data);
-					break;
-				case "REQUEST_SAVE_ERROR":
-					if (
-						!saveRequest.current ||
-						event.data.requestId !== saveRequest.current
-					)
-						return;
-					saveRequest.current = null;
-					setExeStatus(`Error: ${event.data.error}`);
-					setExeSaveBtnDisabled(false);
-					exeSavingRef.current = false;
-					setExeSavingOverlayVisible(false);
-					break;
+					return;
+			}
+			if (!request || message.requestId !== request.id) return;
+			if (request.phase === "confirm") {
+				if (message.type === "STATE")
+					finishExeSave(request.edited || message.isDirty !== false);
+				if (message.type === "CONFIRM_SAVE_ERROR") finishExeSave(true);
+				return;
+			}
+			if (request.phase !== "export") return;
+			if (message.type === "REQUEST_SAVE_ERROR") {
+				finishExeSave(true, "Error: " + message.error);
+				return;
+			}
+			if (message.type !== "SAVE_FILE") return;
+			if (
+				!(message.bytes instanceof ArrayBuffer) ||
+				!message.bytes.byteLength
+			) {
+				finishExeSave(true, "El editor ha devuelto un archivo vacío.");
+				return;
+			}
+			request.phase = "write";
+			setExeStatus("Guardando...");
+			try {
+				const file = new File(
+					[message.bytes],
+					message.filename || "project.elpx",
+					{
+						type: message.mimeType || "application/zip",
+					},
+				);
+				await postElpx(`save/${exeResourceIdRef.current}`, file);
+				if (saveRequest.current !== request) return;
+				if (!confirmsSave.current) {
+					finishExeSave(request.edited);
+					return;
+				}
+				request.phase = "confirm";
+				request.timer = window.setTimeout(() => finishExeSave(true), 15000);
+				editor.postMessage(
+					{ type: "CONFIRM_SAVE", requestId: request.id },
+					window.location.origin,
+				);
+			} catch (err) {
+				if (saveRequest.current === request)
+					finishExeSave(true, "Error: " + (err as Error).message);
 			}
 		},
-		[handleExeSave],
+		[finishExeSave, resetSave],
 	);
 
 	useEffect(() => {
 		window.addEventListener("message", handleExeMessage);
-		return () => window.removeEventListener("message", handleExeMessage);
+		return () => {
+			window.removeEventListener("message", handleExeMessage);
+			clearTimeout(saveRequest.current?.timer);
+			saveRequest.current = null;
+		};
 	}, [handleExeMessage]);
 
 	useEffect(() => {
@@ -741,7 +783,7 @@ export default function EditarPage() {
 	function openExeEditor(resId: string, elpxFileUrl: string) {
 		exeResourceIdRef.current = resId;
 		exeReadyRef.current = false;
-		exeSavingRef.current = false;
+		confirmsSave.current = false;
 		exeHasChangesRef.current = false;
 		setExeSaveBtnDisabled(true);
 		setExeStatus("Cargando editor...");
@@ -756,14 +798,26 @@ export default function EditarPage() {
 	}
 
 	function handleExeSaveBtnClick() {
-		if (exeSavingRef.current || !exeReadyRef.current) return;
-		exeSavingRef.current = true;
+		if (
+			saveRequest.current ||
+			!exeReadyRef.current ||
+			!exeResourceIdRef.current
+		)
+			return;
 		setExeSaveBtnDisabled(true);
 		setExeStatus("Exportando...");
 		setExeSavingOverlayVisible(true);
-		saveRequest.current = crypto.randomUUID();
+		saveRequest.current = {
+			id: crypto.randomUUID(),
+			phase: "export",
+			edited: false,
+		};
 		exeIframeRef.current?.contentWindow?.postMessage(
-			{ type: "REQUEST_SAVE", requestId: saveRequest.current },
+			{
+				type: "REQUEST_SAVE",
+				requestId: saveRequest.current.id,
+				data: { confirmSave: confirmsSave.current },
+			},
 			window.location.origin,
 		);
 	}
@@ -1388,6 +1442,22 @@ export default function EditarPage() {
 				</div>
 				<iframe
 					id="exe-iframe"
+					onLoad={(event) => {
+						event.currentTarget.contentDocument?.addEventListener(
+							"keydown",
+							(key) => {
+								if (
+									!(key.ctrlKey || key.metaKey) ||
+									key.key.toLowerCase() !== "s"
+								)
+									return;
+								key.preventDefault();
+								key.stopImmediatePropagation();
+								if (!key.repeat) handleExeSaveBtnClick();
+							},
+							true,
+						);
+					}}
 					ref={exeIframeRef}
 					className="exe-modal-iframe"
 					src="about:blank"

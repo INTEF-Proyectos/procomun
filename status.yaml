@@ -6815,3 +6815,14 @@ tasks:
       de 40,48 % a 47,62 % en el visor. Chromium detecta por separado los tres
       supervivientes del visor. El frontend completo obtiene 55,65 % y mantiene
       el mínimo del 50 %. Alcance y límites en la validación de mutation-testing.
+  T-2026-12-20-12234898:
+    date: 2026-12-20
+    agent: "frontend-ux-accesibilidad"
+    task: "Confirmar la escritura de un ELPX sin perder cambios posteriores"
+    status: Done
+    related: ["#317", "ADR-0048"]
+    notes: >
+      El botón y el atajo usan la misma solicitud. Un error permite reintentar
+      y una edición posterior impide cerrar el editor automáticamente.
+      Se probó la misma distribución del editor antes y después del cambio en
+      tres motores, con guardado real, reapertura y cuatro exportaciones.

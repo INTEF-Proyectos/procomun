@@ -108,3 +108,11 @@ Con la interfaz compilada del portal y el [editor 6917798](https://github.com/at
 - Si falla la consulta de configuración, la ficha conserva el visor y omite la exportación. Se comprobó también con el editor ausente y con las distribuciones 4.0.1 y 4.0.6. Una respuesta del editor que no confirma la importación no permite reemplazar el recurso.
 
 Como control de compatibilidad se ejecutaron también las [cuatro pruebas de integración del editor](https://github.com/ateeducacion/exelearning/blob/ece9fd3d4eb606e1705ad79b9c789fde6494951c/test/e2e/playwright/specs/embedding-import-static.spec.ts) en los tres motores. El arranque sin archivo indicó `projectImported: false` y permitió abrir uno después mediante `OPEN_FILE`. Los otros casos cubren el guardado tras importar, el rechazo tras una descarga fallida y la exportación con el estilo del paquete.
+
+## 2026-12-20 · Confirmación del guardado en #317
+
+Se instaló el mismo ZIP estático de eXeLearning `3f85d4795` (SHA-256 `3d8c898c6528689af9776fbfeb9f06dc9be03633e47895a3189579620f2f27d7`) en dos instancias locales. Se probó primero el portal `b9dd1dd73` sin cambios y después la adaptación de este borrador.
+
+- En Chromium, Firefox y WebKit, ambas instancias abrieron Signal Studio y mostraron el borrador sin escribir en el servidor, en el editor y en otra pestaña. Un error 503 dejó intacta la versión 1. El reintento creó solo la versión 2. Se verificaron el contenido, el estilo y los archivos enlazados de las exportaciones Web, SCORM, IMS y EPUB.
+- Con la adaptación, el editor siguió indicando cambios tras el 503. Se retuvo la respuesta del reintento y se editó de nuevo. La confirmación de la versión 2 mantuvo abierto el editor con cambios pendientes. Tras guardar otra vez, al reabrir la versión 3 se recuperaron ambas ediciones.
+- Los 17 casos de Playwright pasaron en los tres motores. Incluyen el atajo de teclado, mensajes atrasados o repetidos y un ZIP vacío. El control de cobertura registró un 93,37 % de líneas. Se ejecutaron aparte las 189 pruebas de integración con PostgreSQL 17, incluidas las 69 omitidas con PGlite.

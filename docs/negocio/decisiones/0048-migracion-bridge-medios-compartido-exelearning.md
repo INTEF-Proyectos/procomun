@@ -35,3 +35,5 @@ El editor compatible carga el proyecto y prepara la vista previa y la pestaña s
 ## Notas de Implementación
 
 La distribución procede del [editor de eXeLearning](https://github.com/ateeducacion/exelearning/tree/3e83b8585981a25411cf6bc9107c3e7eed830f8c/public/app/common/exe_external_media/dist). Se copian juntos los dos scripts, el manifiesto y el verificador. Al actualizar, comprobar las huellas y el protocolo, actualizar la huella de compilación en `elpx-content.unit.test.ts` y repetir la [validación](../../casos/seguridad-apertura-elpx/validation.md). Véase la [instalación del editor](../../operaciones/instalacion.md#editor-de-exelearning).
+
+El portal confirma el guardado tras persistir el ZIP. Si el editor anuncia `CONFIRM_SAVE`, el portal solicita ese modo en `REQUEST_SAVE` y confirma el mismo identificador al terminar la escritura. Solo cierra la ventana si el editor confirma que sigue sin cambios pendientes. Los editores compatibles anteriores conservan el intercambio de mensajes original. En ambos casos, un error o una edición posterior mantienen abierto el borrador.
