@@ -6892,3 +6892,13 @@ tasks:
       migración y un plazo de 30 días tras la migración definitiva. README,
       ADR-0029 y épica 004 recogen el procedimiento manual de borrado. Sin
       cambios de código ni de permisos. La validación jurídica sigue en #504.
+  T-2026-12-21-15390798:
+    date: 2026-12-21
+    agent: "documentacion-y-roadmap"
+    task: "Documentar que no se migran las fotos de perfil del Procomún antiguo"
+    status: Done
+    related: ["#710", "#504"]
+    notes: >
+      Decisión de Producto en #710. Adenda en ADR-0037 que sustituye lo
+      dicho sobre `user_picture`, tarea descartada en la épica 004 y
+      comentario del importador actualizado. Sin cambios de comportamiento.

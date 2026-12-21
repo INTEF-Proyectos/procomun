@@ -300,6 +300,10 @@ Los JSON/`.elpx` de `ode-export/` contienen datos personales reales (nombres y e
 
 - [x] Retirado `ResourceEditorIsland`. Siguen pendientes `ResourceFormIsland`, `catalog-controller.ts` y `elpx-export.ts`.
 
+## 2026-12-21 · Fotos de perfil del Procomún anterior (#710)
+
+- Descartada la tarea «Fotos de perfil (`sites/default/files/...`)» del importador de usuarios: Producto decide no migrarlas. El importador ya ignora `user_picture` y la prueba lo comprueba. Adenda en ADR-0037.
+
 ## Acceso y retención del informe restringido — 2026-12-21 (issue #543)
 
 - [x] Acceso decidido por Producto: operadores autorizados del servidor de migración (quien la ejecuta y quien tenga acceso de administración). Sustituye la tarea de acceso pendiente del 2026-12-14. Sin cambios de permisos ni de código.
