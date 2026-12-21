@@ -6881,3 +6881,18 @@ tasks:
       Se mantienen las dos pesta?as, las consultas y las exportaciones CSV.
       Las 28 pruebas de los dos informes pasan, incluida la comprobaci?n de
       que ambas pesta?as se muestran juntas.
+  T-2026-12-21-15521543:
+    date: 2026-12-21
+    agent: "documentacion-y-roadmap"
+    task: "Registrar Q-15 y Q-16 aprobadas y la validación con la exportación real de comunidades"
+    status: Done
+    related: ["#493", "#495", "#577", "#777"]
+    notes: >
+      Juanda aprobó Q-15 (identidad por UID, nunca por correo) y Q-16 (solo
+      un admin global resuelve conflictos, una sola persona) tal como estaban
+      implementadas. Jacobo validó la importación real de todas las
+      comunidades con --resources-dir, con unos 1000 recursos en local.
+      Siguen pendientes Q-14 con la responsable legal, repetir la importación
+      con el corpus completo de recursos y la pantalla de relaciones
+      pendientes.
+
