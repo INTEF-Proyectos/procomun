@@ -26,6 +26,7 @@ export * from "./repository/legacy-users-import.ts";
 export * from "./repository/maintenance.ts";
 export * from "./repository/public-authors.ts";
 export * from "./repository/reports.ts";
+export * from "./repository/resource-count-reports.ts";
 export * from "./repository/resource-purge.ts";
 export * from "./repository/resource-versions.ts";
 export * from "./repository/resources.ts";

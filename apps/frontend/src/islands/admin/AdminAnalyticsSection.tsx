@@ -4,14 +4,27 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
 	AccountRemovalReportRow,
 	AnalyticsReportKind,
+	CollectionResourceCountRow,
 	CommunityReportRow,
 	MostActiveUserReportRow,
+	ResourceCountSort,
 	ResourceReportRow,
+	TagResourceCountRow,
 	UserLastAccessReportRow,
 	UserRegistrationReportRow,
 } from "../../lib/api-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { communityReportColumns } from "./AdminCommunityReport.tsx";
+import {
+	COUNT_REPORT_LABELS,
+	COUNT_SORT_LABELS,
+	type CountReportKind,
+	collectionCountColumns,
+	type TypeCountTableRow,
+	tagCountColumns,
+	typeCountColumns,
+	typeCountRows,
+} from "./AdminResourceCountReport.tsx";
 import { AdminTable, type Column } from "./AdminTable.tsx";
 import {
 	type FilterOptionsPage,
@@ -21,10 +34,11 @@ import {
 
 const PAGE_SIZE = 20;
 
-type Tab = "resources" | "users" | "communities";
+type Tab = "resources" | "users" | "communities" | "counts";
 type UserReportKind =
 	"registrations" | "last-access" | "most-active" | "removals";
-type ReportKind = "resources" | "communities" | UserReportKind;
+type ReportKind =
+	"resources" | "communities" | UserReportKind | CountReportKind;
 
 export interface ReportFilters {
 	from: string;
@@ -211,9 +225,18 @@ export function AdminAnalyticsSection() {
 		MostActiveUserReportRow[]
 	>([]);
 	const [removalRows, setRemovalRows] = useState<AccountRemovalReportRow[]>([]);
+	const [countKind, setCountKind] = useState<CountReportKind>("tag-counts");
+	const [countSort, setCountSort] = useState<ResourceCountSort>("total");
+	const [tagCountRows, setTagCountRows] = useState<TagResourceCountRow[]>([]);
+	const [collectionCountRows, setCollectionCountRows] = useState<
+		CollectionResourceCountRow[]
+	>([]);
+	const [typeRows, setTypeRows] = useState<TypeCountTableRow[]>([]);
+
 	const [communityRows, setCommunityRows] = useState<CommunityReportRow[]>([]);
 
-	const report: ReportKind = tab === "users" ? userKind : tab;
+	const report: ReportKind =
+		tab === "users" ? userKind : tab === "counts" ? countKind : tab;
 
 	const loadTagOptions = useCallback(
 		async ({
@@ -289,6 +312,27 @@ export function AdminAnalyticsSection() {
 				if (!isCurrent()) return;
 				setResourceRows(result.data);
 				setTotal(result.total);
+			} else if (report === "tag-counts") {
+				const result = await api.listTagResourceCountReport({
+					...range,
+					sort: countSort,
+				});
+				if (!isCurrent()) return;
+				setTagCountRows(result.data);
+				setTotal(result.total);
+			} else if (report === "collection-counts") {
+				const result = await api.listCollectionResourceCountReport({
+					...range,
+					sort: countSort,
+				});
+				if (!isCurrent()) return;
+				setCollectionCountRows(result.data);
+				setTotal(result.total);
+			} else if (report === "type-counts") {
+				const result = await api.getResourceTypeCountReport(range);
+				if (!isCurrent()) return;
+				setTypeRows(typeCountRows(result));
+				setTotal(result.data.length);
 			} else if (report === "communities") {
 				const result = await api.listCommunityReport(range);
 				if (!isCurrent()) return;
@@ -322,7 +366,7 @@ export function AdminAnalyticsSection() {
 		} finally {
 			if (isCurrent()) setLoading(false);
 		}
-	}, [report, filters, page]);
+	}, [report, filters, page, countSort]);
 
 	useEffect(() => {
 		void load();
@@ -339,6 +383,7 @@ export function AdminAnalyticsSection() {
 					: {
 							from: filters.from || undefined,
 							to: filters.to || undefined,
+							...(tab === "counts" && { sort: countSort }),
 						},
 			);
 			const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -364,11 +409,13 @@ export function AdminAnalyticsSection() {
 	}
 
 	const reportTitle =
-		tab === "resources"
+		report === "resources"
 			? "Recursos"
-			: tab === "communities"
-				? "Contenidos publicados en comunidades"
-				: USER_REPORT_LABELS[userKind];
+			: tab === "counts"
+				? COUNT_REPORT_LABELS[countKind]
+				: tab === "communities"
+					? "Contenidos publicados en comunidades"
+					: USER_REPORT_LABELS[userKind];
 
 	return (
 		<section className="admin-section" aria-labelledby="admin-reports-title">
@@ -400,6 +447,14 @@ export function AdminAnalyticsSection() {
 								aria-pressed={tab === "users"}
 							>
 								Usuarios
+							</button>
+							<button
+								type="button"
+								className={`admin-status-pill${tab === "counts" ? " admin-status-pill-active" : ""}`}
+								onClick={() => changeTab("counts")}
+								aria-pressed={tab === "counts"}
+							>
+								Recuentos
 							</button>
 							<button
 								type="button"
@@ -436,6 +491,59 @@ export function AdminAnalyticsSection() {
 								))}
 							</select>
 						</div>
+					)}
+
+					{tab === "counts" && (
+						<>
+							<div className="admin-filter-search">
+								<label
+									className="admin-filter-label"
+									htmlFor="analytics-count-report"
+								>
+									Recuento
+								</label>
+								<select
+									id="analytics-count-report"
+									className="admin-search-input"
+									value={countKind}
+									onChange={(event) => {
+										setCountKind(event.target.value as CountReportKind);
+										setPage(1);
+									}}
+								>
+									{Object.entries(COUNT_REPORT_LABELS).map(([value, label]) => (
+										<option key={value} value={value}>
+											{label}
+										</option>
+									))}
+								</select>
+							</div>
+							{countKind !== "type-counts" && (
+								<div className="admin-filter-search">
+									<label
+										className="admin-filter-label"
+										htmlFor="analytics-count-sort"
+									>
+										Ordenar por
+									</label>
+									<select
+										id="analytics-count-sort"
+										className="admin-search-input"
+										value={countSort}
+										onChange={(event) => {
+											setCountSort(event.target.value as ResourceCountSort);
+											setPage(1);
+										}}
+									>
+										{Object.entries(COUNT_SORT_LABELS).map(([value, label]) => (
+											<option key={value} value={value}>
+												{label}
+											</option>
+										))}
+									</select>
+								</div>
+							)}
+						</>
 					)}
 				</div>
 			</div>
@@ -556,6 +664,47 @@ export function AdminAnalyticsSection() {
 					page={page}
 					pageSize={PAGE_SIZE}
 					onPageChange={setPage}
+				/>
+			)}
+			{tab === "counts" && (
+				<p>
+					Cuenta los recursos en todos los estados editoriales, creados en el
+					periodo: primero el total y después el desglose por estado. Los
+					recursos eliminados no cuentan.
+				</p>
+			)}
+			{report === "tag-counts" && (
+				<AdminTable
+					columns={tagCountColumns()}
+					data={tagCountRows}
+					getKey={(row) => row.id}
+					loading={loading}
+					total={total}
+					page={page}
+					pageSize={PAGE_SIZE}
+					onPageChange={setPage}
+				/>
+			)}
+			{report === "collection-counts" && (
+				<AdminTable
+					columns={collectionCountColumns()}
+					data={collectionCountRows}
+					getKey={(row) => row.id}
+					loading={loading}
+					total={total}
+					page={page}
+					pageSize={PAGE_SIZE}
+					onPageChange={setPage}
+				/>
+			)}
+			{report === "type-counts" && (
+				<AdminTable
+					columns={typeCountColumns()}
+					data={typeRows}
+					getKey={(row) =>
+						row.isTotal ? "total" : `type-${row.resourceType ?? ""}`
+					}
+					loading={loading}
 				/>
 			)}
 			{report === "communities" && (

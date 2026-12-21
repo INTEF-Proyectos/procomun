@@ -6792,6 +6792,20 @@ tasks:
       su estado vigente, confirma que se borró una fila y registra la
       actividad en la misma transacción. Las dos carreras del issue fallaban
       antes del cambio contra PostgreSQL 17 real y pasan después.
+  T-2026-12-19-23561218:
+    date: 2026-12-19
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Recuentos de recursos por etiqueta, por colección y global por tipo en «Informes»"
+    status: Done
+    related: ["#774", "#655", "#717", "#594"]
+    notes: >
+      Tres informes en la pestaña «Recuentos»: por etiqueta canónica, por
+      colección y global por tipo. Cuentan recursos distintos en todos los
+      estados editoriales, con total y desglose por estado, sin los
+      eliminados y por fecha de alta. Incluyen las filas a cero, ordenan por
+      total, publicados o nombre y exportan a CSV con la protección de
+      fórmulas común, solo para admin. El tipo se agrupa por el valor
+      guardado, sin tabla de correspondencias, a la espera de #594.
   T-2026-12-19-23383263:
     date: 2026-12-19
     agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
@@ -6857,3 +6871,13 @@ tasks:
     notes: >
       Se conservan ambas secciones de tareas y el historial de las dos ramas.
       Pasan las 55 pruebas de la PR y la comprobaci?n de tipos.
+  T-2026-12-21-10575214:
+    date: 2026-12-21
+    agent: "qa-validacion"
+    task: "Integrar los informes de comunidades y recuentos en la PR #781"
+    status: Done
+    related: ["#781", "#774", "#773"]
+    notes: >
+      Se mantienen las dos pesta?as, las consultas y las exportaciones CSV.
+      Las 28 pruebas de los dos informes pasan, incluida la comprobaci?n de
+      que ambas pesta?as se muestran juntas.
