@@ -128,3 +128,14 @@ Alejandro confirmó el 2026-12-14 las decisiones recogidas en la épica 006. Una
    - Si una comunidad se queda sin administradores activos pasa a borrador, y para volver a publicarla tiene que intervenir un administrador (punto 3 de la adenda del 2026-12-09).
 3. **Importador (#495).** Se mantiene lo de la adenda del 2026-12-09: IDs `[idDrupal: idElasticSearch]`, de `metadata` solo `labelsStr`, sin áreas ni contexto educativo y con las visitas a 0. Queda pendiente validar una importación real.
 
+## Adenda 2026-12-21 (Q-15, Q-16 y exportación real, #493)
+
+1. **Q-15 cerrada.** La identidad de una persona del Procomún antiguo se resuelve por su UID de Drupal (`legacy-procomun:user:<uid>`), nunca por el correo, que solo sirve para detectar un `identity_conflict`. Es la regla común con #577 y la del punto 5 de la adenda del 2026-11-18.
+2. **Q-16 cerrada.** Solo un `admin` global registra o revoca una resolución de `identity_conflict`, basta una sola persona y queda registrado quién lo hizo (punto 7 de la adenda del 2026-11-18).
+
+Las dos las aprobó Juanda tal como se propusieron ([#493](https://github.com/INTEF-Proyectos/procomun/issues/493#issuecomment-7908026418)), sin cambios en la implementación.
+
+3. **Exportación real.** Jacobo importó todas las comunidades del Procomún antiguo con `--resources-dir` (#777) y los recursos que tenía importados quedaron asociados a su comunidad ([#493](https://github.com/INTEF-Proyectos/procomun/issues/493#issuecomment-7907384561)). Solo había unos 1000 recursos en local, así que falta comprobarlo con el corpus completo.
+
+Sigue abierta la validación de la regla común de R-3 por la responsable legal (Q-14).
+

@@ -6936,3 +6936,38 @@ tasks:
       de edición durante la revisión. Se comprobó el editor e67cb4423 con
       Signal Studio en Chromium, Firefox y WebKit. Las pruebas esperan a que
       el perfil confirme la sesión antes de salir hacia el editor.
+  T-2026-12-21-20194870:
+    date: 2026-12-21
+    agent: "qa-validacion"
+    task: "Conservar el historial del visor, los perfiles y las comunidades"
+    status: Done
+    related: ["#317", "#791", "#792"]
+    notes: >
+      Se conservan las entradas de las dos ramas. La actualización del
+      importador solo modifica un comentario. Pasan las pruebas de importación
+      de usuarios, edición y bloqueo durante la revisión.
+  T-2026-12-21-15521543:
+    date: 2026-12-21
+    agent: "documentacion-y-roadmap"
+    task: "Registrar Q-15 y Q-16 aprobadas y la validación con la exportación real de comunidades"
+    status: Done
+    related: ["#493", "#495", "#577", "#777"]
+    notes: >
+      Juanda aprobó Q-15 (identidad por UID, nunca por correo) y Q-16 (solo
+      un admin global resuelve conflictos, una sola persona) tal como estaban
+      implementadas. Jacobo validó la importación real de todas las
+      comunidades con --resources-dir, con unos 1000 recursos en local.
+      Siguen pendientes Q-14 con la responsable legal, repetir la importación
+      con el corpus completo de recursos y la pantalla de relaciones
+      pendientes.
+
+  T-2026-12-21-15390798:
+    date: 2026-12-21
+    agent: "documentacion-y-roadmap"
+    task: "Documentar que no se migran las fotos de perfil del Procomún antiguo"
+    status: Done
+    related: ["#710", "#504"]
+    notes: >
+      Decisión de Producto en #710. Adenda en ADR-0037 que sustituye lo
+      dicho sobre `user_picture`, tarea descartada en la épica 004 y
+      comentario del importador actualizado. Sin cambios de comportamiento.
