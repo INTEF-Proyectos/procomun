@@ -306,9 +306,11 @@ describe("simulation report", () => {
 				.sort((x, y) => sampleKey("a", x).localeCompare(sampleKey("a", y)))
 				.slice(0, 5),
 		);
-		// Methodology plus questionnaire narrows to an activity (#594, 4.1).
-		expect(first.classified.byType).toEqual([
-			{ type: "actividad-didactica", resources: 10, certified: 0 },
+		// Methodology does not narrow a questionnaire (#594, 4.1): all pending.
+		expect(first.classified.resources).toBe(0);
+		expect(first.pending.byRule).toEqual([
+			{ rule: "methodology_only", resources: 20 },
+			{ rule: "ambiguous_conditional", resources: 10 },
 		]);
 	});
 

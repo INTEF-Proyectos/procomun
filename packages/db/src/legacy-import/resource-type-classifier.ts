@@ -13,8 +13,12 @@ import { normalizeKey } from "./resource-type-map.ts";
 type Rule =
 	/** One type: unconditional. Several: depends on the other values. */
 	| { kind: "types"; types: readonly SelectableResourceTypeValue[] }
-	/** Teaching approach. Narrows like a conditional value, never decides alone. */
-	| { kind: "methodology"; types: readonly SelectableResourceTypeValue[] }
+	/**
+	 * Teaching approach (#594, 4.1): a project can be any type, even an
+	 * assessment, so it neither adds nor removes candidates. Kept in
+	 * `matchedValues` as information for curation.
+	 */
+	| { kind: "methodology" }
 	/** Format or composition: says nothing about the pedagogical purpose. */
 	| { kind: "format" }
 	/** Tool, service or environment: says nothing about the purpose either. */
@@ -30,10 +34,7 @@ const CONSULTA = "material-de-consulta";
 const only = (
 	...types: SelectableResourceTypeValue[]
 ): Extract<Rule, { kind: "types" }> => ({ kind: "types", types });
-const METHODOLOGY: Rule = {
-	kind: "methodology",
-	types: [PROPUESTA, SDA, ACTIVIDAD],
-};
+const METHODOLOGY: Rule = { kind: "methodology" };
 const FORMAT: Rule = { kind: "format" };
 const TECHNOLOGY: Rule = { kind: "technology" };
 
@@ -271,22 +272,21 @@ export function classifyLegacyResourceType(
 	const rules = matchedValues.map(
 		(value) => LEGACY_RESOURCE_TYPE_RULES[value] as Rule,
 	);
+	// Only values with types decide; methodology, format and technology do not.
 	const typed = rules.filter(
-		(rule): rule is Extract<Rule, { kind: "types" | "methodology" }> =>
-			rule.kind === "types" || rule.kind === "methodology",
+		(rule): rule is Extract<Rule, { kind: "types" }> => rule.kind === "types",
 	);
-	if (typed.length === 0) {
-		return pending("insufficient", "format_or_technology_only");
-	}
-	if (!typed.some((rule) => rule.kind === "types")) {
-		return pending("insufficient", "methodology_only");
+	const [first, ...rest] = typed;
+	if (!first) {
+		return rules.some((rule) => rule.kind === "methodology")
+			? pending("insufficient", "methodology_only")
+			: pending("insufficient", "format_or_technology_only");
 	}
 
-	let candidates: readonly SelectableResourceTypeValue[] =
-		typed[0]?.types ?? [];
-	for (const rule of typed.slice(1)) {
-		candidates = candidates.filter((type) => rule.types.includes(type));
-	}
+	const candidates = rest.reduce(
+		(remaining, rule) => remaining.filter((type) => rule.types.includes(type)),
+		first.types,
+	);
 	if (candidates.length === 0) {
 		return pending("conflicting", "conflicting_values");
 	}
@@ -299,9 +299,7 @@ export function classifyLegacyResourceType(
 		status: "classified",
 		type,
 		reason: "auto",
-		rule: typed.every(
-			(rule) => rule.kind === "types" && rule.types.length === 1,
-		)
+		rule: typed.every((rule) => rule.types.length === 1)
 			? "unconditional"
 			: "combined",
 	};

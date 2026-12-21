@@ -142,7 +142,7 @@ describe("normalization", () => {
 	test("rules only point to catalogue types", () => {
 		const catalogue = new Set<string>(RESOURCE_TYPES.map((t) => t.value));
 		for (const rule of Object.values(LEGACY_RESOURCE_TYPE_RULES)) {
-			if (rule.kind === "types" || rule.kind === "methodology") {
+			if (rule.kind === "types") {
 				for (const type of rule.types) expect(catalogue.has(type)).toBe(true);
 			}
 		}
@@ -249,19 +249,37 @@ describe("several values", () => {
 		});
 	});
 
-	test("methodology narrows a conditional value but never decides alone", () => {
+	// #594, 4.1: a project can be any type, even an assessment. The
+	// methodology neither adds nor removes candidates; the other values decide.
+	test("methodology never narrows: the other values decide", () => {
 		expect(classify(["Basado en proyectos"], ["questionnaire"])).toMatchObject({
+			status: "pending",
+			reason: "insufficient",
+			rule: "ambiguous_conditional",
+		});
+		expect(classify(["Basado en proyectos"], ["exam"])).toMatchObject({
+			status: "classified",
+			type: "evaluacion",
+			rule: "unconditional",
+		});
+		expect(
+			classify(["Aprendizaje basado en problemas"], ["open problem"]),
+		).toMatchObject({
 			status: "classified",
 			type: "actividad-didactica",
-			rule: "combined",
+			rule: "unconditional",
 		});
+		expect(classify(["Basado en proyectos"], ["Mapa conceptual"]).type).toBe(
+			"material-de-consulta",
+		);
 		expect(
 			classify(["Basado en proyectos"], ["Situación de aprendizaje"]),
 		).toMatchObject({ status: "classified", type: "situacion-de-aprendizaje" });
-		// A project with an evaluation value is left for curation.
-		expect(classify(["Basado en proyectos"], ["exam"]).reason).toBe(
-			"conflicting",
-		);
+		// The methodology stays recorded for curation (#594, 3.6).
+		expect(classify(["Basado en proyectos"], ["exam"]).matchedValues).toEqual([
+			"basado en proyectos",
+			"exam",
+		]);
 	});
 });
 
