@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
 import * as schema from "@procomun/db/schema";
 import { Hono } from "hono";
@@ -13,6 +13,10 @@ const USERS = {
 	bea: { id: `${PREFIX}-bea`, role: "reader" },
 	curator: { id: `${PREFIX}-curator`, role: "curator" },
 	admin: { id: `${PREFIX}-admin`, role: "admin" },
+	carla: { id: `${PREFIX}-carla`, role: "reader" },
+	dani: { id: `${PREFIX}-dani`, role: "reader" },
+	eva: { id: `${PREFIX}-eva`, role: "reader" },
+	fran: { id: `${PREFIX}-fran`, role: "reader" },
 } as const;
 
 function createApp() {
@@ -35,7 +39,7 @@ const app = createApp();
 const base = "/api/admin/communities";
 
 function call(
-	actor: keyof typeof USERS,
+	actor: keyof typeof USERS | null,
 	method: string,
 	path: string,
 	body?: unknown,
@@ -43,7 +47,10 @@ function call(
 	return Promise.resolve(
 		app.request(path, {
 			method,
-			headers: { "Content-Type": "application/json", "x-test-user": actor },
+			headers: {
+				"Content-Type": "application/json",
+				...(actor ? { "x-test-user": actor } : {}),
+			},
 			body: body === undefined ? undefined : JSON.stringify(body),
 		}),
 	);
@@ -157,5 +164,153 @@ describe("panel de comunidades (#493)", () => {
 		expect((await call("admin", "DELETE", `${base}/${id}`)).status).toBe(200);
 		expect(await repo.getCommunityById(getDb().db, id)).toBeNull();
 		expect((await call("admin", "DELETE", `${base}/${id}`)).status).toBe(404);
+	});
+});
+
+type ListedCommunity = {
+	id: string;
+	title: string;
+	visibility: string;
+	status: string;
+	memberCount: number;
+	admins: { id: string; name: string | null }[];
+	createdAt: string;
+};
+type ListPage = { data: ListedCommunity[]; total: number };
+
+async function list(query: string) {
+	const res = await call("admin", "GET", `${base}?${query}`);
+	expect(res.status).toBe(200);
+	return (await res.json()) as ListPage;
+}
+
+describe("listado completo de comunidades (#775)", () => {
+	// Título único para aislar estas pruebas del resto de datos de la base.
+	const TAG = `${PREFIX}lst`;
+	const ids = { published: "", pending: "", described: "" };
+
+	beforeAll(async () => {
+		const db = getDb().db;
+		const make = async (
+			key: keyof typeof ids,
+			title: string,
+			description: string,
+			visibility: "public" | "private",
+		) => {
+			const { id } = await repo.createCommunityRequest(db, {
+				title,
+				description,
+				visibility,
+				createdBy: USERS.dani.id,
+			});
+			ids[key] = id;
+			return id;
+		};
+		const published = await make(
+			"published",
+			`Física ${TAG}`,
+			"Docentes de ciencias",
+			"public",
+		);
+		await repo.approveCommunity(db, published, USERS.admin.id);
+		// Varios miembros y dos administradores: el recuento no se infla.
+		await repo.addCommunityMember(db, published, USERS.fran.id, "admin", null);
+		await repo.addCommunityMember(
+			db,
+			published,
+			USERS.carla.id,
+			"member",
+			null,
+		);
+		await repo.addCommunityMember(db, published, USERS.ana.id, "member", null);
+		await make("pending", `Química ${TAG}`, "Laboratorio", "private");
+		await make(
+			"described",
+			"Matemáticas",
+			`Comunidad ÁLGEBRA ${TAG}`,
+			"private",
+		);
+	});
+
+	test("sin sesión da 401 y sin ser admin, 403", async () => {
+		expect((await call(null, "GET", `${base}?q=${TAG}`)).status).toBe(401);
+		expect((await call("curator", "GET", `${base}?q=${TAG}`)).status).toBe(403);
+	});
+
+	test("lista todas, de la más reciente a la más antigua, con miembros y administradores", async () => {
+		const page = await list(`q=${TAG}&sort=newest&limit=100`);
+		expect(page.total).toBe(3);
+		expect(page.data.map((row) => row.id)).toEqual([
+			ids.described,
+			ids.pending,
+			ids.published,
+		]);
+		const published = page.data.find((row) => row.id === ids.published);
+		expect(published?.memberCount).toBe(4);
+		expect(published?.admins.map((admin) => admin.id).sort()).toEqual(
+			[USERS.dani.id, USERS.fran.id].sort(),
+		);
+		expect(published?.status).toBe("published");
+		expect(published?.visibility).toBe("public");
+		expect(typeof published?.createdAt).toBe("string");
+		const pending = page.data.find((row) => row.id === ids.pending);
+		expect(pending?.memberCount).toBe(0);
+		expect(pending?.admins).toEqual([]);
+	});
+
+	test("los miembros dados de baja no cuentan", async () => {
+		const { id } = await repo.createCommunityRequest(getDb().db, {
+			title: `Baja ${PREFIX}baja`,
+			description: "D",
+			visibility: "public",
+			createdBy: USERS.fran.id,
+		});
+		await repo.approveCommunity(getDb().db, id, USERS.admin.id);
+		await repo.addCommunityMember(getDb().db, id, USERS.eva.id, "member", null);
+		await repo.softDeleteUser(getDb().db, USERS.eva.id, USERS.admin.id);
+		const [row] = (await list(`q=${PREFIX}baja`)).data;
+		expect(row?.memberCount).toBe(1);
+		await repo.deleteCommunity(getDb().db, id, USERS.admin.id);
+	});
+
+	test("busca en título y descripción sin distinguir mayúsculas ni tildes", async () => {
+		expect((await list(`q=FISICA ${TAG}`)).data.map((row) => row.id)).toEqual([
+			ids.published,
+		]);
+		expect((await list(`q=algebra ${TAG}`)).data.map((row) => row.id)).toEqual([
+			ids.described,
+		]);
+	});
+
+	test("filtra por modalidad y por estado", async () => {
+		const privates = await list(`q=${TAG}&visibility=private`);
+		expect(privates.data.map((row) => row.id).sort()).toEqual(
+			[ids.pending, ids.described].sort(),
+		);
+		const published = await list(`q=${TAG}&status=published`);
+		expect(published.data.map((row) => row.id)).toEqual([ids.published]);
+		const both = await list(`q=${TAG}&visibility=private&status=pending`);
+		expect(both.total).toBe(2);
+		// Un valor desconocido no filtra.
+		expect((await list(`q=${TAG}&visibility=otra`)).total).toBe(3);
+	});
+
+	test("pagina con limit y offset sin perder el total", async () => {
+		const first = await list(`q=${TAG}&sort=newest&limit=2&offset=0`);
+		const second = await list(`q=${TAG}&sort=newest&limit=2&offset=2`);
+		expect(first.total).toBe(3);
+		expect(second.total).toBe(3);
+		expect(first.data).toHaveLength(2);
+		expect(second.data.map((row) => row.id)).toEqual([ids.published]);
+	});
+
+	test("la página sale en una consulta, más la del total, sin N+1", async () => {
+		const select = spyOn(getDb().db, "select");
+		try {
+			await list(`q=${TAG}&limit=100`);
+			expect(select).toHaveBeenCalledTimes(2);
+		} finally {
+			select.mockRestore();
+		}
 	});
 });

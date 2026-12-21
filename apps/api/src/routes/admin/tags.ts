@@ -1,5 +1,8 @@
 import * as repo from "@procomun/db/repository";
-import { canViewResource } from "@procomun/db/validation";
+import {
+	canViewResource,
+	resourceEditLockError,
+} from "@procomun/db/validation";
 import { Hono } from "hono";
 import { logActivity } from "../../activity/log.ts";
 import type { AuthEnv } from "../../auth/middleware.ts";
@@ -122,6 +125,9 @@ tagAdminRoutes.put("/resources/:resourceId", async (c) => {
 	if (!canManageResource(user, resource)) {
 		return c.json({ error: "Forbidden" }, 403);
 	}
+	// #496: the creator cannot edit while the resource is in review.
+	const locked = resourceEditLockError(user, resource);
+	if (locked) return c.json({ error: locked }, 403);
 
 	const body = (await c.req.json().catch(() => null)) as {
 		labels?: string[];

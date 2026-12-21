@@ -485,6 +485,7 @@
 	"admin_reports_action_collection_deactivated": "Arxiva la col·lecció",
 	"admin_reports_action_collection_deleted": "Elimina la col·lecció",
 	"admin_reports_resolution_label": "Notes de resolució (opcional)",
+	"admin_reports_resolution_required_label": "Notes de resolució",
 	"admin_reports_resolution_placeholder": "Descriu la resolució...",
 	"admin_reports_confirm": "Confirma la resolució",
 	"admin_reports_processing": "S'està processant...",
@@ -725,7 +726,7 @@
 	"community_unlink_named": "Treu «{title}» de la comunitat",
 	"community_unlinked": "«{title}» tret de la comunitat.",
 	"admin_community_title": "Comunitats",
-	"admin_community_intro": "Revisa les sol·licituds de creació i assigna administració a les comunitats que se n'han quedat sense.",
+	"admin_community_intro": "Consulta totes les comunitats, revisa les sol·licituds de creació i assigna administració a les que se n'han quedat sense.",
 	"admin_community_queues": "Llistes de comunitats",
 	"admin_community_queue_pending": "Sol·licituds de comunitat",
 	"admin_community_queue_without_admin": "Sense administrador",
@@ -752,5 +753,10 @@
 	"admin_community_deleted": "«{title}» esborrada.",
 	"admin_community_empty_pending": "No hi ha sol·licituds de comunitat pendents.",
 	"admin_community_empty_without_admin": "Totes les comunitats tenen almenys una persona administradora activa.",
-	"admin_community_load_error": "No s'ha pogut carregar la llista."
+	"admin_community_load_error": "No s'ha pogut carregar la llista.",
+	"admin_community_queue_all": "Totes les comunitats",
+	"admin_community_col_admins": "Administració",
+	"admin_community_search": "Cerca per títol o descripció",
+	"admin_community_status_all": "Tots",
+	"admin_community_empty_all": "No hi ha comunitats amb aquests filtres."
 }

@@ -412,7 +412,10 @@ export const communityApi = {
 	admin: {
 		list(opts: {
 			status?: string;
+			visibility?: string;
+			q?: string;
 			withoutAdmin?: boolean;
+			newestFirst?: boolean;
 			limit?: number;
 			offset?: number;
 		}) {
@@ -420,7 +423,10 @@ export const communityApi = {
 				"GET",
 				`${ADMIN_BASE}${query({
 					status: opts.status,
+					visibility: opts.visibility,
+					q: opts.q,
 					withoutAdmin: opts.withoutAdmin ? "true" : undefined,
+					sort: opts.newestFirst ? "newest" : undefined,
 					limit: opts.limit,
 					offset: opts.offset,
 				})}`,

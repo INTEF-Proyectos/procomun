@@ -117,17 +117,29 @@ export function allowedEditorialActions(
 		.map((rule) => ({
 			action: editorialActionFor(resource.editorialStatus, rule.to),
 			to: rule.to,
-			reason: rule.reason ?? "none",
+			reason: transitionReasonRequirement(
+				resource.editorialStatus,
+				rule.to,
+				resource.createdBy === user.id,
+			),
 			checklist: rule.reviewChecklist === true,
 		}));
 }
 
-/** Si una transición exige motivo, lo admite o no lo pide. */
+/**
+ * Whether a transition requires a reason, accepts one or asks for none.
+ * `isCreator` tells if the actor created the resource (#496, 2026-12-19): a
+ * creator withdrawing their own submission acts as creator whatever their
+ * role, so the reason is optional; anyone else must give one.
+ */
 export function transitionReasonRequirement(
 	from: string,
 	to: string,
+	isCreator = false,
 ): "required" | "optional" | "none" {
-	return transitionRule(from, to)?.reason ?? "none";
+	const rule = transitionRule(from, to);
+	if (isCreator && rule?.creatorReason) return rule.creatorReason;
+	return rule?.reason ?? "none";
 }
 
 /** Si una transición exige marcar la lista de comprobación editorial. */
@@ -185,6 +197,40 @@ export function validateOptionalReviewReason(
 				{
 					field: "reason",
 					message: `El motivo no puede superar ${MAX_REVIEW_REASON_LENGTH} caracteres`,
+				},
+			],
+		};
+	}
+	return { valid: true, errors: [] };
+}
+
+/**
+ * #496 (2026-12-19): the resolution of a report that archives the resource is
+ * mandatory, because it becomes the archive reason in the editorial history.
+ * Trimmed, non-empty and within the same limit as any editorial reason.
+ */
+export function validateArchiveResolution(
+	resolution: unknown,
+): ValidationResult {
+	const text = typeof resolution === "string" ? resolution.trim() : "";
+	if (!text) {
+		return {
+			valid: false,
+			errors: [
+				{
+					field: "resolution",
+					message: "La resolución es obligatoria para archivar el recurso",
+				},
+			],
+		};
+	}
+	if (text.length > MAX_REVIEW_REASON_LENGTH) {
+		return {
+			valid: false,
+			errors: [
+				{
+					field: "resolution",
+					message: `La resolución no puede superar ${MAX_REVIEW_REASON_LENGTH} caracteres`,
 				},
 			],
 		};

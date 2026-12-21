@@ -16,16 +16,25 @@ import { parseJsonBodyOrNull } from "./guards.ts";
 const communityAdminRoutes = new Hono<AuthEnv>();
 
 const REVIEW_STATUSES = new Set(["pending", "rejected", "draft", "published"]);
+const VISIBILITIES = new Set(["public", "private"]);
 
-// Cola de solicitudes (?status=pending) y lista «Sin administrador»
-// (?withoutAdmin=true).
+// Cola de solicitudes (?status=pending), lista «Sin administrador»
+// (?withoutAdmin=true) y listado completo (#775): ?q= busca en título y
+// descripción, ?visibility= y ?status= filtran, ?sort=newest ordena.
 communityAdminRoutes.get("/", async (c) => {
 	const { limit, offset } = parsePagination(c);
 	const status = c.req.query("status");
+	const visibility = c.req.query("visibility");
 	return c.json(
 		await repo.listCommunitiesForReview(getDb().db, {
 			status: status && REVIEW_STATUSES.has(status) ? status : undefined,
+			visibility:
+				visibility && VISIBILITIES.has(visibility)
+					? (visibility as "public" | "private")
+					: undefined,
+			search: c.req.query("q")?.trim().slice(0, 200) || undefined,
 			withoutAdmin: c.req.query("withoutAdmin") === "true",
+			newestFirst: c.req.query("sort") === "newest",
 			limit,
 			offset,
 		}),

@@ -712,13 +712,13 @@ describe("Rutas admin — flujo editorial visible para curator", () => {
 			"admin-review",
 		);
 
-		// El curator lo rechaza devolviéndolo a borrador.
+		// El curator lo rechaza devolviéndolo a borrador (con motivo, #496).
 		const draftRes = await curatorApp.request(
 			`/api/admin/resources/${created.id}/status`,
 			{
 				method: "PATCH",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ status: "draft" }),
+				body: JSON.stringify({ status: "draft", reason: "Devuelto" }),
 			},
 		);
 		expect(draftRes.status).toBe(200);
@@ -851,11 +851,12 @@ describe("Rutas admin — borradores privados frente al curator (#460)", () => {
 		app: ReturnType<typeof createAdminApp>,
 		id: string,
 		status: string,
+		reason?: string,
 	) {
 		return app.request(`/api/admin/resources/${id}/status`, {
 			method: "PATCH",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ status }),
+			body: JSON.stringify({ status, reason }),
 		});
 	}
 
@@ -1042,7 +1043,10 @@ describe("Rutas admin — borradores privados frente al curator (#460)", () => {
 		).toBe(200);
 
 		// El curator lo devuelve a borrador: vuelve a ser privado del autor.
-		expect((await setStatus(curatorApp, draft.id, "draft")).status).toBe(200);
+		// Retirar un envío ajeno exige motivo (#496).
+		expect(
+			(await setStatus(curatorApp, draft.id, "draft", "Devuelto")).status,
+		).toBe(200);
 		expect((await listIds(curatorApp)).ids).not.toContain(draft.id);
 		expect(
 			(await curatorApp.request(`/api/admin/resources/${draft.id}`)).status,

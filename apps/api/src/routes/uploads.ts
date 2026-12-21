@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import * as repo from "@procomun/db/repository";
+import { resourceEditLockError } from "@procomun/db/validation";
 import { FileStore } from "@tus/file-store";
 import { EVENTS, Server } from "@tus/server";
 import { type Context, Hono } from "hono";
@@ -102,6 +103,9 @@ async function getTusServer() {
 				if (!resource || !canManageResourceUpload(user, resource)) {
 					throw { status_code: 403, body: "Permisos insuficientes" };
 				}
+				// #496: the creator cannot edit while the resource is in review.
+				const locked = resourceEditLockError(user, resource);
+				if (locked) throw { status_code: 403, body: locked };
 			},
 			async onUploadCreate(req, upload) {
 				const user = decodeUser(req);
@@ -131,6 +135,8 @@ async function getTusServer() {
 				if (!canManageResourceUpload(user, resource)) {
 					throw { status_code: 403, body: "Permisos insuficientes" };
 				}
+				const locked = resourceEditLockError(user, resource);
+				if (locked) throw { status_code: 403, body: locked };
 
 				const validation = validateUploadCandidate(config, {
 					filename: originalFilename,

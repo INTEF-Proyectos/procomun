@@ -4,6 +4,7 @@ import type { ReviewCommunity } from "../../lib/community-api.ts";
 import { ROLE_LEVELS } from "../../lib/shared-utils.ts";
 import {
 	AdminCommunitiesSection,
+	type CommunityQueue,
 	communityColumns,
 	RejectForm,
 } from "./AdminCommunitiesSection.tsx";
@@ -37,7 +38,7 @@ const community: ReviewCommunity = {
 	rejectionReason: null,
 };
 
-function renderQueue(queue: "pending" | "without-admin", row = community) {
+function renderQueue(queue: CommunityQueue, row = community) {
 	return renderToStaticMarkup(
 		<AdminTable
 			columns={communityColumns(queue, actions)}
@@ -94,5 +95,68 @@ describe("panel de comunidades (#493 F2)", () => {
 		const html = renderToStaticMarkup(<AdminCommunitiesSection />);
 		expect(html).toContain('<h1 id="admin-communities-title">Comunidades</h1>');
 		expect(html).toMatch(/aria-pressed="true"[^>]*>Solicitudes de comunidad/);
+	});
+});
+
+describe("listado completo de comunidades (#775)", () => {
+	const published: ReviewCommunity = {
+		...community,
+		status: "published",
+		visibility: "public",
+		memberCount: 4,
+		admins: [
+			{ id: "u1", name: "Bea Solicitante" },
+			{ id: "u2", name: "Carlos Admin" },
+		],
+	};
+
+	test("cada fila muestra tipo, estado, miembros, administradores y fecha", () => {
+		const html = renderQueue("all", published);
+		expect(html).toContain("Pública");
+		expect(html).toContain("Publicada");
+		expect(html).toContain(">4<");
+		expect(html).toContain("Bea Solicitante, Carlos Admin");
+		expect(html).toContain("2026");
+	});
+
+	test("enlaza a la gestión de la comunidad, como «Editar» en recursos y colecciones", () => {
+		const html = renderQueue("all", published);
+		expect(html).toContain('href="/comunidades/docentes-fp/gestionar"');
+		expect(html).toContain('aria-label="Gestionar «Docentes de FP»"');
+		expect(html).toContain(
+			'aria-label="Asignar administrador a «Docentes de FP»"',
+		);
+		expect(html).toContain('aria-label="Borrar «Docentes de FP»"');
+		expect(html).not.toContain("Aprobar");
+	});
+
+	test("una solicitud pendiente se aprueba o rechaza, no se gestiona", () => {
+		const html = renderQueue("all");
+		expect(html).toContain("Sin administrador");
+		expect(html).toContain('aria-label="Aprobar «Docentes de FP»"');
+		expect(html).toContain('aria-label="Rechazar «Docentes de FP»"');
+		expect(html).toContain('aria-label="Borrar «Docentes de FP»"');
+		expect(html).not.toContain("/gestionar");
+		expect(html).not.toContain("Asignar administrador");
+	});
+
+	test("una rechazada solo se borra", () => {
+		const html = renderQueue("all", { ...community, status: "rejected" });
+		expect(html).toContain('aria-label="Borrar «Docentes de FP»"');
+		expect(html).not.toContain("/gestionar");
+		expect(html).not.toContain("Aprobar");
+		expect(html).not.toContain("Asignar administrador");
+	});
+
+	test("tiene búsqueda y filtros de modalidad y estado con etiqueta", () => {
+		const html = renderToStaticMarkup(
+			<AdminCommunitiesSection initialQueue="all" />,
+		);
+		expect(html).toMatch(/aria-pressed="true"[^>]*>Todas las comunidades/);
+		expect(html).toContain('for="admin-communities-search"');
+		expect(html).toContain('for="admin-communities-visibility"');
+		expect(html).toContain('for="admin-communities-status"');
+		expect(html).toContain('<option value="private">Privada</option>');
+		expect(html).toContain('<option value="rejected">Rechazada</option>');
 	});
 });

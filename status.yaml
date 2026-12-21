@@ -6806,3 +6806,54 @@ tasks:
       y acceso solo para admin. Los enlaces importados del Procomún antiguo
       llevan como fecha la de la importación, porque la exportación no trae
       la fecha del enlace.
+  T-2026-12-19-23211570:
+    date: 2026-12-19
+    agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"
+    task: "Listado completo de comunidades en el panel de administración"
+    status: Done
+    related: ["#775", "#655", "#493"]
+    notes: >
+      La sección «Comunidades» añade la pestaña «Todas las comunidades»:
+      búsqueda por título y descripción, filtros de modalidad y estado, y en
+      cada fila modalidad, estado, miembros, administración y fecha de alta.
+      «Gestionar» enlaza a la página de gestión de la comunidad, como «Editar»
+      en recursos y colecciones; aprobar, rechazar, asignar administrador y
+      borrar reutilizan las acciones de las colas. Una consulta por página,
+      con miembros y administración en subconsultas.
+  T-2026-12-19-22484763:
+    date: 2026-12-19
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Aplicar las decisiones de #496 sobre retirada, restauración, denuncias y edición en revisión"
+    status: Done
+    related: ["#496", "ADR-0049", "#729"]
+    notes: >
+      Retirar exige motivo a curator y admin y lo deja opcional al creador;
+      restaurar un archivado lo exige a todos; archivar desde una denuncia
+      exige la resolución, que queda como motivo del evento. El creador por
+      debajo de curator no edita un recurso en revisión en ninguna ruta. Las
+      pruebas nuevas fallaban antes del cambio y pasan después. Quedan por
+      confirmar los actores de changes_requested → draft y el trato de los
+      rechazados.
+  T-2026-12-19-22205200:
+    date: 2026-12-19
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Enlazar los recursos de las comunidades importadas cuando la exportación solo trae el ID de Drupal"
+    status: Done
+    related: ["#493", "#495"]
+    notes: >
+      La exportación real da los ODE de una comunidad como IDs de Drupal
+      sueltos ("38341, 54004, 85199") y el importador solo resolvía por
+      idElasticSearch, así que todos quedaban en missing_search_id.
+      import:legacy-communities admite --resources-dir con la carpeta de .json
+      de ODE y artículos para traducir idDrupal a idODE. Reimportar sobre una
+      base existente añade los enlaces que faltan sin duplicar ni pisar lo
+      editado. Pendiente: repetir la importación real.
+  T-2026-12-21-08393714:
+    date: 2026-12-21
+    agent: "qa-validacion"
+    task: "Resolver los conflictos de la PR #779 con main"
+    status: Done
+    related: ["#779", "#775", "#493"]
+    notes: >
+      Se conservan ambas secciones de tareas y el historial de las dos ramas.
+      Pasan las 55 pruebas de la PR y la comprobaci?n de tipos.

@@ -98,8 +98,10 @@ async function applyStatus(
 						},
 					}
 				: {}),
-			// RF-2: archivar exige motivo.
-			...(status === "archived" ? { reason: "Retirada del catálogo" } : {}),
+			// RF-2: archivar exige motivo, y restaurar también (#496).
+			...(status === "archived" || status === "draft"
+				? { reason: "Retirada del catálogo" }
+				: {}),
 		}),
 	});
 	expect(change.status).toBe(200);
