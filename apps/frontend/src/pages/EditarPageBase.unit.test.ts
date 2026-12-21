@@ -71,7 +71,9 @@ describe("EditarPageBase — una operación a la vez (#657)", () => {
 	});
 
 	test("los botones se deshabilitan mientras dura", () => {
-		expect(src).toMatch(/className="edit-save-btn"\s*disabled=\{busy\}/);
+		expect(src).toMatch(
+			/className="edit-save-btn"\s*disabled=\{busy \|\| editLock !== null\}/,
+		);
 		expect(src).toMatch(
 			/onTransition=\{handleWorkflowBtn\}\s*disabled=\{busy\}/,
 		);
@@ -87,4 +89,24 @@ test("el guardado común genera una sola vez el .elpx del alta con el estilo ele
 		/if \(isNew\) \{\s*setSaveBtnText\("Generando \.elpx\.\.\."\);\s*await api\.generateElpx\(resource\.id, elpxTheme\);/,
 	);
 	expect(src.match(/api\.generateElpx\(resource\.id\b/g)).toHaveLength(1);
+});
+
+describe("EditarPageBase — edición bloqueada en revisión (#496)", () => {
+	test("usa la misma regla que el servidor y avisa de cómo desbloquearlo", () => {
+		expect(src).toContain("resourceEditLockError(sessionUser, res)");
+		expect(src).toMatch(/className="edit-msg edit-msg-info" role="status"/);
+	});
+
+	test("deshabilita los campos y el guardado, pero no las acciones editoriales", () => {
+		expect(src).toMatch(
+			/<fieldset className="edit-main" disabled=\{editLock !== null\}>/,
+		);
+		expect(src).toMatch(
+			/<fieldset\s*className="edit-sidebar-card"\s*disabled=\{editLock !== null\}\s*>/,
+		);
+		expect(src).toMatch(
+			/onTransition=\{handleWorkflowBtn\}\s*disabled=\{busy\}/,
+		);
+		expect(src).toContain("isCreator={isCreator}");
+	});
 });

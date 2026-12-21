@@ -4,6 +4,7 @@ import type {
 	AdminResourceListOptions,
 	AnalyticsFilters,
 	AnalyticsReportKind,
+	CommunityReportRow,
 	ApiClient,
 	ApiTokenRecord,
 	ApiTokenStats,
@@ -14,6 +15,7 @@ import type {
 	CatalogKeywordUpdate,
 	CollectionDetailRecord,
 	CollectionRecord,
+	CollectionResourceCountRow,
 	CollectionResourceRecord,
 	CollectionVisibility,
 	CreateResourceInput,
@@ -33,14 +35,17 @@ import type {
 	RelatedResourcesResult,
 	ReportRecord,
 	Resource,
+	ResourceCounts,
 	ResourceListResult,
 	ResourceReportFilters,
 	ResourceReportRow,
+	ResourceTypeCountRow,
 	ReviewChecklistInput,
 	ReviewCommentRecord,
 	SessionData,
 	SignInResult,
 	TagRecord,
+	TagResourceCountRow,
 	TaxonomyRecord,
 	UpdateLanguageResult,
 	UpdateResourceInput,
@@ -1667,6 +1672,7 @@ export class HttpApiClient implements ApiClient {
 		if (opts?.to) params.set("to", opts.to);
 		if (opts?.limit) params.set("limit", String(opts.limit));
 		if (opts?.offset) params.set("offset", String(opts.offset));
+		if (opts?.sort) params.set("sort", opts.sort);
 		if (opts?.license) params.set("license", opts.license);
 		if (opts?.tag) params.set("tag", opts.tag);
 		if (opts?.collectionId) params.set("collectionId", opts.collectionId);
@@ -1690,6 +1696,30 @@ export class HttpApiClient implements ApiClient {
 		opts?: ResourceReportFilters,
 	): Promise<PaginatedResult<ResourceReportRow>> {
 		return this.getAnalytics("resources", opts);
+	}
+
+	listTagResourceCountReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<TagResourceCountRow>> {
+		return this.getAnalytics("resource-counts/tags", opts);
+	}
+
+	listCollectionResourceCountReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<CollectionResourceCountRow>> {
+		return this.getAnalytics("resource-counts/collections", opts);
+	}
+
+	async getResourceTypeCountReport(
+		opts?: AnalyticsFilters,
+	): Promise<{ data: ResourceTypeCountRow[]; totals: ResourceCounts }> {
+		const params = this.analyticsParams(opts);
+		const res = await fetch(
+			`/api/admin/analytics/resource-counts/types?${params}`,
+			{ credentials: "include" },
+		);
+		if (!res.ok) throw new Error("Error al cargar el informe");
+		return res.json();
 	}
 
 	listUserRegistrationsReport(
@@ -1716,6 +1746,12 @@ export class HttpApiClient implements ApiClient {
 		return this.getAnalytics("users/removals", opts);
 	}
 
+	listCommunityReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<CommunityReportRow>> {
+		return this.getAnalytics("communities", opts);
+	}
+
 	async exportAnalyticsReport(
 		kind: AnalyticsReportKind,
 		opts?: ResourceReportFilters,
@@ -1726,6 +1762,10 @@ export class HttpApiClient implements ApiClient {
 			"last-access": "users/last-access/export",
 			"most-active": "users/most-active/export",
 			removals: "users/removals/export",
+			"tag-counts": "resource-counts/tags/export",
+			"collection-counts": "resource-counts/collections/export",
+			"type-counts": "resource-counts/types/export",
+			communities: "communities/export",
 		};
 		const params = this.analyticsParams(opts);
 		const res = await fetch(`/api/admin/analytics/${paths[kind]}?${params}`, {

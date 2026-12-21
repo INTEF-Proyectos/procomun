@@ -9,6 +9,9 @@
  * - Miembros y administradores por su UID de Drupal (R-5); el correo solo
  *   sirve para detectar un `identity_conflict` y nunca sale del proceso.
  * - ODE y artículos por el idElasticSearch de `[idDrupal: idElasticSearch]`.
+ *   La exportación real solo trae el ID de Drupal (`38341, 54004`, #493): con
+ *   `--resources-dir` (la carpeta de `.json` de import:legacy-procomun) se
+ *   traduce cada ID de Drupal al `idODE` o `id` con el que se importó.
  * - Lo que no se resuelve queda pendiente en `community_legacy_relations` y
  *   se reintenta al reimportar. Lo aplicado no se vuelve a aplicar (R-1).
  *
@@ -17,14 +20,20 @@
  * tampoco a quien resuelve un conflicto (R-7).
  *
  * Uso:
- *   bun run apps/cli/src/index.ts import:legacy-communities --source-file <comunidades.json> [--dry-run] [--limit <n>] [--only <id>] [--report-dir <ruta>]
+ *   bun run apps/cli/src/index.ts import:legacy-communities --source-file <comunidades.json> [--resources-dir <ruta>] [--dry-run] [--limit <n>] [--only <id>] [--report-dir <ruta>]
  *   bun run apps/cli/src/index.ts import:legacy-communities resolve --community <id> --kind <admin|member> --uid <uid> --user <cuenta> --by <admin> [--note <texto>]
  *   bun run apps/cli/src/index.ts import:legacy-communities revoke --resolution <id> --by <admin>
  */
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import type { LegacyCommunityJson } from "@procomun/db/legacy-import";
+import {
+	buildLegacyDrupalIdIndex,
+	type LegacyCommunityJson,
+	type LegacyDrupalIdIndex,
+	type LegacyOdeJson,
+	resolveLegacyExternalId,
+} from "@procomun/db/legacy-import";
 import type {
 	ImportLegacyCommunityResult,
 	LegacyCommunityNotice,
@@ -35,6 +44,7 @@ import {
 	summarizeDbStepError,
 	withoutDbDetails,
 } from "../import-errors.ts";
+import { findLegacyJsonFiles } from "./import-legacy-procomun.ts";
 import { closeCliDb } from "./import-legacy-users.ts";
 
 const TAG = "[import:legacy-communities]";
@@ -53,7 +63,7 @@ function diagnosticId(value: string | null | undefined): string | null {
 }
 
 const USAGE = [
-	"Uso: import:legacy-communities --source-file <comunidades.json> [--dry-run] [--limit <n>] [--only <id>] [--report-dir <ruta>]",
+	"Uso: import:legacy-communities --source-file <comunidades.json> [--resources-dir <ruta>] [--dry-run] [--limit <n>] [--only <id>] [--report-dir <ruta>]",
 	"     import:legacy-communities resolve --community <id> --kind <admin|member> --uid <uid> --user <cuenta> --by <admin> [--note <texto>]",
 	"     import:legacy-communities revoke --resolution <id> --by <admin>",
 ].join("\n");
@@ -143,6 +153,8 @@ export type ImportLegacyCommunitiesOptions =
 	| {
 			action: "import";
 			sourceFile: string;
+			/** `.json` exported for ODE and articles: Drupal id → external_id. */
+			resourcesDir?: string;
 			dryRun: boolean;
 			limit?: number;
 			only?: string;
@@ -218,6 +230,7 @@ export function parseImportLegacyCommunitiesArgs(
 		args,
 		options: {
 			"source-file": { type: "string" },
+			"resources-dir": { type: "string" },
 			"dry-run": { type: "boolean", default: false },
 			limit: { type: "string" },
 			only: { type: "string" },
@@ -237,6 +250,9 @@ export function parseImportLegacyCommunitiesArgs(
 	return {
 		action: "import",
 		sourceFile: path.resolve(values["source-file"]),
+		...(values["resources-dir"]
+			? { resourcesDir: path.resolve(values["resources-dir"]) }
+			: {}),
 		dryRun: Boolean(values["dry-run"]),
 		limit,
 		only,
@@ -360,9 +376,38 @@ function sourceId(legacy: unknown): string | undefined {
 	return text || undefined;
 }
 
+/**
+ * Drupal id → `external_id` from the resource export (#493). Only reads the
+ * `.json` files, one at a time; an unreadable one is counted and skipped.
+ */
+export async function readLegacyDrupalIdIndex(
+	resourcesDir: string,
+): Promise<{ index: LegacyDrupalIdIndex; files: number; unreadable: number }> {
+	const files = await findLegacyJsonFiles(resourcesDir);
+	const records: Array<{ idDrupal: unknown; externalId: string }> = [];
+	let unreadable = 0;
+	for (const file of files) {
+		try {
+			const json = (await Bun.file(file.jsonPath).json()) as LegacyOdeJson;
+			records.push({
+				idDrupal: json?.idDrupal,
+				externalId: resolveLegacyExternalId(json ?? {}),
+			});
+		} catch {
+			unreadable++;
+		}
+	}
+	return {
+		index: buildLegacyDrupalIdIndex(records),
+		files: files.length,
+		unreadable,
+	};
+}
+
 export async function runImportLegacyCommunities(
 	options: {
 		sourceFile: string;
+		resourcesDir?: string;
 		dryRun: boolean;
 		limit?: number;
 		only?: string;
@@ -373,6 +418,17 @@ export async function runImportLegacyCommunities(
 	const raw = await Bun.file(options.sourceFile).json();
 	if (!Array.isArray(raw)) {
 		throw new Error("El JSON de comunidades debe contener un array en la raíz");
+	}
+	let drupalIndex: LegacyDrupalIdIndex | undefined;
+	if (options.resourcesDir) {
+		const read = await readLegacyDrupalIdIndex(options.resourcesDir);
+		drupalIndex = read.index;
+		const ambiguous = [...read.index.values()].filter((v) => v === null);
+		console.log(
+			`${TAG} Índice de IDs de Drupal: ${read.index.size - ambiguous.length} recursos de ${read.files} .json` +
+				(ambiguous.length ? `, ${ambiguous.length} IDs ambiguos` : "") +
+				(read.unreadable ? `, ${read.unreadable} .json ilegibles` : ""),
+		);
 	}
 	await deps.waitForDb();
 	const db = deps.getDb().db;
@@ -402,6 +458,7 @@ export async function runImportLegacyCommunities(
 		appliedByResolution: 0,
 	};
 	const records: CommunityRecord[] = [];
+	let missingSearchIds = 0;
 	const counter = {
 		created: "created",
 		updated: "updated",
@@ -429,6 +486,7 @@ export async function runImportLegacyCommunities(
 		try {
 			const { mapped, blockingErrors } = deps.mapLegacyCommunity(
 				legacy as LegacyCommunityJson,
+				{ drupalIndex },
 			);
 			if (!mapped) {
 				totals.blocked++;
@@ -456,6 +514,9 @@ export async function runImportLegacyCommunities(
 				totals.adminResolvedDraft++;
 			}
 			totals.pendingRelations += result.pending.length;
+			missingSearchIds += result.pending.filter(
+				(item) => item.reason === "missing_search_id",
+			).length;
 			totals.identityConflicts += result.pending.filter(
 				(item) => item.reason === "identity_conflict",
 			).length;
@@ -506,6 +567,12 @@ export async function runImportLegacyCommunities(
 				`[error] registro ${index}${reportedLegacyId ? ` (${reportedLegacyId})` : ""}: ${formatImportError(summary)}`,
 			);
 		}
+	}
+
+	if (missingSearchIds > 0 && !drupalIndex) {
+		console.warn(
+			`${TAG} ${missingSearchIds} ODE o artículos solo traen el ID de Drupal: vuelve a ejecutar con --resources-dir <carpeta de .json de import:legacy-procomun> para enlazarlos`,
+		);
 	}
 
 	return {

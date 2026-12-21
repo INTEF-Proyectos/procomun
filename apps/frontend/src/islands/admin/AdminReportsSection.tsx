@@ -1,3 +1,7 @@
+import {
+	MAX_REVIEW_REASON_LENGTH,
+	validateArchiveResolution,
+} from "@procomun/db/editorial";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReportRecord } from "../../lib/api-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
@@ -62,6 +66,27 @@ export function ReportTargetCell({ report }: { report: ReportRecord }) {
 			)}
 		</div>
 	);
+}
+
+/**
+ * #496 (2026-12-19): archiving the reported resource requires a resolution,
+ * which becomes the archive reason. The API applies the same rule.
+ */
+export function reportRequiresResolution(
+	report: ReportRecord,
+	actionTaken: string,
+): boolean {
+	return actionTaken === "resource_deactivated" && Boolean(report.resourceId);
+}
+
+/** Error to show for the resolution, or null if it can be sent. */
+export function reportResolutionError(
+	report: ReportRecord,
+	actionTaken: string,
+	resolution: string,
+): string | null {
+	if (!reportRequiresResolution(report, actionTaken)) return null;
+	return validateArchiveResolution(resolution).errors[0]?.message ?? null;
 }
 
 function formatDate(d: string | null | undefined): string {
@@ -134,13 +159,14 @@ export function AdminReportsSection() {
 
 	async function handleResolve() {
 		if (!selectedReport || !actionTaken) return;
+		if (reportResolutionError(selectedReport, actionTaken, resolution)) return;
 		setBusy(true);
 		try {
 			const api = await getApiClient();
 			const newStatus = actionTaken === "dismissed" ? "dismissed" : "resolved";
 			await api.updateReport(selectedReport.id, {
 				status: newStatus,
-				resolution: resolution || undefined,
+				resolution: resolution.trim() || undefined,
 				actionTaken,
 			});
 			setSelectedReport(null);
@@ -220,6 +246,13 @@ export function AdminReportsSection() {
 			),
 		},
 	];
+
+	const resolutionRequired =
+		selectedReport !== null &&
+		reportRequiresResolution(selectedReport, actionTaken);
+	const resolutionError = selectedReport
+		? reportResolutionError(selectedReport, actionTaken, resolution)
+		: null;
 
 	return (
 		<>
@@ -336,11 +369,19 @@ export function AdminReportsSection() {
 										fontWeight: 500,
 									}}
 								>
-									{m.admin_reports_resolution_label()}
+									{resolutionRequired
+										? `${m.admin_reports_resolution_required_label()} *`
+										: m.admin_reports_resolution_label()}
 								</label>
 								<textarea
 									id="resolve-resolution"
 									value={resolution}
+									required={resolutionRequired}
+									aria-required={resolutionRequired || undefined}
+									aria-describedby={
+										resolutionError ? "resolve-resolution-error" : undefined
+									}
+									maxLength={MAX_REVIEW_REASON_LENGTH}
 									onChange={(e) => setResolution(e.target.value)}
 									rows={3}
 									style={{
@@ -352,6 +393,14 @@ export function AdminReportsSection() {
 									}}
 									placeholder={m.admin_reports_resolution_placeholder()}
 								/>
+								{resolutionRequired && resolutionError ? (
+									<p
+										id="resolve-resolution-error"
+										className="admin-dialog-hint"
+									>
+										{resolutionError}
+									</p>
+								) : null}
 							</div>
 
 							<div className="admin-dialog-actions">
@@ -366,7 +415,7 @@ export function AdminReportsSection() {
 								<button
 									type="submit"
 									className="admin-btn admin-btn--danger"
-									disabled={busy || !actionTaken}
+									disabled={busy || !actionTaken || resolutionError !== null}
 								>
 									{busy
 										? m.admin_reports_processing()

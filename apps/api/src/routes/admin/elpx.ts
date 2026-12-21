@@ -6,7 +6,10 @@ import {
 	withGeneratedOrigin,
 } from "@procomun/db/elpx-metadata";
 import * as repo from "@procomun/db/repository";
-import { DEFAULT_LICENSE } from "@procomun/db/validation";
+import {
+	DEFAULT_LICENSE,
+	resourceEditLockError,
+} from "@procomun/db/validation";
 import { type Context, Hono } from "hono";
 import { type AuthEnv, requireRole } from "../../auth/middleware.ts";
 import { canManageResource, getCurrentUser } from "../../auth/roles.ts";
@@ -93,6 +96,9 @@ async function storeProject(c: Context<AuthEnv>, source: "upload" | "save") {
 	if (!resource) return c.json({ error: "Recurso no encontrado" }, 404);
 	if (!canManageResource(user, resource))
 		return c.json({ error: "Permisos insuficientes" }, 403);
+	// #496: the creator cannot edit while the resource is in review.
+	const locked = resourceEditLockError(user, resource);
+	if (locked) return c.json({ error: locked }, 403);
 
 	const { file } = await c.req.parseBody();
 	if (!(file instanceof File))
@@ -222,6 +228,9 @@ elpxAdminRoutes.post(
 		if (!canManageResource(user, resource)) {
 			return c.json({ error: "Permisos insuficientes" }, 403);
 		}
+		// #496: the creator cannot edit while the resource is in review.
+		const locked = resourceEditLockError(user, resource);
+		if (locked) return c.json({ error: locked }, 403);
 
 		// Estilo: el pedido, o el del paquete actual, o «base» (#653). Solo se
 		// aceptan nombres del listado del editor; sin editor, solo «base».

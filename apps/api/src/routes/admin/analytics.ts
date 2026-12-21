@@ -7,6 +7,7 @@
  * nombre visible y el rol, nada más.
  */
 import * as repo from "@procomun/db/repository";
+import { VALID_STATUSES } from "@procomun/db/validation";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { logActivity } from "../../activity/log.ts";
@@ -174,6 +175,120 @@ analyticsRoutes.get("/resources/export", async (c) => {
 });
 
 // ---------------------------------------------------------------------------
+// Recuentos de recursos por etiqueta, colección y tipo (#774)
+// ---------------------------------------------------------------------------
+
+// Total first, then published, then the other states, as raw codes.
+const COUNT_STATUSES = [
+	"published",
+	...VALID_STATUSES.filter((status) => status !== "published"),
+] as const;
+const COUNT_HEADERS = ["total", ...COUNT_STATUSES];
+
+function countCells(item: repo.ResourceCounts): unknown[] {
+	return [item.total, ...COUNT_STATUSES.map((s) => item.byStatus[s])];
+}
+
+function countSort(c: Context<AuthEnv>): repo.ResourceCountSort | undefined {
+	const sort = c.req.query("sort");
+	return repo.RESOURCE_COUNT_SORTS.find((value) => value === sort);
+}
+
+function countReportRoutes<T>(
+	kind: string,
+	report: {
+		label: string;
+		file: string;
+		headers: readonly string[];
+		fetch: (
+			db: repo.DrizzleDB,
+			opts: repo.ResourceCountReportOptions,
+		) => Promise<{ data: T[] }>;
+		row: (item: T) => unknown[];
+	},
+) {
+	analyticsRoutes.get(`/resource-counts/${kind}`, async (c) => {
+		const range = dateRange(c);
+		if (range instanceof Response) return range;
+		const { limit, offset } = parsePagination(c);
+		const sort = countSort(c);
+		return c.json(
+			await report.fetch(getDb().db, { ...range, sort, limit, offset }),
+		);
+	});
+
+	analyticsRoutes.get(`/resource-counts/${kind}/export`, async (c) => {
+		const range = dateRange(c);
+		if (range instanceof Response) return range;
+		const sort = countSort(c);
+		await auditExport(c, report.label, { ...range, sort });
+		return csvResponse(
+			c,
+			report.file,
+			report.headers,
+			(limit, offset) =>
+				report.fetch(getDb().db, { ...range, sort, limit, offset }),
+			report.row,
+		);
+	});
+}
+
+countReportRoutes<repo.TagResourceCountRow>("tags", {
+	label: "recursos por etiqueta",
+	file: "recursos-por-etiqueta",
+	headers: ["id", "slug", "etiqueta", ...COUNT_HEADERS],
+	fetch: repo.listTagResourceCountReport,
+	row: (item) => [item.id, item.slug, item.label, ...countCells(item)],
+});
+
+countReportRoutes<repo.CollectionResourceCountRow>("collections", {
+	label: "recursos por colección",
+	file: "recursos-por-coleccion",
+	headers: [
+		"id",
+		"slug",
+		"titulo",
+		"visibilidad",
+		"estado_editorial",
+		...COUNT_HEADERS,
+	],
+	fetch: repo.listCollectionResourceCountReport,
+	row: (item) => [
+		item.id,
+		item.slug,
+		item.title,
+		item.visibility,
+		item.editorialStatus,
+		...countCells(item),
+	],
+});
+
+analyticsRoutes.get("/resource-counts/types", async (c) => {
+	const range = dateRange(c);
+	if (range instanceof Response) return range;
+	return c.json(await repo.getResourceTypeCountReport(getDb().db, range));
+});
+
+analyticsRoutes.get("/resource-counts/types/export", async (c) => {
+	const range = dateRange(c);
+	if (range instanceof Response) return range;
+	await auditExport(c, "recursos por tipo", range);
+	const report = await repo.getResourceTypeCountReport(getDb().db, range);
+	// One page: types are few. The last row is the platform total.
+	const rows: unknown[][] = [
+		...report.data.map((row) => [row.resourceType, ...countCells(row)]),
+		["total", ...countCells(report.totals)],
+	];
+	return csvResponse(
+		c,
+		"recursos-por-tipo",
+		["tipo", ...COUNT_HEADERS],
+		async (_limit, offset) => ({ data: offset === 0 ? rows : [] }),
+		(row) => row,
+	);
+});
+
+// ---------------------------------------------------------------------------
 // Usuarios
 // ---------------------------------------------------------------------------
 
@@ -304,5 +419,52 @@ function handleUserReport(
 analyticsRoutes.get("/users/:kind", (c) => handleUserReport(c, false));
 
 analyticsRoutes.get("/users/:kind/export", (c) => handleUserReport(c, true));
+
+// ---------------------------------------------------------------------------
+// Comunidades (#773)
+// ---------------------------------------------------------------------------
+
+const COMMUNITY_HEADERS = [
+	"id",
+	"slug",
+	"titulo",
+	"modalidad",
+	"estado",
+	"recursos_publicados_periodo",
+] as const;
+
+function communityRow(item: repo.CommunityReportRow): unknown[] {
+	return [
+		item.id,
+		item.slug,
+		item.title,
+		item.visibility,
+		item.status,
+		item.publishedResources,
+	];
+}
+
+analyticsRoutes.get("/communities", async (c) => {
+	const range = dateRange(c);
+	if (range instanceof Response) return range;
+	const { limit, offset } = parsePagination(c);
+	return c.json(
+		await repo.listCommunityReport(getDb().db, { ...range, limit, offset }),
+	);
+});
+
+analyticsRoutes.get("/communities/export", async (c) => {
+	const range = dateRange(c);
+	if (range instanceof Response) return range;
+	await auditExport(c, "comunidades", range);
+	return csvResponse(
+		c,
+		"comunidades",
+		COMMUNITY_HEADERS,
+		(limit, offset) =>
+			repo.listCommunityReport(getDb().db, { ...range, limit, offset }),
+		communityRow,
+	);
+});
 
 export { analyticsRoutes };

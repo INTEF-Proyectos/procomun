@@ -485,6 +485,7 @@
 	"admin_reports_action_collection_deactivated": "Archivar colección",
 	"admin_reports_action_collection_deleted": "Eliminar colección",
 	"admin_reports_resolution_label": "Notas de resolución (opcional)",
+	"admin_reports_resolution_required_label": "Notas de resolución",
 	"admin_reports_resolution_placeholder": "Describe la resolución...",
 	"admin_reports_confirm": "Confirmar resolución",
 	"admin_reports_processing": "Procesando...",
@@ -725,7 +726,7 @@
 	"community_unlink_named": "Quitar «{title}» de la comunidad",
 	"community_unlinked": "«{title}» quitado de la comunidad.",
 	"admin_community_title": "Comunidades",
-	"admin_community_intro": "Revisa las solicitudes de creación y asigna administración a las comunidades que se han quedado sin ella.",
+	"admin_community_intro": "Consulta todas las comunidades, revisa las solicitudes de creación y asigna administración a las que se han quedado sin ella.",
 	"admin_community_queues": "Listas de comunidades",
 	"admin_community_queue_pending": "Solicitudes de comunidad",
 	"admin_community_queue_without_admin": "Sin administrador",
@@ -752,5 +753,10 @@
 	"admin_community_deleted": "«{title}» borrada.",
 	"admin_community_empty_pending": "No hay solicitudes de comunidad pendientes.",
 	"admin_community_empty_without_admin": "Todas las comunidades tienen al menos una persona administradora activa.",
-	"admin_community_load_error": "No se pudo cargar la lista."
+	"admin_community_load_error": "No se pudo cargar la lista.",
+	"admin_community_queue_all": "Todas las comunidades",
+	"admin_community_col_admins": "Administración",
+	"admin_community_search": "Buscar por título o descripción",
+	"admin_community_status_all": "Todos",
+	"admin_community_empty_all": "No hay comunidades con esos filtros."
 }

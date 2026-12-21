@@ -132,3 +132,13 @@ Se instaló el ZIP `v0.0.0-viewer.20261221.153c82e92` del [editor 153c82e92](htt
 En Chromium, Firefox y WebKit se abrió Signal Studio con el editor real y la interfaz compilada del portal. En la vista previa y la pestaña independiente el origen fue opaco. Los scripts del texto y del tema se ejecutaron dentro del curso. Tras simular un 503, el editor conservó los cambios y permitió reintentar. Se modificó el documento durante el siguiente guardado y se pudo recuperar esa edición al abrir la tercera versión. También se verificó el atajo de guardado en Chromium.
 
 La ficha se mostró sin cargar el editor. Al pedir una exportación se obtuvieron los archivos Web, SCORM, IMS y EPUB en los tres motores.
+
+## Editor actualizado y bloqueo editorial
+
+El 21 de diciembre de 2026 se incorporó `main` hasta [eb57c8078](https://github.com/INTEF-Proyectos/procomun/commit/eb57c8078a1786e85f4a8b70a497c03ae34f2696). Mientras el recurso está en revisión, las rutas de subida, guardado y generación de ELPX devuelven 403 al autor. Las tres comprueban el bloqueo antes de procesar el paquete. El autor puede volver a editar al retirar el recurso de revisión.
+
+Se comprobó la distribución `v0.0.0-viewer.20261221.e67cb4423` del [editor e67cb4423](https://github.com/ateeducacion/exelearning/commit/e67cb4423ab419542679adf05cf2c18dfc93d9e2). El SHA-256 del ZIP fue `cbbabae7735c810c1e0c24c7eaeec2f2d29033b3ccf58fb87dac379843636a76`. Los 3.355 ficheros instalados en la API coincidieron con la distribución. El visor publicado conserva su ruta HTTP y funciona sin instalar el editor.
+
+Se repitieron con Signal Studio la importación con el tema del paquete, la vista previa aislada dentro del editor y en otra pestaña, la recuperación tras un 503, la edición durante el guardado y la apertura de la tercera versión. Pasaron en Chromium, Firefox y WebKit, al igual que las exportaciones Web, SCORM, IMS y EPUB.
+
+Las pruebas de navegador esperan a que el perfil confirme la sesión antes de navegar al editor. Así se evita que en WebKit se cancele esa consulta y se produzca una redirección tardía al inicio de sesión. Los diez casos del editor y del bloqueo en revisión pasaron en Chromium, en Firefox y en tres ejecuciones consecutivas de WebKit, sin ampliar los tiempos de espera.

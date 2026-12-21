@@ -11,6 +11,7 @@ import {
 import * as repo from "@procomun/db/repository";
 import {
 	DEFAULT_LICENSE,
+	resourceEditLockError,
 	validateCreateResource,
 	validateEditorialTransition,
 	validateResourceForStatus,
@@ -128,12 +129,13 @@ async function changeResourceStatus(
 		};
 	}
 
-	// #496: pedir correcciones, rechazar o archivar exige motivo; retirar lo
-	// admite. El opcional también se acota para que el CHECK de la 0045 no
+	// #496: pedir correcciones, rechazar, archivar y restaurar exigen motivo;
+	// retirar, solo a quien no es el creador (2026-12-19). El opcional también se acota para que el CHECK de la 0045 no
 	// acabe en un 500.
 	const reasonRequirement = transitionReasonRequirement(
 		existing.editorialStatus,
 		input.status,
+		existing.createdBy === user.id,
 	);
 	if (reasonRequirement !== "none") {
 		const reason =
@@ -273,6 +275,9 @@ adminUploadRoutes.delete("/:id", requireRole("author"), async (c) => {
 	if (!id) return c.json({ error: "Falta id" }, 400);
 	const check = await requireUploadSessionForManagedResource(c, id);
 	if ("response" in check) return check.response;
+	// #496: the creator cannot edit while the resource is in review.
+	const locked = resourceEditLockError(user, check.data.resource);
+	if (locked) return c.json({ error: locked }, 403);
 
 	await terminateUpload(id, user);
 	return c.json({ id, cancelled: true });
@@ -341,6 +346,12 @@ const resourceRoutes = buildCrudRoutes({
 	validateCreate: validateCreateResource,
 	validateUpdate: validateUpdateResource,
 	canManage: canManageResource,
+	// #496: the creator cannot edit while the resource is in review.
+	forbiddenUpdate: (entity, _body, user) =>
+		resourceEditLockError(
+			user,
+			entity as Parameters<typeof resourceEditLockError>[1],
+		),
 	listFilters: (user, params) => {
 		const isAdmin = hasMinRole(user.role, "admin");
 		const isCurator = !isAdmin && hasMinRole(user.role, "curator");
@@ -476,6 +487,9 @@ resourceRoutes.delete("/:id/media/:mediaItemId", async (c) => {
 	if (!mediaItemId) return c.json({ error: "Falta mediaItemId" }, 400);
 	const check = await requireManageableResource(c, id);
 	if ("response" in check) return check.response;
+	// #496: the creator cannot edit while the resource is in review.
+	const locked = resourceEditLockError(getCurrentUser(c), check.data);
+	if (locked) return c.json({ error: locked }, 403);
 
 	const items = await repo.listMediaItemsForResource(db(), id);
 	const item = items.find((m) => m.id === mediaItemId);

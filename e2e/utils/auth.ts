@@ -16,8 +16,9 @@ export async function loginAs(page: Page, role: TestUserRole) {
 	await page
 		.getByRole("button", { name: /iniciar sesión|login|entrar/i })
 		.click();
-	// Wait for redirect away from login page
 	await expect(page).not.toHaveURL(/\/login/);
+	// El perfil puede redirigir al login si la siguiente navegación cancela la consulta de sesión.
+	await expect(page.locator(".dashboard-profile")).toBeVisible();
 }
 
 /**
