@@ -303,3 +303,11 @@ Los JSON/`.elpx` de `ode-export/` contienen datos personales reales (nombres y e
 ## 2026-12-21 · Fotos de perfil del Procomún anterior (#710)
 
 - Descartada la tarea «Fotos de perfil (`sites/default/files/...`)» del importador de usuarios: Producto decide no migrarlas. El importador ya ignora `user_picture` y la prueba lo comprueba. Adenda en ADR-0037.
+
+## Acceso y retención del informe restringido — 2026-12-21 (issue #543)
+
+- [x] Acceso decidido por Producto: operadores autorizados del servidor de migración (quien la ejecuta y quien tenga acceso de administración). Sustituye la tarea de acceso pendiente del 2026-12-14. Sin cambios de permisos ni de código.
+- [x] Retención aceptada: 30 días como máximo tras la migración definitiva, o antes si se resuelven las incidencias. Sustituye la tarea de retención pendiente del 2026-12-14.
+- [x] Procedimiento manual de borrado y verificación en el README; ADR-0029 y diseño actualizados.
+- [ ] En la migración definitiva: anotar su fecha en el acta y, dentro de los 30 días, borrar los informes restringidos y anotar quién y cuándo.
+- [ ] Validación jurídica de los plazos de conservación por la responsable de protección de datos (#504); no la sustituye la aprobación de Producto.

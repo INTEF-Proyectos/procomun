@@ -273,6 +273,23 @@ make cli ARGS="import:legacy-communities revoke --resolution <id> --by <id o cor
 Detalle en el `design.md` de la épica 006 («Implementación de F4»).
 **Datos personales en los informes (#543).** Los informes generales (`informe_*.json` en `--report-dir`) y la consola no llevan datos personales: ni correos ni el texto de los errores de la base de datos, que llevan la consulta y sus parámetros. De un recurso sin cuenta de autor solo dan el identificador, el resultado y el motivo. Para localizar las cuentas que faltan, la importación y `--link-authors` admiten `--restricted-report <ruta>`: escribe aparte el identificador, el correo de origen y el motivo. Sí lleva datos personales, y es solo para quien resuelve las incidencias de la migración. La ruta la elige el operador, tiene que estar fuera de `--report-dir`, el fichero se crea nuevo (no pisa otro) con permisos `0600` y hay que borrarlo al terminar. Sin la opción, el correo no se guarda en ningún sitio. En la migración real se guarda en el servidor de migración, en una carpeta de quien la ejecuta y fuera del directorio de informes generales (ver ADR-0029).
 
+**Acceso y retención del informe restringido (#543, 2026-12-21).** Producto (INTEF) lo aprobó así en #543:
+
+- **Quién accede:** los operadores autorizados del servidor de migración. Con `0600` lo leen quien ejecutó la migración y los operadores con acceso de administración (root o `sudo`) al servidor; otras cuentas sin privilegios, no. La aplicación no lo publica. No se copia a carpetas compartidas, correo, GitHub ni artefactos de CI: si quien resuelve los autores usa otra cuenta, lo lee en el servidor con su acceso de administración.
+- **Para qué:** localizar las cuentas que faltan para los recursos a nombre del sistema (#508) y los artículos sin autor que no se importan (#517).
+- **Retención:** como máximo 30 días después de la migración definitiva (la de producción). Anota la fecha de esa migración en el acta: el plazo empieza ese día. Se puede borrar antes, en cuanto estén resueltas las incidencias.
+- **Borrado (manual):**
+
+  ```bash
+  ls -l <carpeta>                       # informes restringidos que generaste
+  rm <carpeta>/<informe-restringido>.json
+  find <carpeta> -name '<patrón>'       # no debe devolver nada
+  ```
+
+  Revisa también las copias que hayas hecho tú y, si la carpeta entra en las copias de seguridad del servidor, confirma con quien las gestiona cuándo caducan. Anota en el acta de la migración quién los borró y cuándo.
+
+Es una aprobación operativa, no una validación jurídica de la responsable de protección de datos; la revisión legal de los plazos va por #504. Detalle en ADR-0029 (actualización del 2026-12-21).
+
 **Con PGlite (por defecto, sin `DATABASE_URL`)**: detén el servidor de desarrollo (`make up` / `make up-api`) antes de lanzar el import — PGlite es una base de datos embebida de un solo proceso y no soporta que dos procesos abran el mismo directorio de datos a la vez. Con PostgreSQL real (`make up-postgres` o `DATABASE_URL` configurada) no hace falta parar nada, ya que Postgres sí admite conexiones concurrentes de varios procesos.
 
 Documentación completa: [ADR-0029](docs/negocio/decisiones/0029-importador-legacy-procomun-elpx.md) y [`docs/epics/epic-004-migracion-legacy-procomun/`](docs/epics/epic-004-migracion-legacy-procomun/) (requisitos, diseño, mapeo de campos, resultados del piloto).

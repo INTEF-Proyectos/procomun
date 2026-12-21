@@ -344,6 +344,8 @@ Quedaba por decidir la ubicación, el acceso y la retención del informe restrin
 * No se debilita ningún permiso: el fichero sigue siendo `0600` y fuera de los informes generales.
 * La issue #543 sigue abierta mientras no se confirmen acceso y retención.
 
+> Nota del 2026-12-21: el acceso y la retención que aquí figuran como pendientes quedan decididos en la «Actualización 2026-12-21 — acceso y retención del informe restringido (issue #543)», al final de este documento.
+
 ## Actualización 2026-11-16 (2) — artículos sin autor sin correo en el informe (issues #446 y #543)
 
 ### Contexto
@@ -359,3 +361,28 @@ La importación de artículos (2026-11-03 (2)) listaba el correo en los registro
 ## Adenda — 2026-11-19 (#600)
 
 La importación y el reenlace exigen `--users-file <usuarios.json>`. Se resuelve el correo histórico a un UID único del volcado y se busca la cuenta activa por su ID legado. Los correos ausentes del volcado se registran como `no_legacy_uid`, sin incluir el correo en el informe general. Si no hay una cuenta válida, el ODE queda pendiente de atribución y el artículo queda en `skipped_without_author` hasta que se corrija la correspondencia y se reimporte.
+
+## Actualización 2026-12-21 — acceso y retención del informe restringido (issue #543)
+
+### Contexto
+La actualización del 2026-12-14 dejaba pendientes el acceso y la retención del informe restringido. Juanda (Producto, INTEF) respondió en #543 el 2026-12-21: «cualquier operador que entra en el servidor lo puede leer todo, no hay problemas con esto» y «se acepta la propuesta de 30 días».
+
+### Qué hace hoy el importador (`apps/cli/src/restricted-report.ts`)
+* Rechaza una ruta dentro de `--report-dir` (`resolveRestrictedReportPath`).
+* Si la carpeta de destino no existe, la crea con modo `0700`; si ya existe, no cambia sus permisos (`mkdir(..., { recursive: true, mode: 0o700 })`).
+* Crea el fichero con `open(..., "wx", 0o600)` y vuelve a fijar `0600` con `chmod`: si ya existe un fichero en esa ruta, falla y no lo pisa.
+* El JSON empieza con un `aviso` de que lleva datos personales y hay que borrarlo.
+
+### Decisión
+* **Quién accede.** Los operadores autorizados del servidor de migración. Con `0600`, lo lee el usuario que ejecutó la migración y cualquier operador con acceso de administración (root o `sudo`) a ese servidor, que es lo que pidió Producto. Otras cuentas sin privilegios no pueden leerlo. No se cambian los permisos ni el código. La aplicación no lo publica ni lo sirve, y no va a GitHub, al correo, a carpetas compartidas ni a artefactos de CI. Si quien resuelve los autores usa otra cuenta, lo lee en el servidor con el acceso de administración que ya tiene, sin copiarlo.
+* **Dónde se guarda.** Sin cambios respecto al 2026-12-14 (#744): en el servidor de migración, en una carpeta de quien ejecuta la migración y fuera de `--report-dir`.
+* **Para qué.** Localizar las cuentas que faltan para los recursos que quedan a nombre del sistema (#508) y para los artículos que no se importan por falta de autor (#517).
+* **Retención.** 30 días después de la migración definitiva (la de producción). El plazo empieza el día de esa migración, que se anota en el acta de la migración. Se puede borrar antes, en cuanto estén resueltas las incidencias.
+* **Borrado.** Manual, con el procedimiento del README («Datos personales en los informes (#543)»): listar los informes restringidos de la carpeta, borrarlos con `rm`, revisar las copias de seguridad o copias que hiciera el operador, comprobar que no queda ninguno y anotar en el acta quién los borró y cuándo.
+
+### Alcance de la aprobación
+Es una aprobación operativa de Producto (INTEF). No es una validación jurídica formal de la responsable de protección de datos, y este documento no afirma el cumplimiento del RGPD ni del ENS. La revisión legal de los plazos de conservación va por #504.
+
+### Consecuencias
+* Sustituye las líneas «Acceso (pendiente de aclarar)» y «Retención (pendiente de validar)» del 2026-12-14.
+* No hay código nuevo: ni tareas programadas, ni tablas, ni endpoints. El borrado depende de que el operador siga el procedimiento y lo anote en el acta.

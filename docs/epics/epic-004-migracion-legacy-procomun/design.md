@@ -468,3 +468,14 @@ En Administración → Áreas de conocimiento → Revisar recursos importados se
 - Un cambio de áreas desde la cola aplica la misma regla que la edición habitual (`validateResourceUpdateForStatus`): no se puede dejar sin áreas un recurso en revisión o publicado que ya las tenía. Un importado que sigue sin clasificar puede quedar pendiente, y un borrador puede vaciarlas.
 - Las comprobaciones se hacen antes de escribir y dentro de la misma transacción: un rechazo no cambia el recurso ni la revisión.
 - No hace falta migración: `reviewed_at` ya existía (0042) y sirve de versión de la revisión.
+
+## Acceso y retención del informe restringido — 2026-12-21 (issue #543)
+
+Sustituye los puntos «Acceso (pendiente)» y «Retención (pendiente)» de «Política en la migración real — 2026-12-14». Respuesta de Producto (Juanda, INTEF) en #543 el 2026-12-21.
+
+* **Acceso:** operadores autorizados del servidor de migración. El fichero sigue siendo `0600` (`open(..., "wx", 0o600)` y `chmod`): lo leen el usuario que ejecutó la migración y los operadores con acceso de administración (root o `sudo`). No se cambian permisos ni código. La aplicación no lo publica; no va a carpetas compartidas, correo, GitHub ni artefactos de CI.
+* **Ubicación:** sin cambios (#744): servidor de migración, carpeta de quien la ejecuta y fuera de `--report-dir`. Si esa carpeta no existe, el importador la crea con `0700`; si existe, no toca sus permisos.
+* **Finalidad:** localizar las cuentas que faltan para los recursos a nombre del sistema (#508) y los artículos sin autor (#517).
+* **Retención:** 30 días como máximo desde la migración definitiva de producción, cuya fecha se anota en el acta. Antes, si las incidencias ya están resueltas.
+* **Borrado manual:** `ls -l <carpeta>`, `rm` de los informes restringidos, revisar las copias del operador y las copias de seguridad, comprobar con `find <carpeta> -name '<patrón>'` que no queda ninguno y anotar en el acta quién y cuándo. Comandos en el README.
+* Es una aprobación operativa de Producto, no una validación jurídica de la responsable de protección de datos (revisión legal de plazos en #504). Detalle en la actualización del 2026-12-21 de ADR-0029.
