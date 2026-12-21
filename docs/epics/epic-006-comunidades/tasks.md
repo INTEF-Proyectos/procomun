@@ -191,3 +191,10 @@ Pendiente:
 - [ ] Q-15 y Q-16 siguen sin respuesta; se aplica lo propuesto.
 
 Deuda: el formato exacto de `odes` y `posts` con `[idDrupal: idElasticSearch]` no está en ningún ejemplo de #495; el mapeo admite las variantes razonables y se ajusta cuando llegue un JSON real.
+
+## Contenidos por ID de Drupal (#493) — 2026-12-19
+- [x] `buildLegacyDrupalIdIndex` y `mapLegacyCommunity(json, { drupalIndex })`: un ID de Drupal suelto se traduce al `idODE` o `id`; ambiguo, queda pendiente con aviso.
+- [x] CLI: `--resources-dir <ruta>` lee los `.json` de la exportación de ODE y artículos; sin la opción, aviso en consola.
+- [x] Pruebas: forma real de la comunidad 328, importación parcial, reimportación que enlaza lo que llega después, comunidad ya importada sin enlaces que los recibe sin pisar lo editado, dry-run sin escrituras, sin duplicados y parejas `[idDrupal: idElasticSearch]`.
+- [x] README y `design.md` con cómo reimportar sobre una base existente.
+- [ ] Repetir la importación con la exportación real (Jacobo) y revisar las relaciones pendientes que queden.

@@ -60,7 +60,10 @@ export type LegacyCommunityPendingReason =
 	| "inactive_user"
 	/** UID y correo apuntan a cuentas distintas (R-5). */
 	| "identity_conflict"
-	/** El JSON no trae el idElasticSearch del ODE o artículo (Q-11). */
+	/**
+	 * No se conoce el idElasticSearch del ODE o artículo: el JSON solo trae el
+	 * ID de Drupal (Q-11) y no está, o es ambiguo, en `--resources-dir` (#493).
+	 */
 	| "missing_search_id"
 	/** No hay recurso importado con ese idElasticSearch. */
 	| "not_imported"

@@ -7,11 +7,13 @@ export { isLegacyCertified } from "./certified.ts";
 export type {
 	LegacyCommunityContentRef,
 	LegacyCommunityJson,
+	LegacyDrupalIdIndex,
 	LegacyCommunityMappingResult,
 	LegacyCommunityUserRef,
 	MappedLegacyCommunity,
 } from "./community.ts";
 export {
+	buildLegacyDrupalIdIndex,
 	mapLegacyCommunity,
 	parseLegacyCommunityContent,
 	parseLegacyCommunityUsers,
