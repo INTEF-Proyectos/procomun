@@ -1,6 +1,6 @@
 import {
 	editorialActionFor,
-	MAX_REVIEW_REASON_LENGTH,
+	validateArchiveResolution,
 } from "@procomun/db/editorial";
 import * as repo from "@procomun/db/repository";
 import { Hono } from "hono";
@@ -136,27 +136,18 @@ reportRoutes.patch("/:id", async (c) => {
 		);
 	}
 
-	// Review de #729: al desactivar, la resolución se copia al motivo del
-	// evento editorial y el CHECK de la 0045 lo limita a 5000 caracteres. Se
-	// valida antes de escribir para responder un error de campo y no un 500.
-	if (
-		body.actionTaken === "resource_deactivated" &&
-		report.resourceId &&
-		typeof body.resolution === "string" &&
-		body.resolution.trim().length > MAX_REVIEW_REASON_LENGTH
-	) {
-		return c.json(
-			{
-				error: "Validación fallida",
-				details: [
-					{
-						field: "resolution",
-						message: `La resolución no puede superar ${MAX_REVIEW_REASON_LENGTH} caracteres`,
-					},
-				],
-			},
-			400,
-		);
+	// #496 (2026-12-19): archiving a resource from a report requires the
+	// resolution, which becomes the archive reason in the editorial history.
+	// Checked before writing so the client gets a field error (the 0045 CHECK
+	// also caps it at 5000 characters).
+	if (body.actionTaken === "resource_deactivated" && report.resourceId) {
+		const resolution = validateArchiveResolution(body.resolution);
+		if (!resolution.valid) {
+			return c.json(
+				{ error: "Validación fallida", details: resolution.errors },
+				400,
+			);
+		}
 	}
 
 	// La resolución y la acción van en una transacción: si falla la acción, la

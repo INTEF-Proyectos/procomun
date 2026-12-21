@@ -5,6 +5,8 @@ import { url } from "../../lib/paths.ts";
 import {
 	AdminReportsSection,
 	ReportTargetCell,
+	reportRequiresResolution,
+	reportResolutionError,
 } from "./AdminReportsSection.tsx";
 
 function report(partial: Partial<ReportRecord>): ReportRecord {
@@ -70,5 +72,41 @@ describe("AdminReportsSection (#539)", () => {
 		const html = renderToStaticMarkup(<AdminReportsSection />);
 		expect(html).toContain("Denuncias de contenido");
 		expect(html).toContain("Contenido");
+	});
+});
+
+describe("resolución obligatoria al archivar desde una denuncia (#496)", () => {
+	const onResource = report({ resourceId: "res-1" });
+
+	test("solo la pide archivar un recurso", () => {
+		expect(reportRequiresResolution(onResource, "resource_deactivated")).toBe(
+			true,
+		);
+		expect(reportRequiresResolution(onResource, "dismissed")).toBe(false);
+		expect(reportRequiresResolution(onResource, "resource_deleted")).toBe(
+			false,
+		);
+		expect(
+			reportRequiresResolution(
+				report({ collectionId: "col-1" }),
+				"collection_deactivated",
+			),
+		).toBe(false);
+	});
+
+	test("vacía o con solo espacios bloquea el envío; con texto, no", () => {
+		for (const resolution of ["", "   \n"]) {
+			expect(
+				reportResolutionError(onResource, "resource_deactivated", resolution),
+			).toBe("La resolución es obligatoria para archivar el recurso");
+		}
+		expect(
+			reportResolutionError(
+				onResource,
+				"resource_deactivated",
+				"Infringe la licencia",
+			),
+		).toBeNull();
+		expect(reportResolutionError(onResource, "dismissed", "")).toBeNull();
 	});
 });
