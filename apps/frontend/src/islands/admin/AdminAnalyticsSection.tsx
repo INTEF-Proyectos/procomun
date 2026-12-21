@@ -1,4 +1,4 @@
-import { RESOURCE_TYPES } from "@procomun/db/resource-types";
+import { ALL_RESOURCE_TYPES } from "@procomun/db/resource-types";
 import { VALID_LICENSES } from "@procomun/db/validation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
@@ -613,7 +613,7 @@ export function AdminAnalyticsSection() {
 									}
 								>
 									<option value="">Todos</option>
-									{RESOURCE_TYPES.map((type) => (
+									{ALL_RESOURCE_TYPES.map((type) => (
 										<option key={type.value} value={type.value}>
 											{type.label}
 										</option>

@@ -10,10 +10,10 @@ import type {
 } from "../../lib/api-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
+import { ALL_RESOURCE_TYPES } from "@procomun/db/resource-types";
 import {
 	LANGUAGE_OPTIONS,
 	LICENSE_OPTIONS,
-	RESOURCE_TYPE_OPTIONS,
 } from "../resources/resource-form-options.ts";
 import { AccessibleFeedback } from "../shared/AccessibleFeedback.tsx";
 import {
@@ -721,7 +721,7 @@ export function AdminResourcesSection() {
 							}
 						>
 							<option value="">Todos</option>
-							{RESOURCE_TYPE_OPTIONS.map((option) => (
+							{ALL_RESOURCE_TYPES.map((option) => (
 								<option key={option.value} value={option.value}>
 									{option.label}
 								</option>

@@ -11,7 +11,7 @@ import { AccessibleFeedback } from "../shared/AccessibleFeedback.tsx";
 import { LicenseSelectOptions } from "./LicenseSelectOptions.tsx";
 import {
 	LANGUAGE_OPTIONS,
-	RESOURCE_TYPE_OPTIONS,
+	getResourceTypeOptions,
 } from "./resource-form-options.ts";
 
 interface ResourceFormState {
@@ -34,7 +34,7 @@ const EMPTY_FORM: ResourceFormState = {
 	description: "",
 	language: "es",
 	license: DEFAULT_LICENSE,
-	resourceType: "documento",
+	resourceType: "material-de-consulta",
 	author: "",
 	keywords: "",
 };
@@ -57,7 +57,7 @@ function toFormState(resource: {
 		description: resource.description ?? "",
 		language: resource.language ?? "es",
 		license: resource.license ?? DEFAULT_LICENSE,
-		resourceType: resource.resourceType ?? "documento",
+		resourceType: resource.resourceType ?? "material-de-consulta",
 		author: resource.author ?? "",
 		keywords: resource.keywords ?? "",
 	};
@@ -344,7 +344,7 @@ export function ResourceFormIsland({
 							setFieldValue("resourceType", event.currentTarget.value)
 						}
 					>
-						{RESOURCE_TYPE_OPTIONS.map((option) => (
+						{getResourceTypeOptions(form.resourceType).map((option) => (
 							<option key={option.value} value={option.value}>
 								{option.label}
 							</option>

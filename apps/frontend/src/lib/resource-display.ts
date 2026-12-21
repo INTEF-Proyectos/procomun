@@ -1,4 +1,4 @@
-import { RESOURCE_TYPES } from "@procomun/db/resource-types";
+import { resourceTypeLabel as catalogueLabel } from "@procomun/db/resource-types";
 import { url } from "./paths.ts";
 
 export function escapeHtml(s: string): string {
@@ -21,6 +21,12 @@ export const TYPE_ICONS: Record<string, string> = {
 	ejercicio: "✍️",
 	evaluacion: "📋",
 	proyecto: "🚀",
+	"situacion-de-aprendizaje": "🧭",
+	"propuesta-didactica": "📚",
+	"actividad-didactica": "🎮",
+	"guia-docente": "📘",
+	"material-de-consulta": "📖",
+	articulo: "📰",
 };
 
 export const STATUS_MAP = {
@@ -71,7 +77,7 @@ export function formatBytes(bytes?: number | null): string {
 
 /** Denominación legible del tipo de recurso («proyecto» → «Proyecto»). */
 export function resourceTypeLabel(value: string): string {
-	return RESOURCE_TYPES.find((type) => type.value === value)?.label ?? value;
+	return catalogueLabel(value);
 }
 
 const LANGUAGE_NAMES = new Intl.DisplayNames(["es"], { type: "language" });

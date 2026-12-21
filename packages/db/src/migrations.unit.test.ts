@@ -1384,6 +1384,8 @@ test("el migrador aplica la 0033 sobre una base que ya tiene la 0032 (#622)", as
 			CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
 			-- La 0001 ya creó la tabla que indexa la 0049 (#719).
 			CREATE TABLE activity_events (id TEXT PRIMARY KEY, user_id TEXT, created_at TIMESTAMP);
+			-- La 0001 ya creó la taxonomía que completa la 0050 (#793).
+			CREATE TABLE taxonomies (id TEXT PRIMARY KEY, slug TEXT UNIQUE, name TEXT, type TEXT, created_at TIMESTAMP, updated_at TIMESTAMP);
 			CREATE TABLE resource_view_counts (
 				resource_id TEXT PRIMARY KEY,
 				view_count INTEGER NOT NULL DEFAULT 0,
@@ -1477,6 +1479,8 @@ test("Drizzle aplica los metadatos a una base con el contador de visitas (#623)"
 			CREATE TABLE resources (id TEXT PRIMARY KEY, created_at TIMESTAMP, license TEXT);
 			-- La 0001 ya creó la tabla que indexa la 0049 (#719).
 			CREATE TABLE activity_events (id TEXT PRIMARY KEY, user_id TEXT, created_at TIMESTAMP);
+			-- La 0001 ya creó la taxonomía que completa la 0050 (#793).
+			CREATE TABLE taxonomies (id TEXT PRIMARY KEY, slug TEXT UNIQUE, name TEXT, type TEXT, created_at TIMESTAMP, updated_at TIMESTAMP);
 			CREATE TABLE resource_view_counts (
 				resource_id TEXT PRIMARY KEY,
 				view_count INTEGER NOT NULL DEFAULT 0,
@@ -2436,6 +2440,59 @@ describe("migración del índice de actividad por usuario (#719)", () => {
 				[INDEX],
 			);
 			expect(rows).toHaveLength(1);
+		} finally {
+			await db.close();
+		}
+	});
+});
+
+// #793: the #594 catalogue types reach the resource-type taxonomy used by the
+// catalogue filter. Only the taxonomy changes, never a resource's type.
+describe("migración del catálogo de tipos de recurso (#793)", () => {
+	test("registra la 0050, añade los tipos y renombra «Evaluacion» sin pisar ediciones", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ tag: string }> };
+		expect(journal.entries.map((entry) => entry.tag)).toContain(
+			"0050_resource_type_catalogue",
+		);
+
+		const migration = (
+			await readFile(
+				path.join(migrationsDir, "0050_resource_type_catalogue.sql"),
+				"utf8",
+			)
+		).replaceAll("--> statement-breakpoint", "");
+		const db = new PGlite();
+		try {
+			await db.exec(
+				`CREATE TABLE "taxonomies" (id TEXT PRIMARY KEY, slug VARCHAR(255) NOT NULL UNIQUE, name TEXT NOT NULL, type VARCHAR(100) NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT NOW(), updated_at TIMESTAMP NOT NULL DEFAULT NOW());
+				CREATE TABLE "resources" (id TEXT PRIMARY KEY, resource_type VARCHAR(100) NOT NULL);
+				INSERT INTO taxonomies (id, slug, name, type) VALUES
+					('rt-evaluacion', 'evaluacion', 'Evaluacion', 'resource-type'),
+					('rt-guia-docente', 'guia-docente', 'Guía (editada)', 'resource-type');
+				INSERT INTO resources VALUES ('r1', 'documento'), ('r2', 'actividad-interactiva');`,
+			);
+			await db.exec(migration);
+			await db.exec(migration);
+			const { rows } = await db.query<{ slug: string; name: string }>(
+				`SELECT slug, name FROM taxonomies WHERE type = 'resource-type' ORDER BY slug`,
+			);
+			expect(rows).toEqual([
+				{ slug: "actividad-didactica", name: "Actividad didáctica" },
+				{ slug: "evaluacion", name: "Recurso de evaluación" },
+				{ slug: "guia-docente", name: "Guía (editada)" },
+				{ slug: "material-de-consulta", name: "Material de consulta" },
+				{ slug: "propuesta-didactica", name: "Propuesta didáctica" },
+				{ slug: "situacion-de-aprendizaje", name: "Situación de aprendizaje" },
+			]);
+			const types = await db.query<{ resource_type: string }>(
+				"SELECT resource_type FROM resources ORDER BY id",
+			);
+			expect(types.rows.map((row) => row.resource_type)).toEqual([
+				"documento",
+				"actividad-interactiva",
+			]);
 		} finally {
 			await db.close();
 		}

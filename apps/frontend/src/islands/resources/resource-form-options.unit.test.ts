@@ -7,13 +7,35 @@ import {
 } from "./resource-form-options.ts";
 
 describe("getResourceTypeOptions", () => {
-	test("returns the canonical options without duplicating a canonical current value", () => {
-		const options = getResourceTypeOptions("mapa-conceptual");
+	test("offers only the seven catalogue types for a new choice (#793)", () => {
+		expect(RESOURCE_TYPE_OPTIONS.map((option) => option.value)).toEqual([
+			"situacion-de-aprendizaje",
+			"propuesta-didactica",
+			"actividad-didactica",
+			"evaluacion",
+			"guia-docente",
+			"material-de-consulta",
+			"articulo",
+		]);
+	});
+
+	test("returns the catalogue options without duplicating a catalogue current value", () => {
+		const options = getResourceTypeOptions("material-de-consulta");
 
 		expect(options).toBe(RESOURCE_TYPE_OPTIONS);
 		expect(
-			options.filter((option) => option.value === "mapa-conceptual"),
+			options.filter((option) => option.value === "material-de-consulta"),
 		).toHaveLength(1);
+	});
+
+	test("keeps a pre-catalogue type with its label so editing does not force a change", () => {
+		const options = getResourceTypeOptions("mapa-conceptual");
+
+		expect(options[0]).toEqual({
+			value: "mapa-conceptual",
+			label: "Mapa conceptual (tipo anterior)",
+		});
+		expect(options.slice(1)).toEqual([...RESOURCE_TYPE_OPTIONS]);
 	});
 
 	test("prepends an unknown current value so edit forms preserve it", () => {
