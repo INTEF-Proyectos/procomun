@@ -192,6 +192,15 @@ Pendiente:
 
 Deuda: el formato exacto de `odes` y `posts` con `[idDrupal: idElasticSearch]` no está en ningún ejemplo de #495; el mapeo admite las variantes razonables y se ajusta cuando llegue un JSON real.
 
+## 2026-12-19 · Listado completo en el panel (#775)
+
+- [x] `GET /api/admin/communities` admite `q` (título y descripción, sin mayúsculas ni tildes), `visibility` y `sort=newest`, además del `status` que ya tenía. Reutiliza `listCommunitiesForReview`: una consulta por página más la del total.
+- [x] Pestaña «Todas las comunidades» en la sección del panel, junto a «Solicitudes de comunidad» y «Sin administrador».
+- [x] Cada fila: modalidad, estado, miembros activos, administración, fecha de alta y acciones según el estado: «Gestionar» (enlace a `comunidades/:slug/gestionar`, como «Editar» en recursos y colecciones) y asignar administrador en borradores y publicadas; aprobar y rechazar en pendientes; borrar en todas.
+- [x] Pruebas de API (acceso, búsqueda, filtros, paginación, recuento de miembros, administración, número de consultas) y de la sección.
+
+Decisión: no se hace un segundo editor en el panel. Jacobo pidió que fuera como recursos y colecciones, y allí la fila enlaza a la página de edición; el `admin` de la plataforma ya puede gestionar cualquier comunidad (`canManageCommunity`).
+
 ## Contenidos por ID de Drupal (#493) — 2026-12-19
 - [x] `buildLegacyDrupalIdIndex` y `mapLegacyCommunity(json, { drupalIndex })`: un ID de Drupal suelto se traduce al `idODE` o `id`; ambiguo, queda pendiente con aviso.
 - [x] CLI: `--resources-dir <ruta>` lee los `.json` de la exportación de ODE y artículos; sin la opción, aviso en consola.

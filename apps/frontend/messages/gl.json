@@ -726,7 +726,7 @@
 	"community_unlink_named": "Quitar «{title}» da comunidade",
 	"community_unlinked": "«{title}» quitado da comunidade.",
 	"admin_community_title": "Comunidades",
-	"admin_community_intro": "Revisa as solicitudes de creación e asigna administración ás comunidades que quedaron sen ela.",
+	"admin_community_intro": "Consulta todas as comunidades, revisa as solicitudes de creación e asigna administración ás que quedaron sen ela.",
 	"admin_community_queues": "Listas de comunidades",
 	"admin_community_queue_pending": "Solicitudes de comunidade",
 	"admin_community_queue_without_admin": "Sen administrador",
@@ -753,5 +753,10 @@
 	"admin_community_deleted": "«{title}» borrada.",
 	"admin_community_empty_pending": "Non hai solicitudes de comunidade pendentes.",
 	"admin_community_empty_without_admin": "Todas as comunidades teñen polo menos unha persoa administradora activa.",
-	"admin_community_load_error": "Non se puido cargar a lista."
+	"admin_community_load_error": "Non se puido cargar a lista.",
+	"admin_community_queue_all": "Todas as comunidades",
+	"admin_community_col_admins": "Administración",
+	"admin_community_search": "Buscar por título ou descrición",
+	"admin_community_status_all": "Todos",
+	"admin_community_empty_all": "Non hai comunidades con eses filtros."
 }
