@@ -6881,3 +6881,14 @@ tasks:
       Se mantienen las dos pesta?as, las consultas y las exportaciones CSV.
       Las 28 pruebas de los dos informes pasan, incluida la comprobaci?n de
       que ambas pesta?as se muestran juntas.
+  T-2026-12-21-16070830:
+    date: 2026-12-21
+    agent: "documentacion-y-roadmap"
+    task: "Documentar el acceso y la retención del informe restringido (#543)"
+    status: Done
+    related: ["#543", "#508", "#517", "#744", "#504", "ADR-0029"]
+    notes: >
+      Producto acepta que lo lean los operadores autorizados del servidor de
+      migración y un plazo de 30 días tras la migración definitiva. README,
+      ADR-0029 y épica 004 recogen el procedimiento manual de borrado. Sin
+      cambios de código ni de permisos. La validación jurídica sigue en #504.
