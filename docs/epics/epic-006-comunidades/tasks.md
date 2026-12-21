@@ -75,12 +75,12 @@ Depende de F1, de #488 (usuarios), #517 (artículos) y de Q-11 (correspondencia 
 - [x] Invitaciones solo con cuenta activa y correo verificado, en ambas vías y en el servidor (`design.md` R-6, RF-039).
 - [x] F4: resolver por UID, `identity_conflict` en `community_legacy_relations` y las cinco pruebas de R-5.
 - [x] F3: función de servidor única para listar y aceptar invitaciones con correo verificado y las cinco pruebas de R-6.
-- [ ] Q-15: confirmar con #577 la regla común de identidad por UID.
+- [x] Q-15: confirmar con #577 la regla común de identidad por UID.
 
 ## Tercera revisión de #578 — 2026-11-18
 - [x] Resolución manual autorizada de `identity_conflict`: registro, auditoría sin correo y uso por el importador (`design.md` R-7, RF-040).
 - [x] F4: tabla `community_legacy_resolutions`, endpoint o subcomando `resolve`, uso en el importador y las pruebas de «Resolución manual de `identity_conflict`» de `validation.md`.
-- [ ] Q-16: confirmar quién puede registrar resoluciones.
+- [x] Q-16: confirmar quién puede registrar resoluciones.
 
 ## Cuarta revisión de #578 — 2026-11-19
 
@@ -187,8 +187,8 @@ Pendiente:
 
 - [ ] Descargar la imagen de la comunidad cuando el exportador la incluya y esté #521.
 - [ ] Endpoint y pantalla de administración para revisar relaciones pendientes y registrar resoluciones (hoy, por la CLI).
-- [ ] Probar con el JSON real de #495 en local, sin copiarlo al repositorio.
-- [ ] Q-15 y Q-16 siguen sin respuesta; se aplica lo propuesto.
+- [x] Probar con el JSON real de #495 en local, sin copiarlo al repositorio.
+- [x] Q-15 y Q-16 siguen sin respuesta; se aplica lo propuesto.
 
 Deuda: el formato exacto de `odes` y `posts` con `[idDrupal: idElasticSearch]` no está en ningún ejemplo de #495; el mapeo admite las variantes razonables y se ajusta cuando llegue un JSON real.
 
@@ -207,3 +207,14 @@ Decisión: no se hace un segundo editor en el panel. Jacobo pidió que fuera com
 - [x] Pruebas: forma real de la comunidad 328, importación parcial, reimportación que enlaza lo que llega después, comunidad ya importada sin enlaces que los recibe sin pisar lo editado, dry-run sin escrituras, sin duplicados y parejas `[idDrupal: idElasticSearch]`.
 - [x] README y `design.md` con cómo reimportar sobre una base existente.
 - [ ] Repetir la importación con la exportación real (Jacobo) y revisar las relaciones pendientes que queden.
+
+## Q-15, Q-16 y validación con la exportación real (#493) — 2026-12-21
+
+- [x] Q-15 y Q-16 aprobadas tal como se propusieron ([Juanda, 2026-12-21](https://github.com/INTEF-Proyectos/procomun/issues/493#issuecomment-7908026418)). No hace falta ningún mecanismo nuevo: es lo que ya hace el importador (R-5 y R-7).
+- [x] Importación real de todas las comunidades del Procomún antiguo con `--resources-dir` (#777) ([Jacobo, 2026-12-21](https://github.com/INTEF-Proyectos/procomun/issues/493#issuecomment-7907384561)): los recursos ya importados salen asociados a su comunidad.
+
+La tarea «Q-14 con la responsable legal; Q-15 y Q-16» de F1 se queda sin marcar: Q-15 y Q-16 están cerradas, pero Q-14 sigue pendiente de la responsable legal.
+
+Alcance de la validación: exportación real completa de usuarios y comunidades, pero en local solo había unos 1000 recursos importados. Se ha comprobado el enlace de los recursos que estaban importados; el corpus completo de recursos no se ha probado. Al importar el resto basta con repetir `import:legacy-communities` con `--resources-dir`, que enlaza los que antes salían como `not_imported`.
+
+Por eso la tarea «Repetir la importación con la exportación real (Jacobo) y revisar las relaciones pendientes que queden» del 2026-12-19 sigue sin marcar: falta repetirla con todos los recursos importados y revisar entonces las relaciones pendientes.
