@@ -6792,6 +6792,20 @@ tasks:
       su estado vigente, confirma que se borró una fila y registra la
       actividad en la misma transacción. Las dos carreras del issue fallaban
       antes del cambio contra PostgreSQL 17 real y pasan después.
+  T-2026-12-19-23383263:
+    date: 2026-12-19
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Informe de comunidades en «Informes» del panel de administración"
+    status: Done
+    related: ["#773", "#655", "#717"]
+    notes: >
+      Una fila por comunidad en borrador o publicada, con su modalidad, su
+      estado y el número de recursos publicados y no borrados enlazados en el
+      periodo, por community_resources.added_at. Las solicitudes pendientes y
+      rechazadas no salen. Exportación CSV con la protección de fórmulas común
+      y acceso solo para admin. Los enlaces importados del Procomún antiguo
+      llevan como fecha la de la importación, porque la exportación no trae
+      la fecha del enlace.
   T-2026-12-19-23211570:
     date: 2026-12-19
     agent: "frontend-ux-accesibilidad + backend-api-servicios + qa-validacion"

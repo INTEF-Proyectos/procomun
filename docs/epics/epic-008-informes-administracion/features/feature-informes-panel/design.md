@@ -56,3 +56,30 @@ El rango de fechas filtra la fecha de alta del recurso y, en los informes de
 usuarios, la fecha del dato que corresponda (alta, último acceso, actividad o
 baja). Una fecha sin hora cubre el día completo en UTC. En los recursos, las
 visitas del periodo se suman de la agregación diaria para ese mismo rango.
+
+## 2026-12-19: informe de comunidades (#773)
+
+Parte de #655 (apartado 3.2). Nueva pestaña «Comunidades» en «Informes».
+
+| Ruta | Informe |
+|---|---|
+| `GET /communities[/export]` | Contenidos publicados en comunidades. `from`, `to`, paginación |
+
+* Una fila por comunidad en `draft` o `published`, aunque tenga cero. Las
+  `pending` y `rejected` son solicitudes de creación, no comunidades: no
+  tienen miembros que enlacen recursos y no se listan.
+* Columnas: título, modalidad (Pública o Privada), estado (Borrador o
+  Publicada) y recursos publicados en el periodo. El CSV lleva además `id` y
+  `slug`, con los códigos internos de modalidad y estado, como el resto de exportaciones.
+* Se cuentan recursos distintos (`count(distinct)`) con `editorial_status =
+  'published'` y sin `deleted_at`. Los artículos son recursos de tipo
+  «Artículo» (#517) y cuentan igual; una comunidad no enlaza itinerarios ni
+  otras publicaciones (ADR-0050, punto 5).
+* La fecha es `community_resources.added_at`, el momento en que el recurso se
+  enlazó a la comunidad, con los mismos límites inclusivos y en UTC que el
+  resto de informes. No se usa la fecha de alta de la comunidad ni la de
+  publicación del recurso.
+* Los enlaces que crea el importador legacy (#495) llevan como `added_at` la
+  fecha de la importación: la exportación del Procomún antiguo no trae la
+  fecha en que se añadió cada contenido.
+* Orden: más recursos primero, después por título.

@@ -441,8 +441,23 @@ export interface AccountRemovalReportRow {
 	attributionWithdrawalRequested: boolean;
 }
 
+/** Community report (#773): published resources linked in the period. */
+export interface CommunityReportRow {
+	id: string;
+	slug: string;
+	title: string;
+	visibility: string;
+	status: string;
+	publishedResources: number;
+}
+
 export type AnalyticsReportKind =
-	"resources" | "registrations" | "last-access" | "most-active" | "removals";
+	| "resources"
+	| "registrations"
+	| "last-access"
+	| "most-active"
+	| "removals"
+	| "communities";
 
 export interface AnalyticsFilters {
 	from?: string;
@@ -1156,6 +1171,9 @@ export interface ApiClient {
 	listAccountRemovalsReport(
 		opts?: AnalyticsFilters,
 	): Promise<PaginatedResult<AccountRemovalReportRow>>;
+	listCommunityReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<CommunityReportRow>>;
 	exportAnalyticsReport(
 		kind: AnalyticsReportKind,
 		opts?: ResourceReportFilters,

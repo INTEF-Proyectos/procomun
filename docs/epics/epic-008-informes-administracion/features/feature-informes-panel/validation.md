@@ -27,3 +27,11 @@
 No se ejecutan e2e: la isla cambia en el backoffice y haría falta levantar API y
 frontend con datos; la validación cubre la isla con render estático, el cliente
 HTTP con fetch simulado y la API con PGlite.
+
+## 2026-12-19: informe de comunidades (#773)
+
+| Ámbito | Test | Qué comprueba |
+|---|---|---|
+| Repositorio | `packages/db/src/repository/community-report.unit.test.ts` | Solo publicados y no borrados, límites inclusivos, borradores y publicadas con cero, pendientes y rechazadas fuera, sin duplicados entre comunidades, paginación |
+| API | `apps/api/src/routes/admin/analytics-communities.unit.test.ts` | 401 sin sesión, 403 para author, curator y editor, filas del periodo, 400 con rango inválido, CSV con las mismas filas que la consulta y fórmulas neutralizadas |
+| Isla y cliente | `apps/frontend/src/islands/admin/AdminCommunityReport.unit.test.tsx` | Pestaña «Comunidades», etiquetas de modalidad y estado, ceros, rutas de consulta y exportación |

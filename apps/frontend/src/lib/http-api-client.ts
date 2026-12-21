@@ -4,6 +4,7 @@ import type {
 	AdminResourceListOptions,
 	AnalyticsFilters,
 	AnalyticsReportKind,
+	CommunityReportRow,
 	ApiClient,
 	ApiTokenRecord,
 	ApiTokenStats,
@@ -1690,6 +1691,12 @@ export class HttpApiClient implements ApiClient {
 		return this.getAnalytics("users/removals", opts);
 	}
 
+	listCommunityReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<CommunityReportRow>> {
+		return this.getAnalytics("communities", opts);
+	}
+
 	async exportAnalyticsReport(
 		kind: AnalyticsReportKind,
 		opts?: ResourceReportFilters,
@@ -1700,6 +1707,7 @@ export class HttpApiClient implements ApiClient {
 			"last-access": "users/last-access/export",
 			"most-active": "users/most-active/export",
 			removals: "users/removals/export",
+			communities: "communities/export",
 		};
 		const params = this.analyticsParams(opts);
 		const res = await fetch(`/api/admin/analytics/${paths[kind]}?${params}`, {
