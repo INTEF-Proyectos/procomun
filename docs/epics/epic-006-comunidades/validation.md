@@ -209,3 +209,14 @@ Validación: `TEST_DATABASE_URL=postgres://… bun test packages/db/src/reposito
 | Importación parcial, reimportación que enlaza lo que llega después, sin duplicados | Dos de tres ODE importados; se importa el tercero y se reimporta dos veces | ídem |
 | Comunidad ya importada sin enlaces: el dry-run no escribe y la reimportación los añade sin pisar el título editado | Primera pasada sin índice, título editado, dry-run y pasada real con `--resources-dir` | ídem |
 | Las parejas `[idDrupal: idElasticSearch]` siguen funcionando | `"[38341: …],[54004 : …]"` sin índice | ídem |
+
+## Validación con la exportación real y cierre de Q-15 y Q-16 (#493) — 2026-12-21
+
+| Qué | Resultado | Fuente |
+|---|---|---|
+| Importación de todas las comunidades del Procomún antiguo con `--resources-dir` (#777) | Correcta: los recursos que estaban importados salen asociados a su comunidad | [Jacobo, 2026-12-21](https://github.com/INTEF-Proyectos/procomun/issues/493#issuecomment-7907384561) |
+| Alcance | Usuarios y comunidades de la exportación real completos; en local solo unos 1000 recursos. El enlace del corpus completo de recursos queda por comprobar al importar el resto | ídem y su prueba del 2026-12-19 |
+| Q-15: identidad por UID de Drupal, nunca por correo; correo discrepante → `identity_conflict` | Aprobada tal como se propuso. Cubierta por «identidad por UID (R-5)», pruebas (1) a (5) | `packages/db/src/repository/legacy-communities.unit.test.ts` |
+| Q-16: solo un `admin` global resuelve o revoca, una sola persona, queda quién lo hizo | Aprobada tal como se propuso. Cubierta por «pasos 1 a 8 y 11…» (403 a una cuenta `editor`), «solo un admin revoca» y «resolve busca la comunidad por su id de Drupal y la cuenta de quien resuelve» | `packages/db/src/repository/legacy-communities.unit.test.ts`, `apps/cli/src/commands/import-legacy-communities.unit.test.ts` |
+
+Validación: `bun test` de los cuatro ficheros de pruebas del importador de comunidades, 49 pruebas en verde (las 6 de `legacy-communities-race.integration.test.ts` se saltan sin `TEST_DATABASE_URL`).

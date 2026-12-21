@@ -717,3 +717,20 @@ Que esos números son IDs de Drupal lo confirman los `.json` de la exportación 
 3. Si después se importan más recursos, repetir la orden: enlaza los que antes eran `not_imported`.
 
 Los demás campos de relación no tenían el mismo fallo: `admins` y `miembros` ya aceptaban un UID suelto o una lista separada por comas (`"3848"`), y `-`, vacío o solo espacios son «sin valores» en los cuatro campos. La exportación no trae itinerarios ni imagen de la comunidad.
+
+## Q-15, Q-16 y validación con la exportación real — 2026-12-21 (#493)
+
+Prevalece sobre lo anterior donde lo contradiga; el texto previo se conserva.
+
+### Q-15 y Q-16 cerradas
+
+Juanda aprobó las dos propuestas tal como se explicaron en #493 ([propuesta](https://github.com/INTEF-Proyectos/procomun/issues/493#issuecomment-7875979996), [respuesta](https://github.com/INTEF-Proyectos/procomun/issues/493#issuecomment-7908026418)). No hay mecanismo nuevo: el importador ya funciona así.
+
+- **Q-15 (R-5):** la identidad de una persona del Procomún antiguo se resuelve por su UID de Drupal (`legacy-procomun:user:<uid>`), nunca por el correo. El correo solo sirve para comprobar: si apunta a otra cuenta, la relación queda en `identity_conflict` y no se asigna a nadie. Es la regla común con #577 y la que siguen todos los importadores (usuarios, recursos, itinerarios y comunidades).
+- **Q-16 (R-7):** solo el rol global `admin` registra y revoca resoluciones de `identity_conflict` (`import:legacy-communities resolve` y `revoke`). Basta una persona, sin segunda confirmación, y queda registrado quién lo hizo (`resolved_by` y el evento `community_legacy_resolution_created`).
+
+Siguen abiertas: Q-14 con la responsable legal, la imagen de la comunidad (la exportación no trae ese campo) y la pantalla de administración para las relaciones pendientes.
+
+### Validación con la exportación real
+
+Jacobo repitió la importación de todas las comunidades del Procomún antiguo con `--resources-dir` (#777) y los recursos importados ya salen asociados a su comunidad ([comentario](https://github.com/INTEF-Proyectos/procomun/issues/493#issuecomment-7907384561)). Tenía en local todos los usuarios y todas las comunidades, pero solo unos 1000 recursos: la validación cubre el enlace de esos recursos, no el del corpus completo. Cuando se importe el resto, se repite la misma orden y se revisan las relaciones pendientes que queden.
