@@ -47,6 +47,7 @@ describe("recuentos de recursos en Informes (#774)", () => {
 	test("Informes ofrece la pestaña de recuentos junto a recursos y usuarios", () => {
 		const html = renderToStaticMarkup(<AdminAnalyticsSection />);
 		expect(html).toContain(">Recuentos</button>");
+		expect(html).toContain(">Comunidades</button>");
 		expect(html).toContain(">Usuarios</button>");
 	});
 

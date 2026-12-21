@@ -485,6 +485,7 @@
 	"admin_reports_action_collection_deactivated": "Bilduma artxibatu",
 	"admin_reports_action_collection_deleted": "Bilduma ezabatu",
 	"admin_reports_resolution_label": "Ebazpen-oharrak (aukerakoa)",
+	"admin_reports_resolution_required_label": "Ebazpen-oharrak",
 	"admin_reports_resolution_placeholder": "Deskribatu ebazpena...",
 	"admin_reports_confirm": "Berretsi ebazpena",
 	"admin_reports_processing": "Prozesatzen...",
@@ -725,7 +726,7 @@
 	"community_unlink_named": "Kendu «{title}» komunitatetik",
 	"community_unlinked": "«{title}» komunitatetik kendu da.",
 	"admin_community_title": "Komunitateak",
-	"admin_community_intro": "Berrikusi sortze-eskaerak eta esleitu administratzaileak administratzailerik gabe geratu diren komunitateei.",
+	"admin_community_intro": "Kontsultatu komunitate guztiak, berrikusi sortze-eskaerak eta esleitu administratzaileak administratzailerik gabe geratu diren komunitateei.",
 	"admin_community_queues": "Komunitate-zerrendak",
 	"admin_community_queue_pending": "Komunitate-eskaerak",
 	"admin_community_queue_without_admin": "Administratzailerik gabe",
@@ -752,5 +753,10 @@
 	"admin_community_deleted": "«{title}» ezabatu da.",
 	"admin_community_empty_pending": "Ez dago komunitate-eskaerarik zain.",
 	"admin_community_empty_without_admin": "Komunitate guztiek dute gutxienez administratzaile aktibo bat.",
-	"admin_community_load_error": "Ezin izan da zerrenda kargatu."
+	"admin_community_load_error": "Ezin izan da zerrenda kargatu.",
+	"admin_community_queue_all": "Komunitate guztiak",
+	"admin_community_col_admins": "Administratzaileak",
+	"admin_community_search": "Bilatu izenburuaren edo deskribapenaren arabera",
+	"admin_community_status_all": "Guztiak",
+	"admin_community_empty_all": "Ez dago iragazki horiekin bat datorren komunitaterik."
 }

@@ -110,16 +110,23 @@ const EDITORIAL_ACTIONS: Record<
 	],
 };
 
-/** Acciones que `role` puede hacer sobre un recurso en `status`. */
+/**
+ * Acciones que `role` puede hacer sobre un recurso en `status`. `isCreator`
+ * says whether the user created the resource: withdrawing their own
+ * submission needs no reason (#496, 2026-12-19).
+ */
 export function editorialActionsFor(
 	status: string,
 	role: string,
+	isCreator = false,
 ): EditorialAction[] {
 	return (EDITORIAL_ACTIONS[status] ?? [])
 		.filter((action) => canTransition(status, action.to, role))
 		.map((action) => ({
 			...action,
-			reason: transitionReasonRequirement(status, action.to) === "required",
+			reason:
+				transitionReasonRequirement(status, action.to, isCreator) ===
+				"required",
 			checklist: transitionRequiresReviewChecklist(status, action.to),
 		}));
 }
@@ -163,6 +170,8 @@ export function editorialTransitionOptions(
 interface EditorialActionsProps {
 	status: string;
 	role: string;
+	/** Whether the user created the resource (#496, 2026-12-19). */
+	isCreator?: boolean;
 	onTransition: (to: string, options?: EditorialTransitionOptions) => void;
 	/** Mientras se guarda o cambia el estado (#657). */
 	disabled?: boolean;
@@ -171,6 +180,7 @@ interface EditorialActionsProps {
 export function EditorialActions({
 	status,
 	role,
+	isCreator = false,
 	onTransition,
 	disabled = false,
 }: EditorialActionsProps) {
@@ -183,7 +193,7 @@ export function EditorialActions({
 	});
 	const [error, setError] = useState("");
 
-	const actions = editorialActionsFor(status, role);
+	const actions = editorialActionsFor(status, role, isCreator);
 	if (actions.length === 0) return null;
 
 	function start(action: EditorialAction) {

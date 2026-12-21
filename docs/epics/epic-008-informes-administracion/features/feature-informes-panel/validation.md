@@ -35,3 +35,11 @@ HTTP con fetch simulado y la API con PGlite.
 | Repositorio | `packages/db/src/repository/resource-count-reports.unit.test.ts` | Todos los estados, sinónimos y enlaces repetidos sin duplicar, borrados fuera, filas a cero, límites inclusivos del rango, orden por total, publicados y nombre, paginación, tipos fuera del catálogo y «sin tipo», sumas por estado iguales al total y total global |
 | API | `apps/api/src/routes/admin/analytics-resource-counts.unit.test.ts` | 401 sin sesión, 403 para author, curator y editor, 200 para admin, 400 con rango inválido, CSV con las mismas filas que la consulta, fórmulas neutralizadas y fila total del CSV por tipo |
 | Isla y cliente | `apps/frontend/src/islands/admin/AdminResourceCountReport.unit.test.tsx` | Pestaña «Recuentos», orden de columnas (total, publicados, resto), formato de cifras, fila «Todos los tipos», «Sin tipo», rutas de consulta y exportación con rango y orden |
+
+## 2026-12-19: informe de comunidades (#773)
+
+| Ámbito | Test | Qué comprueba |
+|---|---|---|
+| Repositorio | `packages/db/src/repository/community-report.unit.test.ts` | Solo publicados y no borrados, límites inclusivos, borradores y publicadas con cero, pendientes y rechazadas fuera, sin duplicados entre comunidades, paginación |
+| API | `apps/api/src/routes/admin/analytics-communities.unit.test.ts` | 401 sin sesión, 403 para author, curator y editor, filas del periodo, 400 con rango inválido, CSV con las mismas filas que la consulta y fórmulas neutralizadas |
+| Isla y cliente | `apps/frontend/src/islands/admin/AdminCommunityReport.unit.test.tsx` | Pestaña «Comunidades», etiquetas de modalidad y estado, ceros, rutas de consulta y exportación |

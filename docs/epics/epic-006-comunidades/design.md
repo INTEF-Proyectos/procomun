@@ -692,3 +692,28 @@ Las demás respuestas del 2026-12-14 coinciden con lo implementado y no cambian 
 ### Permisos de invitación dentro de la transacción (#747)
 
 La ruta de invitación comprueba `canInviteToCommunity` antes de llamar al repositorio, pero esa comprobación queda fuera de la transacción: entre una cosa y otra la comunidad puede pasar a privada o cambiar el rol de quien invita. `createCommunityInvitation` repite la regla dentro de su transacción, con la fila de la comunidad bloqueada (`lockCommunity`), que es la que ya ordena los cambios de visibilidad, estado y membresía. Un rechazo es un `CommunityError` 403: no se crea la invitación ni su evento, y el correo solo se envía cuando la creación termina bien.
+
+## Contenidos por ID de Drupal en la exportación real — 2026-12-19 (#493)
+
+Prevalece sobre la respuesta a Q-11 de «Implementación de F4» donde lo contradiga; el texto previo se conserva.
+
+Con la exportación real, la importación crea comunidades y membresías, pero ninguna comunidad recibe recursos. La comunidad 328 trae `"odes": "38341, 54004, 85199"`: solo IDs de Drupal, sin el `idElasticSearch` acordado. El importador busca el recurso por `external_id`, que es el `idODE` (o el `id` del artículo), y el recurso importado no guarda su ID de Drupal. Cada uno de esos ODE quedaba pendiente con `missing_search_id`.
+
+Que esos números son IDs de Drupal lo confirman los `.json` de la exportación de ODE y artículos: llevan `idDrupal` (`33832`, `64758`, `125101`) aparte de `idODE` (`es_…` o un número de 13 cifras), y este diseño ya los describía así (sección «Importador»).
+
+**Decisión.** `import:legacy-communities` admite `--resources-dir <ruta>`: la carpeta de `.json` que usa `import:legacy-procomun` como `--source-dir`. Se leen solo los `.json` y se construye la correspondencia `idDrupal` → `idODE` (o `id`). Un ID de Drupal sin `idElasticSearch` en el JSON de comunidades se traduce con esa correspondencia y después se resuelve como hasta ahora.
+
+- Las parejas `[idDrupal: idElasticSearch]` siguen valiendo y su `idElasticSearch` manda sobre la correspondencia.
+- Un ID de Drupal que en la exportación apunta a dos recursos distintos es ambiguo: no se resuelve, queda `missing_search_id` y la comunidad lleva un aviso. El mismo `.json` repetido no es ambiguo.
+- Un `.json` ilegible se cuenta y se salta.
+- Recurso exportado pero aún no importado: `not_imported`, con su `idODE` en el informe. Se enlaza al reimportar cuando ya esté.
+- Sin `--resources-dir`, el comportamiento es el anterior y la consola avisa de cuántos contenidos solo traen el ID de Drupal.
+- No cambia el modelo: no se guarda el ID de Drupal en `resources`. La relación pendiente ya guarda `legacy_search_id`, y al cambiar se reescribe (R-1).
+
+**Reimportar sobre una base ya importada.** Las comunidades existentes no se saltan: se reevalúan sus relaciones pendientes y solo se escriben las que cambian. Título, descripción, modalidad, estado y lo enlazado o retirado a mano no se tocan. `community_resources` no admite duplicados. Orden recomendado:
+
+1. `import:legacy-communities --source-file <comunidades.json> --resources-dir <carpeta> --dry-run` y revisar el informe (`a_actualizar`, `relaciones_pendientes` y los motivos).
+2. La misma orden sin `--dry-run`.
+3. Si después se importan más recursos, repetir la orden: enlaza los que antes eran `not_imported`.
+
+Los demás campos de relación no tenían el mismo fallo: `admins` y `miembros` ya aceptaban un UID suelto o una lista separada por comas (`"3848"`), y `-`, vacío o solo espacios son «sin valores» en los cuatro campos. La exportación no trae itinerarios ni imagen de la comunidad.

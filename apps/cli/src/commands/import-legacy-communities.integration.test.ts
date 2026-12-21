@@ -8,7 +8,7 @@ import {
 	spyOn,
 	test,
 } from "bun:test";
-import { mkdtemp, readdir } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
@@ -419,5 +419,191 @@ describe("import:legacy-communities (integración con PGlite)", () => {
 			adminResolvedDraft: 1,
 		});
 		expect(await counts("654")).toMatchObject({ status: "draft", admins: 1 });
+	});
+
+	describe("exportación real: ODE por ID de Drupal suelto (#493)", () => {
+		// Forma exacta de la comunidad 328 del exportador real, sin datos personales.
+		const REAL_COMMUNITY = {
+			id: 328,
+			label: "Profesorado de Religión",
+			type: "community_private",
+			published: 1,
+			description:
+				"Punto de encuentro para el PROFESORADO DE RELIGIÓN encaminado a la difusión del conocimiento educativo.\n",
+			idElasticSearch: "1675640121686",
+			miembros: "-",
+			admins: "81001",
+			odes: "38341, 54004, 85199",
+			posts: "-",
+			urlDrupal: ["/comunidades/328"],
+			metadata: {
+				type: "COMMUNITY",
+				titleStr: "Profesorado de Religión",
+				descriptionStr: "Punto de encuentro…\n",
+				idDrupal: "328",
+				id: "1675640121686",
+				certified: "0",
+				lastIndexDate: "2023-03-14T10:43:37.548Z",
+				published: 0,
+				publicationDate: "2025-01-13T11:17:47.000Z",
+			},
+		};
+		// Los .json de la exportación de ODE (el --source-dir de import:legacy-procomun).
+		const EXPORTED_ODES = [
+			{ idODE: "es_religion_1", idDrupal: "38341" },
+			{ idODE: "es_religion_2", idDrupal: "54004" },
+			{ idODE: "es_religion_3", idDrupal: "85199" },
+		];
+
+		async function writeSources() {
+			const sourceFile = path.join(dir, "comunidades.json");
+			await Bun.write(sourceFile, JSON.stringify([REAL_COMMUNITY]));
+			const resourcesDir = path.join(dir, "ode-export");
+			await mkdir(resourcesDir);
+			for (const ode of EXPORTED_ODES) {
+				await Bun.write(
+					path.join(resourcesDir, `${ode.idODE}.json`),
+					JSON.stringify({ id: ode.idODE, type: "ODE", ...ode }),
+				);
+			}
+			await Bun.write(path.join(resourcesDir, "roto.json"), "{no es json");
+			return { sourceFile, resourcesDir };
+		}
+
+		async function importResource(externalId: string) {
+			await db.insert(schema.resources).values({
+				id: `res-${externalId}`,
+				slug: `res-${externalId}`,
+				title: externalId,
+				description: "d",
+				language: "es",
+				license: "cc-by",
+				resourceType: "documento",
+				editorialStatus: "published",
+				importSource: "legacy-procomun",
+				externalId,
+			});
+		}
+
+		async function snapshot() {
+			const { rows } = await pglite.query(
+				"SELECT (SELECT count(*) FROM communities) c, (SELECT count(*) FROM community_members) m, (SELECT count(*) FROM community_resources) r, (SELECT count(*) FROM community_legacy_relations) l, (SELECT max(updated_at) FROM community_legacy_relations) u, (SELECT string_agg(title, ',') FROM communities) t",
+			);
+			return rows;
+		}
+
+		test("sin --resources-dir, los ODE quedan pendientes y se avisa de la opción", async () => {
+			const { sourceFile } = await writeSources();
+			await importResource("es_religion_1");
+			const report = await runImportLegacyCommunities(
+				{ sourceFile, dryRun: false },
+				deps(),
+			);
+			expect(await counts("328")).toMatchObject({ admins: 1, odes: 0 });
+			expect(report.records[0]).toMatchObject({
+				relations: { ode: { applied: 0, pending: 3 } },
+			});
+			expect(logs.join("\n")).toContain("--resources-dir");
+		});
+
+		test("con --resources-dir: enlaza los importados, deja pendientes los que faltan y los enlaza al reimportar", async () => {
+			const { sourceFile, resourcesDir } = await writeSources();
+			await importResource("es_religion_1");
+			await importResource("es_religion_2");
+			const first = await runImportLegacyCommunities(
+				{ sourceFile, resourcesDir, dryRun: false },
+				deps(),
+			);
+			expect(await counts("328")).toMatchObject({
+				visibility: "private",
+				status: "published",
+				admins: 1,
+				odes: 2,
+			});
+			const record = first.records[0];
+			expect(record && "pending" in record ? record.pending : []).toEqual([
+				expect.objectContaining({
+					kind: "ode",
+					legacyId: "85199",
+					legacySearchId: "es_religion_3",
+					reason: "not_imported",
+				}),
+			]);
+			expect(logs.join("\n")).toContain("1 .json ilegibles");
+
+			await importResource("es_religion_3");
+			const second = await runImportLegacyCommunities(
+				{ sourceFile, resourcesDir, dryRun: false },
+				deps(),
+			);
+			expect(second.totals).toMatchObject({ updated: 1, pendingRelations: 0 });
+			expect(await counts("328")).toMatchObject({ odes: 3 });
+
+			const third = await runImportLegacyCommunities(
+				{ sourceFile, resourcesDir, dryRun: false },
+				deps(),
+			);
+			expect(third.totals).toMatchObject({ unchanged: 1 });
+			const { rows } = await pglite.query<{ n: number }>(
+				"SELECT count(*)::int AS n FROM community_resources",
+			);
+			expect(rows[0]?.n).toBe(3);
+		});
+
+		test("comunidad ya importada sin enlaces: el dry-run no escribe y la reimportación los añade sin tocar lo editado", async () => {
+			const { sourceFile, resourcesDir } = await writeSources();
+			for (const ode of EXPORTED_ODES) await importResource(ode.idODE);
+			// Primera importación como la de Jacobo, sin el índice.
+			await runImportLegacyCommunities({ sourceFile, dryRun: false }, deps());
+			expect(await counts("328")).toMatchObject({ odes: 0 });
+			const community = await findLegacyCommunityByExternalId(db, "328");
+			await db
+				.update(schema.communities)
+				.set({ title: "Religión (editado en la plataforma)" })
+				.where(eq(schema.communities.id, community?.id ?? ""));
+
+			const before = await snapshot();
+			const dry = await runImportLegacyCommunities(
+				{ sourceFile, resourcesDir, dryRun: true },
+				deps(),
+			);
+			expect(dry.totals).toMatchObject({ wouldUpdate: 1, pendingRelations: 0 });
+			expect(await snapshot()).toEqual(before);
+
+			const options = parseImportLegacyCommunitiesArgs([
+				"--source-file",
+				sourceFile,
+				"--resources-dir",
+				resourcesDir,
+				"--report-dir",
+				dir,
+			]);
+			if (options.action !== "import") throw new Error("acción inesperada");
+			expect(options.resourcesDir).toBe(resourcesDir);
+			expect(await runImportLegacyCommunitiesCommand(options, deps())).toBe(0);
+			expect(await counts("328")).toMatchObject({ admins: 1, odes: 3 });
+			const [row] = await db
+				.select({ title: schema.communities.title })
+				.from(schema.communities)
+				.where(eq(schema.communities.id, community?.id ?? ""));
+			expect(row?.title).toBe("Religión (editado en la plataforma)");
+		});
+
+		test("el formato de parejas [idDrupal: idElasticSearch] sigue resolviendo sin índice", async () => {
+			const sourceFile = path.join(dir, "parejas.json");
+			await Bun.write(
+				sourceFile,
+				JSON.stringify([
+					{
+						...REAL_COMMUNITY,
+						odes: "[38341: es_religion_1],[54004 : es_religion_2]",
+					},
+				]),
+			);
+			await importResource("es_religion_1");
+			await importResource("es_religion_2");
+			await runImportLegacyCommunities({ sourceFile, dryRun: false }, deps());
+			expect(await counts("328")).toMatchObject({ odes: 2 });
+		});
 	});
 });

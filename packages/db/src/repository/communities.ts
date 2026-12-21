@@ -618,14 +618,21 @@ export async function listPublishedCommunities(
 }
 
 /**
- * Panel del `admin`: solicitudes por estado, o la lista «Sin administrador»
- * (borradores y publicadas sin ningún administrador activo).
+ * Panel del `admin`: solicitudes por estado, la lista «Sin administrador»
+ * (borradores y publicadas sin ningún administrador activo) y el listado
+ * completo (#775), con búsqueda y filtros. Las colas salen por antigüedad;
+ * el listado, de la más reciente a la más antigua (`newestFirst`).
+ * Miembros y administradores son subconsultas de `summarySelection`: una
+ * sola consulta por página, sin N+1.
  */
 export async function listCommunitiesForReview(
 	db: DrizzleDB,
 	opts: {
 		status?: string;
+		visibility?: CommunityVisibility;
+		search?: string;
 		withoutAdmin?: boolean;
+		newestFirst?: boolean;
 		limit?: number;
 		offset?: number;
 	} = {},
@@ -633,6 +640,15 @@ export async function listCommunitiesForReview(
 	const { limit, offset } = normalizePagination(opts.limit, opts.offset, 100);
 	const conditions: (SQL | undefined)[] = [];
 	if (opts.status) conditions.push(eq(communities.status, opts.status));
+	if (opts.visibility) {
+		conditions.push(eq(communities.visibility, opts.visibility));
+	}
+	if (opts.search) {
+		const term = buildSearchTerm(opts.search);
+		conditions.push(
+			sql`(${normalizeSearch(communities.title)} LIKE ${term} OR ${normalizeSearch(communities.description)} LIKE ${term})`,
+		);
+	}
 	if (opts.withoutAdmin) {
 		conditions.push(sql`${communities.status} in ('draft', 'published')`);
 		conditions.push(sql`not exists (
@@ -654,7 +670,12 @@ export async function listCommunitiesForReview(
 		.from(communities)
 		.leftJoin(user, eq(user.id, communities.createdBy))
 		.where(where)
-		.orderBy(asc(communities.createdAt), asc(communities.id))
+		.orderBy(
+			opts.newestFirst
+				? desc(communities.createdAt)
+				: asc(communities.createdAt),
+			asc(communities.id),
+		)
 		.limit(limit)
 		.offset(offset);
 	const [count] = await db

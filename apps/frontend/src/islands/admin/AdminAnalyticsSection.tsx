@@ -5,6 +5,7 @@ import type {
 	AccountRemovalReportRow,
 	AnalyticsReportKind,
 	CollectionResourceCountRow,
+	CommunityReportRow,
 	MostActiveUserReportRow,
 	ResourceCountSort,
 	ResourceReportRow,
@@ -13,6 +14,7 @@ import type {
 	UserRegistrationReportRow,
 } from "../../lib/api-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
+import { communityReportColumns } from "./AdminCommunityReport.tsx";
 import {
 	COUNT_REPORT_LABELS,
 	COUNT_SORT_LABELS,
@@ -32,10 +34,11 @@ import {
 
 const PAGE_SIZE = 20;
 
-type Tab = "resources" | "users" | "counts";
+type Tab = "resources" | "users" | "communities" | "counts";
 type UserReportKind =
 	"registrations" | "last-access" | "most-active" | "removals";
-type ReportKind = "resources" | UserReportKind | CountReportKind;
+type ReportKind =
+	"resources" | "communities" | UserReportKind | CountReportKind;
 
 export interface ReportFilters {
 	from: string;
@@ -230,8 +233,10 @@ export function AdminAnalyticsSection() {
 	>([]);
 	const [typeRows, setTypeRows] = useState<TypeCountTableRow[]>([]);
 
+	const [communityRows, setCommunityRows] = useState<CommunityReportRow[]>([]);
+
 	const report: ReportKind =
-		tab === "resources" ? "resources" : tab === "counts" ? countKind : userKind;
+		tab === "users" ? userKind : tab === "counts" ? countKind : tab;
 
 	const loadTagOptions = useCallback(
 		async ({
@@ -328,6 +333,11 @@ export function AdminAnalyticsSection() {
 				if (!isCurrent()) return;
 				setTypeRows(typeCountRows(result));
 				setTotal(result.data.length);
+			} else if (report === "communities") {
+				const result = await api.listCommunityReport(range);
+				if (!isCurrent()) return;
+				setCommunityRows(result.data);
+				setTotal(result.total);
 			} else if (report === "registrations") {
 				const result = await api.listUserRegistrationsReport(range);
 				if (!isCurrent()) return;
@@ -403,7 +413,9 @@ export function AdminAnalyticsSection() {
 			? "Recursos"
 			: tab === "counts"
 				? COUNT_REPORT_LABELS[countKind]
-				: USER_REPORT_LABELS[userKind];
+				: tab === "communities"
+					? "Contenidos publicados en comunidades"
+					: USER_REPORT_LABELS[userKind];
 
 	return (
 		<section className="admin-section" aria-labelledby="admin-reports-title">
@@ -443,6 +455,14 @@ export function AdminAnalyticsSection() {
 								aria-pressed={tab === "counts"}
 							>
 								Recuentos
+							</button>
+							<button
+								type="button"
+								className={`admin-status-pill${tab === "communities" ? " admin-status-pill-active" : ""}`}
+								onClick={() => changeTab("communities")}
+								aria-pressed={tab === "communities"}
+							>
+								Comunidades
 							</button>
 						</div>
 					</div>
@@ -686,6 +706,25 @@ export function AdminAnalyticsSection() {
 					}
 					loading={loading}
 				/>
+			)}
+			{report === "communities" && (
+				<>
+					<p>
+						Recursos publicados enlazados a cada comunidad en el periodo, por la
+						fecha en que se enlazaron. Incluye las comunidades en borrador y las
+						publicadas, aunque no tengan recursos.
+					</p>
+					<AdminTable
+						columns={communityReportColumns()}
+						data={communityRows}
+						getKey={(row) => row.id}
+						loading={loading}
+						total={total}
+						page={page}
+						pageSize={PAGE_SIZE}
+						onPageChange={setPage}
+					/>
+				</>
 			)}
 			{report === "registrations" && (
 				<AdminTable

@@ -464,6 +464,16 @@ export interface CollectionResourceCountRow extends ResourceCounts {
 	editorialStatus: string;
 }
 
+/** Community report (#773): published resources linked in the period. */
+export interface CommunityReportRow {
+	id: string;
+	slug: string;
+	title: string;
+	visibility: string;
+	status: string;
+	publishedResources: number;
+}
+
 export interface ResourceTypeCountRow extends ResourceCounts {
 	/** Stored type; `null` for resources without one. */
 	resourceType: string | null;
@@ -477,6 +487,7 @@ export type AnalyticsReportKind =
 	| "last-access"
 	| "most-active"
 	| "removals"
+	| "communities"
 	| "tag-counts"
 	| "collection-counts"
 	| "type-counts";
@@ -1204,6 +1215,9 @@ export interface ApiClient {
 	listAccountRemovalsReport(
 		opts?: AnalyticsFilters,
 	): Promise<PaginatedResult<AccountRemovalReportRow>>;
+	listCommunityReport(
+		opts?: AnalyticsFilters,
+	): Promise<PaginatedResult<CommunityReportRow>>;
 	exportAnalyticsReport(
 		kind: AnalyticsReportKind,
 		opts?: ResourceReportFilters,

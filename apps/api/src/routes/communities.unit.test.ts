@@ -375,6 +375,34 @@ describe("ficha y contenido (RF-005 a RF-009)", () => {
 	});
 });
 
+describe("gestión desde el panel de administración (#775)", () => {
+	test("el admin de la plataforma gestiona una comunidad privada sin ser miembro", async () => {
+		const { slug } = await approvedCommunity({ visibility: "private" });
+		const detail = (await (
+			await call("admin", "GET", `${base}/${slug}`)
+		).json()) as { viewer: { canManage: boolean } };
+		expect(detail.viewer.canManage).toBe(true);
+		expect(
+			(await call("admin", "GET", `${base}/${slug}/members?limit=10`)).status,
+		).toBe(200);
+		expect(
+			(
+				await call("admin", "PATCH", `${base}/${slug}`, {
+					description: "Editada desde el panel.",
+				})
+			).status,
+		).toBe(200);
+		// Un curator no tiene ese acceso.
+		expect(
+			(
+				await call("carlos", "PATCH", `${base}/${slug}`, {
+					description: "No",
+				})
+			).status,
+		).not.toBe(200);
+	});
+});
+
 describe("contenido enlazado (RF-020, Q-2)", () => {
 	test("un miembro enlaza sus recursos publicados, no los ajenos", async () => {
 		const { slug } = await approvedCommunity({ visibility: "private" });

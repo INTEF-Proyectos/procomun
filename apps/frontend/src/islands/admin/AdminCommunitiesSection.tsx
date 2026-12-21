@@ -11,6 +11,7 @@ import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
 import {
 	apiErrorMessage,
+	communityStatusLabel,
 	formatCommunityDate,
 	StatusBadge,
 	VisibilityBadge,
@@ -21,7 +22,12 @@ import "../../lib/paraglide-client.ts";
 import * as m from "../../paraglide/messages.js";
 
 const PAGE_SIZE = 20;
-export type CommunityQueue = "pending" | "without-admin";
+export type CommunityQueue = "pending" | "without-admin" | "all";
+
+/** Filtros del listado completo (#775). */
+type ListFilters = { q: string; visibility: string; status: string };
+const EMPTY_FILTERS: ListFilters = { q: "", visibility: "", status: "" };
+const STATUSES = ["pending", "rejected", "draft", "published"] as const;
 
 type Feedback = { message: string; error: boolean };
 
@@ -225,6 +231,43 @@ export function communityColumns(
 			<VisibilityBadge visibility={community.visibility} />
 		),
 	};
+	const approveButton = (community: ReviewCommunity) => (
+		<button
+			type="button"
+			className="community-btn"
+			disabled={actions.busy}
+			aria-label={m.admin_community_approve_named({
+				title: community.title,
+			})}
+			onClick={() => actions.onApprove(community)}
+		>
+			{m.admin_community_approve()}
+		</button>
+	);
+	const rejectButton = (community: ReviewCommunity) => (
+		<button
+			type="button"
+			className="community-btn community-btn--secondary"
+			disabled={actions.busy}
+			aria-label={m.community_reject_named({ name: community.title })}
+			onClick={() => actions.onStartReject(community)}
+		>
+			{m.community_reject()}
+		</button>
+	);
+	const assignButton = (community: ReviewCommunity) => (
+		<button
+			type="button"
+			className="community-btn"
+			disabled={actions.busy}
+			aria-label={m.admin_community_assign_named({
+				title: community.title,
+			})}
+			onClick={() => actions.onStartAssign(community)}
+		>
+			{m.admin_community_assign()}
+		</button>
+	);
 	const deleteButton = (community: ReviewCommunity) => (
 		<button
 			type="button"
@@ -255,61 +298,91 @@ export function communityColumns(
 				label: m.admin_community_col_actions(),
 				render: (community) => (
 					<div className="community-list-actions">
-						<button
-							type="button"
-							className="community-btn"
-							disabled={actions.busy}
-							aria-label={m.admin_community_approve_named({
-								title: community.title,
-							})}
-							onClick={() => actions.onApprove(community)}
-						>
-							{m.admin_community_approve()}
-						</button>
-						<button
-							type="button"
-							className="community-btn community-btn--secondary"
-							disabled={actions.busy}
-							aria-label={m.community_reject_named({ name: community.title })}
-							onClick={() => actions.onStartReject(community)}
-						>
-							{m.community_reject()}
-						</button>
+						{approveButton(community)}
+						{rejectButton(community)}
 						{deleteButton(community)}
 					</div>
 				),
 			},
 		];
 	}
+	const status: Column<ReviewCommunity> = {
+		key: "status",
+		label: m.admin_community_col_status(),
+		render: (community) => <StatusBadge status={community.status} />,
+	};
+	const members: Column<ReviewCommunity> = {
+		key: "members",
+		label: m.community_members_title(),
+		render: (community) => String(community.memberCount),
+	};
+	if (queue === "all") {
+		return [
+			title,
+			visibility,
+			status,
+			members,
+			{
+				key: "admins",
+				label: m.admin_community_col_admins(),
+				render: (community) =>
+					community.admins.length
+						? community.admins
+								.map((admin) => admin.name ?? m.community_unnamed())
+								.join(", ")
+						: m.admin_community_queue_without_admin(),
+			},
+			{
+				key: "date",
+				label: m.admin_community_col_date(),
+				render: (community) => formatCommunityDate(community.createdAt),
+			},
+			{
+				key: "actions",
+				label: m.admin_community_col_actions(),
+				render: (community) => {
+					// La página de gestión solo admite borradores y publicadas
+					// (canManageCommunity); las solicitudes se deciden aquí.
+					const manageable =
+						community.status === "draft" || community.status === "published";
+					return (
+						<div className="community-list-actions">
+							{manageable ? (
+								<a
+									className="community-btn"
+									href={url(`comunidades/${community.slug}/gestionar`)}
+									aria-label={m.community_manage_named({
+										title: community.title,
+									})}
+								>
+									{m.community_manage()}
+								</a>
+							) : null}
+							{community.status === "pending" ? (
+								<>
+									{approveButton(community)}
+									{rejectButton(community)}
+								</>
+							) : null}
+							{manageable ? assignButton(community) : null}
+							{deleteButton(community)}
+						</div>
+					);
+				},
+			},
+		];
+	}
 	return [
 		title,
-		{
-			key: "status",
-			label: m.admin_community_col_status(),
-			render: (community) => <StatusBadge status={community.status} />,
-		},
+		status,
 		visibility,
-		{
-			key: "members",
-			label: m.community_members_title(),
-			render: (community) => String(community.memberCount),
-		},
+		members,
 		{
 			key: "actions",
 			label: m.admin_community_col_actions(),
 			render: (community) => (
 				<div className="community-list-actions">
-					<button
-						type="button"
-						className="community-btn"
-						disabled={actions.busy}
-						aria-label={m.admin_community_assign_named({
-							title: community.title,
-						})}
-						onClick={() => actions.onStartAssign(community)}
-					>
-						{m.admin_community_assign()}
-					</button>
+					{assignButton(community)}
 					{deleteButton(community)}
 				</div>
 			),
@@ -318,8 +391,8 @@ export function communityColumns(
 }
 
 /**
- * Panel del `admin` (#493, F2): cola «Solicitudes de comunidad» y lista
- * «Sin administrador».
+ * Panel del `admin` (#493, F2): cola «Solicitudes de comunidad», lista
+ * «Sin administrador» y listado completo con búsqueda y filtros (#775).
  */
 export function AdminCommunitiesSection({
 	initialQueue = "pending",
@@ -330,6 +403,8 @@ export function AdminCommunitiesSection({
 	const [rows, setRows] = useState<ReviewCommunity[]>([]);
 	const [total, setTotal] = useState(0);
 	const [page, setPage] = useState(1);
+	const [draft, setDraft] = useState<ListFilters>(EMPTY_FILTERS);
+	const [filters, setFilters] = useState<ListFilters>(EMPTY_FILTERS);
 	const [loading, setLoading] = useState(true);
 	const [busy, setBusy] = useState(false);
 	const [rejecting, setRejecting] = useState<ReviewCommunity | null>(null);
@@ -342,12 +417,24 @@ export function AdminCommunitiesSection({
 	const feedbackRef = useRef<HTMLDivElement>(null);
 
 	const load = useCallback(
-		async (nextQueue: CommunityQueue, nextPage: number) => {
+		async (
+			nextQueue: CommunityQueue,
+			nextPage: number,
+			nextFilters: ListFilters,
+		) => {
 			setLoading(true);
 			try {
+				const all = nextQueue === "all";
 				const result = await communityApi.admin.list({
-					status: nextQueue === "pending" ? "pending" : undefined,
+					status: all
+						? nextFilters.status || undefined
+						: nextQueue === "pending"
+							? "pending"
+							: undefined,
+					visibility: all ? nextFilters.visibility || undefined : undefined,
+					q: all ? nextFilters.q.trim() || undefined : undefined,
 					withoutAdmin: nextQueue === "without-admin",
+					newestFirst: all,
 					limit: PAGE_SIZE,
 					offset: (nextPage - 1) * PAGE_SIZE,
 				});
@@ -366,8 +453,13 @@ export function AdminCommunitiesSection({
 	);
 
 	useEffect(() => {
-		void load(queue, 1);
-	}, [load, queue]);
+		void load(queue, 1, filters);
+	}, [load, queue, filters]);
+
+	function applyFilters(next: ListFilters) {
+		setDraft(next);
+		setFilters(next);
+	}
 
 	async function run(action: () => Promise<unknown>, success: string) {
 		setBusy(true);
@@ -376,7 +468,7 @@ export function AdminCommunitiesSection({
 			setFeedback({ message: success, error: false });
 			setRejecting(null);
 			setAssigning(null);
-			await load(queue, page);
+			await load(queue, page, filters);
 		} catch (error) {
 			setFeedback({ message: apiErrorMessage(error), error: true });
 		} finally {
@@ -429,7 +521,105 @@ export function AdminCommunitiesSection({
 				>
 					{m.admin_community_queue_without_admin()}
 				</button>
+				<button
+					type="button"
+					className={`community-btn${queue === "all" ? "" : " community-btn--secondary"}`}
+					aria-pressed={queue === "all"}
+					onClick={() => setQueue("all")}
+				>
+					{m.admin_community_queue_all()}
+				</button>
 			</nav>
+			{queue === "all" ? (
+				<form
+					className="admin-filter-bar"
+					role="search"
+					onSubmit={(event) => {
+						event.preventDefault();
+						applyFilters(draft);
+					}}
+				>
+					<div className="admin-filter-grid">
+						<div className="admin-filter-field">
+							<label
+								className="admin-filter-label"
+								htmlFor="admin-communities-search"
+							>
+								{m.admin_community_search()}
+							</label>
+							<input
+								id="admin-communities-search"
+								type="search"
+								maxLength={200}
+								value={draft.q}
+								onChange={(event) =>
+									setDraft({ ...draft, q: event.currentTarget.value })
+								}
+							/>
+						</div>
+						<div className="admin-filter-field">
+							<label
+								className="admin-filter-label"
+								htmlFor="admin-communities-visibility"
+							>
+								{m.community_visibility_label()}
+							</label>
+							<select
+								id="admin-communities-visibility"
+								value={draft.visibility}
+								onChange={(event) =>
+									applyFilters({
+										...draft,
+										visibility: event.currentTarget.value,
+									})
+								}
+							>
+								<option value="">{m.community_visibility_all()}</option>
+								<option value="public">
+									{m.community_visibility_public()}
+								</option>
+								<option value="private">
+									{m.community_visibility_private()}
+								</option>
+							</select>
+						</div>
+						<div className="admin-filter-field">
+							<label
+								className="admin-filter-label"
+								htmlFor="admin-communities-status"
+							>
+								{m.admin_community_col_status()}
+							</label>
+							<select
+								id="admin-communities-status"
+								value={draft.status}
+								onChange={(event) =>
+									applyFilters({ ...draft, status: event.currentTarget.value })
+								}
+							>
+								<option value="">{m.admin_community_status_all()}</option>
+								{STATUSES.map((value) => (
+									<option key={value} value={value}>
+										{communityStatusLabel(value)}
+									</option>
+								))}
+							</select>
+						</div>
+						<div className="admin-filter-actions">
+							<button type="submit" className="admin-btn admin-btn--primary">
+								{m.hero_search_btn()}
+							</button>
+							<button
+								type="button"
+								className="admin-btn"
+								onClick={() => applyFilters(EMPTY_FILTERS)}
+							>
+								{m.common_clear()}
+							</button>
+						</div>
+					</div>
+				</form>
+			) : null}
 			<div
 				ref={feedbackRef}
 				tabIndex={-1}
@@ -482,11 +672,13 @@ export function AdminCommunitiesSection({
 				total={total}
 				page={page}
 				pageSize={PAGE_SIZE}
-				onPageChange={(next) => void load(queue, next)}
+				onPageChange={(next) => void load(queue, next, filters)}
 				emptyMessage={
 					queue === "pending"
 						? m.admin_community_empty_pending()
-						: m.admin_community_empty_without_admin()
+						: queue === "all"
+							? m.admin_community_empty_all()
+							: m.admin_community_empty_without_admin()
 				}
 			/>
 			<ConfirmDialog

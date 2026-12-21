@@ -541,6 +541,27 @@ export function canManageResource(
 	return false;
 }
 
+export const RESOURCE_IN_REVIEW_EDIT_MESSAGE =
+	"El recurso está en revisión. Retíralo de la revisión para poder editarlo.";
+
+/**
+ * #496 (2026-12-19): while a resource is in review its creator cannot change
+ * it (metadata, files, .elpx, tags); they must withdraw it first. The
+ * editorial team keeps editing as before: curator and admin manage any
+ * resource in review regardless of who created it, so the lock only applies
+ * to a creator below curator. Returns the reason, or null if editing is
+ * allowed (permission to manage the resource is checked separately).
+ */
+export function resourceEditLockError(
+	user: { id: string; role?: string | null },
+	resource: { createdBy?: string | null; editorialStatus?: string | null },
+): string | null {
+	if (resource.editorialStatus !== "review") return null;
+	if (resource.createdBy !== user.id) return null;
+	if (hasMinRole(user.role, "curator")) return null;
+	return RESOURCE_IN_REVIEW_EDIT_MESSAGE;
+}
+
 export interface TransitionRule {
 	to: EditorialStatus;
 	/** Rol mínimo cuando no hay lista explícita de `roles`. */
@@ -557,6 +578,12 @@ export interface TransitionRule {
 	creatorOnly?: boolean;
 	/** Si la decisión exige un motivo escrito (#496). */
 	reason?: "required" | "optional";
+	/**
+	 * #496 (2026-12-19): requirement that replaces `reason` when the actor is
+	 * the resource's creator, whatever their role. Withdrawing one's own
+	 * submission needs no reason; the editorial team must give one.
+	 */
+	creatorReason?: "optional";
 	/** Si la aprobación exige la lista de comprobación editorial. */
 	reviewChecklist?: boolean;
 }
@@ -575,7 +602,14 @@ export const TRANSITION_RULES: Record<string, TransitionRule[]> = {
 		{ to: "published", minRole: "editor" },
 	],
 	review: [
-		{ to: "draft", roles: ["author", "curator", "admin"], reason: "optional" },
+		// #496 (2026-12-19): the creator, the curator and the admin withdraw;
+		// the reason is mandatory unless the creator withdraws their own.
+		{
+			to: "draft",
+			roles: ["author", "curator", "admin"],
+			reason: "required",
+			creatorReason: "optional",
+		},
 		{
 			to: "changes_requested",
 			roles: ["curator", "admin"],
@@ -597,14 +631,16 @@ export const TRANSITION_RULES: Record<string, TransitionRule[]> = {
 		{
 			to: "draft",
 			roles: ["author", "editor", "curator", "admin"],
-			reason: "optional",
+			reason: "required",
+			creatorReason: "optional",
 		},
 	],
 	// Rechazado es definitivo (#496, 2026-12-14): sin salidas.
 	rejected: [],
 	// Archivar es una decisión editorial con motivo (RF-2 y ADR-0049 punto 2).
 	published: [{ to: "archived", minRole: "curator", reason: "required" }],
-	archived: [{ to: "draft", minRole: "curator" }],
+	// #496 (2026-12-19): restoring needs a reason from everyone.
+	archived: [{ to: "draft", minRole: "curator", reason: "required" }],
 };
 
 export function validateTransition(
