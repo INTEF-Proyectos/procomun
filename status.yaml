@@ -6896,3 +6896,13 @@ tasks:
       sello, estado, versiones y traza de importación. El importador no cambia.
       Pendiente: ejecutar la simulación con la exportación real, revisión de
       Alejandro, integración en el importador y reclasificación masiva.
+  T-2026-12-21-15390798:
+    date: 2026-12-21
+    agent: "documentacion-y-roadmap"
+    task: "Documentar que no se migran las fotos de perfil del Procomún antiguo"
+    status: Done
+    related: ["#710", "#504"]
+    notes: >
+      Decisión de Producto en #710. Adenda en ADR-0037 que sustituye lo
+      dicho sobre `user_picture`, tarea descartada en la épica 004 y
+      comentario del importador actualizado. Sin cambios de comportamiento.
