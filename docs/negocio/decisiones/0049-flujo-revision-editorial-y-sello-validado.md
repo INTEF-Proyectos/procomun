@@ -478,3 +478,26 @@ Validación: regresión de la migración seguida de `--mark-certified` en `packa
 * Filtro «Solo validados» (#568) y exportación LOM-ES del sello.
 
 Validación de esta fase: `packages/db/src/editorial.unit.test.ts` (matriz de transiciones, motivos, lista y acceso al hilo), `packages/db/src/repository/editorial.unit.test.ts` (evento y estado en una transacción, rechazo definitivo, hilo), `apps/api/src/routes/admin/editorial-review.unit.test.ts` (permisos, motivo, lista, comentarios privados y que no salen en la ficha) y `packages/db/src/migrations.unit.test.ts` (paridad de la 0045 con `setup.ts`).
+
+## Adenda 2026-12-19 — retirada, restauración, denuncias y edición en revisión (#496)
+
+**Decidido por @jacoboAlcantara en #496 el 2026-12-19**, en respuesta a las seis preguntas abiertas tras #729.
+
+### Decisiones
+
+* **Retirar de revisión (`review → draft`).** Pueden el creador, el curator y el admin. Coincide con lo que ya hacía el código: no cambian los actores.
+* **Retirar desde `changes_requested`.** «El creador (author), el admin y el curator». Se mantienen los actores de #729: el creador (también si su rol pasó a `editor`, para que el recurso no quede atrapado), el admin y el curator que pidió las correcciones (`assignedCuratorId`). Queda pendiente de confirmar si debe poder cualquier curator y si el creador que ya es `editor` conserva la salida.
+* **Motivo al retirar.** Opcional para el creador y obligatorio para curator y admin, en las dos retiradas.
+* **Restaurar un archivado (`archived → draft`).** Mismos actores que antes (admin y el curator que lo curó), con motivo obligatorio para todos.
+* **Archivar desde una denuncia.** La resolución es obligatoria cuando la acción es `resource_deactivated`, y queda como motivo del archivo en el historial editorial. El resto de resoluciones no cambian.
+* **Edición durante la revisión.** El creador no puede modificar el recurso mientras está en `review`: para editarlo, primero lo retira.
+
+### Reglas de aplicación
+
+* **Roles que se solapan.** Para el motivo cuenta quién creó el recurso, no su rol: si quien retira es el creador (`createdBy`), actúa como creador y el motivo es opcional, aunque hoy sea curator o admin. Es la misma relación que ya usan `creatorOnly` y el sello («Validado» nunca lo da el propio autor). Restaurar no tiene esa excepción.
+* **Bloqueo de edición.** `resourceEditLockError` bloquea al creador por debajo de curator cuando el recurso está en `review`. Curator y admin ya gestionaban cualquier recurso en revisión y siguen editándolo, también si son sus creadores: el bloqueo existe para que el autor no cambie lo que se está revisando, no para impedir al equipo editorial corregir. Se aplica en todas las rutas que modifican el recurso: edición de metadatos del panel y de la API de publicación, etiquetas, borrado de adjuntos, cancelación y subida de archivos (tus), subida, guardado y regeneración del `.elpx`. La restauración de versiones y la curación de áreas ya eran solo de curator y admin. El historial de comentarios sigue abierto: el autor puede responder en el hilo mientras espera.
+* **Una sola tabla.** El motivo sale de `TRANSITION_RULES` (`reason` y el nuevo `creatorReason`) y de `transitionReasonRequirement(from, to, isCreator)`. Lo usan el cambio individual, el masivo, la revalidación con la fila bloqueada y las acciones que devuelve `GET /:id/editorial`, así que la interfaz pide el motivo en los mismos casos que el servidor.
+
+### Recursos rechazados
+
+Sin cambios en esta fase. Hoy un recurso `rejected` no tiene transiciones de salida, pero su creador, el admin y el curator que lo rechazó pueden seguir editándolo y borrarlo (borrado lógico). No hay borrado automático ni plazo de retención: el mantenimiento de #664 solo actúa sobre publicados sin visitas y borradores, y la baja de una cuenta borra todo lo que no esté publicado, rechazados incluidos (ADR-0051). Se ha propuesto en #496 que un rechazado quede de solo lectura para su creador, sin borrado automático; queda pendiente de confirmar.

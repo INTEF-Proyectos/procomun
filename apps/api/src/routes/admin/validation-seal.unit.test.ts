@@ -104,7 +104,9 @@ function changeStatus(app: App, id: string, status: string) {
 			accessibility: true,
 		};
 	}
-	if (status === "archived") body.reason = "Retirada del catálogo";
+	// #496: restoring an archived resource and withdrawing need a reason too.
+	if (status === "archived" || status === "draft")
+		body.reason = "Retirada del catálogo";
 	return app.request(`/api/admin/resources/${id}/status`, {
 		method: "PATCH",
 		headers: { "Content-Type": "application/json" },

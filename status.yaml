@@ -6792,6 +6792,20 @@ tasks:
       su estado vigente, confirma que se borró una fila y registra la
       actividad en la misma transacción. Las dos carreras del issue fallaban
       antes del cambio contra PostgreSQL 17 real y pasan después.
+  T-2026-12-19-22484763:
+    date: 2026-12-19
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Aplicar las decisiones de #496 sobre retirada, restauración, denuncias y edición en revisión"
+    status: Done
+    related: ["#496", "ADR-0049", "#729"]
+    notes: >
+      Retirar exige motivo a curator y admin y lo deja opcional al creador;
+      restaurar un archivado lo exige a todos; archivar desde una denuncia
+      exige la resolución, que queda como motivo del evento. El creador por
+      debajo de curator no edita un recurso en revisión en ninguna ruta. Las
+      pruebas nuevas fallaban antes del cambio y pasan después. Quedan por
+      confirmar los actores de changes_requested → draft y el trato de los
+      rechazados.
   T-2026-12-19-22205200:
     date: 2026-12-19
     agent: "ingestas-y-migraciones + qa-validacion"

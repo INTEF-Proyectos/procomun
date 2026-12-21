@@ -1,5 +1,6 @@
 import * as repo from "@procomun/db/repository";
 import {
+	resourceEditLockError,
 	validateCreateResource,
 	validateResourceForStatus,
 	validateResourceUpdateForStatus,
@@ -217,6 +218,9 @@ apiResourceRoutes.put("/:id", async (c) => {
 			403,
 		);
 	}
+	// #496: the creator cannot edit while the resource is in review.
+	const locked = resourceEditLockError(user, resource);
+	if (locked) return c.json({ error: locked }, 403);
 
 	let body: unknown;
 	try {
