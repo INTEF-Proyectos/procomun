@@ -120,7 +120,7 @@ export function printHelp(log: Pick<typeof console, "log"> = console) {
 		"                    Importa los itinerarios legacy como colecciones de su autor; antes, los recursos (#432)",
 	);
 	log.log(
-		"  import:legacy-communities --source-file <comunidades.json> [--dry-run] [--limit <n>] [--only <id>] [--report-dir <ruta>]",
+		"  import:legacy-communities --source-file <comunidades.json> [--resources-dir <ruta>] [--dry-run] [--limit <n>] [--only <id>] [--report-dir <ruta>]",
 	);
 	log.log(
 		"                    Importa las comunidades legacy; antes, usuarios, recursos y artículos. Sin administrador quedan en borrador (#495)",

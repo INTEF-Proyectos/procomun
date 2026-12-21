@@ -6792,3 +6792,17 @@ tasks:
       su estado vigente, confirma que se borró una fila y registra la
       actividad en la misma transacción. Las dos carreras del issue fallaban
       antes del cambio contra PostgreSQL 17 real y pasan después.
+  T-2026-12-19-22205200:
+    date: 2026-12-19
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Enlazar los recursos de las comunidades importadas cuando la exportación solo trae el ID de Drupal"
+    status: Done
+    related: ["#493", "#495"]
+    notes: >
+      La exportación real da los ODE de una comunidad como IDs de Drupal
+      sueltos ("38341, 54004, 85199") y el importador solo resolvía por
+      idElasticSearch, así que todos quedaban en missing_search_id.
+      import:legacy-communities admite --resources-dir con la carpeta de .json
+      de ODE y artículos para traducir idDrupal a idODE. Reimportar sobre una
+      base existente añade los enlaces que faltan sin duplicar ni pisar lo
+      editado. Pendiente: repetir la importación real.
