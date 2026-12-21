@@ -6806,3 +6806,26 @@ tasks:
       en recursos y colecciones; aprobar, rechazar, asignar administrador y
       borrar reutilizan las acciones de las colas. Una consulta por página,
       con miembros y administración en subconsultas.
+  T-2026-12-19-22205200:
+    date: 2026-12-19
+    agent: "ingestas-y-migraciones + qa-validacion"
+    task: "Enlazar los recursos de las comunidades importadas cuando la exportación solo trae el ID de Drupal"
+    status: Done
+    related: ["#493", "#495"]
+    notes: >
+      La exportación real da los ODE de una comunidad como IDs de Drupal
+      sueltos ("38341, 54004, 85199") y el importador solo resolvía por
+      idElasticSearch, así que todos quedaban en missing_search_id.
+      import:legacy-communities admite --resources-dir con la carpeta de .json
+      de ODE y artículos para traducir idDrupal a idODE. Reimportar sobre una
+      base existente añade los enlaces que faltan sin duplicar ni pisar lo
+      editado. Pendiente: repetir la importación real.
+  T-2026-12-21-08393714:
+    date: 2026-12-21
+    agent: "qa-validacion"
+    task: "Resolver los conflictos de la PR #779 con main"
+    status: Done
+    related: ["#779", "#775", "#493"]
+    notes: >
+      Se conservan ambas secciones de tareas y el historial de las dos ramas.
+      Pasan las 55 pruebas de la PR y la comprobaci?n de tipos.

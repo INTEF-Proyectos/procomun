@@ -200,3 +200,10 @@ Deuda: el formato exacto de `odes` y `posts` con `[idDrupal: idElasticSearch]` n
 - [x] Pruebas de API (acceso, búsqueda, filtros, paginación, recuento de miembros, administración, número de consultas) y de la sección.
 
 Decisión: no se hace un segundo editor en el panel. Jacobo pidió que fuera como recursos y colecciones, y allí la fila enlaza a la página de edición; el `admin` de la plataforma ya puede gestionar cualquier comunidad (`canManageCommunity`).
+
+## Contenidos por ID de Drupal (#493) — 2026-12-19
+- [x] `buildLegacyDrupalIdIndex` y `mapLegacyCommunity(json, { drupalIndex })`: un ID de Drupal suelto se traduce al `idODE` o `id`; ambiguo, queda pendiente con aviso.
+- [x] CLI: `--resources-dir <ruta>` lee los `.json` de la exportación de ODE y artículos; sin la opción, aviso en consola.
+- [x] Pruebas: forma real de la comunidad 328, importación parcial, reimportación que enlaza lo que llega después, comunidad ya importada sin enlaces que los recibe sin pisar lo editado, dry-run sin escrituras, sin duplicados y parejas `[idDrupal: idElasticSearch]`.
+- [x] README y `design.md` con cómo reimportar sobre una base existente.
+- [ ] Repetir la importación con la exportación real (Jacobo) y revisar las relaciones pendientes que queden.

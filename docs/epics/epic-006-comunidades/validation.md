@@ -199,3 +199,13 @@ La revisión de #747 señaló que la ruta comprobaba rol y visibilidad antes de 
 El correo solo se envía después de que `createCommunityInvitation` termine bien, así que un rechazo no lo manda. El bloqueo que ordena la decisión es el de la fila de la comunidad: los cambios de visibilidad (`updateCommunity`), de estado y de membresía lo toman primero, y no se toma el asesor porque aquí no se toca ninguna cuenta.
 
 Validación: `TEST_DATABASE_URL=postgres://… bun test packages/db/src/repository/community-invitation-race.integration.test.ts` (3 pruebas, 5 repeticiones), `bun test` de las suites afectadas de `packages/db`, `apps/api` y `apps/cli`, `bun run check-types`, `bun run lint` y `bun run check-test-files`.
+
+## Contenidos por ID de Drupal en la exportación real (#493) — 2026-12-19
+
+| Requisito | Prueba | Fichero |
+|---|---|---|
+| IDs de Drupal sueltos, con espacios, se traducen con la exportación de recursos; el ambiguo no se resuelve | `buildLegacyDrupalIdIndex` y `mapLegacyCommunity` con `"38341, 54004 ,  85199, 1"` | `packages/db/src/legacy-import/community.unit.test.ts` |
+| Sin `--resources-dir` quedan pendientes y la consola lo avisa | Comunidad 328 con la forma real | `apps/cli/src/commands/import-legacy-communities.integration.test.ts` |
+| Importación parcial, reimportación que enlaza lo que llega después, sin duplicados | Dos de tres ODE importados; se importa el tercero y se reimporta dos veces | ídem |
+| Comunidad ya importada sin enlaces: el dry-run no escribe y la reimportación los añade sin pisar el título editado | Primera pasada sin índice, título editado, dry-run y pasada real con `--resources-dir` | ídem |
+| Las parejas `[idDrupal: idElasticSearch]` siguen funcionando | `"[38341: …],[54004 : …]"` sin índice | ídem |
