@@ -6,8 +6,8 @@ import type { MappingWarning } from "./types.ts";
  * Solo se leen los campos que se importan. Por minimización (RGPD, ADR-0037)
  * se ignoran a propósito DNI, fecha de nacimiento, sexo, nivel de estudios,
  * otros estudios, ocupación, zona horaria y descripción de organización. La
- * foto (`user_picture`) queda pendiente de que el exportador entregue los
- * ficheros.
+ * foto (`user_picture`) tampoco se importa (#710): quien quiera, la vuelve a
+ * poner en la plataforma nueva.
  */
 export interface LegacyUserJson {
 	uid?: string | number | null;
