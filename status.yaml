@@ -6896,6 +6896,17 @@ tasks:
       sello, estado, versiones y traza de importación. El importador no cambia.
       Pendiente: ejecutar la simulación con la exportación real, revisión de
       Alejandro, integración en el importador y reclasificación masiva.
+  T-2026-12-21-16070830:
+    date: 2026-12-21
+    agent: "documentacion-y-roadmap"
+    task: "Documentar el acceso y la retención del informe restringido (#543)"
+    status: Done
+    related: ["#543", "#508", "#517", "#744", "#504", "ADR-0029"]
+    notes: >
+      Producto acepta que lo lean los operadores autorizados del servidor de
+      migración y un plazo de 30 días tras la migración definitiva. README,
+      ADR-0029 y épica 004 recogen el procedimiento manual de borrado. Sin
+      cambios de código ni de permisos. La validación jurídica sigue en #504.
   T-2026-12-21-15521543:
     date: 2026-12-21
     agent: "documentacion-y-roadmap"
