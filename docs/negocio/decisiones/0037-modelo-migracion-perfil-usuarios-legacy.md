@@ -263,3 +263,14 @@ La validación está en `@procomun/db/user-profile` y la comparten la API y el f
 ## Renumeración de la migración — 2026-11-19
 
 `0023_user_bio_to_profile` pasa a `0029_user_bio_to_profile` tras integrar la 0027 de «Artículo». Se conserva el orden de integración #586, #585 y #587.
+
+## Adenda — 2026-12-21: no se migran las fotos de perfil (issue #710)
+
+Producto (Juanda) decide en #710 que las fotos de perfil del Procomún anterior no se migran. Quien quiera tener foto tendrá que ponerla de nuevo en la plataforma nueva.
+
+Sustituye lo que esta ADR decía de la foto: la fila de `user_picture` en la tabla de mapeo, «queda pendiente de que el exportador entregue los ficheros» en la adenda del 2026-10-27 y las dos entradas de «Pendiente» sobre descargar las fotos desde `https://procomun.intef.es/`.
+
+- El importador ignora `user_picture`, como los demás campos excluidos. No descarga ficheros ni guarda la ruta.
+- No se usa ninguna URL heredada como foto, ni en `user.image` ni en `user_profile`.
+- El exportador no tiene que entregar los ficheros de las fotos.
+- Hoy no hay subida de foto propia: el avatar sale de Gravatar o de la inicial del nombre. La foto propia, con consentimiento y retirada, se hará en la épica 007 (#504). Cuando esté disponible, cada persona podrá subir la suya.

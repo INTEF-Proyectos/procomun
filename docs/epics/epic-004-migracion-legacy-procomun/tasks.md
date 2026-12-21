@@ -299,3 +299,7 @@ Los JSON/`.elpx` de `ode-export/` contienen datos personales reales (nombres y e
 ## 2026-12-19 · Retirada de ResourceEditorIsland (#767)
 
 - [x] Retirado `ResourceEditorIsland`. Siguen pendientes `ResourceFormIsland`, `catalog-controller.ts` y `elpx-export.ts`.
+
+## 2026-12-21 · Fotos de perfil del Procomún anterior (#710)
+
+- Descartada la tarea «Fotos de perfil (`sites/default/files/...`)» del importador de usuarios: Producto decide no migrarlas. El importador ya ignora `user_picture` y la prueba lo comprueba. Adenda en ADR-0037.
