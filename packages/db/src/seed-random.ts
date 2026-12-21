@@ -1,6 +1,7 @@
 import { faker } from "@faker-js/faker/locale/es";
 import { inArray, sql } from "drizzle-orm";
 import { initialThumbnailStatus } from "./repository/elpx-thumbnails.ts";
+import { SELECTABLE_RESOURCE_TYPE_VALUES } from "./resource-types.ts";
 import type { DrizzleDB } from "./repository/shared.ts";
 import { user } from "./schema/auth.ts";
 import { elpxProjects } from "./schema/elpx.ts";
@@ -15,17 +16,6 @@ import {
 	VALID_LICENSES,
 	VALID_STATUSES,
 } from "./validation.ts";
-
-const RESOURCE_TYPES = [
-	"secuencia-didactica",
-	"actividad-interactiva",
-	"ejercicio",
-	"proyecto",
-	"video",
-	"podcast",
-	"infografia",
-	"guia-docente",
-];
 
 const SUBJECTS = [
 	"matematicas",
@@ -144,7 +134,9 @@ export async function seedRandomResources(
 				description: faker.commerce.productDescription(),
 				language: faker.helpers.arrayElement(VALID_LANGUAGES),
 				license: faker.helpers.arrayElement(VALID_LICENSES),
-				resourceType: faker.helpers.arrayElement(RESOURCE_TYPES),
+				resourceType: faker.helpers.arrayElement(
+					SELECTABLE_RESOURCE_TYPE_VALUES,
+				),
 				keywords: faker.lorem.words(5).split(" ").join(","),
 				author: faker.person.fullName(),
 				publisher: faker.company.name(),

@@ -3,7 +3,7 @@
  * type. Every report counts all editorial states: the total first, then the
  * published resources and then each other state.
  */
-import { RESOURCE_TYPES } from "@procomun/db/resource-types";
+import { resourceTypeLabel as catalogueLabel } from "@procomun/db/resource-types";
 import { VALID_STATUSES } from "@procomun/db/validation";
 import type {
 	CollectionResourceCountRow,
@@ -95,7 +95,7 @@ export function collectionCountColumns(): Column<CollectionResourceCountRow>[] {
 /** Type label from the current catalogue; an unknown stored value as is. */
 export function resourceTypeLabel(type: string | null): string {
 	if (type === null) return "Sin tipo";
-	return RESOURCE_TYPES.find((entry) => entry.value === type)?.label ?? type;
+	return catalogueLabel(type);
 }
 
 /** The type report row; `isTotal` marks the platform total shown first. */

@@ -344,6 +344,8 @@ Quedaba por decidir la ubicación, el acceso y la retención del informe restrin
 * No se debilita ningún permiso: el fichero sigue siendo `0600` y fuera de los informes generales.
 * La issue #543 sigue abierta mientras no se confirmen acceso y retención.
 
+> Nota del 2026-12-21: el acceso y la retención que aquí figuran como pendientes quedan decididos en la «Actualización 2026-12-21 — acceso y retención del informe restringido (issue #543)», al final de este documento.
+
 ## Actualización 2026-11-16 (2) — artículos sin autor sin correo en el informe (issues #446 y #543)
 
 ### Contexto
@@ -359,3 +361,54 @@ La importación de artículos (2026-11-03 (2)) listaba el correo en los registro
 ## Adenda — 2026-11-19 (#600)
 
 La importación y el reenlace exigen `--users-file <usuarios.json>`. Se resuelve el correo histórico a un UID único del volcado y se busca la cuenta activa por su ID legado. Los correos ausentes del volcado se registran como `no_legacy_uid`, sin incluir el correo en el informe general. Si no hay una cuenta válida, el ODE queda pendiente de atribución y el artículo queda en `skipped_without_author` hasta que se corrija la correspondencia y se reimporte.
+
+## Actualización 2026-12-21 — acceso y retención del informe restringido (issue #543)
+
+### Contexto
+La actualización del 2026-12-14 dejaba pendientes el acceso y la retención del informe restringido. Juanda (Producto, INTEF) respondió en #543 el 2026-12-21: «cualquier operador que entra en el servidor lo puede leer todo, no hay problemas con esto» y «se acepta la propuesta de 30 días».
+
+### Qué hace hoy el importador (`apps/cli/src/restricted-report.ts`)
+* Rechaza una ruta dentro de `--report-dir` (`resolveRestrictedReportPath`).
+* Si la carpeta de destino no existe, la crea con modo `0700`; si ya existe, no cambia sus permisos (`mkdir(..., { recursive: true, mode: 0o700 })`).
+* Crea el fichero con `open(..., "wx", 0o600)` y vuelve a fijar `0600` con `chmod`: si ya existe un fichero en esa ruta, falla y no lo pisa.
+* El JSON empieza con un `aviso` de que lleva datos personales y hay que borrarlo.
+
+### Decisión
+* **Quién accede.** Los operadores autorizados del servidor de migración. Con `0600`, lo lee el usuario que ejecutó la migración y cualquier operador con acceso de administración (root o `sudo`) a ese servidor, que es lo que pidió Producto. Otras cuentas sin privilegios no pueden leerlo. No se cambian los permisos ni el código. La aplicación no lo publica ni lo sirve, y no va a GitHub, al correo, a carpetas compartidas ni a artefactos de CI. Si quien resuelve los autores usa otra cuenta, lo lee en el servidor con el acceso de administración que ya tiene, sin copiarlo.
+* **Dónde se guarda.** Sin cambios respecto al 2026-12-14 (#744): en el servidor de migración, en una carpeta de quien ejecuta la migración y fuera de `--report-dir`.
+* **Para qué.** Localizar las cuentas que faltan para los recursos que quedan a nombre del sistema (#508) y para los artículos que no se importan por falta de autor (#517).
+* **Retención.** 30 días después de la migración definitiva (la de producción). El plazo empieza el día de esa migración, que se anota en el acta de la migración. Se puede borrar antes, en cuanto estén resueltas las incidencias.
+* **Borrado.** Manual, con el procedimiento del README («Datos personales en los informes (#543)»): listar los informes restringidos de la carpeta, borrarlos con `rm`, revisar las copias de seguridad o copias que hiciera el operador, comprobar que no queda ninguno y anotar en el acta quién los borró y cuándo.
+
+### Alcance de la aprobación
+Es una aprobación operativa de Producto (INTEF). No es una validación jurídica formal de la responsable de protección de datos, y este documento no afirma el cumplimiento del RGPD ni del ENS. La revisión legal de los plazos de conservación va por #504.
+
+### Consecuencias
+* Sustituye las líneas «Acceso (pendiente de aclarar)» y «Retención (pendiente de validar)» del 2026-12-14.
+* No hay código nuevo: ni tareas programadas, ni tablas, ni endpoints. El borrado depende de que el operador siga el procedimiento y lo anote en el acta.
+
+## Adenda — 2026-12-21: catálogo de tipos de recurso y simulación de la reclasificación (#594, #793)
+
+### Contexto
+En #594 se aprobó el catálogo definitivo de tipos de recurso y las reglas para clasificar lo que viene del Procomún antiguo ([decisión](https://github.com/INTEF-Proyectos/procomun/issues/594#issuecomment-7910350464)). Antes de cambiar el diccionario del importador o reclasificar lo ya importado, hay que medir el resultado sobre la exportación real. #793 recoge ese trabajo técnico.
+
+### Decisión
+* **Catálogo.** `packages/db/src/resource-types.ts` sigue siendo la única fuente. `RESOURCE_TYPES` tiene los siete tipos seleccionables: `situacion-de-aprendizaje`, `propuesta-didactica`, `actividad-didactica`, `evaluacion` (ahora «Recurso de evaluación»), `guia-docente`, `material-de-consulta` y `articulo`. Cada uno lleva su definición y su correspondencia orientativa con LRMI.
+* **Tipos anteriores.** `LEGACY_RESOURCE_TYPES` conserva los once tipos previos (`documento`, `presentacion`, `video`, `audio`, `imagen`, `actividad-interactiva`, `secuencia-didactica`, `ejercicio`, `proyecto`, `infografia`, `mapa-conceptual`). Siguen siendo válidos y se ven con su nombre en filtros, fichas e informes, pero los formularios ya no los ofrecen. Al editar un recurso que tiene uno, el formulario lo mantiene como «(tipo anterior)» y no obliga a cambiarlo. La API no ha cambiado: sigue aceptando cualquier texto no vacío.
+* **LRMI.** Se guardan los identificadores originales del vocabulario DCMI (`activity plan`, `assessment`, `assessment item`, `educator curriculum guide`, `lesson plan`, `physical learning resource`, `recorded lesson`, `supporting document`, `textbook`, `unit plan`), sus URI (`http://purl.org/dcx/lrmi-vocabs/learningResourceType/…`, comprobadas en la página de DCMI el 2026-12-21; la tabla de la página escribe `actvityPlan`, se usa el ancla `activityPlan`) y las etiquetas en castellano del apartado 7 de la decisión. La correspondencia es condicional, no uno a uno, y no se muestra en la interfaz. «Artículo» no tiene ninguna obligatoria.
+* **Taxonomía del filtro.** La migración `0050_resource_type_catalogue` añade a la taxonomía `resource-type` los tipos nuevos y renombra «Evaluacion» a «Recurso de evaluación» si nadie lo había cambiado. No toca el tipo de ningún recurso.
+* **Clasificador.** `classifyLegacyResourceType` (`packages/db/src/legacy-import/resource-type-classifier.ts`) es una función pura. Normaliza los valores (codificación rota como `LecciÃ³n magistral`, tildes, mayúsculas, espacios y duplicados) y aplica la tabla del apartado 2 de la decisión, escrita como datos. Cada valor tiene un conjunto de tipos posibles (uno: incondicional; varios: condicional), es una metodología, un formato o una tecnología, o es desconocido. Se cubren todos los valores de los recuentos de producción de #594.
+* **Reglas de decisión.**
+  1. Un artículo siempre es `articulo`.
+  2. Sin valores en ningún campo: pendiente por `missing`.
+  3. Si hay algún valor desconocido: pendiente por `unknown_value`, con la lista de valores. Es la opción prudente: un valor que nadie ha revisado no debe pasar sin mirar. `navigation map` no está en la tabla de la decisión y por eso queda como desconocido.
+  4. Solo formato o tecnología (vídeo, audio, web, `integrated media`, herramientas, servicios, entornos): pendiente por `insufficient`.
+  5. Solo metodología («Basado en proyectos», «Aprendizaje basado en problemas», `real project`): pendiente por `insufficient`.
+  6. En otro caso se cruzan los conjuntos de tipos de los valores que indican un tipo, en los dos campos. La metodología, el formato y la tecnología no añaden ni quitan tipos: un recurso hecho con aprendizaje basado en proyectos puede ser una SdA, una propuesta, una actividad o incluso un instrumento de evaluación (#594, 4.1). Así, «Basado en proyectos» con «exam» es Recurso de evaluación, con `open problem` es Actividad didáctica y con «questionnaire» queda pendiente, igual que «questionnaire» solo. La metodología se conserva en `matchedValues` y en el informe como información para curación (#594, 3.6). Si queda un único tipo, se clasifica (`unconditional` si todos los valores apuntaban solo a ese tipo; `combined` si lo resuelve el cruce). Si quedan varios, pendiente por `insufficient` (Webquest, Cuestionario, Ejercicio o problema cerrado, Texto narrativo o lectura guiada sin más información). Si no queda ninguno, pendiente por `conflicting`.
+  7. Situación de aprendizaje y Guía docente solo salen de un valor explícito. No hay ningún tipo genérico por defecto.
+* **Simulación.** `simulate:legacy-resource-types` lee la misma carpeta de `.json` que `import:legacy-procomun --source-dir`, de uno en uno, y escribe un informe JSON y un resumen. Cuenta recursos únicos por `idODE`/`id`, duplicados, certificados, recursos sin `resourceType`, el cruce de los dos campos, los recursos con varios valores, los clasificados por tipo, los pendientes por motivo, los valores desconocidos y los cambios de tipo, siempre con los certificados de cada grupo. Comprueba que clasificados más pendientes suman los recursos únicos y saca muestras reproducibles (orden por `sha256(semilla, id)`) de las cinco categorías de riesgo. No escribe en la base de datos: sin `--compare-db`, el «tipo actual» es el que da hoy el diccionario del importador; con `--compare-db`, el guardado en la base, leído dentro de una transacción `READ ONLY`. El informe dice cuál de los dos se ha usado.
+* **Recursos validados.** Cambiar solo el tipo desde la edición de un curator o un admin, o con `updateResource`, conserva el sello, el estado, las versiones, la autoría, el contenido y la traza de importación, y no abre revisión. Hay pruebas de regresión. La edición del propio autor sigue quitando el sello (regla de #420); si un cambio de tipo hecho por el autor debe conservarlo, hay que decidirlo aparte.
+
+### Consecuencias
+* El importador asigna lo mismo que antes: `resource-type-map.ts` no cambia de comportamiento. La clasificación nueva no se aplica a ningún dato real ni se ejecuta al arrancar.
+* Queda pendiente, por este orden: que @jacoboAlcantara u otro operador autorizado ejecute la simulación con la exportación de producción; que @alejandrocolegiocuba-ctrl revise el informe y las muestras; ajustar las reglas si hace falta; y después integrar el clasificador en el importador y reclasificar lo ya importado. Esa reclasificación no sobrescribirá las clasificaciones hechas a mano por curación. Los validados con resultado ambiguo conservan su tipo y su sello hasta que se revisen.

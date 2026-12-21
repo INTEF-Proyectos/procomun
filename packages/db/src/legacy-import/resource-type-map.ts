@@ -10,7 +10,8 @@ function stripAccents(value: string): string {
 	return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
 
-function normalizeKey(value: string): string {
+/** Lowercase, no accents, single spaces. Shared with the #793 classifier. */
+export function normalizeKey(value: string): string {
 	return stripAccents(value.toLowerCase()).replace(/\s+/g, " ").trim();
 }
 

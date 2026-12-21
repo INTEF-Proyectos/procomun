@@ -267,6 +267,13 @@
 			"when": 1795800000000,
 			"tag": "0049_activity_events_user_index",
 			"breakpoints": true
+		},
+		{
+			"idx": 38,
+			"version": "7",
+			"when": 1795900000000,
+			"tag": "0050_resource_type_catalogue",
+			"breakpoints": true
 		}
 	]
 }

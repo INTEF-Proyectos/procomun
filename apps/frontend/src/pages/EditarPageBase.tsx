@@ -664,7 +664,7 @@ export default function EditarPage() {
 			// Vacío = «Sin indicar»: se omite para no asignar un idioma (#473).
 			language: languageRef.current?.value || undefined,
 			license: licenseRef.current?.value ?? DEFAULT_LICENSE,
-			resourceType: resourceTypeRef.current?.value ?? "documento",
+			resourceType: resourceTypeRef.current?.value ?? "material-de-consulta",
 			// Al crear el autor es obligatorio y uno existente no se puede borrar,
 			// pero un recurso antiguo sin autor se sigue guardando sin él.
 			author: isNew || current.author || author.trim() ? author : undefined,
@@ -1240,7 +1240,7 @@ export default function EditarPage() {
 									<select
 										id="ed-resourceType"
 										ref={resourceTypeRef}
-										defaultValue="actividad-interactiva"
+										defaultValue="actividad-didactica"
 									>
 										{resourceTypeOptions.map((option) => (
 											<option key={option.value} value={option.value}>
@@ -1431,7 +1431,7 @@ export default function EditarPage() {
 									<select
 										id="ed-resourceType"
 										ref={resourceTypeRef}
-										defaultValue={res.resourceType ?? "documento"}
+										defaultValue={res.resourceType ?? "material-de-consulta"}
 									>
 										{resourceTypeOptions.map((option) => (
 											<option key={option.value} value={option.value}>

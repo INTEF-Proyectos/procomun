@@ -63,6 +63,18 @@ export type {
 } from "./publication-status.ts";
 export { resolveLegacyPublicationStatus } from "./publication-status.ts";
 export { normalizeLegacyPublicatorEmail } from "./publicator-email.ts";
+export type {
+	ClassificationRule,
+	LegacyResourceTypeClassification,
+	LegacyResourceTypeInput,
+	PendingReason,
+} from "./resource-type-classifier.ts";
+export {
+	classifyLegacyResourceType,
+	LEGACY_RESOURCE_TYPE_RULES,
+	normalizeLegacyResourceTypeValue,
+	repairMojibake,
+} from "./resource-type-classifier.ts";
 export type { ResourceTypeMappingResult } from "./resource-type-map.ts";
 export { mapResourceType } from "./resource-type-map.ts";
 export {

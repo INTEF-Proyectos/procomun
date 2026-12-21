@@ -12,6 +12,7 @@ export const CLI_COMMANDS = [
 	"import:legacy-users",
 	"import:legacy-itineraries",
 	"import:legacy-communities",
+	"simulate:legacy-resource-types",
 	"elpx:screenshots",
 	"elpx:thumbnails",
 	"thumbnails:prune",
@@ -45,6 +46,9 @@ const commandLoaders: Record<
 	"import:legacy-communities": async () =>
 		(await import("./commands/import-legacy-communities.ts"))
 			.importLegacyCommunities,
+	"simulate:legacy-resource-types": async () =>
+		(await import("./commands/simulate-legacy-resource-types.ts"))
+			.simulateLegacyResourceTypes,
 	"elpx:screenshots": async () =>
 		(await import("./commands/elpx-screenshots.ts")).elpxScreenshots,
 	"elpx:thumbnails": async () =>
@@ -134,6 +138,12 @@ export function printHelp(log: Pick<typeof console, "log"> = console) {
 	log.log("  import:legacy-communities revoke --resolution <id> --by <admin>");
 	log.log(
 		"                    Revoca una resolución; no deshace lo ya aplicado (#495, R-7)",
+	);
+	log.log(
+		"  simulate:legacy-resource-types --source-dir <ruta> [--report-dir <ruta>] [--sample-size <n>] [--seed <texto>] [--compare-db]",
+	);
+	log.log(
+		"                    Simula, sin escribir nada, la clasificación en el catálogo de tipos de #594 y genera el informe (#793)",
 	);
 	log.log(
 		"  elpx:screenshots [--dry-run]  Detecta screenshot.png en los paquetes ya subidos (#409)",

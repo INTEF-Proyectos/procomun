@@ -1,4 +1,4 @@
-import { RESOURCE_TYPES } from "@procomun/db/resource-types";
+import { ALL_RESOURCE_TYPES } from "@procomun/db/resource-types";
 
 export interface FilterOption {
 	label: string;
@@ -8,10 +8,12 @@ export interface FilterOption {
 // Derivado de RESOURCE_TYPES (packages/db/src/resource-types.ts), única
 // fuente de verdad: antes esta lista se mantenía a mano aquí, desincronizada
 // del diccionario del importador legacy y de los datos semilla (dos tipos
-// reales, "guia-docente" e "infografia", no eran filtrables).
+// reales, "guia-docente" e "infografia", no eran filtrables). Incluye los
+// tipos anteriores al catálogo de #594: los recursos que aún los tienen se
+// siguen pudiendo filtrar hasta la reclasificación (#793).
 export const RESOURCE_TYPE_OPTIONS: FilterOption[] = [
 	{ value: "", label: "Todos los tipos" },
-	...RESOURCE_TYPES,
+	...ALL_RESOURCE_TYPES,
 ];
 
 export const LANGUAGE_OPTIONS: FilterOption[] = [

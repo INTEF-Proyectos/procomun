@@ -22,4 +22,11 @@ describe("legacy-import barrel", () => {
 		expect(typeof legacyImport.mapLegacyCommunity).toBe("function");
 		expect(typeof legacyImport.parseLegacyCommunityContent).toBe("function");
 	});
+
+	it("re-exports the resource type classifier (#793)", () => {
+		expect(typeof legacyImport.classifyLegacyResourceType).toBe("function");
+		expect(legacyImport.normalizeLegacyResourceTypeValue("LecciÃ³n")).toBe(
+			"leccion",
+		);
+	});
 });

@@ -59,7 +59,7 @@ const EMPTY_FORM: ResourceFormState = {
 	otherAuthors: "",
 	language: "es",
 	license: DEFAULT_LICENSE,
-	resourceType: "documento",
+	resourceType: "material-de-consulta",
 };
 
 const ALLOWED_LANGUAGES = new Set<string>(
@@ -86,7 +86,7 @@ export function applyElpxMetadataToForm(
 			metadata.license && ALLOWED_LICENSES.has(metadata.license)
 				? metadata.license
 				: current.license,
-		resourceType: "actividad-interactiva",
+		resourceType: "actividad-didactica",
 	};
 }
 
