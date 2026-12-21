@@ -124,3 +124,11 @@ El ZIP de pruebas `v0.0.0-pr55.20261220.3` corresponde al [editor b02ee9961](htt
 - Pasaron 110 casos del portal real en Chromium, Firefox, WebKit y dos perfiles móviles emulados. Incluyen 45 comprobaciones de edición con el editor simulado. Al agotarse los 60 segundos de exportación, el autor pudo reintentar sin cerrar el editor. La respuesta antigua se descartó.
 - Una subida en curso siguió bloqueando el botón de guardado al avanzar el reloj dos minutos. Al perder la respuesta de la API se pidió comprobar la versión antes de reintentar. Al perder solo la confirmación del editor, la versión 2 se conservó sin repetir la petición.
 - Con el ZIP real y Signal Studio se comprobó en los tres motores de escritorio la recuperación tras un 503, la conservación de cambios posteriores al guardado y la exportación a Web, SCORM, IMS y EPUB.
+
+## Editor compartido del 21 de diciembre de 2026
+
+Se instaló el ZIP `v0.0.0-viewer.20261221.153c82e92` del [editor 153c82e92](https://github.com/ateeducacion/exelearning/commit/153c82e92849002ed0c6e60c3213511f5eced329) en la API local. El archivo, con la carpeta `static/`, tiene SHA-256 `e6164e1c5928155eca77e4cc2992ff4ec7548b5558bfa721aa90d1e868eb3620`. Coincidieron los 3.353 ficheros del editor. La vista previa del editor comparte la preparación del documento con eXeViewer. El portal sigue sirviendo el contenido publicado por HTTP.
+
+En Chromium, Firefox y WebKit se abrió Signal Studio con el editor real y la interfaz compilada del portal. En la vista previa y la pestaña independiente el origen fue opaco. Los scripts del texto y del tema se ejecutaron dentro del curso. Tras simular un 503, el editor conservó los cambios y permitió reintentar. Se modificó el documento durante el siguiente guardado y se pudo recuperar esa edición al abrir la tercera versión. También se verificó el atajo de guardado en Chromium.
+
+La ficha se mostró sin cargar el editor. Al pedir una exportación se obtuvieron los archivos Web, SCORM, IMS y EPUB en los tres motores.

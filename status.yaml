@@ -6826,3 +6826,13 @@ tasks:
       y una edición posterior impide cerrar el editor automáticamente.
       Se probó la misma distribución del editor antes y después del cambio en
       tres motores, con guardado real, reapertura y cuatro exportaciones.
+  T-2026-12-21-07165143:
+    date: 2026-12-21
+    agent: "frontend-ux-accesibilidad"
+    task: "Validar el editor compartido de eXeLearning en Procomún"
+    status: Done
+    related: ["#317", "ADR-0048"]
+    notes: >
+      La revisión 153c82e92 pasó las pruebas con Signal Studio en Chromium,
+      Firefox y WebKit. Se verificaron la pestaña independiente, el reintento
+      tras un 503, la reapertura del documento y los cuatro formatos de exportación.
