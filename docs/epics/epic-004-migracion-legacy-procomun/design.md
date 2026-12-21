@@ -468,3 +468,12 @@ En Administración → Áreas de conocimiento → Revisar recursos importados se
 - Un cambio de áreas desde la cola aplica la misma regla que la edición habitual (`validateResourceUpdateForStatus`): no se puede dejar sin áreas un recurso en revisión o publicado que ya las tenía. Un importado que sigue sin clasificar puede quedar pendiente, y un borrador puede vaciarlas.
 - Las comprobaciones se hacen antes de escribir y dentro de la misma transacción: un rechazo no cambia el recurso ni la revisión.
 - No hace falta migración: `reviewed_at` ya existía (0042) y sirve de versión de la revisión.
+
+## 2026-12-21 · Catálogo de tipos de recurso y simulación de la reclasificación (#793)
+
+Implementa la decisión de #594. El detalle de reglas y motivos está en la adenda de ADR-0029 del mismo día.
+
+- **Catálogo** (`packages/db/src/resource-types.ts`): `RESOURCE_TYPES` son los siete tipos seleccionables, con definición y correspondencia LRMI (`LRMI_LEARNING_RESOURCE_TYPES`); `LEGACY_RESOURCE_TYPES`, los once anteriores, válidos y visibles hasta la reclasificación; `ALL_RESOURCE_TYPES`, los dos juntos para filtros, etiquetas e informes. Los formularios de alta y edición (`resource-form-options.ts`) ofrecen solo los siete. Si el recurso ya tiene un tipo anterior, se mantiene como primera opción. Los valores por defecto pasan a `material-de-consulta` (formulario vacío) y `actividad-didactica` (borrador creado desde un `.elpx`).
+- **Clasificador** (`packages/db/src/legacy-import/resource-type-classifier.ts`): función pura que devuelve `{ status, type?, reason, rule, matchedValues, unknownValues, originalValues }`. Motivos de pendiente: `missing`, `insufficient`, `conflicting`, `unknown_value`. Reglas: `article`, `unconditional`, `combined`, `no_values`, `unknown_value`, `format_or_technology_only`, `methodology_only`, `ambiguous_conditional`, `conflicting_values`. Reutiliza `normalizeKey` del diccionario actual y le añade la reparación de mojibake (ida y vuelta Latin-1 → UTF-8 solo si da UTF-8 válido).
+- **Simulación** (`apps/cli/src/commands/simulate-legacy-resource-types.ts`): recorre los `.json` uno a uno con `findLegacyJsonFiles` e `iterateResolvedPairs` del importador. Solo guarda contadores, el conjunto de identificadores vistos y muestras acotadas. Escribe `informe_simulacion-tipos-<runId>.json` y `.txt` en `--report-dir`. Con `--compare-db` consulta la base por lotes de 500 identificadores, dentro de una transacción `READ ONLY`.
+- Sin cambios en `resource-type-map.ts` (salvo exportar `normalizeKey`) ni en lo que asigna el importador.

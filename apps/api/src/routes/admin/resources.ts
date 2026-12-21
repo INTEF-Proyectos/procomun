@@ -454,7 +454,7 @@ resourceRoutes.post("/draft", requireRole("author"), async (c) => {
 		description: " ",
 		language: "es",
 		license: DEFAULT_LICENSE,
-		resourceType: "actividad-interactiva",
+		resourceType: "actividad-didactica",
 		editorialStatus: "draft",
 		createdBy: user.id,
 		// Precarga editable: el editor exige autor al crear (issue #382).

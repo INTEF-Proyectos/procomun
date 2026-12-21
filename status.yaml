@@ -6881,3 +6881,18 @@ tasks:
       Se mantienen las dos pesta?as, las consultas y las exportaciones CSV.
       Las 28 pruebas de los dos informes pasan, incluida la comprobaci?n de
       que ambas pesta?as se muestran juntas.
+  T-2026-12-21-16300342:
+    date: 2026-12-21
+    agent: "backend-api-servicios + ingestas-y-migraciones + qa-validacion"
+    task: "Catálogo definitivo de tipos de recurso y simulación de la reclasificación"
+    status: In Progress
+    related: ["#793", "#594", "#595", "ADR-0029"]
+    notes: >
+      Catálogo de siete tipos con definiciones y correspondencias LRMI en
+      resource-types.ts; los tipos anteriores siguen válidos y visibles, pero
+      fuera de los formularios. Clasificador puro y comando
+      simulate:legacy-resource-types de solo lectura, con informe, cuadre y
+      muestras reproducibles. Pruebas de que cambiar solo el tipo conserva
+      sello, estado, versiones y traza de importación. El importador no cambia.
+      Pendiente: ejecutar la simulación con la exportación real, revisión de
+      Alejandro, integración en el importador y reclasificación masiva.

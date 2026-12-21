@@ -299,3 +299,15 @@ Los JSON/`.elpx` de `ode-export/` contienen datos personales reales (nombres y e
 ## 2026-12-19 · Retirada de ResourceEditorIsland (#767)
 
 - [x] Retirado `ResourceEditorIsland`. Siguen pendientes `ResourceFormIsland`, `catalog-controller.ts` y `elpx-export.ts`.
+
+## 2026-12-21 · Catálogo de tipos de recurso y simulación (#793, sigue a #594)
+
+- [x] Catálogo de siete tipos con definiciones y correspondencias LRMI en `resource-types.ts`; tipos anteriores válidos y visibles, fuera de los formularios.
+- [x] Taxonomía `resource-type` del filtro con los tipos nuevos (migración 0050).
+- [x] Clasificador determinista con pruebas de cada tipo, valores múltiples, repetidos, contradictorios, vacíos y desconocidos, metodologías, multimedia, Webquest y Cuestionario.
+- [x] Comando `simulate:legacy-resource-types`, de solo lectura, con informe, cuadre y muestras reproducibles; pruebas de idempotencia y de que no escribe en la base.
+- [x] Pruebas de que cambiar solo el tipo conserva sello, estado, versiones, autoría, contenido y traza de importación.
+- [ ] Ejecutar la simulación con la exportación de producción (@jacoboAlcantara u otro operador autorizado).
+- [ ] Revisión del informe y de las muestras por @alejandrocolegiocuba-ctrl; ajustar reglas si hace falta.
+- [ ] Integrar el clasificador en el importador y reclasificar lo ya importado sin pisar la curación manual.
+- [ ] Decidir si el cambio de tipo hecho por el propio autor de un recurso validado debe conservar el sello (hoy lo quita, regla de #420).

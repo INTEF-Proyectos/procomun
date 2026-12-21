@@ -51,7 +51,7 @@ describe("NuevoPage helpers", () => {
 			otherAuthors: "",
 			language: "en",
 			license: "cc0",
-			resourceType: "actividad-interactiva",
+			resourceType: "actividad-didactica",
 		});
 	});
 
@@ -76,7 +76,7 @@ describe("NuevoPage helpers", () => {
 			otherAuthors: "Coautora manual",
 			language: "gl",
 			license: "cc-by-sa",
-			resourceType: "actividad-interactiva",
+			resourceType: "actividad-didactica",
 		});
 	});
 
@@ -104,7 +104,7 @@ describe("NuevoPage helpers", () => {
 			otherAuthors: "",
 			language: "es",
 			license: "cc-by",
-			resourceType: "actividad-interactiva",
+			resourceType: "actividad-didactica",
 		});
 	});
 

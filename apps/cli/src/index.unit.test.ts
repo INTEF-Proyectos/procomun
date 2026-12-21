@@ -14,6 +14,7 @@ describe("CLI dispatcher", () => {
 		expect(CLI_COMMANDS).toContain("catalog:legacy-areas");
 		expect(CLI_COMMANDS).toContain("import:legacy-keywords");
 		expect(CLI_COMMANDS).toContain("communities:check");
+		expect(CLI_COMMANDS).toContain("simulate:legacy-resource-types");
 		expect(CLI_COMMANDS).toContain("communities:expire-invitations");
 		expect(CLI_COMMANDS).toContain("import:legacy-communities");
 	});

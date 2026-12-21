@@ -1,4 +1,7 @@
-import { RESOURCE_TYPES } from "@procomun/db/resource-types";
+import {
+	LEGACY_RESOURCE_TYPES,
+	RESOURCE_TYPES,
+} from "@procomun/db/resource-types";
 import { VALID_LICENSES } from "@procomun/db/validation";
 
 export const LANGUAGE_OPTIONS = [
@@ -15,7 +18,8 @@ export const LICENSE_OPTIONS = VALID_LICENSES.map((value) => ({
 }));
 
 // Derived from RESOURCE_TYPES (packages/db/src/resource-types.ts), the single
-// source of truth for canonical resource types.
+// source of truth: only the seven catalogue types are offered for a new choice
+// (#594, #793).
 export const RESOURCE_TYPE_OPTIONS = RESOURCE_TYPES;
 
 export interface ResourceTypeOption {
@@ -24,9 +28,10 @@ export interface ResourceTypeOption {
 }
 
 /**
- * Returns the canonical resource types plus the current stored value when it
- * is non-empty and not canonical. This prevents an edit form from silently
- * replacing a legacy/imported value when another field is saved.
+ * Returns the catalogue types plus the current stored value when it is
+ * non-empty and not in the catalogue. This prevents an edit form from silently
+ * replacing a pre-catalogue or imported value when another field is saved: a
+ * pre-catalogue type (#793) keeps its label, any other value is shown as is.
  *
  * @param currentValue Current resource type stored for the resource.
  * @return Options that preserve the current value when necessary.
@@ -42,8 +47,16 @@ export function getResourceTypeOptions(
 		return RESOURCE_TYPE_OPTIONS;
 	}
 
+	const legacy = LEGACY_RESOURCE_TYPES.find(
+		(type) => type.value === currentValue,
+	);
 	return [
-		{ value: currentValue, label: `${currentValue} (valor existente)` },
+		{
+			value: currentValue,
+			label: legacy
+				? `${legacy.label} (tipo anterior)`
+				: `${currentValue} (valor existente)`,
+		},
 		...RESOURCE_TYPE_OPTIONS,
 	];
 }
