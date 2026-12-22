@@ -6872,7 +6872,7 @@ tasks:
       El default setup analiza `javascript-typescript` y `actions`, con análisis
       de `main` y de la PR #797 sin errores. Alcance, límites y reversión en
       docs/epics/ens/design.md. Pendiente en #785: revisar las alertas
-      iniciales y decidir si las de severidad alta bloquean la fusión.
+      iniciales y que INTEF decida si las graves bloquean la fusión.
 
   T-2026-12-21-08393714:
     date: 2026-12-21
