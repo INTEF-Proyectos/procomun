@@ -6945,6 +6945,17 @@ tasks:
       dicho sobre `user_picture`, tarea descartada en la épica 004 y
       comentario del importador actualizado. Sin cambios de comportamiento.
 
+  T-2026-12-22-06303273:
+    date: 2026-12-22
+    agent: "documentacion-y-roadmap"
+    task: "Licencia, política de seguridad, guía de contribución y plantillas (#788)"
+    status: Done
+    related: ["#788"]
+    notes: >
+      SECURITY.md, CONTRIBUTING.md, plantilla de PR y formularios de issue.
+      LICENSE con la AGPL-3.0, decidida por INTEF en #788, y `AGPL-3.0-only`
+      en los package.json. Sin CODEOWNERS: no hay responsables por área
+      confirmados.
   T-2026-12-22-05071763:
     date: 2026-12-22
     agent: "seguridad-privacidad-legal"
