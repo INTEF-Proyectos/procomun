@@ -6919,6 +6919,16 @@ tasks:
       migración y un plazo de 30 días tras la migración definitiva. README,
       ADR-0029 y épica 004 recogen el procedimiento manual de borrado. Sin
       cambios de código ni de permisos. La validación jurídica sigue en #504.
+  T-2026-12-22-12194757:
+    date: 2026-12-22
+    agent: "qa-validacion"
+    task: "Fechas explícitas en la prueba del listado de comunidades para que no falle al azar"
+    status: Done
+    related: ["#775", "#779", "#801"]
+    notes: >
+      Dos comunidades creadas en el mismo milisegundo se ordenaban por id, que
+      es aleatorio. La consulta ya era estable; solo cambia la prueba, que
+      añade el caso de fechas iguales con paginación.
   T-2026-12-21-15521543:
     date: 2026-12-21
     agent: "documentacion-y-roadmap"
