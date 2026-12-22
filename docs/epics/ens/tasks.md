@@ -7,7 +7,7 @@
 - [ ] Crear ADR-0015: Estrategia de cumplimiento ENS <!-- id: ens-task-04 -->
 
 ## Fase 2: Seguridad Técnica y GitHub
-- [ ] Configurar GitHub CodeQL workflow <!-- id: ens-task-05 -->
+- [x] Configurar GitHub CodeQL workflow <!-- id: ens-task-05 -->
 - [ ] Activar Dependabot (vía archivo de configuración) <!-- id: ens-task-06 -->
 - [x] Configurar Secret Scanning (instrucciones/config) <!-- id: ens-task-07 -->
 
