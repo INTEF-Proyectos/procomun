@@ -6945,3 +6945,14 @@ tasks:
       las 05:06 UTC, sin confirmación de que el análisis del historial haya
       terminado. Pendiente: repetir la consulta y que INTEF designe quién
       coordina y dónde se registran los incidentes.
+  T-2026-12-22-06271951:
+    date: 2026-12-22
+    agent: "devops-sre"
+    task: "Retirar el interruptor de runner autoalojado de los workflows (#789)"
+    status: Done
+    related: ["#789", "#490"]
+    notes: >
+      Los seis jobs usan `ubuntu-latest` y un test impide volver a poner otra
+      etiqueta. Los workflows de forks piden aprobación a todos los externos.
+      Decisión en docs/operaciones/operaciones.md. Pendiente tras la fusión:
+      borrar la variable USE_SELFHOSTED_RUNNER, que ya no tiene efecto.
