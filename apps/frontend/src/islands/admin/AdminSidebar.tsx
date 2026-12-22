@@ -84,6 +84,12 @@ const NAV_ITEMS: NavItem[] = [
 		icon: "campaign",
 		minRole: ROLE_LEVELS.admin,
 	},
+	{
+		id: "faq",
+		label: "Preguntas frecuentes",
+		icon: "quiz",
+		minRole: ROLE_LEVELS.admin,
+	},
 ];
 
 interface AdminSidebarProps {

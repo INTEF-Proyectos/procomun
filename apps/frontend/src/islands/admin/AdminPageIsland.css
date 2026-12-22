@@ -2103,3 +2103,77 @@ a.admin-resource-title:focus-visible,
 .area-curation .admin-form-btn {
 	justify-self: start;
 }
+
+/* ---------- Frequently asked questions (#807) ---------- */
+.admin-faq {
+	max-width: 56rem;
+}
+
+.admin-faq-status {
+	min-height: 1.5em;
+	margin: 0 0 0.75rem;
+	font-size: 0.875rem;
+	color: var(--color-on-surface-variant);
+}
+
+.admin-faq > .admin-form-error {
+	margin: 0 0 1rem;
+}
+
+.admin-faq > .admin-form-error .admin-form-btn {
+	margin-top: 0.5rem;
+}
+
+.admin-faq-empty,
+.admin-faq-item {
+	background: var(--color-surface-container-lowest);
+	border: 1px solid var(--color-outline-variant);
+	border-radius: 0.75rem;
+	padding: 1rem 1.25rem;
+}
+
+.admin-faq-list {
+	display: grid;
+	gap: 0.75rem;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.admin-faq-item {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 0.75rem 1.25rem;
+}
+
+.admin-faq-text {
+	flex: 1 1 18rem;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.admin-faq-text h2 {
+	font-size: 1rem;
+	font-weight: 700;
+	color: var(--color-on-surface);
+}
+
+.admin-faq-text p {
+	margin: 0.25rem 0 0.75rem;
+	font-size: 0.875rem;
+	line-height: 1.6;
+	white-space: pre-line;
+	color: var(--color-on-surface-variant);
+}
+
+.admin-faq-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
+.admin-faq-form {
+	display: grid;
+	gap: 1rem;
+}

@@ -56,6 +56,11 @@ describe("resolveAdminSection (DEF-021)", () => {
 		expect(SECTION_MIN_ROLE.announcements).toBe(ROLE_LEVELS.admin);
 	});
 
+	test("las preguntas frecuentes solo son accesibles para admin (#807)", () => {
+		expect(resolveAdminSection("faq", ROLE_LEVELS.curator)).toBe("dashboard");
+		expect(resolveAdminSection("faq", ROLE_LEVELS.admin)).toBe("faq");
+	});
+
 	test("secciones desconocidas o vacías caen en el dashboard", () => {
 		expect(resolveAdminSection("loquesea", ROLE_LEVELS.admin)).toBe(
 			"dashboard",

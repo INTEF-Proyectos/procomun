@@ -27,6 +27,7 @@ describe("AdminSidebar", () => {
 			/>,
 		);
 		expect(adminHtml).toContain("Informes");
+		expect(adminHtml).toContain("Preguntas frecuentes");
 
 		const curatorHtml = renderToStaticMarkup(
 			<AdminSidebar
@@ -37,5 +38,6 @@ describe("AdminSidebar", () => {
 			/>,
 		);
 		expect(curatorHtml).not.toContain("Informes");
+		expect(curatorHtml).not.toContain("Preguntas frecuentes");
 	});
 });
