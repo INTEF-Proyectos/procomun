@@ -93,6 +93,8 @@ describe("GET /api/admin/analytics (#717)", () => {
 		const csv = await res.text();
 		expect(csv.startsWith("id,slug,titulo,licencia")).toBe(true);
 		expect(csv).toContain(dangerous.id);
+		// #655: the type by its catalogue name.
+		expect(csv).toContain(",cc-by-nd,Documento,");
 		expect(csv).toContain(`'=HYPERLINK(""http://example.test"",""pulsa"")`);
 		expect(csv).not.toContain(
 			`\r\n${dangerous.id},${dangerous.slug},=HYPERLINK`,

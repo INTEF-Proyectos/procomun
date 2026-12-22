@@ -1,4 +1,7 @@
-import { ALL_RESOURCE_TYPES } from "@procomun/db/resource-types";
+import {
+	ALL_RESOURCE_TYPES,
+	resourceTypeLabel,
+} from "@procomun/db/resource-types";
 import { VALID_LICENSES } from "@procomun/db/validation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
@@ -81,7 +84,7 @@ export function formatReportDate(value: string | null | undefined): string {
 	});
 }
 
-function resourceColumns(): Column<ResourceReportRow>[] {
+export function resourceColumns(): Column<ResourceReportRow>[] {
 	return [
 		{
 			key: "title",
@@ -89,7 +92,11 @@ function resourceColumns(): Column<ResourceReportRow>[] {
 			render: (row) => <strong>{row.title}</strong>,
 		},
 		{ key: "license", label: "Licencia", render: (row) => row.license },
-		{ key: "type", label: "Tipo", render: (row) => row.resourceType },
+		{
+			key: "type",
+			label: "Tipo",
+			render: (row) => resourceTypeLabel(row.resourceType),
+		},
 		{
 			key: "status",
 			label: "Estado",

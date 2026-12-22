@@ -4,6 +4,7 @@ import {
 	AdminAnalyticsSection,
 	formatReportDate,
 	reportQuery,
+	resourceColumns,
 } from "./AdminAnalyticsSection.tsx";
 
 describe("AdminAnalyticsSection (#717)", () => {
@@ -28,6 +29,13 @@ describe("AdminAnalyticsSection (#717)", () => {
 		}
 		expect(html).toContain("Exportar CSV");
 		expect(html).toContain('aria-pressed="true"');
+	});
+
+	test("el informe de recursos muestra el nombre del tipo (#655)", () => {
+		const column = resourceColumns().find(({ key }) => key === "type");
+		expect(column?.render({ resourceType: "guia-docente" } as never)).toBe(
+			"Guía docente",
+		);
 	});
 
 	test("los filtros vacíos no viajan a la API", () => {

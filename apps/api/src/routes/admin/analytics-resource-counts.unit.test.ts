@@ -215,6 +215,9 @@ describe("GET /api/admin/analytics/resource-counts (#774)", () => {
 			"tipo,total,published,draft,review,changes_requested,rejected,archived",
 		);
 		expect(lines).toContain(`${type},2,1,0,0,0,1,0`);
+		// #655: catalogue types go by name, as in the table.
+		expect(lines.some((line) => line.startsWith("Artículo,"))).toBe(true);
+		expect(lines.some((line) => line.startsWith("articulo,"))).toBe(false);
 		expect(lines.at(-1)).toBe(
 			[
 				"total",

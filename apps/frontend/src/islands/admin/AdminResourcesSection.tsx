@@ -10,7 +10,10 @@ import type {
 } from "../../lib/api-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
-import { ALL_RESOURCE_TYPES } from "@procomun/db/resource-types";
+import {
+	ALL_RESOURCE_TYPES,
+	resourceTypeLabel,
+} from "@procomun/db/resource-types";
 import {
 	LANGUAGE_OPTIONS,
 	LICENSE_OPTIONS,
@@ -257,7 +260,7 @@ export function buildAdminResourceColumns(options: {
 			label: "Tipo",
 			render: (r) => (
 				<span className={`type-badge ${getTypeBadgeClass(r.resourceType)}`}>
-					{r.resourceType || "-"}
+					{r.resourceType ? resourceTypeLabel(r.resourceType) : "-"}
 				</span>
 			),
 		},

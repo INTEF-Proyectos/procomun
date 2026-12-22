@@ -43,7 +43,7 @@ const curator = user("curator-1", "curator");
 function renderColumn(
 	who: SessionUser,
 	item: Resource,
-	key: "title" | "actions" | "createdAt",
+	key: "title" | "actions" | "createdAt" | "type",
 ): string {
 	const columns = buildAdminResourceColumns({
 		user: who,
@@ -222,6 +222,24 @@ describe("AdminResourcesSection — filtros y acciones del panel (#718)", () => 
 		expect(
 			buildAdminResourceListParams(EMPTY_ADMIN_RESOURCE_FILTERS, 1, 10),
 		).toEqual({ limit: 10, offset: 0 });
+	});
+
+	test("la columna de tipo muestra el nombre del catálogo (#655)", () => {
+		const type = (resourceType: string) =>
+			renderColumn(
+				curator,
+				resource({
+					id: "tipo",
+					slug: "tipo",
+					title: "Tipo",
+					editorialStatus: "published",
+					resourceType,
+				}),
+				"type",
+			);
+		expect(type("guia-docente")).toContain(">Guía docente<");
+		expect(type("tipo-desconocido")).toContain(">tipo-desconocido<");
+		expect(type("")).toContain(">-<");
 	});
 
 	test("el listado pinta la columna de fecha de creación", () => {

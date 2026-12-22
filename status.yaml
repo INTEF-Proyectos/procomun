@@ -6780,6 +6780,15 @@ tasks:
       enviar a revisión ya no rompe el CHECK de la 0045 con un 500. El editor
       saca de la tabla de transiciones qué datos pide cada acción. Se retira
       ResourceEditorIsland, que no montaba ninguna ruta.
+  T-2026-12-22-13052310:
+    date: 2026-12-22
+    agent: "analitica-y-observabilidad"
+    task: "Nombre del tipo de recurso en informes, CSV y listado del panel (#655)"
+    status: Done
+    related: ["#655", "#774", "#793"]
+    notes: >
+      Mostraban el identificador interno. Usan la etiqueta del catálogo, como
+      la tabla de recursos por tipo. No cambian filtros ni datos.
   T-2026-12-19-10033662:
     date: 2026-12-19
     agent: "backend-api-servicios + qa-validacion"
