@@ -6862,6 +6862,18 @@ tasks:
       de ODE y artículos para traducir idDrupal a idODE. Reimportar sobre una
       base existente añade los enlaces que faltan sin duplicar ni pisar lo
       editado. Pendiente: repetir la importación real.
+  T-2026-12-22-05173188:
+    date: 2026-12-22
+    agent: "seguridad-privacidad-legal"
+    task: "Documentar el alcance real de CodeQL tras añadir TypeScript y JavaScript (#785)"
+    status: Done
+    related: ["#785", "ens-task-05"]
+    notes: >
+      El default setup analiza `javascript-typescript` y `actions`, con análisis
+      de `main` y de la PR #797 sin errores. Alcance, límites y reversión en
+      docs/epics/ens/design.md. Pendiente en #785: revisar las alertas
+      iniciales y que INTEF decida si las graves bloquean la fusión.
+
   T-2026-12-21-08393714:
     date: 2026-12-21
     agent: "qa-validacion"
@@ -6944,6 +6956,19 @@ tasks:
       LICENSE con la AGPL-3.0, decidida por INTEF en #788, y `AGPL-3.0-only`
       en los package.json. Sin CODEOWNERS: no hay responsables por área
       confirmados.
+  T-2026-12-22-05071763:
+    date: 2026-12-22
+    agent: "seguridad-privacidad-legal"
+    task: "Documentar la detección de secretos, la protección de envíos y qué hacer ante una filtración (#786)"
+    status: Done
+    related: ["#786", "ens-task-07"]
+    notes: >
+      Detección y protección de envíos activas en GitHub, comprobado por API.
+      Procedimiento en docs/operaciones/filtracion-de-secretos.md. 0 alertas a
+      las 05:06 UTC, sin confirmación de que el análisis del historial haya
+      terminado. Los incidentes los coordina y registra el jefe de
+      servicio de Sistemas en su infraestructura interna. Pendiente: repetir
+      la consulta de alertas.
   T-2026-12-22-06271951:
     date: 2026-12-22
     agent: "devops-sre"
@@ -6955,3 +6980,16 @@ tasks:
       etiqueta. Los workflows de forks piden aprobación a todos los externos.
       Decisión en docs/operaciones/operaciones.md. Pendiente tras la fusión:
       borrar la variable USE_SELFHOSTED_RUNNER, que ya no tiene efecto.
+
+  T-2026-12-22-06292264:
+    date: 2026-12-22
+    agent: "devops-sre"
+    task: "Check único summary en todas las PR y flujo de revisión documentado (#784)"
+    status: Done
+    related: ["#784", "ADR-0033"]
+    notes: >
+      ci.yml arranca en todas las PR y decide dentro qué se omite; los E2E se
+      llaman desde ci.yml. Los scripts de changes y summary tienen tests.
+      Puede revisar cualquiera del equipo de desarrollo con permiso de escritura
+      que no sea quien abre la PR (INTEF, #784). Pendiente tras la fusión: exigir
+      summary y una aprobación en la regla de main.
