@@ -6,7 +6,7 @@ Esta guía describe las tareas operativas rutinarias y la resolución de problem
 
 ### Copia de seguridad de la base de datos
 ```bash
-docker exec -t procomun-db-1 pg_dumpall -c -U procomun > dump_`date +%d-%m-%Y"_"%H_%M`.sql
+docker exec procomun-db-1 pg_dumpall -c -U procomun > dump_`date +%d-%m-%Y"_"%H_%M`.sql
 ```
 
 ### Copia de seguridad de archivos (Uploads)
@@ -70,24 +70,13 @@ El Referer también las lleva: el HTML del `.elpx` sale con `Referrer-Policy: sa
 
 ## Actualización de la Plataforma (Process of Upgrade)
 
-1. **Obtener última versión**:
-   ```bash
-   git pull origin main
-   ```
-2. **Construir nuevas imágenes**:
-   ```bash
-   docker compose build
-   ```
-3. **Reiniciar servicios**:
-   ```bash
-   docker compose up -d
-   ```
+En producción se despliega siempre una versión identificada, con copia previa y comprobación posterior: [Versiones y actualización en producción](versiones-y-actualizacion.md).
 
-### Desplegar con las imágenes publicadas (2026-11-24)
+### Entorno de pruebas con las imágenes de `main` (2026-11-24)
 
 `make up-docker` construye las imágenes en la máquina. La del `thumbnailer` instala Chromium y sus bibliotecas del sistema durante la construcción: tarda varios minutos, necesita salida a Internet y en un servidor con la red restringida puede no terminar.
 
-En un servidor es preferible descargar las que publica el CI en cada cambio de `main` (`ghcr.io/intef-proyectos/procomun:main` y `ghcr.io/intef-proyectos/procomun-thumbnailer:main`, públicas):
+En un entorno de pruebas es preferible descargar las que publica el CI en cada cambio de `main` (`ghcr.io/intef-proyectos/procomun:main` y `ghcr.io/intef-proyectos/procomun-thumbnailer:main`, públicas):
 
 ```bash
 git pull origin main
@@ -108,10 +97,10 @@ Para un servidor sin el repositorio clonado, `docs/operaciones/instalacion.md` t
 Utilice la herramienta CLI de administración:
 ```bash
 # Listar usuarios
-bun run --filter '@procomun/cli' cli -- user-list
+bun run --filter '@procomun/cli' cli -- user:list
 
 # Crear administrador
-bun run --filter '@procomun/cli' cli -- user-create --email admin@midominio.com --name "Admin Local" --role admin --password "mi-pass-seguro"
+bun run --filter '@procomun/cli' cli -- user:create --email admin@midominio.com --name "Admin Local" --role admin --password "mi-pass-seguro"
 ```
 
 ### El registro de auditoría no guarda el token de los enlaces firmados (2026-11-04)

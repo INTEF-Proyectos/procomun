@@ -6956,3 +6956,16 @@ tasks:
       llaman desde ci.yml. Los scripts de changes y summary tienen tests.
       Pendiente tras la fusión: exigir summary en la regla de main y, cuando se
       confirme quién revisa, una aprobación.
+
+  T-2026-12-22-06363646:
+    date: 2026-12-22
+    agent: "devops-sre"
+    task: "Versiones identificadas, promoción de imágenes probadas y procedimiento de actualización (#787)"
+    status: Done
+    related: ["#787"]
+    notes: >
+      release.yml etiqueta por SemVer la imagen que ya pasó las pruebas, sin
+      construirla otra vez. El compose de despliegue exige PROCOMUN_VERSION y
+      aplica las migraciones en lugar de cargar los datos de ejemplo. Sin
+      ninguna versión publicada: la primera, quién la acepta y quién la
+      despliega los decide INTEF.

@@ -162,8 +162,9 @@ jobs:
         fi
         echo "All required jobs finished as expected."
 
-  # De momento solo se publica en push a main con tags main y latest.
-  # Cuando haya releases se añadirán tags semánticos (vX.Y.Z).
+  # Imágenes de desarrollo: `main` y `latest` se mueven con cada cambio de main.
+  # `sha-<commit>` identifica la imagen que ha pasado las pruebas; release.yml le
+  # pone la etiqueta de versión sin volver a construirla.
   docker:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [quality, build, e2e]
@@ -213,6 +214,11 @@ jobs:
         tags: |
           ${{ env.IMAGE_NAME }}:main
           ${{ env.IMAGE_NAME }}:latest
+          ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
+        labels: |
+          org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          org.opencontainers.image.revision=${{ github.sha }}
+          org.opencontainers.image.version=sha-${{ github.sha }}
         cache-from: type=gha,scope=${{ matrix.target }}
         cache-to: type=gha,mode=max,scope=${{ matrix.target }}
 
