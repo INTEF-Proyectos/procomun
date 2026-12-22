@@ -6944,3 +6944,15 @@ tasks:
       etiqueta. Los workflows de forks piden aprobación a todos los externos.
       Decisión en docs/operaciones/operaciones.md. Pendiente tras la fusión:
       borrar la variable USE_SELFHOSTED_RUNNER, que ya no tiene efecto.
+
+  T-2026-12-22-06292264:
+    date: 2026-12-22
+    agent: "devops-sre"
+    task: "Check único summary en todas las PR y flujo de revisión documentado (#784)"
+    status: Done
+    related: ["#784", "ADR-0033"]
+    notes: >
+      ci.yml arranca en todas las PR y decide dentro qué se omite; los E2E se
+      llaman desde ci.yml. Los scripts de changes y summary tienen tests.
+      Pendiente tras la fusión: exigir summary en la regla de main y, cuando se
+      confirme quién revisa, una aprobación.

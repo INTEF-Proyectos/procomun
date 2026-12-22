@@ -5,16 +5,8 @@ on:
     branches: [ "main", "develop" ]
   pull_request:
     branches: [ "main", "develop" ]
-    # Un PR que solo toca documentación no ejecuta nada que compile ni pruebe:
-    # se salta el run y no gasta minutos. Se excluyen de la regla DESIGN.md y
-    # decision-log.yaml porque los validan design-lint y check-tracking. Los
-    # patrones se evalúan en orden y el último que coincide manda.
-    paths:
-      - "**"
-      - "!docs/**"
-      - "!**/*.md"
-      - "DESIGN.md"
-      - "docs/negocio/decisiones/decision-log.yaml"
+    # Sin filtro `paths`: `summary` es el check obligatorio de `main` y tiene que
+    # existir en todas las PR. Lo que se puede saltar lo decide el job `changes`.
 
 # Un push nuevo cancela el run anterior de la misma rama. En main NO se cancela:
 # cada commit de main publica imagen y no queremos abortar una publicación a
@@ -29,9 +21,38 @@ permissions:
   contents: read
 
 jobs:
+  # `code` es `false` solo si la PR no toca nada que se compile o se pruebe:
+  # documentación, salvo DESIGN.md y decision-log.yaml, que validan design-lint
+  # y check-tracking. Ante un error del diff se ejecuta todo.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+      with:
+        # El commit de fusión de la PR y sus dos padres.
+        fetch-depth: 2
+
+    - name: Detect code changes
+      id: diff
+      shell: bash
+      run: |
+        code=true
+        if [[ "$GITHUB_EVENT_NAME" == pull_request ]] \
+          && git diff --quiet --no-renames HEAD^1 HEAD -- . ':(exclude)docs/**' ':(exclude)*.md' \
+          && git diff --quiet --no-renames HEAD^1 HEAD -- DESIGN.md docs/negocio/decisiones/decision-log.yaml; then
+          code=false
+        fi
+        echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   # Lint y formato nativos de Bun (`bun lint`, `bun fmt --check`), que
   # existen desde Bun 1.5 (ver ADR-0057).
   quality:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
     runs-on: ubuntu-latest
 
     steps:
@@ -50,6 +71,8 @@ jobs:
       run: make lint
 
   build:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
     runs-on: ubuntu-latest
 
     steps:
@@ -104,16 +127,43 @@ jobs:
     - name: Run UI Tests
       run: make test-ui
 
-  # De momento solo se publica en push a main con tags main y latest.
-  # Cuando haya releases se añadirán tags semánticos (vX.Y.Z).
-  # E2E sobre el resultado ya fusionado. Antes solo corrían en pull_request, así
-  # que la imagen de main se publicaba sin que nadie hubiera probado el merge:
-  # dos PRs verdes por separado pueden romper main al juntarse.
+  # E2E de la PR y también del resultado ya fusionado en main: dos PR verdes por
+  # separado pueden romper main al juntarse.
   e2e:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
     uses: ./.github/workflows/e2e.yml
 
+  # Check obligatorio de `main`. Se ejecuta siempre: un job fallido o cancelado
+  # lo pone en rojo, y uno omitido también, salvo que `changes` haya dicho que
+  # la PR no toca código.
+  summary:
+    if: always()
+    needs: [changes, quality, build, e2e]
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+    - name: Check required jobs
+      shell: bash
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+      run: |
+        problems="$(jq -r '
+          .changes.outputs.code as $code
+          | to_entries[]
+          | (if .key != "changes" and $code == "false" then "skipped" else "success" end) as $expected
+          | select(.value.result != $expected)
+          | "\(.key): \(.value.result) (expected \($expected))"
+        ' <<<"$NEEDS")"
+        if [[ -n "$problems" ]]; then
+          echo "$problems"
+          exit 1
+        fi
+        echo "All required jobs finished as expected."
+
+  # De momento solo se publica en push a main con tags main y latest.
+  # Cuando haya releases se añadirán tags semánticos (vX.Y.Z).
   docker:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [quality, build, e2e]

@@ -2,11 +2,11 @@ name: Publish Visual Previews
 
 on:
   workflow_run:
-    workflows: ["E2E Tests"]
+    workflows: ["CI Pipeline"]
     types: [completed]
 
 # This trusted workflow never checks out or executes pull-request code. It only
-# validates bounded PNG artifacts from a successful E2E run before publishing.
+# validates bounded PNG artifacts from a successful CI run before publishing.
 #
 # pull-requests: write is required to list/create/update PR comments via the
 # issues comments API. With only issues: write, GitHub returns 403
@@ -31,17 +31,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
+    env:
+      ARTIFACT_NAME: visual-previews-pr-${{ github.event.workflow_run.pull_requests[0].number }}-attempt-${{ github.event.workflow_run.run_attempt }}
+
     steps:
+    # A documentation-only PR skips E2E, so its successful run has no previews.
+    - name: Look for visual previews
+      id: previews
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RUN_ID: ${{ github.event.workflow_run.id }}
+      run: |
+        count="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts?name=${ARTIFACT_NAME}" --jq '.total_count')"
+        echo "count=$count" | tee -a "$GITHUB_OUTPUT"
+
     - name: Download visual previews
+      if: steps.previews.outputs.count != '0'
       uses: actions/download-artifact@v8
       with:
-        name: visual-previews-pr-${{ github.event.workflow_run.pull_requests[0].number }}-attempt-${{ github.event.workflow_run.run_attempt }}
+        name: ${{ env.ARTIFACT_NAME }}
         path: visual-previews
         repository: ${{ github.repository }}
         run-id: ${{ github.event.workflow_run.id }}
         github-token: ${{ github.token }}
 
     - name: Validate and stage PNG assets
+      if: steps.previews.outputs.count != '0'
       env:
         PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
         HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -84,6 +99,7 @@ jobs:
 
     - name: Publish latest assets
       id: publish
+      if: steps.previews.outputs.count != '0'
       env:
         GH_TOKEN: ${{ github.token }}
         # Sin checkout: gh no puede inferir el repo desde .git. GH_REPO evita
@@ -170,7 +186,7 @@ jobs:
         done
 
     - name: Create or update pull-request comment
-      if: steps.publish.outputs.skipped != 'true'
+      if: steps.previews.outputs.count != '0' && steps.publish.outputs.skipped != 'true'
       uses: actions/github-script@v9
       env:
         ASSET_DIR: ${{ runner.temp }}/visual-preview-assets
