@@ -28,6 +28,6 @@ Considerando la categoría **MEDIA**, el riesgo residual aceptable es bajo.
 - **Autenticación**: Uso de Better Auth con soporte OIDC.
 - **Autorización**: Middleware de RBAC (Role Based Access Control).
 - **Auditoría**: Middleware de logging de API y registro de actividad `activity_events`.
-- **Análisis Estático**: CodeQL en CI para detectar inyecciones y vulnerabilidades.
+- **Análisis Estático**: CodeQL (default setup de GitHub) sobre TypeScript, JavaScript y los workflows de GitHub Actions. Ayuda a detectar inyecciones y otros fallos, pero no garantiza que no los haya ni bloquea la fusión. Alcance y límites en [design.md](design.md#análisis-estático-con-codeql-2026-12-22).
 - **Gestión de Parches**: Dependabot para dependencias.
 - **Comunicaciones**: Forzar uso de HTTPS/TLS.

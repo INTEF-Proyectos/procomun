@@ -43,7 +43,7 @@ const curator = user("curator-1", "curator");
 function renderColumn(
 	who: SessionUser,
 	item: Resource,
-	key: "title" | "actions" | "createdAt",
+	key: "title" | "actions" | "createdAt" | "status",
 ): string {
 	const columns = buildAdminResourceColumns({
 		user: who,
@@ -165,6 +165,30 @@ describe("AdminResourcesSection — el curator abre el listado (#399)", () => {
 		);
 	});
 
+	// #496 (2026-12-22): any curator can send it back to draft from its page.
+	test("en correcciones pedidas por otro curator se abre para revisar, sin eliminar", () => {
+		const item = resource({
+			id: "res-changes",
+			slug: "con-correcciones",
+			title: "Con correcciones",
+			editorialStatus: "changes_requested",
+			createdBy: "author-1",
+			assignedCuratorId: "curator-2",
+		});
+		const reviewHref = `href="${url(`editar?id=${item.id}`)}"`;
+		const actionsHtml = renderColumn(curator, item, "actions");
+
+		expect(renderColumn(curator, item, "title")).toContain(reviewHref);
+		expect(actionsHtml).toContain(reviewHref);
+		expect(actionsHtml).toContain(`aria-label="Revisar ${item.title}"`);
+		expect(actionsHtml).not.toContain("<button");
+		expect(actionsHtml).not.toContain("Editar");
+
+		expect(renderColumn(user("editor-9", "editor"), item, "actions")).toContain(
+			">Solo lectura</a>",
+		);
+	});
+
 	test("un admin conserva editar y eliminar un recurso publicado", () => {
 		const editHref = url(`editar?id=${published.id}`);
 		const titleHtml = renderColumn(
@@ -193,6 +217,7 @@ describe("AdminResourcesSection — filtros y acciones del panel (#718)", () => 
 			{
 				search: "  fracciones  ",
 				status: "review",
+				validation: "validated",
 				resourceType: "video",
 				language: "es",
 				license: "cc-by",
@@ -207,6 +232,7 @@ describe("AdminResourcesSection — filtros y acciones del panel (#718)", () => 
 		expect(params).toEqual({
 			q: "fracciones",
 			status: "review",
+			validation: "validated",
 			resourceType: "video",
 			language: "es",
 			license: "cc-by",
@@ -222,6 +248,27 @@ describe("AdminResourcesSection — filtros y acciones del panel (#718)", () => 
 		expect(
 			buildAdminResourceListParams(EMPTY_ADMIN_RESOURCE_FILTERS, 1, 10),
 		).toEqual({ limit: 10, offset: 0 });
+	});
+
+	test("la columna de estado distingue los publicados con el sello (#806)", () => {
+		const status = (
+			partial: Pick<Resource, "editorialStatus" | "validatedAt">,
+		) =>
+			renderColumn(
+				curator,
+				resource({ id: "sello", slug: "sello", title: "Sello", ...partial }),
+				"status",
+			);
+		const validatedAt = "2026-05-01T00:00:00.000Z";
+		expect(status({ editorialStatus: "published", validatedAt })).toContain(
+			"Validado",
+		);
+		expect(
+			status({ editorialStatus: "published", validatedAt: null }),
+		).not.toContain("Validado");
+		expect(status({ editorialStatus: "archived", validatedAt })).not.toContain(
+			"Validado",
+		);
 	});
 
 	test("el listado pinta la columna de fecha de creación", () => {

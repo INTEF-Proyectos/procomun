@@ -4,6 +4,7 @@ import type { AuthEnv } from "../../auth/middleware.ts";
 import {
 	canManageCollection,
 	canManageResource,
+	canReviewResource,
 	getCurrentUser,
 } from "../../auth/roles.ts";
 import { getDb } from "../../db.ts";
@@ -34,7 +35,23 @@ export type ManageableResource =
 			data: NonNullable<Awaited<ReturnType<typeof repo.getResourceById>>>;
 	  };
 
-export async function loadManageableResource(
+export function loadManageableResource(
+	user: SessionUser,
+	resourceId: string,
+): Promise<ManageableResource> {
+	return loadResourceIf(canManageResource, user, resourceId);
+}
+
+/** Same, for changing the editorial status: `canReviewResource` (#496). */
+export function loadReviewableResource(
+	user: SessionUser,
+	resourceId: string,
+): Promise<ManageableResource> {
+	return loadResourceIf(canReviewResource, user, resourceId);
+}
+
+async function loadResourceIf(
+	isAllowed: typeof canManageResource,
 	user: SessionUser,
 	resourceId: string,
 ): Promise<ManageableResource> {
@@ -42,7 +59,7 @@ export async function loadManageableResource(
 	if (!resource) {
 		return { error: { message: "Recurso no encontrado", status: 404 } };
 	}
-	if (!canManageResource(user, resource)) {
+	if (!isAllowed(user, resource)) {
 		return { error: { message: "Permisos insuficientes", status: 403 } };
 	}
 	return { data: resource };

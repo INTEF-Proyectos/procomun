@@ -501,3 +501,34 @@ Validación de esta fase: `packages/db/src/editorial.unit.test.ts` (matriz de tr
 ### Recursos rechazados
 
 Sin cambios en esta fase. Hoy un recurso `rejected` no tiene transiciones de salida, pero su creador, el admin y el curator que lo rechazó pueden seguir editándolo y borrarlo (borrado lógico). No hay borrado automático ni plazo de retención: el mantenimiento de #664 solo actúa sobre publicados sin visitas y borradores, y la baja de una cuenta borra todo lo que no esté publicado, rechazados incluidos (ADR-0051). Se ha propuesto en #496 que un rechazado quede de solo lectura para su creador, sin borrado automático; queda pendiente de confirmar.
+
+## Adenda 2026-12-22 — cualquier curator puede retirar desde «Correcciones solicitadas» (#496)
+
+**Decidido por @juanda en #496 el 2026-12-22.** Cierra las dos preguntas que dejó abiertas la adenda 2026-12-19 y sustituye lo que decía sobre los actores de `changes_requested → draft`.
+
+### Decisiones
+
+* **Cualquier curator** puede devolver a borrador un recurso con correcciones solicitadas, no solo quien las pidió. El motivo sigue siendo obligatorio para curator y admin, y opcional para el creador.
+* **El creador que pasa de `author` a `editor`** conserva la salida a borrador. Desde el borrador puede publicarlo, como cualquier editor con lo suyo. No hay paso directo de `changes_requested` a `published`, y lo que publica así no lleva sello.
+
+### Quién puede hacer qué en `changes_requested`
+
+| Persona | Volver a borrador | Motivo | Editar, archivos y borrar |
+| --- | --- | --- | --- |
+| Creador (`author`) | sí, y también reenviar a revisión | opcional | sí |
+| Creador que ahora es `editor` | sí, y después publicar | opcional | sí |
+| Curator que pidió las correcciones | sí | obligatorio | sí |
+| Otro curator | sí (nuevo) | obligatorio | no |
+| Admin | sí | obligatorio | sí |
+| `editor` o `author` ajenos | no | — | no |
+
+### Cómo se aplica
+
+* **Decidir no es gestionar.** `canReviewResource` dice quién puede abrir el recurso en el panel y cambiar su estado: quien ya lo gestiona (`canManageResource`) y, solo en `changes_requested`, cualquier curator. `canManageResource` no cambia, así que otro curator no gana la edición, los archivos, las versiones ni el borrado, ni puede restaurar un archivado que no curó.
+* **La misma regla en todas partes.** La usan el cambio individual, el masivo, la comprobación con la fila bloqueada, las acciones de `GET /:id/editorial` y la interfaz. Con la fila bloqueada se vuelve a mirar el permiso, por si el recurso cambió de estado entretanto. `GET /:id/editorial` ya no anuncia a un curator acciones que el servidor le negaba, como archivar un publicado que curó otra persona.
+* **En la interfaz.** El listado de Administrar ofrece «Revisar» a ese curator. La página se abre en solo lectura, con un aviso y el botón «Volver a borrador». Los archivos y las versiones no se muestran ahí; el contenido se consulta en la ficha.
+* **Después de retirarlo**, el recurso vuelve a ser un borrador privado de su autor (#460): el curator deja de verlo. Queda anotado como curator asignado quien lo retiró, igual que al retirar desde `review`.
+
+### Sigue pendiente
+
+Si un recurso rechazado queda de solo lectura para su creador. Las notificaciones continúan aplazadas.
