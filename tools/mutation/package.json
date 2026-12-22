@@ -2,6 +2,7 @@
 	"name": "procomun-mutation-tools",
 	"version": "0.0.0",
 	"private": true,
+	"license": "AGPL-3.0-only",
 	"type": "module",
 	"description": "Entorno aislado de StrykerJS para las pruebas de mutación (ADR-0053). No es un workspace: no entra en bun.lock raíz ni en las imágenes Docker.",
 	"devDependencies": {

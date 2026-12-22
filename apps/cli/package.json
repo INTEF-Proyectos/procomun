@@ -2,6 +2,7 @@
 	"name": "@procomun/cli",
 	"version": "0.1.0",
 	"private": true,
+	"license": "AGPL-3.0-only",
 	"type": "module",
 	"scripts": {
 		"cli": "bun run src/index.ts",

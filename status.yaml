@@ -6936,13 +6936,14 @@ tasks:
   T-2026-12-22-06303273:
     date: 2026-12-22
     agent: "documentacion-y-roadmap"
-    task: "Política de seguridad, guía de contribución y plantillas (#788)"
+    task: "Licencia, política de seguridad, guía de contribución y plantillas (#788)"
     status: Done
     related: ["#788"]
     notes: >
-      SECURITY.md, CONTRIBUTING.md, plantilla de PR y formularios de issue. Sin
-      LICENSE ni CODEOWNERS: la licencia la decide INTEF y no hay responsables
-      por área confirmados.
+      SECURITY.md, CONTRIBUTING.md, plantilla de PR y formularios de issue.
+      LICENSE con la AGPL-3.0, decidida por INTEF en #788, y `AGPL-3.0-only`
+      en los package.json. Sin CODEOWNERS: no hay responsables por área
+      confirmados.
   T-2026-12-22-06271951:
     date: 2026-12-22
     agent: "devops-sre"

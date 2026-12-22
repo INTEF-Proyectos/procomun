@@ -39,5 +39,9 @@ Los textos públicos (commits, PR, issues y documentación) van en español.
 ## Revisión y fusión
 
 - `main` solo admite cambios por PR.
-- Revisa una persona con permiso de escritura distinta de quien la abre, y deja su aprobación en GitHub. Si después hay commits nuevos, vuelve a revisar.
+- Puede revisar cualquier persona del equipo de desarrollo distinta de quien la abre, y deja su aprobación en GitHub. Para que la aprobación cuente necesita permiso de escritura en el repositorio; con los permisos de lectura o de *triage* se puede comentar, pero no basta. Si después hay commits nuevos, vuelve a revisar.
 - La PR se fusiona con la revisión hecha y los checks del CI en verde. Puede hacerlo cualquiera con permiso de escritura.
+
+## Licencia
+
+El proyecto usa la [AGPL-3.0](LICENSE) (`AGPL-3.0-only`). Lo que aportes se publica con esa misma licencia. Si incluyes código o ficheros de otra procedencia, indica de dónde salen, comprueba que su licencia es compatible y conserva sus avisos.

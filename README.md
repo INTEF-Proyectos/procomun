@@ -400,3 +400,9 @@ Usa:
 ## Contribuir
 
 Lee [CONTRIBUTING.md](CONTRIBUTING.md). Los problemas de seguridad se avisan en privado: [SECURITY.md](SECURITY.md).
+
+## Licencia
+
+El código de este repositorio se publica con la [GNU Affero General Public License, versión 3](LICENSE) (`AGPL-3.0-only`).
+
+No cambia la licencia de las dependencias y demás componentes de terceros, ni la de los recursos educativos que se publican en la plataforma: cada uno conserva la suya.
