@@ -109,6 +109,8 @@ export interface CrudRouteConfig<TEntity> {
 	mergeOnUpdate?: boolean;
 
 	canManage?: (user: User, entity: TEntity) => boolean;
+	/** Who can read the detail, if it is more people than `canManage` (#496). */
+	canView?: (user: User, entity: TEntity) => boolean;
 	/**
 	 * Borrado que el usuario no puede hacer aunque gestione la entidad (#613:
 	 * quien no es curator solo borra sus colecciones privadas). Motivo → 403.
@@ -227,7 +229,8 @@ export function buildCrudRoutes<TEntity>(
 		if (!id) return c.json({ error: "Falta id" }, 400);
 		const entity = await config.getById(db(), id);
 		if (!entity) return c.json({ error: notFound }, 404);
-		if (config.canManage && !config.canManage(user, entity)) {
+		const canView = config.canView ?? config.canManage;
+		if (canView && !canView(user, entity)) {
 			return c.json({ error: "Permisos insuficientes" }, 403);
 		}
 		return c.json(entity);

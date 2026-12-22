@@ -186,6 +186,36 @@ describe("revisión editorial", () => {
 		}
 	});
 
+	// #496 (2026-12-22): access is checked again on the locked row, so a
+	// curator who opened it in corrections cannot restore it once archived.
+	test("con la fila bloqueada, otro curator no restaura un archivado ajeno", async () => {
+		await submit();
+		await applyEditorialTransition(db, {
+			resourceId,
+			toStatus: "published",
+			actor: curator(),
+			checklist: { metadata: true, license: true, accessibility: true },
+		});
+		await applyEditorialTransition(db, {
+			resourceId,
+			toStatus: "archived",
+			actor: curator(),
+			reason: "Contenido obsoleto",
+		});
+
+		await expect(
+			applyEditorialTransition(db, {
+				resourceId,
+				toStatus: "draft",
+				actor: { id: crypto.randomUUID(), role: "curator" },
+				reason: "Motivo pensado para las correcciones",
+			}),
+		).rejects.toThrow("Permisos insuficientes");
+		expect((await getResourceById(db, resourceId))?.editorialStatus).toBe(
+			"archived",
+		);
+	});
+
 	test("aprobar exige la lista de comprobación y pone el sello", async () => {
 		await submit();
 		await expect(

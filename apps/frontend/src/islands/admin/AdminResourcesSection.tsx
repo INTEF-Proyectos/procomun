@@ -1,4 +1,8 @@
-import { canManageResource, canTransition } from "@procomun/db/validation";
+import {
+	canManageResource,
+	canReviewResource,
+	canTransition,
+} from "@procomun/db/validation";
 import { startTransition, useCallback, useEffect, useState } from "react";
 import type {
 	AdminResourceListOptions,
@@ -228,13 +232,14 @@ export function buildAdminResourceColumns(options: {
 }): Column<Resource>[] {
 	const { user, busyAction = false, onDelete, onTransition } = options;
 	const canEdit = (r: Resource) => !!user && canManageResource(user, r);
+	const canReview = (r: Resource) => !!user && canReviewResource(user, r);
 	return [
 		{
 			key: "title",
 			label: "Titulo del Recurso",
 			render: (r) => {
 				const iconInfo = getResourceIcon(r.resourceType);
-				const destination = canEdit(r)
+				const destination = canReview(r)
 					? url(`editar?id=${r.id}`)
 					: url(`recurso?slug=${r.slug}`);
 				return (
@@ -359,6 +364,15 @@ export function buildAdminResourceColumns(options: {
 									<span className="material-symbols-outlined">delete</span>
 								</button>
 							</>
+						) : canReview(r) ? (
+							// #496: the edit page, read-only, with the editorial actions.
+							<a
+								href={url(`editar?id=${r.id}`)}
+								className="admin-resource-readonly"
+								aria-label={`Revisar ${r.title}`}
+							>
+								Revisar
+							</a>
 						) : (
 							<a
 								href={url(`recurso?slug=${r.slug}`)}

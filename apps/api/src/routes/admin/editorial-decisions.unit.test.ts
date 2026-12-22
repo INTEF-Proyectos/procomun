@@ -298,15 +298,151 @@ describe("retirar desde correcciones solicitadas (#496, 2026-12-19)", () => {
 		}
 	});
 
-	test("otro curator no puede retirarlo (sin cambios respecto a #729)", async () => {
+	// 2026-12-22: any curator withdraws, not only the one who asked for the
+	// corrections.
+	test("otro curator lo devuelve a borrador con motivo y queda en el historial", async () => {
 		const { id } = await changesRequested();
 		const other = await appFor("curator");
+
+		const blank = await changeStatus(other.app, id, { status: "draft" });
+		expect(blank.status).toBe(400);
+		expect(await errorField(blank)).toBe("reason");
+		expect(await status(id)).toBe("changes_requested");
+
 		const res = await changeStatus(other.app, id, {
 			status: "draft",
-			reason: "No soy quien pidió las correcciones",
+			reason: "La persona que lo revisaba está de baja",
 		});
-		expect(res.status).toBe(403);
+		expect(res.status).toBe(200);
+		expect(await lastEvent(id)).toMatchObject({
+			action: "withdraw",
+			fromStatus: "changes_requested",
+			toStatus: "draft",
+			actorId: other.user.id,
+			actorRole: "curator",
+			reason: "La persona que lo revisaba está de baja",
+		});
+
+		// Back in draft it is the author's private work again (#460).
+		for (const path of ["", "/editorial"]) {
+			const read = await other.app.request(`/api/admin/resources/${id}${path}`);
+			expect(read.status).toBe(403);
+		}
+	});
+
+	test("otro curator abre el recurso y solo se le ofrece volver a borrador", async () => {
+		const { id } = await changesRequested();
+		const other = await appFor("curator");
+
+		expect((await other.app.request(`/api/admin/resources/${id}`)).status).toBe(
+			200,
+		);
+		const body = (await (
+			await other.app.request(`/api/admin/resources/${id}/editorial`)
+		).json()) as { allowedActions: { to: string; reason: string }[] };
+		expect(body.allowedActions).toMatchObject([
+			{ action: "withdraw", to: "draft", reason: "required" },
+		]);
+		for (const to of ["review", "published", "rejected", "archived"]) {
+			const res = await changeStatus(other.app, id, {
+				status: to,
+				reason: "Transición no permitida",
+				checklist: { metadata: true, license: true, accessibility: true },
+			});
+			expect(res.status).toBe(403);
+		}
 		expect(await status(id)).toBe("changes_requested");
+	});
+
+	test("otro curator no gana la edición, los archivos ni el borrado", async () => {
+		const { id } = await changesRequested();
+		const { app } = await appFor("curator");
+		const base = `/api/admin/resources/${id}`;
+
+		const responses = await Promise.all([
+			app.request(base, json("PATCH", { title: "Cambiado por otro curator" })),
+			app.request(
+				`/api/v1/publish/resources/${id}`,
+				json("PUT", { title: "Cambiado por otro curator" }),
+			),
+			app.request(`${base}/media`),
+			app.request(`${base}/media/cualquiera`, { method: "DELETE" }),
+			app.request(base, { method: "DELETE" }),
+		]);
+		expect(responses.map((res) => res.status)).toEqual([
+			403, 403, 403, 403, 403,
+		]);
+		const bulk = (await (
+			await app.request(
+				"/api/admin/resources/bulk-delete",
+				json("POST", { ids: [id] }),
+			)
+		).json()) as { failed: number };
+		expect(bulk.failed).toBe(1);
+		expect(await status(id)).toBe("changes_requested");
+	});
+
+	test("otro curator también lo retira en lote", async () => {
+		const { id } = await changesRequested();
+		const other = await appFor("curator");
+		const res = (await (
+			await other.app.request(
+				"/api/admin/resources/bulk-status",
+				json("POST", {
+					ids: [id],
+					status: "draft",
+					reason: "Limpieza de la cola",
+				}),
+			)
+		).json()) as { succeeded: number };
+		expect(res.succeeded).toBe(1);
+		expect(await lastEvent(id)).toMatchObject({
+			actorId: other.user.id,
+			reason: "Limpieza de la cola",
+		});
+	});
+
+	test("un editor o un author ajenos siguen sin verlo ni retirarlo", async () => {
+		const { id } = await changesRequested();
+		for (const role of ["editor", "author"]) {
+			const { app } = await appFor(role);
+			const responses = [
+				await app.request(`/api/admin/resources/${id}`),
+				await app.request(`/api/admin/resources/${id}/editorial`),
+				await changeStatus(app, id, { status: "draft", reason: "No es mío" }),
+			];
+			for (const res of responses) {
+				expect(res.status).toBe(403);
+				expect(await res.json()).toEqual({ error: "Permisos insuficientes" });
+			}
+		}
+		expect(await status(id)).toBe("changes_requested");
+	});
+
+	test("el creador que pasa a editor vuelve a borrador y después publica", async () => {
+		const { author, id } = await changesRequested();
+		await repo.updateUser(getDb().db, author.user.id, { role: "editor" });
+		const editor = appForUser({ ...author.user, role: "editor" });
+
+		// There is no shortcut from the corrections to published.
+		expect(
+			(await changeStatus(editor, id, { status: "published" })).status,
+		).toBe(403);
+		expect((await changeStatus(editor, id, { status: "draft" })).status).toBe(
+			200,
+		);
+		expect(
+			(await changeStatus(editor, id, { status: "published" })).status,
+		).toBe(200);
+		expect(await lastEvent(id)).toMatchObject({
+			action: "publish_direct",
+			fromStatus: "draft",
+			toStatus: "published",
+			actorId: author.user.id,
+			actorRole: "editor",
+		});
+		const published = await repo.getResourceById(getDb().db, id);
+		expect(published?.validatedAt).toBeNull();
 	});
 });
 

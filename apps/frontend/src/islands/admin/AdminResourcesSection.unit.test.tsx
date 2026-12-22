@@ -165,6 +165,30 @@ describe("AdminResourcesSection — el curator abre el listado (#399)", () => {
 		);
 	});
 
+	// #496 (2026-12-22): any curator can send it back to draft from its page.
+	test("en correcciones pedidas por otro curator se abre para revisar, sin eliminar", () => {
+		const item = resource({
+			id: "res-changes",
+			slug: "con-correcciones",
+			title: "Con correcciones",
+			editorialStatus: "changes_requested",
+			createdBy: "author-1",
+			assignedCuratorId: "curator-2",
+		});
+		const reviewHref = `href="${url(`editar?id=${item.id}`)}"`;
+		const actionsHtml = renderColumn(curator, item, "actions");
+
+		expect(renderColumn(curator, item, "title")).toContain(reviewHref);
+		expect(actionsHtml).toContain(reviewHref);
+		expect(actionsHtml).toContain(`aria-label="Revisar ${item.title}"`);
+		expect(actionsHtml).not.toContain("<button");
+		expect(actionsHtml).not.toContain("Editar");
+
+		expect(renderColumn(user("editor-9", "editor"), item, "actions")).toContain(
+			">Solo lectura</a>",
+		);
+	});
+
 	test("un admin conserva editar y eliminar un recurso publicado", () => {
 		const editHref = url(`editar?id=${published.id}`);
 		const titleHtml = renderColumn(
