@@ -6967,8 +6967,9 @@ tasks:
       release.yml etiqueta por SemVer la imagen que ya pasó las pruebas, sin
       construirla otra vez. El compose de despliegue exige PROCOMUN_VERSION y
       aplica las migraciones en lugar de cargar los datos de ejemplo. Sin
-      ninguna versión publicada: la primera, quién la acepta y quién la
-      despliega los decide INTEF.
+      ninguna versión publicada. La primera será v1.0.0; por ahora la acepta y
+      la despliega Juanda, que lo registra en la aplicación interna de gestión
+      de proyectos (#787).
       Puede revisar cualquiera del equipo de desarrollo con permiso de escritura
       que no sea quien abre la PR (INTEF, #784). Pendiente tras la fusión: exigir
       summary y una aprobación en la regla de main.
