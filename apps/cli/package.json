@@ -11,7 +11,7 @@
 	"dependencies": {
 		"@electric-sql/pglite": "0.6.3",
 		"@procomun/db": "workspace:*",
-		"better-auth": "1.7.30",
+		"better-auth": "1.7.31",
 		"hono": "5.0.3",
 		"postgres": "4.3.0"
 	}
