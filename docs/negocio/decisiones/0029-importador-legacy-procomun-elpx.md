@@ -412,3 +412,11 @@ En #594 se aprobó el catálogo definitivo de tipos de recurso y las reglas para
 ### Consecuencias
 * El importador asigna lo mismo que antes: `resource-type-map.ts` no cambia de comportamiento. La clasificación nueva no se aplica a ningún dato real ni se ejecuta al arrancar.
 * Queda pendiente, por este orden: que @jacoboAlcantara u otro operador autorizado ejecute la simulación con la exportación de producción; que @alejandrocolegiocuba-ctrl revise el informe y las muestras; ajustar las reglas si hace falta; y después integrar el clasificador en el importador y reclasificar lo ya importado. Esa reclasificación no sobrescribirá las clasificaciones hechas a mano por curación. Los validados con resultado ambiguo conservan su tipo y su sello hasta que se revisen.
+
+## Adenda 2026-12-22 — sello y valores desconocidos (#793)
+
+**Revisado por @alejandrocolegiocuba-ctrl en #793 el 2026-12-22.**
+
+* **Sello.** Se mantiene la regla de #420 y ADR-0049 sin excepciones: si el autor cambia el tipo de su recurso, pierde el sello, también cuando el autor es curator o admin. Lo conservan los cambios de tipo hechos por un curator o un admin en recursos ajenos, la reclasificación de la migración y los validados que queden pendientes. Cierra la pregunta que dejó abierta la adenda del 2026-12-21. No cambia el código.
+* **Reglas.** Se mantienen hasta tener los resultados reales. Un valor desconocido sigue dejando el recurso pendiente aunque el resto se reconozca.
+* **Diagnóstico.** Para decidir después si compensa ampliar la tabla, la simulación vuelve a clasificar los recursos pendientes por `unknown_value` solo con sus valores conocidos y con las mismas reglas. `unknownValueDiagnosis` separa los que tendrían un único tipo (`wouldClassify`) de los que seguirían pendientes (`stillPending`: `only_unknown`, `insufficient` o `conflicting`), con los certificados de cada grupo y, con `--compare-db`, los validados en la base. `unknownValuesByField` cuenta cada valor en su campo de origen, con recursos y apariciones. Es solo información: no cambia ninguna decisión ni ningún otro recuento.
