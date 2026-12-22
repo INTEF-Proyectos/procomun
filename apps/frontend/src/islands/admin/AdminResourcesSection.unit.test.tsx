@@ -43,7 +43,7 @@ const curator = user("curator-1", "curator");
 function renderColumn(
 	who: SessionUser,
 	item: Resource,
-	key: "title" | "actions" | "createdAt" | "type",
+	key: "title" | "actions" | "createdAt",
 ): string {
 	const columns = buildAdminResourceColumns({
 		user: who,
@@ -54,6 +54,20 @@ function renderColumn(
 	if (!column) throw new Error(`falta la columna ${key}`);
 	return renderToStaticMarkup(column.render(item) as ReactElement);
 }
+
+test("la columna de tipo muestra el nombre del catálogo (#655)", () => {
+	const column = buildAdminResourceColumns({
+		user: curator,
+		onDelete: () => undefined,
+	}).find(({ key }) => key === "type");
+	const type = (resourceType: string) =>
+		renderToStaticMarkup(
+			column?.render({ resourceType } as Resource) as ReactElement,
+		);
+	expect(type("guia-docente")).toContain(">Guía docente<");
+	expect(type("tipo-desconocido")).toContain(">tipo-desconocido<");
+	expect(type("")).toContain(">-<");
+});
 
 describe("AdminResourcesSection — recursos archivados (#303)", () => {
 	test("STATUS_FILTERS incluye el estado archived", () => {
@@ -222,24 +236,6 @@ describe("AdminResourcesSection — filtros y acciones del panel (#718)", () => 
 		expect(
 			buildAdminResourceListParams(EMPTY_ADMIN_RESOURCE_FILTERS, 1, 10),
 		).toEqual({ limit: 10, offset: 0 });
-	});
-
-	test("la columna de tipo muestra el nombre del catálogo (#655)", () => {
-		const type = (resourceType: string) =>
-			renderColumn(
-				curator,
-				resource({
-					id: "tipo",
-					slug: "tipo",
-					title: "Tipo",
-					editorialStatus: "published",
-					resourceType,
-				}),
-				"type",
-			);
-		expect(type("guia-docente")).toContain(">Guía docente<");
-		expect(type("tipo-desconocido")).toContain(">tipo-desconocido<");
-		expect(type("")).toContain(">-<");
 	});
 
 	test("el listado pinta la columna de fecha de creación", () => {
