@@ -14,7 +14,7 @@ import path from "node:path";
 export const PACKAGE_ORIGIN = "https://elpx-thumb.invalid";
 
 /**
- * Misma política que el visor, sin descargas ni acceso al servidor de
+ * Misma política que el visor, sin ventanas, descargas ni acceso al servidor de
  * plantillas. La captura sirve el paquete bajo su origen ficticio (ADR-0046).
  */
 export const CAPTURE_HTML_CSP =

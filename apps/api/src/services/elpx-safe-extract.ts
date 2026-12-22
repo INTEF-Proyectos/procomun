@@ -71,14 +71,23 @@ export function isUnsafeZipEntry(name: string): boolean {
 	if (name === "") return true;
 	// Null byte: en algunas capas de FS trunca el path y permite colisiones.
 	if (name.includes("\0")) return true;
-	// Un ZIP nuevo ha de poder abrirse también en Windows.
-	if (name.includes("?") || name.includes("\\")) return true;
+	if (name.includes("\\")) return true;
 	if (name.startsWith("/")) return true;
 	// Rutas absolutas estilo Windows (`C:/…`, `C:\…`) además de esquemas `://`.
 	if (/^[a-zA-Z]:/.test(name)) return true;
 	if (/^[a-zA-Z]+:\/\//.test(name)) return true;
 	if (/(^|\/)\.\.(\/|$)/.test(name)) return true;
 	return false;
+}
+
+/** El paquete es seguro, pero un nombre impide abrirlo en Windows. */
+export class ElpxFilenameError extends Error {
+	constructor(name: string) {
+		super(
+			`El archivo «${name}» del paquete lleva un signo de interrogación en el nombre. Cámbialo y vuelve a subir el paquete.`,
+		);
+		this.name = "ElpxFilenameError";
+	}
 }
 
 function findEocdOffset(buf: Buffer): number {
@@ -178,10 +187,13 @@ export function readZipCentralDirectory(buf: Buffer): ZipEntryInfo[] {
  * Inspecciona el manifiesto del .elpx y rechaza cualquier archivo peligroso
  * (nombre inseguro, symlink, cifrado, método no soportado o rutas duplicadas) o
  * que exceda los límites anti zip-bomb, ANTES de tocar el disco.
+ * `allowQuestionMark` es para paquetes que ya existían: uno nuevo ha de poder
+ * abrirse también en Windows.
  */
 export function inspectZipEntries(
 	buf: Buffer,
 	limits: ElpxExtractLimits = DEFAULT_ELPX_EXTRACT_LIMITS,
+	allowQuestionMark = false,
 ): ZipEntryInfo[] {
 	const entries = readZipCentralDirectory(buf);
 
@@ -198,6 +210,9 @@ export function inspectZipEntries(
 	for (const entry of entries) {
 		if (isUnsafeZipEntry(entry.name)) {
 			throw new Error(`Entrada de ZIP no segura: ${entry.name}`);
+		}
+		if (!allowQuestionMark && entry.name.includes("?")) {
+			throw new ElpxFilenameError(entry.name);
 		}
 		if (entry.isSymlink) {
 			throw new Error(`El .elpx contiene un enlace simbólico: ${entry.name}`);
@@ -419,11 +434,12 @@ export async function safeExtractElpx(
 	filePath: string,
 	extractPath: string,
 	limits: ElpxExtractLimits = DEFAULT_ELPX_EXTRACT_LIMITS,
-): Promise<void> {
+	allowQuestionMark = false,
+): Promise<string[]> {
 	const buf = Buffer.from(await Bun.file(filePath).arrayBuffer());
 
 	try {
-		const entries = inspectZipEntries(buf, limits);
+		const entries = inspectZipEntries(buf, limits, allowQuestionMark);
 		await mkdir(extractPath, { recursive: true });
 		const root = path.resolve(extractPath);
 		const counter: ExtractionCounter = { bytes: 0 };
@@ -450,6 +466,9 @@ export async function safeExtractElpx(
 		}
 
 		await assertExtractionContained(extractPath, limits.maxTotalUncompressed);
+		return entries
+			.filter((entry) => entry.name.includes("?"))
+			.map((entry) => path.posix.normalize(entry.name).replace(/\/$/, ""));
 	} catch (error) {
 		await rm(extractPath, { recursive: true, force: true });
 		throw error;

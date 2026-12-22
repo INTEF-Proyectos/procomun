@@ -2058,6 +2058,7 @@ async function persistImportedResource(params: {
 		// distintos, así que nunca pueden pisarse durante la extracción.
 		processed = await deps.processElpxUpload(storagePath, config.storageDir, {
 			hash: uploadId,
+			allowQuestionMark: true,
 		});
 
 		// `elpx.hash` (el checksum) es el identificador público de la preview

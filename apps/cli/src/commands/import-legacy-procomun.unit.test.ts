@@ -758,6 +758,23 @@ describe("runImportLegacyProcomun (deps mockeadas)", () => {
 		});
 	});
 
+	test("admite los nombres con interrogación del Procomún antiguo", async () => {
+		const base = buildMockDeps(storageDir);
+		let options: Parameters<Deps["processElpxUpload"]>[2];
+		const deps = buildMockDeps(storageDir, {
+			processElpxUpload: (async (
+				...args: Parameters<Deps["processElpxUpload"]>
+			) => {
+				options = args[2];
+				return base.processElpxUpload(...args);
+			}) as Deps["processElpxUpload"],
+		});
+
+		await runImportLegacyProcomun({ sourceDir: dir, dryRun: false }, deps);
+
+		expect(options?.allowQuestionMark).toBe(true);
+	});
+
 	// #409: la miniatura screenshot.png del paquete se guarda en el proyecto.
 	test("guarda hasScreenshot del paquete procesado", async () => {
 		const base = buildMockDeps(storageDir);

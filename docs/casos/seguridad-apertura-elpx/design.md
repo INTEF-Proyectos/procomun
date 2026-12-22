@@ -69,3 +69,9 @@ Al exportar desde la ficha se utiliza un marco temporal con `usePackageTheme`. E
 La subida manual y el guardado del editor usan la misma extracción. Se valida el directorio central y se cuenta el tamaño al descomprimir. El ZIP de eXe puede marcar el [descriptor de datos](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT) solo en la cabecera local. Se admite esa diferencia si los campos locales están a cero y coinciden la firma del descriptor, el CRC y ambos tamaños con el índice. Se rechaza `?` en nombres nuevos. Los ficheros ya extraídos siguen disponibles con `%3F`.
 
 La extracción válida aporta tanto los metadatos como el contenido servido. La API confirma la nueva versión y el adjunto en una transacción antes de retirar una copia anterior sin referencias. Un fallo conserva la versión previa y permite reintentar. Se mantiene la retirada del sello al intentar cambiar el contenido (#420).
+
+## 2026-12-22 · Inserciones antiguas y nombres con `?` (#317)
+
+Una inserción externa que apunta al inicio del curso y envía la referencia de la página de origen recibe el mismo visor que «Ponlo en tu web». Así los enlaces pasan por el visor sin conceder al paquete permiso para abrir ventanas. Sin referencia, el enlace explícito con `?visor` sigue siendo la opción compatible.
+
+La subida de un paquete nuevo rechaza los nombres con `?`. Al guardar desde el editor solo se conservan las rutas que ya estaban en la copia de trabajo. La importación de recursos históricos conserva esos nombres. Véase [ADR-0026](../../negocio/decisiones/0026-apertura-segura-elpx.md).

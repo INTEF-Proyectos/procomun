@@ -157,6 +157,33 @@ describe("contenido .elpx por hash según el estado del recurso (#466)", () => {
 		expect(body.elpxPreview?.previewUrl).toBe(`/api/v1/elpx/${hash}/`);
 	});
 
+	test("una inserción antigua carga el visor una sola vez y conserva el aislamiento", async () => {
+		const url = `/api/v1/elpx/${seeded.published.hash}/`;
+		const headers = {
+			"Sec-Fetch-Dest": "iframe",
+			"Sec-Fetch-Site": "cross-site",
+		};
+		const embedded = await app.request(url, {
+			headers: { ...headers, Referer: "https://centro.example/" },
+		});
+		expect(await embedded.text()).toContain('src="/api/v1/elpx/visor.js"');
+		expect(embedded.headers.get("vary")).toContain("Referer");
+		for (const request of [
+			headers,
+			{
+				...headers,
+				"Sec-Fetch-Site": "same-origin",
+				Referer: "https://procomun.example/",
+			},
+		]) {
+			const content = await app.request(url, { headers: request });
+			expect(content.headers.get("content-security-policy")).not.toContain(
+				"allow-popups",
+			);
+			expect(await content.text()).toContain("style.css");
+		}
+	});
+
 	test("el visor independiente conserva los permisos y nunca incluye HTML de autor", async () => {
 		const draft = seeded.draft;
 		const signed = await adminPreviewUrl(authorApp, draft.resourceId);

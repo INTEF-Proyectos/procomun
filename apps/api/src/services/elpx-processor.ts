@@ -18,6 +18,7 @@ export type ElpxProcessResult = {
 	/** eXeLearning 4 guarda la miniatura del proyecto en la raíz (#409). */
 	hasScreenshot: boolean;
 	metadata: ElpxMetadata;
+	legacyNames: string[];
 };
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -44,9 +45,15 @@ async function extractProject(
 	filePath: string,
 	dir: string,
 	limits = DEFAULT_ELPX_EXTRACT_LIMITS,
-): Promise<ElpxMetadata> {
+	allowQuestionMark = false,
+) {
 	if (!(await fileExists(filePath))) throw new Error("El archivo no existe");
-	await safeExtractElpx(filePath, dir, limits);
+	const legacyNames = await safeExtractElpx(
+		filePath,
+		dir,
+		limits,
+		allowQuestionMark,
+	);
 	const content = Bun.file(path.join(dir, "content.xml"));
 	if (!(await content.exists())) {
 		if (await fileExists(path.join(dir, "contentv3.xml"))) {
@@ -58,7 +65,7 @@ async function extractProject(
 			"El archivo no es un .elpx válido (no contiene content.xml)",
 		);
 	}
-	return parseContentXml(await content.text());
+	return { metadata: await parseContentXml(await content.text()), legacyNames };
 }
 
 export async function parseElpxMetadata(
@@ -67,7 +74,7 @@ export async function parseElpxMetadata(
 ): Promise<ElpxMetadata> {
 	const tempDir = await mkdtemp(path.join(tmpdir(), "elpx-parse-"));
 	try {
-		return await extractProject(filePath, tempDir, limits);
+		return (await extractProject(filePath, tempDir, limits)).metadata;
 	} finally {
 		await removeElpxExtraction(tempDir);
 	}
@@ -80,16 +87,21 @@ export function buildElpxPath(baseDir: string, hash: string): string {
 export async function processElpxUpload(
 	filePath: string,
 	baseDir: string,
-	opts?: { hash?: string },
+	opts?: { hash?: string; allowQuestionMark?: boolean },
 ): Promise<ElpxProcessResult> {
 	const hash = opts?.hash ?? crypto.randomUUID();
 	const extractPath = buildElpxPath(baseDir, hash);
 	await mkdir(path.dirname(extractPath), { recursive: true });
 	// El rollback solo puede borrar una carpeta creada por este intento.
 	await mkdir(extractPath);
-	let metadata: ElpxMetadata;
+	let project;
 	try {
-		metadata = await extractProject(filePath, extractPath);
+		project = await extractProject(
+			filePath,
+			extractPath,
+			undefined,
+			opts?.allowQuestionMark,
+		);
 	} catch (error) {
 		await removeElpxExtraction(extractPath);
 		throw error;
@@ -98,7 +110,7 @@ export async function processElpxUpload(
 	const hasPreview = await fileExists(path.join(extractPath, "index.html"));
 	const hasScreenshot = await hasRootScreenshot(extractPath);
 
-	return { hash, extractPath, hasPreview, hasScreenshot, metadata };
+	return { hash, extractPath, hasPreview, hasScreenshot, ...project };
 }
 
 export async function removeElpxExtraction(extractPath: string): Promise<void> {

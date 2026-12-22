@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as repo from "@procomun/db/repository";
@@ -150,6 +150,59 @@ describe("automatic ELPX versioning", () => {
 			},
 		);
 	}
+
+	test("al guardar solo se admiten nombres con interrogación ya presentes en esa ruta", async () => {
+		const app = createApp();
+		const { id } = await seedResource();
+		const name = "content/resources/¿Qué es?.pdf";
+		const zipPath = path.join(storageDir, "interrogacion.elpx");
+		const built = Bun.spawnSync([
+			"python3",
+			"-c",
+			`import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    for name in sys.argv[2:]:
+        z.writestr(name, "<ode/>")`,
+			zipPath,
+			"content.xml",
+			"index.html",
+			name,
+		]);
+		expect(built.success).toBe(true);
+		const zip = readFileSync(zipPath);
+		const send = (action: string) => {
+			const form = new FormData();
+			form.append("file", new File([zip], "prueba.elpx"));
+			return app.request(`/api/admin/elpx/${action}/${id}`, {
+				method: "POST",
+				body: form,
+			});
+		};
+
+		for (const action of ["upload", "save"]) {
+			const rejected = await send(action);
+			expect(rejected.status).toBe(400);
+			expect((await rejected.json()).error).toContain(name);
+		}
+
+		expect((await uploadFixture(app, id)).status).toBe(200);
+		const previous = await repo.getElpxProjectByResourceId(getDb().db, id);
+		if (!previous) throw new Error("Falta la copia de trabajo");
+		await writeFile(
+			path.join(previous.extractPath, path.basename(name)),
+			"otro",
+		);
+		expect((await send("save")).status).toBe(400);
+		expect(await repo.listResourceVersions(getDb().db, id)).toHaveLength(1);
+		const original = path.join(previous.extractPath, name);
+		await mkdir(path.dirname(original), { recursive: true });
+		await writeFile(original, "anterior");
+		expect((await send("upload")).status).toBe(400);
+		const saved = await send("save");
+		expect(saved.status).toBe(200);
+		const { hash } = await saved.json();
+		expect(existsSync(path.join(storageDir, "elpx", hash, name))).toBe(true);
+	});
 
 	test("un fallo al registrar la versión no sustituye la descarga anterior", async () => {
 		const app = createApp();

@@ -442,13 +442,24 @@ async function handleContent(c: Context) {
 
 	const url = new URL(c.req.url);
 	const rawFile = remainingPathAfter(url.pathname, hash);
+	// Las inserciones antiguas apuntan a la raíz sin ?visor. El marco del visor
+	// y los enlaces del curso usan no-referrer y no deben anidar otro visor.
+	const legacyEmbed =
+		rawFile === "index.html" &&
+		c.req.header("Sec-Fetch-Dest") === "iframe" &&
+		c.req.header("Sec-Fetch-Site") !== "same-origin" &&
+		Boolean(c.req.header("Referer"));
 
-	return serveElpxExtractedContent({
+	const response = await serveElpxExtractedContent({
 		hash,
 		rawFile,
 		rewriteBaseUrl: `/api/v1/elpx/${hash}/`,
-		standalone: c.req.query("visor") !== undefined,
+		standalone: legacyEmbed || c.req.query("visor") !== undefined,
 	});
+	if (rawFile === "index.html") {
+		response.headers.append("Vary", "Sec-Fetch-Dest, Sec-Fetch-Site, Referer");
+	}
+	return response;
 }
 
 // Vista previa de un recurso no publicado (issue #466, ADR-0026 adenda

@@ -117,6 +117,39 @@ test("el PDF queda como enlace en el curso y Padlet se abre sin ventana de orige
 	}
 });
 
+test("la inserción antigua de otro sitio abre una sola vez el visor aislado", async ({
+	page,
+	baseURL,
+}) => {
+	const url = new URL("../", new URL(packageBase, baseURL));
+	const school = Bun.serve({
+		hostname: "127.0.0.1",
+		port: 0,
+		fetch: () =>
+			new Response(`<iframe title="Curso" src="${url}"></iframe>`, {
+				headers: { "Content-Type": "text/html" },
+			}),
+	});
+	try {
+		await page.goto(school.url.href);
+	} finally {
+		await school.stop(true);
+	}
+	const viewer = page
+		.frameLocator('iframe[title="Curso"]')
+		.locator("iframe[data-elpx]");
+	await expect(viewer).toHaveAttribute(
+		"sandbox",
+		"allow-scripts allow-forms allow-downloads",
+	);
+	const course = viewer.contentFrame();
+	await expect(course.locator("body")).not.toBeEmpty();
+	await expect(course.locator("iframe[data-elpx]")).toHaveCount(0);
+	expect(await course.locator("body").evaluate(() => window.origin)).toBe(
+		"null",
+	);
+});
+
 test("la fachada de Canva ocupa el contenedor adaptable", async ({ page }) => {
 	await page.goto(packageUrl + "?visor");
 	const course = page.frameLocator("iframe[data-elpx]");
@@ -138,7 +171,7 @@ test("la fachada de Canva ocupa el contenedor adaptable", async ({ page }) => {
 });
 
 for (const standalone of [false, true]) {
-	test(`vídeo en su hueco y almacenamiento por página en ${standalone ? "Ver online" : "la ficha"}`, async ({
+	test(`vídeo en su hueco y almacenamiento aislado por curso en ${standalone ? "Ver online" : "la ficha"}`, async ({
 		page,
 	}) => {
 		let requests = 0;
@@ -188,6 +221,18 @@ for (const standalone of [false, true]) {
 		const end = course.getByText("Fin");
 		await expect(end).toBeVisible();
 		await expect(player).toHaveCount(0);
+		expect(
+			await end.evaluate(() => [
+				window.origin,
+				localStorage.getItem("actividad"),
+			]),
+		).toEqual(["null", "curso"]);
+		await Promise.all([
+			page.waitForEvent("framenavigated", (frame) =>
+				frame.url().endsWith("/otra.html"),
+			),
+			end.evaluate(() => setTimeout(() => location.reload(), 0)),
+		]);
 		expect(
 			await end.evaluate(() => localStorage.getItem("actividad")),
 		).toBeNull();

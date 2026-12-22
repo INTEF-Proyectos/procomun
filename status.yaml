@@ -6836,6 +6836,17 @@ tasks:
       La revisión 153c82e92 pasó las pruebas con Signal Studio en Chromium,
       Firefox y WebKit. Se verificaron la pestaña independiente, el reintento
       tras un 503, la reapertura del documento y los cuatro formatos de exportación.
+  T-2026-12-22-07080633:
+    date: 2026-12-22
+    agent: "backend-api-servicios + ingestas-y-migraciones + qa-validacion"
+    task: "Conservar las inserciones del visor y los nombres históricos de archivos ELPX"
+    status: Done
+    related: ["#317", "ADR-0026", "ADR-0048"]
+    notes: >
+      Las inserciones externas con referencia de origen usan el visor sin
+      ampliar los permisos del curso. Los guardados solo conservan las rutas
+      con «?» que ya existían en la copia de trabajo. La subida de paquetes
+      nuevos indica el nombre incompatible y mantiene la versión anterior. Probado con el editor 332ab3620.
   T-2026-12-21-14270973:
     date: 2026-12-21
     agent: "backend-api-servicios + qa-validacion"

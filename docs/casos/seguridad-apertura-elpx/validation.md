@@ -142,3 +142,12 @@ Se comprobó la distribución `v0.0.0-viewer.20261221.e67cb4423` del [editor e67
 Se repitieron con Signal Studio la importación con el tema del paquete, la vista previa aislada dentro del editor y en otra pestaña, la recuperación tras un 503, la edición durante el guardado y la apertura de la tercera versión. Pasaron en Chromium, Firefox y WebKit, al igual que las exportaciones Web, SCORM, IMS y EPUB.
 
 Las pruebas de navegador esperan a que el perfil confirme la sesión antes de navegar al editor. Así se evita que en WebKit se cancele esa consulta y se produzca una redirección tardía al inicio de sesión. Los diez casos del editor y del bloqueo en revisión pasaron en Chromium, en Firefox y en tres ejecuciones consecutivas de WebKit, sin ampliar los tiempos de espera.
+
+## Visor y paquetes históricos
+
+El 22 de diciembre de 2026 se instaló en limpio el editor de pruebas [`v0.0.0-viewer.20261222.332ab3620`](https://github.com/ateeducacion/exelearning/commit/332ab362000c28cbafd77d6fc48ce9ec8faafcf0). El SHA-256 del ZIP utilizado fue `cd5270fac21e5e5ac8c521d3dfc94a8a57f8c70d6bde6112b03c0a75dc55b465`. La distribución de producción sigue dependiendo de la versión publicada.
+
+- Pasaron 3.313 pruebas unitarias, 434 de interfaz y 193 de integración con PostgreSQL 17.
+- Pasaron 17 casos de navegador en cada motor (Chromium, Firefox y WebKit). Una web de otro origen que inserta el curso público con referencia de origen recibe un único visor. El documento del autor conserva el origen opaco. La página siguiente recibe el progreso del curso y al recargarlo se descarta. El almacenamiento del portal no cambia.
+- Con Signal Studio se comprobó la importación, la vista previa en el editor y en otra pestaña, la recuperación tras un error 503, la edición durante el guardado y la apertura posterior. Se validaron los doce archivos exportados a web, SCORM, IMS y EPUB. En WebKit se usó un perfil temporal persistente para probar los archivos en IndexedDB. El proveedor de vídeo se simuló en este recorrido.
+- El guardado admite los nombres con `?` presentes en la copia de trabajo y rechaza los añadidos. Se verificó que un rechazo conserva la versión anterior. La subida de adjuntos por tus sigue siendo independiente de la importación en el editor.

@@ -111,7 +111,7 @@ describe("reproductor compartido de eXeLearning", () => {
 			path.join(dir, "verify.mjs"),
 			dir,
 			"--build-hash",
-			"377612d79bf16eadbd626b6058e86512a2940bf955520c2316f08942ea8d80c0",
+			"67e86e6c0050b6ea3dd7d3447c49cee57fcb269813439808f2e3427c2145eb3f",
 		]);
 		expect(await check.exited).toBe(0);
 		for (const [url, part] of [
@@ -198,6 +198,14 @@ describe("HTML de Descartes y eXe (issue #406)", () => {
 		expect(body).toContain(`/api/v1/elpx/${HASH}/img/fondo.png`);
 		expect(res.headers.get("content-security-policy")).not.toContain(
 			"allow-same-origin",
+		);
+	});
+
+	test("el marco del visor no permite abrir ventanas", async () => {
+		await writeFile(path.join(tmpRoot, "elpx", HASH, "curso.html"), "curso");
+		const res = await app.request("/api/v1/elpx/" + HASH + "/curso.html?visor");
+		expect(await res.text()).toContain(
+			'sandbox="allow-scripts allow-forms allow-downloads"',
 		);
 	});
 

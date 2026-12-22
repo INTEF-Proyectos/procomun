@@ -89,10 +89,6 @@ describe("isUnsafeZipEntry", () => {
 		expect(isUnsafeZipEntry("content.xml")).toBe(false);
 	});
 
-	it("rechaza el signo de interrogación en los paquetes nuevos", () => {
-		expect(isUnsafeZipEntry("what?.txt")).toBe(true);
-	});
-
 	it("rechaza nombre vacío", () => {
 		expect(isUnsafeZipEntry("")).toBe(true);
 	});
@@ -297,6 +293,22 @@ describe("assertExtractionContained", () => {
 // safeExtractElpx
 // ---------------------------------------------------------------------------
 describe("safeExtractElpx", () => {
+	it("solo admite el signo de interrogación si se pide, y nombra el archivo", async () => {
+		const zipPath = path.join(tempDir, "interrogacion.elpx");
+		const dest = path.join(tempDir, "interrogacion");
+		await createRawZip(zipPath, { files: { "docs/¿Qué es?.pdf": "pdf" } });
+
+		await expect(safeExtractElpx(zipPath, dest)).rejects.toThrow(
+			"docs/¿Qué es?.pdf",
+		);
+		expect(await pathExists(dest)).toBe(false);
+
+		await safeExtractElpx(zipPath, dest, undefined, true);
+		expect(await Bun.file(path.join(dest, "docs/¿Qué es?.pdf")).text()).toBe(
+			"pdf",
+		);
+	});
+
 	it("extrae un .elpx válido", async () => {
 		const zipPath = path.join(tempDir, "valid-extract.elpx");
 		await createRawZip(zipPath, {

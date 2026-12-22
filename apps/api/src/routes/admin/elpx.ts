@@ -1,4 +1,4 @@
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -27,6 +27,7 @@ import {
 	removeElpxExtraction,
 	processElpxUpload,
 } from "../../services/elpx-processor.ts";
+import { ElpxFilenameError } from "../../services/elpx-safe-extract.ts";
 import {
 	retireUploadArtifacts,
 	retireWorkingCopyProject,
@@ -134,11 +135,24 @@ async function storeProject(c: Context<AuthEnv>, source: "upload" | "save") {
 	try {
 		await mkdir(config.storageDir, { recursive: true });
 		await Bun.write(storagePath, file);
-		result = await processElpxUpload(storagePath, config.storageDir);
+		result = await processElpxUpload(storagePath, config.storageDir, {
+			allowQuestionMark: source === "save",
+		});
 		const project = result;
 		const checksum = await computeFileSha256(storagePath);
 		saved = await db.transaction(async (tx: repo.DrizzleDB) => {
 			const previous = await repo.getElpxProjectByResourceId(tx, resourceId);
+			// El guardado solo puede conservar nombres presentes en la copia de trabajo.
+			if (project.legacyNames.length) {
+				const stored = new Set(
+					previous
+						? await readdir(previous.extractPath, { recursive: true })
+						: [],
+				);
+				for (const name of project.legacyNames) {
+					if (!stored.has(name)) throw new ElpxFilenameError(name);
+				}
+			}
 			const oldMedia =
 				source === "upload"
 					? (await repo.listMediaItemsForResource(tx, resourceId)).filter((m) =>
@@ -188,6 +202,9 @@ async function storeProject(c: Context<AuthEnv>, source: "upload" | "save") {
 	} catch (error) {
 		await retireUploadArtifacts(db, uploadId, config);
 		if (result) await removeElpxExtraction(result.extractPath);
+		if (error instanceof ElpxFilenameError) {
+			return c.json({ error: error.message }, 400);
+		}
 		if (!result && error instanceof Error && !("code" in error)) {
 			return c.json({ error: "No se pudo leer el paquete .elpx." }, 400);
 		}
