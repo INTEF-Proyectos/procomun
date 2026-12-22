@@ -23,7 +23,8 @@ permissions:
 jobs:
   # `code` es `false` solo si la PR no toca nada que se compile o se pruebe:
   # documentación, salvo DESIGN.md y decision-log.yaml, que validan design-lint
-  # y check-tracking. Ante un error del diff se ejecuta todo.
+  # y check-tracking, y los ficheros de despliegue, que leen los tests. Ante un
+  # error del diff se ejecuta todo.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -43,7 +44,7 @@ jobs:
         code=true
         if [[ "$GITHUB_EVENT_NAME" == pull_request ]] \
           && git diff --quiet --no-renames HEAD^1 HEAD -- . ':(exclude)docs/**' ':(exclude)*.md' \
-          && git diff --quiet --no-renames HEAD^1 HEAD -- DESIGN.md docs/negocio/decisiones/decision-log.yaml; then
+          && git diff --quiet --no-renames HEAD^1 HEAD -- DESIGN.md docs/negocio/decisiones/decision-log.yaml docs/operaciones/despliegue; then
           code=false
         fi
         echo "code=$code" | tee -a "$GITHUB_OUTPUT"

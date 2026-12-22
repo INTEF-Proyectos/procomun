@@ -6954,5 +6954,6 @@ tasks:
     notes: >
       ci.yml arranca en todas las PR y decide dentro qué se omite; los E2E se
       llaman desde ci.yml. Los scripts de changes y summary tienen tests.
-      Pendiente tras la fusión: exigir summary en la regla de main y, cuando se
-      confirme quién revisa, una aprobación.
+      Puede revisar cualquiera del equipo de desarrollo con permiso de escritura
+      que no sea quien abre la PR (INTEF, #784). Pendiente tras la fusión: exigir
+      summary y una aprobación en la regla de main.

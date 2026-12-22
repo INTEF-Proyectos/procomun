@@ -113,7 +113,6 @@ describe("changes", () => {
 
 	test.each([
 		[["docs/operaciones/instalacion.md"]],
-		[["docs/operaciones/despliegue/docker-compose.yml"]],
 		[["README.md", "apps/api/README.md", "docs/a.md"]],
 	])("solo documentación: %j", async (files) => {
 		expect(await detect(files)).toBe("code=false");
@@ -127,6 +126,8 @@ describe("changes", () => {
 		[["docs/a.md", "apps/api/src/index.ts"]],
 		[["DESIGN.md"]],
 		[["docs/negocio/decisiones/decision-log.yaml"]],
+		[["docs/operaciones/despliegue/docker-compose.yml"]],
+		[["docs/operaciones/despliegue/reset-on-update.sh"]],
 		[["status.yaml"]],
 	])("con código o ficheros validados: %j", async (files) => {
 		expect(await detect(files)).toBe("code=true");
