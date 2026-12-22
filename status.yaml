@@ -6969,3 +6969,6 @@ tasks:
       aplica las migraciones en lugar de cargar los datos de ejemplo. Sin
       ninguna versión publicada: la primera, quién la acepta y quién la
       despliega los decide INTEF.
+      Puede revisar cualquiera del equipo de desarrollo con permiso de escritura
+      que no sea quien abre la PR (INTEF, #784). Pendiente tras la fusión: exigir
+      summary y una aprobación en la regla de main.
