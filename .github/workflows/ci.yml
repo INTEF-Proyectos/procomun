@@ -32,7 +32,7 @@ jobs:
   # Lint y formato nativos de Bun (`bun lint`, `bun fmt --check`), que
   # existen desde Bun 1.5 (ver ADR-0057).
   quality:
-    runs-on: ${{ vars.USE_SELFHOSTED_RUNNER == 'true' && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
 
     steps:
     - name: Checkout repository
@@ -50,11 +50,7 @@ jobs:
       run: make lint
 
   build:
-    # Dónde corre lo decide la variable USE_SELFHOSTED_RUNNER del repositorio:
-    # `true` usa el runner propio (gordobot); `false` o sin definir, los de
-    # GitHub. Se cambia con `gh variable set USE_SELFHOSTED_RUNNER --body false`
-    # sin tocar ningún workflow.
-    runs-on: ${{ vars.USE_SELFHOSTED_RUNNER == 'true' && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
 
     steps:
     - name: Checkout repository
@@ -121,7 +117,7 @@ jobs:
   docker:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [quality, build, e2e]
-    runs-on: ${{ vars.USE_SELFHOSTED_RUNNER == 'true' && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
