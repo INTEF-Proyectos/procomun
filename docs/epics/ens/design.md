@@ -43,7 +43,7 @@ Precisa lo dicho en «Arquitectura de Seguridad» y deja la evidencia de `ens-ta
 | Modelo de amenazas | `remote`: solo cuentan como no fiables los datos que llegan por la red. |
 | Cuándo se ejecuta | Al enviar cambios a `main`, en las PR contra `main` que no vengan de un fork y una vez por semana si hay actividad ([documentación de GitHub](https://docs.github.com/en/code-security/concepts/code-scanning/setup-types)). |
 
-**Evidencia.** La API del repositorio devuelve esta configuración, actualizada el 2026-12-22 a las 05:04 UTC. La [ejecución inicial](https://github.com/INTEF-Proyectos/procomun/actions/runs/50977226345) terminó bien y hay análisis de `main` (`d29bc612`) para los dos lenguajes, sin errores.
+**Evidencia.** La API del repositorio devuelve esta configuración, actualizada el 2026-12-22 a las 05:04 UTC. La [ejecución inicial](https://github.com/INTEF-Proyectos/procomun/actions/runs/50977226345) terminó bien y hay análisis de `main` (`d29bc612`) para los dos lenguajes, sin errores. También se ha analizado una PR, la #797, con los [dos lenguajes en verde](https://github.com/INTEF-Proyectos/procomun/actions/runs/50981389201). CodeQL no se lanzó al abrirla, sino con el siguiente envío de cambios. No se conoce la causa, así que conviene comprobar que el análisis aparece en cada PR.
 
 **Límites**
 
@@ -53,7 +53,6 @@ Precisa lo dicho en «Arquitectura de Seguridad» y deja la evidencia de `ens-ta
 
 **Pendiente en #785**
 
-- Comprobar el análisis de `javascript-typescript` en una PR. Las dos abiertas tras el cambio (#796 y #797), que solo tocan documentación y `status.yaml`, no lanzaron CodeQL al abrirse. No se conoce la causa: el día anterior sí se habían analizado otras PR de documentación.
 - Revisar las alertas del primer análisis de TypeScript y JavaScript. Le corresponde a quien tiene acceso a la pestaña de seguridad.
 - Decidir si las alertas de severidad alta bloquean la fusión.
 
