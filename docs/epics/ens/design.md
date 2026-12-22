@@ -53,6 +53,7 @@ Precisa lo dicho en «Arquitectura de Seguridad» y deja la evidencia de `ens-ta
 
 **Pendiente en #785**
 
+- Comprobar el análisis de `javascript-typescript` en una PR. Las dos abiertas tras el cambio (#796 y #797), que solo tocan documentación y `status.yaml`, no lanzaron CodeQL al abrirse. No se conoce la causa: el día anterior sí se habían analizado otras PR de documentación.
 - Revisar las alertas del primer análisis de TypeScript y JavaScript. Le corresponde a quien tiene acceso a la pestaña de seguridad.
 - Decidir si las alertas de severidad alta bloquean la fusión.
 

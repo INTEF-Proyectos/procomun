@@ -6871,8 +6871,9 @@ tasks:
     notes: >
       El default setup analiza `javascript-typescript` y `actions`, con análisis
       de `main` sin errores. Alcance, límites y reversión en
-      docs/epics/ens/design.md. Pendiente en #785: revisar las alertas
-      iniciales y decidir si las de severidad alta bloquean la fusión.
+      docs/epics/ens/design.md. Pendiente en #785: comprobar el
+      análisis en una PR, revisar las alertas iniciales y decidir si las de
+      severidad alta bloquean la fusión.
 
   T-2026-12-21-08393714:
     date: 2026-12-21
