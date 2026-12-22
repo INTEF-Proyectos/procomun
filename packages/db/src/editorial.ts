@@ -10,6 +10,7 @@
  * misma regla.
  */
 import {
+	canReviewResource,
 	type EditorialStatus,
 	hasMinRole,
 	TRANSITION_RULES,
@@ -96,14 +97,15 @@ export interface AllowedEditorialAction {
 }
 
 /**
- * Acciones que `user` puede hacer sobre `resource` ahora mismo. Sale de la
- * misma tabla y de la misma validación que aplica el servidor, así que la
- * interfaz no repite las reglas.
+ * Acciones que `user` puede hacer sobre `resource` ahora mismo. Sale del
+ * mismo permiso, la misma tabla y la misma validación que aplica el servidor,
+ * así que la interfaz no repite las reglas.
  */
 export function allowedEditorialActions(
 	user: EditorialUser,
 	resource: EditorialResource,
 ): AllowedEditorialAction[] {
+	if (!canReviewResource(user, resource)) return [];
 	return (TRANSITION_RULES[resource.editorialStatus] ?? [])
 		.filter(
 			(rule) =>
