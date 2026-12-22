@@ -6862,6 +6862,18 @@ tasks:
       de ODE y artículos para traducir idDrupal a idODE. Reimportar sobre una
       base existente añade los enlaces que faltan sin duplicar ni pisar lo
       editado. Pendiente: repetir la importación real.
+  T-2026-12-22-05173188:
+    date: 2026-12-22
+    agent: "seguridad-privacidad-legal"
+    task: "Documentar el alcance real de CodeQL tras añadir TypeScript y JavaScript (#785)"
+    status: Done
+    related: ["#785", "ens-task-05"]
+    notes: >
+      El default setup analiza `javascript-typescript` y `actions`, con análisis
+      de `main` sin errores. Alcance, límites y reversión en
+      docs/epics/ens/design.md. Pendiente en #785: revisar las alertas
+      iniciales y decidir si las de severidad alta bloquean la fusión.
+
   T-2026-12-21-08393714:
     date: 2026-12-21
     agent: "qa-validacion"
