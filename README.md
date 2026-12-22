@@ -396,3 +396,7 @@ Usa:
 - Toda épica o feature deja trazabilidad en `docs/`
 - Todo nuevo archivo `.ts` productivo debe ir acompañado de un test aceptado
 - No se considera completada una tarea de código sin test automatizado y ejecución satisfactoria de la validación correspondiente
+
+## Contribuir
+
+Lee [CONTRIBUTING.md](CONTRIBUTING.md). Los problemas de seguridad se avisan en privado: [SECURITY.md](SECURITY.md).
