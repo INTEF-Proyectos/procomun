@@ -1,4 +1,4 @@
-# ADR-0015 Infraestructura de Despliegue Docker (Evo1)
+# ADR-0058 Infraestructura de Despliegue Docker (Evo1)
 
 * Estado: Aceptado
 * Fecha: 2026-03-31
@@ -37,3 +37,7 @@ Se formaliza el uso de **Docker Compose** como la base de la infraestructura de 
 
 * La documentación de instalación y operación reside en `docs/operaciones/`.
 * El despliegue se inicia mediante `docker compose up -d`.
+
+## Nota del 2026-12-22 (#790)
+
+Esta ADR llevaba el número 0015, el mismo que la del ENS. Pasa a ser la 0058 sin cambiar la decisión ni su fecha. En textos anteriores puede aparecer como ADR-0015 o ADR-0015b.

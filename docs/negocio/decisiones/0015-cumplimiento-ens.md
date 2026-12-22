@@ -1,7 +1,7 @@
 # ADR-0015 Cumplimiento del Esquema Nacional de Seguridad (ENS)
 
 * Estado: Aceptado
-* Fecha: 2024-05-24
+* Fecha: 2026-03-29
 * Agentes Implicados: [@.agents/skills/seguridad-privacidad-legal, @.agents/skills/devops-sre, @.agents/skills/backend-api-servicios]
 
 ## Contexto y Problema
@@ -45,3 +45,9 @@ Justificación:
 2. **Auditoría**: Implementar middleware en la API para registrar todos los accesos en base de datos.
 3. **Trazabilidad**: Registrar eventos de autenticación y cambios de roles administrativos.
 4. **Cifrado**: Asegurar TLS y evaluar cifrado en reposo según el entorno de despliegue.
+
+## Nota del 2026-12-22 (#790)
+
+- La fecha anterior, 2024-05-24, era un error: el repositorio empieza el 2026-03-24. Se pone la del commit que añadió esta ADR (`7ac47f4c`, #77).
+- El número 0015 queda solo para esta ADR. La de infraestructura Docker pasa a ser la [ADR-0058](0058-infraestructura-despliegue-docker.md).
+- El estado real de las medidas está en la [declaración de aplicabilidad](../../epics/ens/declaracion-aplicabilidad.md). Las consecuencias positivas de arriba son lo que se busca con la decisión, no algo ya acreditado.

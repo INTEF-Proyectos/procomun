@@ -92,17 +92,11 @@ ADR-0014:
   date: 2026-03-29
   file: 0014-i18n-astro-paraglide.md
 
-ADR-0015a:
+ADR-0015:
   title: "Cumplimiento del Esquema Nacional de Seguridad (ENS)"
   status: Aceptado
-  date: 2026-03-30
+  date: 2026-03-29
   file: 0015-cumplimiento-ens.md
-
-ADR-0015b:
-  title: "Infraestructura de Despliegue Docker (Evo1)"
-  status: Aceptado
-  date: 2026-03-30
-  file: 0015-infraestructura-despliegue-docker.md
 
 ADR-0016:
   title: "Nuevo rol editor con publicación directa"
@@ -496,3 +490,11 @@ ADR-0057:
     configuración pasa a bunfig.toml. Bun 1.5 aún no es estable: el job de
     calidad de CI usa canary temporal y el resto queda en 1.4.5. Vite se
     mantiene ejecutado bajo Bun; Playwright y Stryker también.
+
+ADR-0058:
+  title: "Infraestructura de Despliegue Docker (Evo1)"
+  status: Aceptado
+  date: 2026-03-31
+  file: 0058-infraestructura-despliegue-docker.md
+  notes: >
+    Antes era la ADR-0015b. Se renumera en #790 porque compartía número con la del ENS.

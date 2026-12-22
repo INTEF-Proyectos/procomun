@@ -19,7 +19,7 @@ Catalogo MVP operativo con busqueda facetada, CRUD unificado, flujo editorial co
 | ADR capa frontend | Completado — ADR-0004 (decisión inicial) + ADR-0018 (implementación actual en React Router + Vite) |
 | ADR base de datos principal | Completado — ADR-0005 (PostgreSQL) |
 | ADR ORM y capa de acceso a datos | Completado — ADR-0006 (Drizzle ORM) |
-| ADR infraestructura Docker y operaciones | Completado — ADR-0015 (Evo1) |
+| ADR infraestructura Docker y operaciones | Completado — ADR-0058 (Evo1) |
 | Modelo de dominio v0 | Completado — borrador en `docs/producto/modelo-de-dominio.md` |
 
 ---

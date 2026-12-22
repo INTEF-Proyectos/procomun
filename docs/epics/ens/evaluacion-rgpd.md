@@ -1,5 +1,7 @@
 # Evaluación de Cumplimiento RGPD/LOPDGDD
 
+> Resumen de marzo de 2026, sin validar por la persona delegada de protección de datos. Lo vigente está en la [ADR-0051](../../negocio/decisiones/0051-tratamiento-datos-personales-y-baja-de-cuentas.md) y en la [épica 007](../epic-007-proteccion-de-datos/requirements.md). Quedan por decidir los textos legales (#504) y cuánto se conservan los registros de acceso.
+
 ## 1. Identificación del Tratamiento
 - **Responsable**: INTEF/MEFP.
 - **Finalidad**: Gestión de la plataforma de recursos educativos abiertos, perfiles de autoría y participación comunitaria.
@@ -20,9 +22,9 @@
 ## 4. Derechos de los Interesados (ARPOL)
 - El sistema permite el acceso a los datos propios a través del dashboard.
 - Se facilita la rectificación de los datos de perfil.
-- Se implementará un mecanismo de supresión de cuenta respetando la integridad del catálogo de recursos públicos (atribución).
+- La baja de cuentas y la supresión de datos siguen la ADR-0051, respetando la integridad del catálogo de recursos públicos (atribución).
 
 ## 5. Medidas Técnicas de Seguridad
 - Registro de acceso a datos personales (Middleware de auditoría).
 - Separación de privilegios para la administración de usuarios (Roles).
-- Cifrado en tránsito (TLS).
+- Cifrado en tránsito (TLS), a cargo del proxy de producción. Falta acreditarlo.

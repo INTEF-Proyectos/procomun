@@ -959,7 +959,7 @@ tasks:
     agent: "arquitectura-solucion + devops-sre + backend-api-servicios + documentacion-y-roadmap"
     task: "Resolución de la issue #121 mediante ADR-0021 sobre servicio canónico unificado para API y frontend"
     status: Done
-    related: [ADR-0015b, ADR-0018, ADR-0019]
+    related: [ADR-0058, ADR-0018, ADR-0019]
     notes: >
       Se crea la ADR-0021 para fijar la arquitectura canónica: despliegue integrado en un único servicio
       API + frontend mediante el target app y docker-compose, manteniendo desarrollo local dual con API en
@@ -6957,3 +6957,15 @@ tasks:
       las 05:06 UTC, sin confirmación de que el análisis del historial haya
       terminado. Pendiente: repetir la consulta y que INTEF designe quién
       coordina y dónde se registran los incidentes.
+
+  T-2026-12-22-06403150:
+    date: 2026-12-22
+    agent: "seguridad-privacidad-legal"
+    task: "Declaración de aplicabilidad del ENS con las medidas del anexo II (#790)"
+    status: Done
+    related: [ADR-0015, ADR-0058, "#790"]
+    notes: >
+      Borrador con las 73 medidas, su estado y sus evidencias. Ninguna se da por
+      implantada. La ADR de infraestructura Docker pasa de la 0015 a la 0058.
+      Pendiente de las evidencias de INTEF y de la firma de la persona
+      responsable de la seguridad.

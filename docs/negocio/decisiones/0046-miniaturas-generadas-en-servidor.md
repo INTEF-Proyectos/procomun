@@ -21,7 +21,7 @@ Lo que hay hoy en el código y condiciona la decisión:
 * **Servicio del contenido.** `routes/elpx-content.ts` sirve el paquete en `/api/v1/elpx/<hash>/…` sin sesión (el hash es la credencial) y con `ELPX_HTML_CSP`, que lleva `sandbox allow-scripts …` sin `allow-same-origin`: el JavaScript del autor corre en origen opaco. *(Desactualizado desde #483: ver «Adenda 2026-11-03 — el contexto de acceso al contenido desde #483».)*
 * **Miniaturas.** `services/legacy-preview-image.ts` ya define el almacén (`thumbnails/<sha256>.(png|jpg|gif|webp)`), la detección del tipo por los primeros bytes y la ruta inmutable `/api/v1/thumbnails/:file`.
 * **Trabajos en segundo plano.** No hay cola ni broker. La extracción de texto para FTS (`apps/api/src/fts/worker.ts`) es un «dispara y olvida» dentro del proceso de la API, con el estado en columnas de la base de datos (`pending`/`processing`/`completed`/`error`) y reindexado manual desde administración.
-* **Despliegue.** `Dockerfile` con base `oven/bun:latest`, etapas `api`, `seed`, `frontend` (nginx) y `app` (todo en uno), y `docker-compose.yml` con `db` + `app` (ADR-0015). Ninguna imagen trae navegador. Playwright 1.64.1 ya está en `devDependencies` para los e2e; `chromium-headless-shell` ocupa unos 200 MB y Chromium completo unos 360 MB, sin contar las bibliotecas del sistema.
+* **Despliegue.** `Dockerfile` con base `oven/bun:latest`, etapas `api`, `seed`, `frontend` (nginx) y `app` (todo en uno), y `docker-compose.yml` con `db` + `app` (ADR-0058). Ninguna imagen trae navegador. Playwright 1.64.1 ya está en `devDependencies` para los e2e; `chromium-headless-shell` ocupa unos 200 MB y Chromium completo unos 360 MB, sin contar las bibliotecas del sistema.
 
 ## Opciones Consideradas
 

@@ -18,7 +18,7 @@ Dada la naturaleza de los recursos (recursos educativos públicos) y el volumen 
 - **Auditoría**:
     - Ampliación de `activity_events` para cubrir operaciones CRUD críticas.
     - Implementación de middleware de logging para accesos API (Hono logger + almacenamiento en DB/Logs).
-- **Cifrado**: TLS en tránsito. Cifrado de datos sensibles en reposo (gestionado por el proveedor de Cloud/DB).
+- **Cifrado**: TLS en tránsito. Cifrado de datos sensibles en reposo (gestionado por el proveedor de Cloud/DB). Es el objetivo: ninguno de los dos está acreditado para producción.
 
 ## Registro de Actividad
 Se utilizará la tabla `activity_events` existente, asegurando que se registren:
