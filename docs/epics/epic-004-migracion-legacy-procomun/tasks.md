@@ -323,3 +323,11 @@ Los JSON/`.elpx` de `ode-export/` contienen datos personales reales (nombres y e
 - [ ] Revisión del informe y de las muestras por @alejandrocolegiocuba-ctrl; ajustar reglas si hace falta.
 - [ ] Integrar el clasificador en el importador y reclasificar lo ya importado sin pisar la curación manual.
 - [ ] Decidir si el cambio de tipo hecho por el propio autor de un recurso validado debe conservar el sello (hoy lo quita, regla de #420).
+
+## 2026-12-22 · Diagnóstico de los valores desconocidos (#793)
+
+- [x] La simulación dice cuántos recursos quedan pendientes solo por tener un valor desconocido y cuántos seguirían pendientes por otro motivo.
+- [x] Frecuencia de cada valor desconocido por campo de origen, con recursos y apariciones.
+- [x] Certificados de cada grupo y, con `--compare-db`, validados en la base.
+- [x] Decidido: el cambio de tipo hecho por el propio autor sigue quitando el sello. Cierra la tarea pendiente del 2026-12-21.
+- [ ] Siguen pendientes la ejecución con la exportación de producción y la revisión del informe y las muestras.

@@ -6834,6 +6834,17 @@ tasks:
       en recursos y colecciones; aprobar, rechazar, asignar administrador y
       borrar reutilizan las acciones de las colas. Una consulta por página,
       con miembros y administración en subconsultas.
+  T-2026-12-22-12585503:
+    date: 2026-12-22
+    agent: "ingestas-y-migraciones"
+    task: "Diagnóstico de valores desconocidos en la simulación de tipos (#793)"
+    status: Done
+    related: ["#793", "ADR-0029"]
+    notes: >
+      La simulación separa los pendientes solo por un valor desconocido de los
+      que seguirían pendientes por otro motivo, y cuenta los valores por campo.
+      No cambia el clasificador ni el importador. Falta ejecutarla con los
+      datos de producción.
   T-2026-12-19-22484763:
     date: 2026-12-19
     agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
