@@ -6943,8 +6943,9 @@ tasks:
       Detección y protección de envíos activas en GitHub, comprobado por API.
       Procedimiento en docs/operaciones/filtracion-de-secretos.md. 0 alertas a
       las 05:06 UTC, sin confirmación de que el análisis del historial haya
-      terminado. Pendiente: repetir la consulta y que INTEF designe quién
-      coordina y dónde se registran los incidentes.
+      terminado. Los incidentes los coordina y registra el jefe de
+      servicio de Sistemas en su infraestructura interna. Pendiente: repetir
+      la consulta de alertas.
   T-2026-12-22-06271951:
     date: 2026-12-22
     agent: "devops-sre"
