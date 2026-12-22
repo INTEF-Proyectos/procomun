@@ -6943,3 +6943,14 @@ tasks:
       SECURITY.md, CONTRIBUTING.md, plantilla de PR y formularios de issue. Sin
       LICENSE ni CODEOWNERS: la licencia la decide INTEF y no hay responsables
       por área confirmados.
+  T-2026-12-22-06271951:
+    date: 2026-12-22
+    agent: "devops-sre"
+    task: "Retirar el interruptor de runner autoalojado de los workflows (#789)"
+    status: Done
+    related: ["#789", "#490"]
+    notes: >
+      Los seis jobs usan `ubuntu-latest` y un test impide volver a poner otra
+      etiqueta. Los workflows de forks piden aprobación a todos los externos.
+      Decisión en docs/operaciones/operaciones.md. Pendiente tras la fusión:
+      borrar la variable USE_SELFHOSTED_RUNNER, que ya no tiene efecto.

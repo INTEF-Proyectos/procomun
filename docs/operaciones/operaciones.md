@@ -210,3 +210,14 @@ Dos formas de ejecutarlo, con la misma lógica y el mismo bloqueo en base de dat
 - `bun run cli maintenance:run --dry-run` cuenta candidatos sin cambiar nada ni enviar correos.
 - La puesta en producción de referencia se configura en el panel (`maintenance_launch_date`) o con `PRODUCTION_LAUNCH_DATE`. Sin ella no se retira nada por inactividad.
 - Cada pasada deja un registro en `maintenance_runs` con recuentos, sin nombres ni correos. Una sola pasada a la vez; una caída se marca abandonada a las 6 horas sin latido, y una pasada abandonada ya no puede seguir purgando ni dando de baja.
+
+## Runners de GitHub Actions (2026-12-22, #789)
+
+Todos los workflows corren en runners de GitHub (`ubuntu-latest`). Se ha retirado la variable `USE_SELFHOSTED_RUNNER`, que permitía mandarlos a una máquina propia.
+
+- **Por qué existía.** En octubre de 2026 el repositorio era privado y Actions estaba bloqueado por la facturación (#490, #559).
+- **Por qué se retira.** El repositorio es público: con la variable en `true`, el código de una PR enviada desde cualquier fork se habría ejecutado en la máquina propia. Además, los runners estándar de GitHub son gratuitos en los repositorios públicos.
+- **Control.** `scripts/check-workflow-runners.unit.test.ts` falla si algún job usa otra etiqueta o la calcula con una expresión.
+- **PR desde forks.** Desde el 2026-12-22 los workflows de cualquier colaborador externo necesitan aprobación de alguien con permiso de escritura (Settings → Actions → General → «Require approval for all external contributors»). Antes solo se pedía a quien contribuía por primera vez. Antes de aprobar hay que leer el diff, sobre todo los cambios en `.github/` y en los scripts que ejecuta el CI.
+
+Si alguna vez vuelve a hacer falta un runner propio, tendría que atender solo `push` a `main` y nunca `pull_request`, ser efímero, estar aislado de la red interna y pertenecer a un grupo restringido a este repositorio. Es una decisión nueva: hay que documentarla y cambiar el test.
