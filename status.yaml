@@ -6881,6 +6881,17 @@ tasks:
       Se mantienen las dos pesta?as, las consultas y las exportaciones CSV.
       Las 28 pruebas de los dos informes pasan, incluida la comprobaci?n de
       que ambas pesta?as se muestran juntas.
+  T-2026-12-22-12533890:
+    date: 2026-12-22
+    agent: "backend-api-servicios"
+    task: "user:create y user:list usan la base de datos configurada (#808)"
+    status: Done
+    related: ["#808", "#787"]
+    notes: >
+      Abrían siempre la base local PGlite e ignoraban DATABASE_URL, así que en
+      un servidor con PostgreSQL la primera cuenta de administración no se
+      creaba. Usan la misma conexión que la API y crean cuenta y contraseña en
+      una transacción.
   T-2026-12-21-16300342:
     date: 2026-12-21
     agent: "backend-api-servicios + ingestas-y-migraciones + qa-validacion"
