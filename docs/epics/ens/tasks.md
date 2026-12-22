@@ -9,7 +9,7 @@
 ## Fase 2: Seguridad Técnica y GitHub
 - [ ] Configurar GitHub CodeQL workflow <!-- id: ens-task-05 -->
 - [ ] Activar Dependabot (vía archivo de configuración) <!-- id: ens-task-06 -->
-- [ ] Configurar Secret Scanning (instrucciones/config) <!-- id: ens-task-07 -->
+- [x] Configurar Secret Scanning (instrucciones/config) <!-- id: ens-task-07 -->
 
 ## Fase 3: Auditoría y Trazabilidad
 - [ ] Implementar middleware de logging de accesos API en Hono <!-- id: ens-task-08 -->
@@ -19,3 +19,11 @@
 ## Fase 4: Privacidad y Continuidad
 - [ ] Documentar evaluación RGPD/LOPDGDD <!-- id: ens-task-11 -->
 - [ ] Plan de continuidad del servicio (borrador) <!-- id: ens-task-12 -->
+
+## Detección de secretos y protección de envíos (2026-12-22, #786)
+
+`ens-task-07` queda hecha en lo que pide, la configuración y sus instrucciones.
+
+- **Protección activa.** Antes estaban desactivadas las dos. La API del repositorio devuelve ahora `secret_scanning: enabled` y `secret_scanning_push_protection: enabled`. El aviso privado de vulnerabilidades ya estaba activo y se conserva. Siguen desactivados los patrones que no son de proveedor y la comprobación de validez.
+- **Alertas del historial.** 0 alertas, abiertas o cerradas, en la consulta del 2026-12-22 a las 05:06 UTC. GitHub no ha confirmado que el análisis del historial haya terminado (`scan-history` responde 404 en este repositorio), así que el dato no garantiza que el historial esté limpio. Queda pendiente repetir la consulta y tratar lo que aparezca.
+- **Procedimiento.** [`docs/operaciones/filtracion-de-secretos.md`](../../operaciones/filtracion-de-secretos.md). INTEF tiene que designar quién coordina y decidir dónde se registran los incidentes.

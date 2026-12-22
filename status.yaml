@@ -6932,3 +6932,16 @@ tasks:
       Decisión de Producto en #710. Adenda en ADR-0037 que sustituye lo
       dicho sobre `user_picture`, tarea descartada en la épica 004 y
       comentario del importador actualizado. Sin cambios de comportamiento.
+
+  T-2026-12-22-05071763:
+    date: 2026-12-22
+    agent: "seguridad-privacidad-legal"
+    task: "Documentar la detección de secretos, la protección de envíos y qué hacer ante una filtración (#786)"
+    status: Done
+    related: ["#786", "ens-task-07"]
+    notes: >
+      Detección y protección de envíos activas en GitHub, comprobado por API.
+      Procedimiento en docs/operaciones/filtracion-de-secretos.md. 0 alertas a
+      las 05:06 UTC, sin confirmación de que el análisis del historial haya
+      terminado. Pendiente: repetir la consulta y que INTEF designe quién
+      coordina y dónde se registran los incidentes.
