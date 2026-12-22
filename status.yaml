@@ -6806,6 +6806,16 @@ tasks:
       total, publicados o nombre y exportan a CSV con la protección de
       fórmulas común, solo para admin. El tipo se agrupa por el valor
       guardado, sin tabla de correspondencias, a la espera de #594.
+  T-2026-12-22-13015827:
+    date: 2026-12-22
+    agent: "frontend-ux-accesibilidad"
+    task: "Filtro de recursos validados en el panel (#806)"
+    status: Done
+    related: ["#806", "#655", "ADR-0049"]
+    notes: >
+      Producto confirma que los certificados son los validados. Filtro Todos,
+      Validados y Sin validar en Recursos, con la misma regla que la ficha
+      pública, y distintivo en el listado. No crea ningún registro aparte.
   T-2026-12-19-23383263:
     date: 2026-12-19
     agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"

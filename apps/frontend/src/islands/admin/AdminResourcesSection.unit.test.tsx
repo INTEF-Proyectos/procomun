@@ -43,7 +43,7 @@ const curator = user("curator-1", "curator");
 function renderColumn(
 	who: SessionUser,
 	item: Resource,
-	key: "title" | "actions" | "createdAt",
+	key: "title" | "actions" | "createdAt" | "status",
 ): string {
 	const columns = buildAdminResourceColumns({
 		user: who,
@@ -217,6 +217,7 @@ describe("AdminResourcesSection — filtros y acciones del panel (#718)", () => 
 			{
 				search: "  fracciones  ",
 				status: "review",
+				validation: "validated",
 				resourceType: "video",
 				language: "es",
 				license: "cc-by",
@@ -231,6 +232,7 @@ describe("AdminResourcesSection — filtros y acciones del panel (#718)", () => 
 		expect(params).toEqual({
 			q: "fracciones",
 			status: "review",
+			validation: "validated",
 			resourceType: "video",
 			language: "es",
 			license: "cc-by",
@@ -246,6 +248,27 @@ describe("AdminResourcesSection — filtros y acciones del panel (#718)", () => 
 		expect(
 			buildAdminResourceListParams(EMPTY_ADMIN_RESOURCE_FILTERS, 1, 10),
 		).toEqual({ limit: 10, offset: 0 });
+	});
+
+	test("la columna de estado distingue los publicados con el sello (#806)", () => {
+		const status = (
+			partial: Pick<Resource, "editorialStatus" | "validatedAt">,
+		) =>
+			renderColumn(
+				curator,
+				resource({ id: "sello", slug: "sello", title: "Sello", ...partial }),
+				"status",
+			);
+		const validatedAt = "2026-05-01T00:00:00.000Z";
+		expect(status({ editorialStatus: "published", validatedAt })).toContain(
+			"Validado",
+		);
+		expect(
+			status({ editorialStatus: "published", validatedAt: null }),
+		).not.toContain("Validado");
+		expect(status({ editorialStatus: "archived", validatedAt })).not.toContain(
+			"Validado",
+		);
 	});
 
 	test("el listado pinta la columna de fecha de creación", () => {
