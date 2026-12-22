@@ -131,6 +131,68 @@ describe("GET /api/admin/resources — filtros del panel (#718)", () => {
 		expect(body.total).toBe(1);
 		expect(body.data[0]?.id).toBe(target.id);
 	});
+
+	// #806: «Validado» is the seal of a published resource, as in the public page.
+	test("filtra validados y sin validar, con otros filtros y con paginación", async () => {
+		const admin = await sessionUser("admin");
+		const app = appFor(admin);
+		const add = async (
+			editorialStatus: string,
+			sealed: boolean,
+			language = "es",
+		) => {
+			const { id } = await createResource(admin.id, {
+				editorialStatus,
+				language,
+			});
+			if (sealed) {
+				await getDb()
+					.db.update(resourcesTable)
+					.set({ validatedAt: new Date() })
+					.where(eq(resourcesTable.id, id));
+			}
+			return id;
+		};
+		const sealedEs = await add("published", true);
+		const sealedEn = await add("published", true, "en");
+		const plain = await add("published", false);
+		const draft = await add("draft", false);
+		// A leftover seal in a resource that is not published does not count.
+		const archived = await add("archived", true);
+		const list = async (query: string) => {
+			const res = await app.request(
+				`/api/admin/resources?authorEmail=${encodeURIComponent(admin.email)}${query}`,
+			);
+			const body = (await res.json()) as {
+				data: { id: string }[];
+				total: number;
+			};
+			return { ids: body.data.map((row) => row.id).sort(), total: body.total };
+		};
+
+		expect(await list("&validation=validated")).toEqual({
+			ids: [sealedEs, sealedEn].sort(),
+			total: 2,
+		});
+		expect(await list("&validation=not_validated")).toEqual({
+			ids: [plain, draft, archived].sort(),
+			total: 3,
+		});
+		expect((await list("")).total).toBe(5);
+		expect(await list("&validation=validated&language=en")).toEqual({
+			ids: [sealedEn],
+			total: 1,
+		});
+		const pages = await Promise.all(
+			[0, 1].map((offset) =>
+				list(`&validation=validated&limit=1&offset=${offset}`),
+			),
+		);
+		expect(pages.map((page) => page.total)).toEqual([2, 2]);
+		expect(pages.flatMap((page) => page.ids).sort()).toEqual(
+			[sealedEs, sealedEn].sort(),
+		);
+	});
 });
 
 describe("POST /api/admin/resources/bulk-status (#718)", () => {

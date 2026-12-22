@@ -357,6 +357,12 @@ const resourceRoutes = buildCrudRoutes({
 		const isCurator = !isAdmin && hasMinRole(user.role, "curator");
 		return {
 			status: params.status,
+			// #806: any other value means no filter.
+			validation:
+				params.validation === "validated" ||
+				params.validation === "not_validated"
+					? params.validation
+					: undefined,
 			// #718: los mismos filtros del catálogo, en el listado del panel.
 			resourceType: params.resourceType,
 			language: params.language,
