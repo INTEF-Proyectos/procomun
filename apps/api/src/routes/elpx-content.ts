@@ -164,7 +164,7 @@ function rewriteRelativeUrls(
 	});
 
 	const attrPattern =
-		/(<[^>]+\s)(src|href|poster|background)(\s*=\s*["'])(?!https?:\/\/|data:|\/\/|#|javascript:)([^"']+)(["'])/gi;
+		/(<[^>]+\s)(src|href|poster|background)(\s*=\s*["'])(?!https?:\/\/|data:|\/\/|[?#]|mailto:|tel:|javascript:)([^"']+)(["'])/gi;
 	html = html.replace(attrPattern, (match, prefix, attr, eq, url, quote) => {
 		if (!url || url.startsWith("/")) return match;
 		const resolved = resolveRelativePath(dir, url);

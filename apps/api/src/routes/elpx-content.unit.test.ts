@@ -111,7 +111,7 @@ describe("reproductor compartido de eXeLearning", () => {
 			path.join(dir, "verify.mjs"),
 			dir,
 			"--build-hash",
-			"67e86e6c0050b6ea3dd7d3447c49cee57fcb269813439808f2e3427c2145eb3f",
+			"1c1452ddea048be2e12fac993c14727cc022de6f7f8904dab69c78494067d519",
 		]);
 		expect(await check.exited).toBe(0);
 		for (const [url, part] of [
@@ -172,6 +172,19 @@ describe("remainingPathAfter", () => {
 });
 
 describe("HTML de Descartes y eXe (issue #406)", () => {
+	test("solo antepone la ruta del paquete a los enlaces a archivos", async () => {
+		const links =
+			'<a href="?q=curso">Buscar</a><a href="mailto:a@example.org">Correo</a><a href="tel:123">Llamar</a>';
+		await writeFile(
+			path.join(tmpRoot, "elpx", HASH, "enlaces.html"),
+			links + '<a href="otra.html?q=curso">Otra</a>',
+		);
+		const base = `/api/v1/elpx/${HASH}/`;
+		const html = await (await app.request(base + "enlaces.html")).text();
+		expect(html).toContain(links);
+		expect(html).toContain(`href="${base}otra.html?q=curso"`);
+	});
+
 	test("deshace un nivel de entidades doblemente escapadas y reescribe background", async () => {
 		const dir = path.join(process.env.UPLOAD_STORAGE_DIR ?? "", "elpx", HASH);
 		await writeFile(

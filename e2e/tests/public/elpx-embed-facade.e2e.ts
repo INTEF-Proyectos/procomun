@@ -1,6 +1,6 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Frame, type Page, test } from "@playwright/test";
 import { createPublishedElpxPackage } from "../../fixtures/published-elpx";
 import { PUBLISHED_RESOURCE } from "../../fixtures/test-data";
 
@@ -29,7 +29,7 @@ test.beforeAll(async () => {
 	);
 	await writeFile(
 		path.join(packageDir, "otra.html"),
-		"<!doctype html><title>Otra</title><p>Fin</p>",
+		'<!doctype html><title>Otra</title><p>Fin</p><a href="?q=curso">Buscar</a><a href="mailto:a@example.org">Correo</a><a href="tel:123">Llamar</a>',
 	);
 	await writeFile(
 		path.join(packageDir, "content", "mapa.pdf"),
@@ -227,10 +227,21 @@ for (const standalone of [false, true]) {
 				localStorage.getItem("actividad"),
 			]),
 		).toEqual(["null", "curso"]);
+		await expect(course.getByText("Correo")).toHaveAttribute(
+			"href",
+			"mailto:a@example.org",
+		);
+		await expect(course.getByText("Llamar")).toHaveAttribute("href", "tel:123");
+		const result = (frame: Frame) => frame.url().endsWith("/otra.html?q=curso");
 		await Promise.all([
-			page.waitForEvent("framenavigated", (frame) =>
-				frame.url().endsWith("/otra.html"),
-			),
+			page.waitForEvent("framenavigated", result),
+			course.getByRole("link", { name: "Buscar" }).click(),
+		]);
+		expect(await end.evaluate(() => localStorage.getItem("actividad"))).toBe(
+			"curso",
+		);
+		await Promise.all([
+			page.waitForEvent("framenavigated", result),
 			end.evaluate(() => setTimeout(() => location.reload(), 0)),
 		]);
 		expect(
