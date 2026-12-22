@@ -619,6 +619,7 @@ export class HttpApiClient implements ApiClient {
 		if (opts?.language) params.set("language", opts.language);
 		if (opts?.license) params.set("license", opts.license);
 		if (opts?.authorEmail) params.set("authorEmail", opts.authorEmail);
+		if (opts?.validation) params.set("validation", opts.validation);
 		if (opts?.createdFrom) params.set("createdFrom", opts.createdFrom);
 		if (opts?.createdTo) params.set("createdTo", opts.createdTo);
 		const qs = params.toString();

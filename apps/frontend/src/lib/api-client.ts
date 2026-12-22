@@ -738,6 +738,8 @@ export interface AdminResourceListOptions {
 	limit?: number;
 	offset?: number;
 	status?: string;
+	/** Published with the «Validado» seal, or everything else (#806). */
+	validation?: "validated" | "not_validated";
 	resourceType?: string;
 	language?: string;
 	license?: string;

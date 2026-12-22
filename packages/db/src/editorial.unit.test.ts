@@ -13,7 +13,10 @@ import {
 	validateReviewReason,
 } from "./editorial.ts";
 import {
+	canManageResource,
+	canReviewResource,
 	RESOURCE_IN_REVIEW_EDIT_MESSAGE,
+	RESOURCE_REVIEW_ONLY_MESSAGE,
 	resourceEditLockError,
 	validateEditorialTransition,
 } from "./validation.ts";
@@ -299,6 +302,53 @@ describe("allowedEditorialActions", () => {
 				{ createdBy: "u1", editorialStatus: "rejected" },
 			),
 		).toEqual([]);
+	});
+});
+
+// #496, 2026-12-22: any curator withdraws from the requested corrections.
+describe("canReviewResource", () => {
+	const changes = {
+		createdBy: "u1",
+		assignedCuratorId: "c1",
+		editorialStatus: "changes_requested",
+	};
+	const other = { id: "c2", role: "curator" };
+
+	test("otro curator decide en correcciones sin pasar a gestionar el recurso", () => {
+		expect(canReviewResource(other, changes)).toBe(true);
+		expect(canManageResource(other, changes)).toBe(false);
+		expect(resourceEditLockError(other, changes)).toBe(
+			RESOURCE_REVIEW_ONLY_MESSAGE,
+		);
+		expect(
+			resourceEditLockError({ id: "c1", role: "curator" }, changes),
+		).toBeNull();
+		expect(allowedEditorialActions(other, changes)).toEqual([
+			{ action: "withdraw", to: "draft", reason: "required", checklist: false },
+		]);
+	});
+
+	test("en los demás estados sigue la regla de gestión", () => {
+		for (const editorialStatus of [
+			"draft",
+			"rejected",
+			"published",
+			"archived",
+		]) {
+			const resource = { ...changes, editorialStatus };
+			expect(canReviewResource(other, resource)).toBe(false);
+			expect(allowedEditorialActions(other, resource)).toEqual([]);
+		}
+		expect(
+			canReviewResource(other, { ...changes, editorialStatus: "review" }),
+		).toBe(true);
+	});
+
+	test("un editor o un author ajenos no deciden", () => {
+		for (const role of ["editor", "author"]) {
+			expect(canReviewResource({ id: "u2", role }, changes)).toBe(false);
+			expect(allowedEditorialActions({ id: "u2", role }, changes)).toEqual([]);
+		}
 	});
 });
 

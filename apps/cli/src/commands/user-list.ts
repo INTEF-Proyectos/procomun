@@ -1,31 +1,35 @@
-export async function userList() {
-	const { PGlite } = await import("@electric-sql/pglite");
-	const { createTables } = await import("@procomun/db/setup");
+import type { DrizzleDB } from "@procomun/db/repository";
+import { user } from "@procomun/db/schema";
+import { asc } from "drizzle-orm";
 
-	const dataDir =
-		process.env.PGLITE_DIR ?? `${import.meta.dir}/../../../../local-data`;
-	const pglite = new PGlite(dataDir);
-	await createTables(pglite);
-
-	const result = await pglite.query<{
-		id: string;
-		email: string;
-		name: string;
-		role: string;
-		is_active: number;
-	}>(`SELECT id, email, name, role, is_active FROM "user"`);
-
-	await pglite.close();
-
-	const users = result.rows;
+export async function runUserList(
+	db: DrizzleDB,
+	log: Pick<typeof console, "log"> = console,
+) {
+	const users = await db
+		.select({
+			email: user.email,
+			name: user.name,
+			role: user.role,
+			isActive: user.isActive,
+		})
+		.from(user)
+		.orderBy(asc(user.email));
 	if (users.length === 0) {
-		console.log("No hay usuarios registrados.");
+		log.log("No hay usuarios registrados.");
 		return;
 	}
 
-	console.log(`${users.length} usuario(s):\n`);
+	log.log(`${users.length} usuario(s):\n`);
 	for (const u of users) {
-		const active = u.is_active ? "activo" : "inactivo";
-		console.log(`  ${u.email} — ${u.name} [${u.role}] (${active})`);
+		const active = u.isActive ? "activo" : "inactivo";
+		log.log(`  ${u.email} — ${u.name} [${u.role}] (${active})`);
 	}
+}
+
+/** Same database as the API: PostgreSQL with DATABASE_URL, PGlite without it. */
+export async function userList() {
+	const { getDb, waitForDb } = await import("../../../api/src/db.ts");
+	await waitForDb();
+	await runUserList(getDb().db);
 }

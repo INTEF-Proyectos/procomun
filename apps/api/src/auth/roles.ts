@@ -6,6 +6,7 @@ import type { AuthEnv } from "./middleware.ts";
 export {
 	canManageCollection,
 	canManageResource,
+	canReviewResource,
 	canSetCollectionVisibility,
 	collectionDeleteError,
 	collectionStatusChangeError,

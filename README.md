@@ -300,7 +300,7 @@ make cli ARGS="simulate:legacy-resource-types --source-dir <carpeta de .json> --
 make cli ARGS="simulate:legacy-resource-types --source-dir <carpeta de .json> --report-dir <carpeta de informes> --compare-db"
 ```
 
-Conviene usar rutas absolutas, porque `make cli` se ejecuta desde `apps/cli`. Opciones: `--sample-size <n>` (20 por defecto) y `--seed <texto>` (`procomun-793` por defecto): con la misma semilla salen las mismas muestras. Deja en `--report-dir` un `informe_simulacion-tipos-<runId>.json` y un resumen `.txt`, que también se muestra en pantalla. Solo lleva identificadores y valores de los dos campos de tipo, sin títulos, nombres ni correos. El informe recoge los recursos únicos y duplicados, los certificados, los recursos sin `resourceType`, el cruce de los dos campos, los clasificados por tipo, los pendientes por motivo, los valores desconocidos, los que cambiarían de tipo, el cuadre de totales y muestras de «Basado en proyectos», «Aprendizaje basado en problemas», «Lección magistral», «Cuestionario» y «Contenido multimedia integrado». Las reglas están en la adenda del 2026-12-21 de [ADR-0029](docs/negocio/decisiones/0029-importador-legacy-procomun-elpx.md).
+Conviene usar rutas absolutas, porque `make cli` se ejecuta desde `apps/cli`. Opciones: `--sample-size <n>` (20 por defecto) y `--seed <texto>` (`procomun-793` por defecto): con la misma semilla salen las mismas muestras. Deja en `--report-dir` un `informe_simulacion-tipos-<runId>.json` y un resumen `.txt`, que también se muestra en pantalla. Solo lleva identificadores y valores de los dos campos de tipo, sin títulos, nombres ni correos. El informe recoge los recursos únicos y duplicados, los certificados, los recursos sin `resourceType`, el cruce de los dos campos, los clasificados por tipo, los pendientes por motivo, los valores desconocidos por campo (recursos y apariciones), cuántos recursos quedan pendientes solo por ellos, los que cambiarían de tipo, el cuadre de totales y muestras de «Basado en proyectos», «Aprendizaje basado en problemas», «Lección magistral», «Cuestionario» y «Contenido multimedia integrado». Las reglas están en la adenda del 2026-12-21 de [ADR-0029](docs/negocio/decisiones/0029-importador-legacy-procomun-elpx.md).
 
 Documentación completa: [ADR-0029](docs/negocio/decisiones/0029-importador-legacy-procomun-elpx.md) y [`docs/epics/epic-004-migracion-legacy-procomun/`](docs/epics/epic-004-migracion-legacy-procomun/) (requisitos, diseño, mapeo de campos, resultados del piloto).
 
@@ -396,3 +396,13 @@ Usa:
 - Toda épica o feature deja trazabilidad en `docs/`
 - Todo nuevo archivo `.ts` productivo debe ir acompañado de un test aceptado
 - No se considera completada una tarea de código sin test automatizado y ejecución satisfactoria de la validación correspondiente
+
+## Contribuir
+
+Lee [CONTRIBUTING.md](CONTRIBUTING.md). Los problemas de seguridad se avisan en privado: [SECURITY.md](SECURITY.md).
+
+## Licencia
+
+El código de este repositorio se publica con la [GNU Affero General Public License, versión 3](LICENSE) (`AGPL-3.0-only`).
+
+No cambia la licencia de las dependencias y demás componentes de terceros, ni la de los recursos educativos que se publican en la plataforma: cada uno conserva la suya.
