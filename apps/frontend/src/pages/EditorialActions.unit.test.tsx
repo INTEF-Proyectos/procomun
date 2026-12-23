@@ -257,6 +257,20 @@ describe("editorialTransitionOptions — datos de la petición (#767)", () => {
 		).toEqual({ options: {} });
 	});
 
+	// #496, 2026-12-22: same control for the curator who asked for the
+	// corrections and for any other one.
+	test("un curator que no es el creador ve «Volver a borrador» con motivo", () => {
+		const html = render("changes_requested", "curator");
+		expect(html.match(/<button/g)).toHaveLength(1);
+		expect(html).toContain("Volver a borrador");
+		expect(
+			editorialTransitionOptions(
+				actionFor("changes_requested", "draft", "curator"),
+				{ reason: "El autor no responde", checklist: unchecked },
+			),
+		).toEqual({ options: { reason: "El autor no responde" } });
+	});
+
 	// #496, 2026-12-19: the editorial team gives a reason when it withdraws or
 	// restores; the creator withdrawing their own submission does not.
 	test("retirar exige motivo a curator y admin; restaurar, a todos", () => {

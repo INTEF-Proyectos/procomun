@@ -204,6 +204,17 @@ Después: descripción breve
 </details>
 ```
 
+## Revisión y fusión de pull requests
+
+- `main` solo admite cambios por PR, también para las cuentas de administración. No se puede forzar el envío ni borrar la rama.
+- Puede revisar cualquier persona del equipo de desarrollo distinta de quien abre la PR ([decisión de INTEF](https://github.com/INTEF-Proyectos/procomun/issues/784#issuecomment-7946548731)). No hay nadie asignado en exclusiva. Deja su aprobación en GitHub («Approve») y, si después entran commits nuevos, hay que volver a aprobar.
+- Para que la aprobación cuente hace falta permiso de escritura en el repositorio: los roles de GitHub `write`, `maintain` o `admin`. Con `read` o `triage` se puede comentar, pero no basta.
+- Fusiona cualquier persona con permiso de escritura cuando están la aprobación y el check `summary` en verde. Nadie aprueba su propia PR.
+- `summary` resume los jobs de `ci.yml`: falla si alguno falla, se cancela o se omite sin motivo. En una PR que solo toca documentación se omiten las pruebas y `summary` pasa igualmente.
+- Las PR de Dependabot siguen el mismo camino. En las que vienen de un fork, alguien con permiso de escritura tiene que aprobar antes la ejecución de los workflows; hasta entonces `summary` queda pendiente.
+
+La exigencia de la aprobación y del check se activa en GitHub por fases (#784).
+
 ## Reglas Críticas para IA Autónoma (NUEVO)
 
 11. **Nunca borrar historial de estado global.** Debes usar `status.yaml` para anotar el estado actual de tu tarea y traspasar el turno a otro agente. Usa claves map-keyed `T-YYYY-MM-DD-HHMMSSrr` para nuevas entradas (ADR-0019): fecha UTC + hora:minuto:segundo UTC + 2 dígitos aleatorios. Genera la clave con `bun run new-status-key` y **no** uses el contador diario `NNN` (colisiona entre PRs en paralelo; el validador lo detecta tras el merge). Las claves históricas `T-YYYY-MM-DD-NNN` se conservan.

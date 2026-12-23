@@ -165,3 +165,13 @@ Respuestas de @jacoboAlcantara del 2026-12-19 (adenda de ADR-0049).
 - [x] Pruebas: `apps/api/src/routes/admin/editorial-decisions.unit.test.ts`, `packages/db/src/editorial.unit.test.ts`, `apps/frontend/src/pages/EditorialActions.unit.test.tsx` y `apps/frontend/src/islands/admin/AdminReportsSection.unit.test.tsx`, y el e2e `e2e/tests/author/review-edit-lock.e2e.ts`
 - [ ] Confirmar los actores de `changes_requested → draft`: cualquier curator o solo el que pidió las correcciones, y si el creador que pasó a `editor` conserva la salida
 - [ ] Confirmar si un rechazado queda de solo lectura para su creador y si necesita alguna depuración
+
+## Actualización 2026-12-22 — cualquier curator retira desde correcciones (#496)
+
+Respuesta de @juanda del 2026-12-22 (adenda de ADR-0049). Cierra la tarea pendiente «Confirmar los actores de `changes_requested → draft`» del 2026-12-19.
+
+- [x] Cualquier curator devuelve a borrador un recurso con correcciones solicitadas, con motivo, sin ganar edición ni borrado (`canReviewResource`)
+- [x] La misma regla en el cambio individual, el masivo, la fila bloqueada, `allowedActions` y la interfaz
+- [x] El creador que pasa a `editor` conserva la salida a borrador y después puede publicar (ya funcionaba; queda cubierto por una prueba)
+- [x] El listado de Administrar ofrece «Revisar» y la página se abre en solo lectura con la acción disponible
+- [x] Pruebas en `packages/db/src/editorial.unit.test.ts`, `packages/db/src/repository/editorial.unit.test.ts`, `apps/api/src/routes/admin/editorial-decisions.unit.test.ts`, `AdminResourcesSection.unit.test.tsx`, `EditorialActions.unit.test.tsx` y `EditarPageBase.unit.test.ts`

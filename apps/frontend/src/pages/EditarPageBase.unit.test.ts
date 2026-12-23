@@ -97,6 +97,12 @@ describe("EditarPageBase — edición bloqueada en revisión (#496)", () => {
 		expect(src).toMatch(/className="edit-msg edit-msg-info" role="status"/);
 	});
 
+	test("sin permiso de gestión no se muestran los archivos, que la API no entrega", () => {
+		expect(src).toContain("canManageResource(sessionUser, res)");
+		expect(src).toMatch(/showMultiUpload =\s*canManage &&/);
+		expect(src).toMatch(/\{canManage && <ResourceVersionPanel \/>\}/);
+	});
+
 	test("deshabilita los campos y el guardado, pero no las acciones editoriales", () => {
 		expect(src).toMatch(
 			/<fieldset className="edit-main" disabled=\{editLock !== null\}>/,
