@@ -213,7 +213,7 @@ Después: descripción breve
 - `summary` resume los jobs de `ci.yml`: falla si alguno falla, se cancela o se omite sin motivo. En una PR que solo toca documentación se omiten las pruebas y `summary` pasa igualmente.
 - Las PR de Dependabot siguen el mismo camino. En las que vienen de un fork, alguien con permiso de escritura tiene que aprobar antes la ejecución de los workflows; hasta entonces `summary` queda pendiente.
 
-La exigencia de la aprobación y del check se activa en GitHub por fases (#784).
+GitHub exige las dos cosas, la aprobación y `summary`, desde el 2026-12-23 (#784). La regla se llama «Protección de main», está en Settings → Rules → Rulesets y no tiene excepciones.
 
 ## Reglas Críticas para IA Autónoma (NUEVO)
 
