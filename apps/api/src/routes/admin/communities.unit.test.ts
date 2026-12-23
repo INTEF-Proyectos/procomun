@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
 import * as schema from "@procomun/db/schema";
+import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AuthEnv } from "../../auth/middleware.ts";
 import { getDb } from "../../db.ts";
@@ -188,6 +189,13 @@ describe("listado completo de comunidades (#775)", () => {
 	// Título único para aislar estas pruebas del resto de datos de la base.
 	const TAG = `${PREFIX}lst`;
 	const ids = { published: "", pending: "", described: "" };
+	// Explicit dates: creation stamps rows in milliseconds, so two fixtures
+	// can share one and fall back to the random id as tie-breaker.
+	const CREATED_AT = {
+		published: new Date("2026-01-01T10:00:00Z"),
+		pending: new Date("2026-01-02T10:00:00Z"),
+		described: new Date("2026-01-03T10:00:00Z"),
+	};
 
 	beforeAll(async () => {
 		const db = getDb().db;
@@ -203,6 +211,10 @@ describe("listado completo de comunidades (#775)", () => {
 				visibility,
 				createdBy: USERS.dani.id,
 			});
+			await db
+				.update(schema.communities)
+				.set({ createdAt: CREATED_AT[key] })
+				.where(eq(schema.communities.id, id));
 			ids[key] = id;
 			return id;
 		};
@@ -302,6 +314,49 @@ describe("listado completo de comunidades (#775)", () => {
 		expect(second.total).toBe(3);
 		expect(first.data).toHaveLength(2);
 		expect(second.data.map((row) => row.id)).toEqual([ids.published]);
+	});
+
+	test("con la misma fecha desempata por id y la paginación no repite ni pierde filas", async () => {
+		const db = getDb().db;
+		const tag = `${PREFIX}empate`;
+		const tied: string[] = [];
+		for (const n of [1, 2, 3]) {
+			const { id } = await repo.createCommunityRequest(db, {
+				title: `Empate ${n} ${tag}`,
+				description: "D",
+				visibility: "public",
+				createdBy: USERS.fran.id,
+			});
+			tied.push(id);
+		}
+		await db
+			.update(schema.communities)
+			.set({ createdAt: new Date("2026-01-01T10:00:00Z") })
+			.where(inArray(schema.communities.id, tied));
+		const expected = [...tied].sort();
+		// Both directions share the tie-breaker: only the date is reversed.
+		for (const sort of ["", "&sort=newest"]) {
+			const all = await list(`q=${tag}${sort}`);
+			expect(all.data.map((row) => row.id)).toEqual(expected);
+			const paged: string[] = [];
+			for (const offset of [0, 1, 2]) {
+				const page = await list(`q=${tag}${sort}&limit=1&offset=${offset}`);
+				expect(page.total).toBe(3);
+				paged.push(...page.data.map((row) => row.id));
+			}
+			expect(paged).toEqual(expected);
+		}
+		await db
+			.delete(schema.communities)
+			.where(inArray(schema.communities.id, tied));
+	});
+
+	test("la cola por antigüedad sale al revés que el listado", async () => {
+		expect((await list(`q=${TAG}`)).data.map((row) => row.id)).toEqual([
+			ids.published,
+			ids.pending,
+			ids.described,
+		]);
 	});
 
 	test("la página sale en una consulta, más la del total, sin N+1", async () => {

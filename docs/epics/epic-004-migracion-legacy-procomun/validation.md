@@ -231,3 +231,8 @@ En PostgreSQL 17 aislado, Ciencias Biológicas y Lengua generaron una asociació
 - Mutación del clasificador (`MUTATION_MUTATE=packages/db/src/legacy-import/resource-type-classifier.ts`, solo con su test): 98,31 % tras la revisión de la PR #795 (antes 95,59 %). Los 2 mutantes que quedan son equivalentes: comprobaciones de rango en la reparación de codificación.
 - `bun run test:unit` 3317 pass, `test:integration` 124 pass, `test:ui` 434 pass; `bun run check-types`, `format:check`, `check-test-files`, `check-tracking` y `design:lint` en verde. `check-coverage`: cobertura de líneas 93,28 %; en esa pasada falló una vez la ordenación de `communities.unit.test.ts` (#775), que no toca este cambio y pasa al relanzarla.
 - Pendiente: ejecutar la simulación con la exportación real y revisar el informe antes de cualquier reclasificación.
+
+## 2026-12-22 · Diagnóstico de los valores desconocidos (#793)
+
+- `simulate-legacy-resource-types.unit.test.ts`, 5 pruebas nuevas con datos sintéticos: los dos grupos con sus motivos, los recuentos por campo (un recurso con el mismo valor en los dos campos cuenta una vez), los validados con `--compare-db`, el resumen y que las decisiones no cambian. Cuatro fallaban antes del cambio. La última fija el comportamiento anterior.
+- El clasificador no se ha tocado.

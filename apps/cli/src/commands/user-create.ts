@@ -1,4 +1,7 @@
 import { parseArgs } from "node:util";
+import { describeDbError } from "@procomun/db/db-errors";
+import type { DrizzleDB } from "@procomun/db/repository";
+import { createUserWithCredentials } from "@procomun/db/repository";
 import { hashPassword } from "better-auth/crypto";
 
 const VALID_ROLES = ["admin", "curator", "editor", "author", "reader"];
@@ -31,41 +34,32 @@ export async function userCreate(args: string[]) {
 		process.exit(1);
 	}
 
-	const { PGlite } = await import("@electric-sql/pglite");
-	const { createTables } = await import("@procomun/db/setup");
-
-	const dataDir =
-		process.env.PGLITE_DIR ?? `${import.meta.dir}/../../../../local-data`;
-	const pglite = new PGlite(dataDir);
-	await createTables(pglite);
-
-	const userId = crypto.randomUUID();
-	const accountId = crypto.randomUUID();
+	// Same database as the API: PostgreSQL with DATABASE_URL, PGlite without it.
+	const { getDb, waitForDb } = await import("../../../api/src/db.ts");
+	await waitForDb();
 	const passwordHash = await hashPassword(values.password);
-	const now = new Date().toISOString();
+	const { email, name } = values;
 
 	try {
-		await pglite.query(
-			`INSERT INTO "user" (id, email, email_verified, name, role, is_active, created_at, updated_at) VALUES ($1, $2, true, $3, $4, true, $5, $6)`,
-			[userId, values.email, values.name, role, now, now],
+		// Both inserts or none: a user without credentials could not log in.
+		const created = await getDb().db.transaction((tx) =>
+			createUserWithCredentials(tx as unknown as DrizzleDB, {
+				email,
+				name,
+				role,
+				passwordHash,
+			}),
 		);
-		await pglite.query(
-			`INSERT INTO "account" (id, user_id, account_id, provider_id, password, created_at, updated_at) VALUES ($1, $2, $3, 'credential', $4, $5, $6)`,
-			[accountId, userId, userId, passwordHash, now, now],
-		);
-
 		console.log(`Usuario creado:`);
-		console.log(`  ID:    ${userId}`);
-		console.log(`  Email: ${values.email}`);
-		console.log(`  Nombre: ${values.name}`);
-		console.log(`  Rol:   ${role}`);
+		console.log(`  ID:    ${created?.id}`);
+		console.log(`  Email: ${created?.email}`);
+		console.log(`  Nombre: ${created?.name}`);
+		console.log(`  Rol:   ${created?.role}`);
 	} catch (err) {
-		if (err instanceof Error && err.message.includes("unique")) {
-			console.error(`Error: ya existe un usuario con email ${values.email}`);
+		if (describeDbError(err)?.code === "duplicate_email") {
+			console.error(`Error: ya existe un usuario con email ${email}`);
 			process.exit(1);
 		}
 		throw err;
-	} finally {
-		await pglite.close();
 	}
 }

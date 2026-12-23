@@ -80,6 +80,26 @@ interface Counted {
 	certified: number;
 }
 
+/** `validatedInDb`: only with `--compare-db`. */
+interface Diagnosed extends Counted {
+	validatedInDb?: number;
+}
+
+/** Why a resource stays pending once its unknown values are ignored. */
+type RemainingReason = "only_unknown" | "insufficient" | "conflicting";
+
+type UnknownValueOutcome =
+	| { type: NonNullable<LegacyResourceTypeClassification["type"]> }
+	| { reason: RemainingReason };
+
+interface FieldValueCount {
+	value: string;
+	/** Unique resources with the value in this field. */
+	resources: number;
+	/** Times it appears, repetitions within a resource included. */
+	occurrences: number;
+}
+
 interface SampleEntry {
 	externalId: string;
 	resourceType: unknown[];
@@ -138,7 +158,22 @@ export interface ResourceTypeSimulationReport {
 		byReason: ({ reason: string } & Counted)[];
 		byRule: { rule: string; resources: number }[];
 	};
+	/** Unique resources per value, whatever the field. */
 	unknownValues: { value: string; resources: number }[];
+	unknownValuesByField: {
+		resourceType: FieldValueCount[];
+		educationalLearningResourceTypeStr: FieldValueCount[];
+	};
+	/**
+	 * The resources pending because of an unknown value, split by what their
+	 * known values would give. Information for reviewing the rules: it changes
+	 * no decision.
+	 */
+	unknownValueDiagnosis: Diagnosed & {
+		notInDb?: number;
+		wouldClassify: Diagnosed & { byType: ({ type: string } & Counted)[] };
+		stillPending: Diagnosed & { byReason: ({ reason: string } & Counted)[] };
+	};
 	typeChanges: Counted & {
 		unchanged: number;
 		/** Only with `--compare-db`. */
@@ -175,6 +210,56 @@ function distinctKeys(values: unknown[]): string[] {
 	return [...keys];
 }
 
+/** Classifies again with the known values only, using the same rules. */
+export function diagnoseUnknownValues(
+	decision: LegacyResourceTypeClassification,
+): UnknownValueOutcome {
+	const unknown = new Set(decision.unknownValues);
+	const known = (values: unknown[]) =>
+		values.filter(
+			(value): value is string =>
+				typeof value === "string" &&
+				!unknown.has(normalizeLegacyResourceTypeValue(value)),
+		);
+	const { originalValues } = decision;
+	const result = classifyLegacyResourceType({
+		resourceType: known(originalValues.resourceType),
+		educationalLearningResourceTypeStr: known(
+			originalValues.educationalLearningResourceTypeStr,
+		),
+	});
+	if (result.type) return { type: result.type };
+	return {
+		reason:
+			result.reason === "conflicting" || result.reason === "insufficient"
+				? result.reason
+				: "only_unknown",
+	};
+}
+
+function tallyFieldValues(
+	map: Map<string, FieldValueCount>,
+	values: unknown[],
+	unknown: readonly string[],
+) {
+	const found = new Set<string>();
+	for (const raw of values) {
+		if (typeof raw !== "string") continue;
+		const value = normalizeLegacyResourceTypeValue(raw);
+		if (!unknown.includes(value)) continue;
+		const entry = map.get(value) ?? { value, resources: 0, occurrences: 0 };
+		entry.occurrences++;
+		if (!found.has(value)) entry.resources++;
+		found.add(value);
+		map.set(value, entry);
+	}
+}
+
+const sortedFieldValues = (map: Map<string, FieldValueCount>) =>
+	[...map.values()].sort(
+		(a, b) => b.resources - a.resources || a.value.localeCompare(b.value),
+	);
+
 function increment(map: Map<string, number>, key: string, by = 1) {
 	map.set(key, (map.get(key) ?? 0) + by);
 }
@@ -208,6 +293,15 @@ function sortedCounted<K extends string>(
 	return [...map.entries()]
 		.sort(([a, x], [b, y]) => y.resources - x.resources || a.localeCompare(b))
 		.map(([name, counted]) => ({ [key]: name, ...counted }) as never);
+}
+
+function sumCounted(map: Map<string, Counted>): Counted {
+	const total = { resources: 0, certified: 0 };
+	for (const entry of map.values()) {
+		total.resources += entry.resources;
+		total.certified += entry.certified;
+	}
+	return total;
 }
 
 /** Seeded order: sha256(seed, id). Reproducible, unlike Math.random. */
@@ -251,6 +345,13 @@ export async function runResourceTypeSimulation(
 	const pendingByReason = new Map<string, Counted>();
 	const pendingByRule = new Map<string, number>();
 	const unknownValues = new Map<string, number>();
+	const unknownByField = {
+		resourceType: new Map<string, FieldValueCount>(),
+		educationalLearningResourceTypeStr: new Map<string, FieldValueCount>(),
+	};
+	const wouldClassify = new Map<string, Counted>();
+	const stillPending = new Map<string, Counted>();
+	const diagnosedInDb = { wouldClassify: 0, stillPending: 0, notInDb: 0 };
 	const changes = new Map<
 		string,
 		{ from: string; to: string; validatedInDb: number } & Counted
@@ -301,13 +402,19 @@ export async function runResourceTypeSimulation(
 		changes.set(key, entry);
 	};
 
-	let batch: { externalId: string; proposed: string; certified: boolean }[] =
-		[];
+	let batch: ({ externalId: string; certified: boolean } & (
+		{ proposed: string } | { diagnosed: "wouldClassify" | "stillPending" }
+	))[] = [];
 	const flushBatch = async () => {
 		if (!lookupCurrent || batch.length === 0) return;
 		const current = await lookupCurrent(batch.map((item) => item.externalId));
 		for (const item of batch) {
 			const state = current.get(item.externalId);
+			if ("diagnosed" in item) {
+				if (!state) diagnosedInDb.notInDb++;
+				else if (state.validated) diagnosedInDb[item.diagnosed]++;
+				continue;
+			}
 			if (!state) {
 				changeTotals.notInDb++;
 				continue;
@@ -381,7 +488,6 @@ export async function runResourceTypeSimulation(
 			increment(classifiedByRule, decision.rule);
 			if (lookupCurrent) {
 				batch.push({ externalId, proposed: decision.type, certified });
-				if (batch.length >= DB_BATCH_SIZE) await flushBatch();
 			} else {
 				const current = article
 					? "articulo"
@@ -397,7 +503,30 @@ export async function runResourceTypeSimulation(
 			increment(pendingByRule, decision.rule);
 			for (const value of decision.unknownValues)
 				increment(unknownValues, value);
+			if (decision.reason === "unknown_value") {
+				tallyFieldValues(
+					unknownByField.resourceType,
+					resourceType,
+					decision.unknownValues,
+				);
+				tallyFieldValues(
+					unknownByField.educationalLearningResourceTypeStr,
+					educational,
+					decision.unknownValues,
+				);
+				const outcome = diagnoseUnknownValues(decision);
+				if ("type" in outcome) countIn(wouldClassify, outcome.type, certified);
+				else countIn(stillPending, outcome.reason, certified);
+				if (lookupCurrent) {
+					batch.push({
+						externalId,
+						certified,
+						diagnosed: "type" in outcome ? "wouldClassify" : "stillPending",
+					});
+				}
+			}
 		}
+		if (batch.length >= DB_BATCH_SIZE) await flushBatch();
 
 		for (const sample of samples) {
 			if (
@@ -446,6 +575,14 @@ export async function runResourceTypeSimulation(
 		);
 	}
 
+	const diagnosed = (
+		map: Map<string, Counted>,
+		validatedInDb: number,
+	): Diagnosed => ({
+		...sumCounted(map),
+		...(lookupCurrent ? { validatedInDb } : {}),
+	});
+
 	return {
 		runId: crypto.randomUUID(),
 		sourceDir: options.sourceDir,
@@ -482,6 +619,27 @@ export async function runResourceTypeSimulation(
 			byRule: sortedCounts(pendingByRule, "rule"),
 		},
 		unknownValues: sortedCounts(unknownValues, "value"),
+		unknownValuesByField: {
+			resourceType: sortedFieldValues(unknownByField.resourceType),
+			educationalLearningResourceTypeStr: sortedFieldValues(
+				unknownByField.educationalLearningResourceTypeStr,
+			),
+		},
+		unknownValueDiagnosis: {
+			...diagnosed(
+				new Map([...wouldClassify, ...stillPending]),
+				diagnosedInDb.wouldClassify + diagnosedInDb.stillPending,
+			),
+			...(lookupCurrent ? { notInDb: diagnosedInDb.notInDb } : {}),
+			wouldClassify: {
+				...diagnosed(wouldClassify, diagnosedInDb.wouldClassify),
+				byType: sortedCounted(wouldClassify, "type"),
+			},
+			stillPending: {
+				...diagnosed(stillPending, diagnosedInDb.stillPending),
+				byReason: sortedCounted(stillPending, "reason"),
+			},
+		},
 		typeChanges: {
 			resources: changeTotals.resources,
 			certified: changeTotals.certified,
@@ -564,6 +722,47 @@ export function createDbLookup(db: DrizzleDB): CurrentTypeLookup {
 	};
 }
 
+const REMAINING_REASON_LABELS: Record<RemainingReason, string> = {
+	only_unknown: "no tienen ningún valor conocido",
+	insufficient: "los conocidos no bastan para decidir",
+	conflicting: "los conocidos se contradicen",
+};
+
+/** The diagnosis of unknown values, for people who do not read the JSON. */
+function formatUnknownValues(report: ResourceTypeSimulationReport): string[] {
+	const diagnosis = report.unknownValueDiagnosis;
+	const extra = (group: Diagnosed) =>
+		` · certificados: ${group.certified}${
+			group.validatedInDb === undefined
+				? ""
+				: ` · validados en la base: ${group.validatedInDb}`
+		}`;
+	const fields = Object.entries(report.unknownValuesByField).map(
+		([field, values]) =>
+			`  en ${field}: ${
+				values
+					.map(
+						({ value, resources, occurrences }) =>
+							`${value} (${resources} recursos, ${occurrences} apariciones)`,
+					)
+					.join(", ") || "ninguno"
+			}`,
+	);
+	return [
+		"Valores desconocidos:",
+		...fields,
+		`Pendientes solo por tener algún valor desconocido: ${diagnosis.wouldClassify.resources}${extra(diagnosis.wouldClassify)}`,
+		...diagnosis.wouldClassify.byType.map(
+			(row) => `  serían ${row.type}: ${row.resources}`,
+		),
+		`Seguirían pendientes por otro motivo: ${diagnosis.stillPending.resources}${extra(diagnosis.stillPending)}`,
+		...diagnosis.stillPending.byReason.map(
+			(row) =>
+				`  ${REMAINING_REASON_LABELS[row.reason as RemainingReason]}: ${row.resources}`,
+		),
+	];
+}
+
 const pct = (part: number, total: number) =>
 	total ? `${((part / total) * 100).toFixed(1)} %` : "0 %";
 
@@ -590,7 +789,7 @@ export function formatSimulationSummary(
 			(row) =>
 				`  ${row.reason}: ${row.resources} · certificados: ${row.certified}`,
 		),
-		`Valores desconocidos: ${report.unknownValues.map((row) => `${row.value} (${row.resources})`).join(", ") || "ninguno"}`,
+		...formatUnknownValues(report),
 		`Cambiarían de tipo: ${report.typeChanges.resources} · certificados: ${report.typeChanges.certified} · sin cambio: ${report.typeChanges.unchanged}`,
 		`Cuadre: ${report.reconciliation.uniqueResources} = ${report.reconciliation.classified} + ${report.reconciliation.pending}`,
 		...report.samples.map(

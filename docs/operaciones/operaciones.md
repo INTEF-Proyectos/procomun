@@ -92,6 +92,10 @@ Para un servidor sin el repositorio clonado, `docs/operaciones/instalacion.md` t
 - **Error de Conexión a DB**: Verifique que el contenedor `db` esté `healthy` con `docker ps`.
 - **Fallos en Subida de Archivos**: Compruebe permisos de escritura en `UPLOAD_STORAGE_DIR` y espacio en disco.
 
+## Filtración de un secreto (2026-12-22, #786)
+
+Si se publica una contraseña, un token o una clave, o si GitHub bloquea un envío por ese motivo, sigue [Qué hacer si se filtra un secreto](filtracion-de-secretos.md).
+
 ## Gestión de usuarios y roles desde CLI
 
 Utilice la herramienta CLI de administración:

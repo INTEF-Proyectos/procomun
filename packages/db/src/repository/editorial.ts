@@ -13,6 +13,7 @@ import {
 } from "../schema/editorial.ts";
 import type { ValidationResult } from "../validation.ts";
 import {
+	canReviewResource,
 	hasMinRole,
 	validateEditorialTransition,
 	validateResourceForStatus,
@@ -107,6 +108,15 @@ export async function applyEditorialTransition(
 			throw new EditorialTransitionError({
 				valid: false,
 				errors: [{ field: "resource", message: "Recurso no encontrado" }],
+			});
+		}
+
+		// #496 (2026-12-22): the status may have changed since the caller read
+		// the resource, and with it who can act on it.
+		if (!canReviewResource(input.actor, current)) {
+			throw new EditorialTransitionError({
+				valid: false,
+				errors: [{ field: "status", message: "Permisos insuficientes" }],
 			});
 		}
 

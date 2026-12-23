@@ -541,21 +541,47 @@ export function canManageResource(
 	return false;
 }
 
+/**
+ * Who can open a resource in the backoffice and change its editorial status
+ * (#496, 2026-12-22): whoever manages it and, while corrections are
+ * requested, any curator, not only the one who asked for them. It grants no
+ * editing, files or deletion: those stay with `canManageResource`. Which
+ * transitions each role has is still decided by TRANSITION_RULES.
+ */
+export function canReviewResource(
+	user: ResourceAccessUser,
+	resource: ResourceAccessTarget,
+) {
+	if (canManageResource(user, resource)) return true;
+	return (
+		resource.editorialStatus === "changes_requested" &&
+		hasMinRole(user.role, "curator")
+	);
+}
+
 export const RESOURCE_IN_REVIEW_EDIT_MESSAGE =
 	"El recurso está en revisión. Retíralo de la revisión para poder editarlo.";
+
+export const RESOURCE_REVIEW_ONLY_MESSAGE =
+	"Otra persona del equipo editorial pidió correcciones en este recurso. Puedes devolverlo a borrador, pero no editarlo.";
 
 /**
  * #496 (2026-12-19): while a resource is in review its creator cannot change
  * it (metadata, files, .elpx, tags); they must withdraw it first. The
  * editorial team keeps editing as before: curator and admin manage any
  * resource in review regardless of who created it, so the lock only applies
- * to a creator below curator. Returns the reason, or null if editing is
- * allowed (permission to manage the resource is checked separately).
+ * to a creator below curator. A curator who can only review the resource
+ * (`canReviewResource`, 2026-12-22) does not edit it either. Returns the
+ * reason, or null if editing is allowed (permission to manage the resource is
+ * checked separately).
  */
 export function resourceEditLockError(
-	user: { id: string; role?: string | null },
-	resource: { createdBy?: string | null; editorialStatus?: string | null },
+	user: ResourceAccessUser,
+	resource: ResourceAccessTarget,
 ): string | null {
+	if (canReviewResource(user, resource) && !canManageResource(user, resource)) {
+		return RESOURCE_REVIEW_ONLY_MESSAGE;
+	}
 	if (resource.editorialStatus !== "review") return null;
 	if (resource.createdBy !== user.id) return null;
 	if (hasMinRole(user.role, "curator")) return null;

@@ -1,4 +1,8 @@
-import { canManageResource, canTransition } from "@procomun/db/validation";
+import {
+	canManageResource,
+	canReviewResource,
+	canTransition,
+} from "@procomun/db/validation";
 import { startTransition, useCallback, useEffect, useState } from "react";
 import type {
 	AdminResourceListOptions,
@@ -15,6 +19,7 @@ import {
 	LANGUAGE_OPTIONS,
 	LICENSE_OPTIONS,
 } from "../resources/resource-form-options.ts";
+import { ValidatedBadge } from "../../ui/ValidatedBadge.tsx";
 import { AccessibleFeedback } from "../shared/AccessibleFeedback.tsx";
 import {
 	type AdminResourceAction,
@@ -52,6 +57,7 @@ export const ADMIN_RESOURCE_STATUS_FILTERS = [
 export interface AdminResourceFilters {
 	search: string;
 	status: string;
+	validation: "" | "validated" | "not_validated";
 	resourceType: string;
 	language: string;
 	license: string;
@@ -63,6 +69,7 @@ export interface AdminResourceFilters {
 export const EMPTY_ADMIN_RESOURCE_FILTERS: AdminResourceFilters = {
 	search: "",
 	status: "",
+	validation: "",
 	resourceType: "",
 	language: "",
 	license: "",
@@ -88,6 +95,7 @@ export function buildAdminResourceListParams(
 	const q = filters.search.trim();
 	if (q) params.q = q;
 	if (filters.status) params.status = filters.status;
+	if (filters.validation) params.validation = filters.validation;
 	if (filters.resourceType) params.resourceType = filters.resourceType;
 	if (filters.language) params.language = filters.language;
 	if (filters.license) params.license = filters.license;
@@ -228,13 +236,14 @@ export function buildAdminResourceColumns(options: {
 }): Column<Resource>[] {
 	const { user, busyAction = false, onDelete, onTransition } = options;
 	const canEdit = (r: Resource) => !!user && canManageResource(user, r);
+	const canReview = (r: Resource) => !!user && canReviewResource(user, r);
 	return [
 		{
 			key: "title",
 			label: "Titulo del Recurso",
 			render: (r) => {
 				const iconInfo = getResourceIcon(r.resourceType);
-				const destination = canEdit(r)
+				const destination = canReview(r)
 					? url(`editar?id=${r.id}`)
 					: url(`recurso?slug=${r.slug}`);
 				return (
@@ -279,9 +288,12 @@ export function buildAdminResourceColumns(options: {
 					className: "status-draft",
 				};
 				return (
-					<div className={`status-badge ${s.className}`}>
-						<span className="status-badge-dot" />
-						{s.label}
+					<div className="admin-resource-status">
+						<div className={`status-badge ${s.className}`}>
+							<span className="status-badge-dot" />
+							{s.label}
+						</div>
+						<ValidatedBadge resource={r} />
 					</div>
 				);
 			},
@@ -359,6 +371,15 @@ export function buildAdminResourceColumns(options: {
 									<span className="material-symbols-outlined">delete</span>
 								</button>
 							</>
+						) : canReview(r) ? (
+							// #496: the edit page, read-only, with the editorial actions.
+							<a
+								href={url(`editar?id=${r.id}`)}
+								className="admin-resource-readonly"
+								aria-label={`Revisar ${r.title}`}
+							>
+								Revisar
+							</a>
 						) : (
 							<a
 								href={url(`recurso?slug=${r.slug}`)}
@@ -712,6 +733,23 @@ export function AdminResourcesSection() {
 				</div>
 
 				<div className="admin-filter-grid">
+					<label className="admin-filter-field">
+						<span className="admin-filter-label">Validación</span>
+						<select
+							value={filters.validation}
+							onChange={(e) =>
+								applyFilters({
+									...filters,
+									validation: e.target
+										.value as AdminResourceFilters["validation"],
+								})
+							}
+						>
+							<option value="">Todos</option>
+							<option value="validated">Validados</option>
+							<option value="not_validated">Sin validar</option>
+						</select>
+					</label>
 					<label className="admin-filter-field">
 						<span className="admin-filter-label">Tipo de recurso</span>
 						<select

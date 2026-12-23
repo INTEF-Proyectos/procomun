@@ -2,6 +2,7 @@
 	"name": "@procomun/api",
 	"version": "0.1.0",
 	"private": true,
+	"license": "AGPL-3.0-only",
 	"type": "module",
 	"scripts": {
 		"dev": "bun run i18n:compile && NODE_ENV=development bun run --hot src/index.ts",

@@ -100,3 +100,10 @@ Decisiones de @juanda en #496 (detalle en la adenda 2026-12-14 de ADR-0049). Est
 * Criterios mínimos para aprobar: los campos obligatorios de #408 (incluida la licencia) más la **accesibilidad**, que el curator confirma en una lista de comprobación.
 * Sin IA. Las cuentas nuevas siguen siendo `editor` (#515) y los `author` los asignan las administraciones; no se migran de forma incondicional los existentes.
 * El sello «Validado» conserva su semántica (#420).
+
+## Actualización 2026-12-22 — retirar desde «Correcciones solicitadas» (#496)
+
+Decisión de @juanda del 2026-12-22 (adenda de ADR-0049):
+
+* Cualquier curator puede devolver a borrador un recurso con correcciones solicitadas, con motivo, aunque las pidiera otra persona. No puede editarlo ni borrarlo por ello.
+* Si el creador pasa de `author` a `editor` con correcciones pendientes, conserva la salida a borrador y desde ahí puede publicarlo.
