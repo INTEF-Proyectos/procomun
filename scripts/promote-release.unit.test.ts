@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+	afterAll,
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	setDefaultTimeout,
+	test,
+} from "bun:test";
 import {
 	existsSync,
 	mkdirSync,
@@ -25,6 +33,9 @@ const TESTED: Record<string, string> = {
 	[APP]: digestOf("a"),
 	[THUMBNAILER]: digestOf("b"),
 };
+
+// Each case starts dozens of short processes: slow on a busy machine.
+setDefaultTimeout(30_000);
 
 // Answers from $FAKE/answers win; otherwise the tag files decide, as GHCR does.
 const FAKE_CURL = `#!/usr/bin/env bash
@@ -72,6 +83,16 @@ key="\${2#ghcr.io/}"; key="\${key/:/ }"; key="\${key//\\//_}"
 echo "\${source#*@}" > "$FAKE/tags/$key"
 `;
 
+// The fakes are shared; each test has its own registry state in $FAKE.
+const bin = mkdtempSync(join(tmpdir(), "promote-release-bin-"));
+const install = (dir: string, name: string, script: string) => {
+	mkdirSync(join(bin, dir), { recursive: true });
+	writeFileSync(join(bin, dir, name), script, { mode: 0o755 });
+};
+install("default", "curl", FAKE_CURL);
+install("default", "docker", FAKE_DOCKER);
+afterAll(() => rmSync(bin, { recursive: true, force: true }));
+
 let fake = "";
 const fileFor = (kind: string, key: string) =>
 	join(fake, kind, key.replaceAll("/", "_"));
@@ -84,13 +105,11 @@ const read = (file: string) =>
 const writes = () => read("writes").split("\n").filter(Boolean);
 const publishedDigest = (name: string) =>
 	read(`tags/${`${name} 1.2.3`.replaceAll("/", "_")}`).trim();
-const install = (name: string, script: string) =>
-	writeFileSync(join(fake, "bin", name), script, { mode: 0o755 });
 
-const run = (command: string[]) => {
+const run = (command: string[], override = "default") => {
 	const result = Bun.spawnSync(command, {
 		env: {
-			PATH: `${join(fake, "bin")}:${process.env.PATH}`,
+			PATH: `${join(bin, override)}:${join(bin, "default")}:${process.env.PATH}`,
 			FAKE: fake,
 			SECRET,
 			GITHUB_ACTOR: "someone",
@@ -106,15 +125,14 @@ const run = (command: string[]) => {
 		log: result.stdout.toString() + result.stderr.toString(),
 	};
 };
-const promote = () => run(["bash", "scripts/promote-release.sh"]);
+const promote = (override?: string) =>
+	run(["bash", "scripts/promote-release.sh"], override);
 
 beforeEach(() => {
 	fake = mkdtempSync(join(tmpdir(), "promote-release-"));
-	for (const dir of ["bin", "tags", "answers", "broken"]) {
+	for (const dir of ["tags", "answers", "broken"]) {
 		mkdirSync(join(fake, dir));
 	}
-	install("curl", FAKE_CURL);
-	install("docker", FAKE_DOCKER);
 	for (const name of IMAGES) setTag(name, `sha-${SHA}`, TESTED[name] ?? "");
 });
 afterEach(() => rmSync(fake, { recursive: true, force: true }));
@@ -237,10 +255,11 @@ describe.each(IMAGES)("promote-release.sh writes nothing if %s", (name) => {
 
 test("stops before the second image if the first one ends with another digest", () => {
 	install(
+		"wrong-digest",
 		"docker",
 		FAKE_DOCKER.replace(`"\${source#*@}"`, `"${digestOf("d")}"`),
 	);
-	const { exitCode, log } = promote();
+	const { exitCode, log } = promote("wrong-digest");
 	expect(exitCode).not.toBe(0);
 	expect(log).toContain("does not match the tested image");
 	expect(writes()).toHaveLength(1);
@@ -278,18 +297,16 @@ describe("release.yml", () => {
 	])("%s", (_, found, lookupExit, created) => {
 		install(
 			"gh",
+			"gh",
 			`#!/usr/bin/env bash
 if [[ "$1" == api ]]; then printf '%s' "${found}"; exit ${lookupExit}; fi
 echo "gh $*" >> "$FAKE/writes"
 `,
 		);
-		const { exitCode } = run([
-			"bash",
-			"-eo",
-			"pipefail",
-			"-c",
-			`cd "$FAKE"\n${draft}`,
-		]);
+		const { exitCode } = run(
+			["bash", "-eo", "pipefail", "-c", `cd "$FAKE"\n${draft}`],
+			"gh",
+		);
 		expect(exitCode).toBe(lookupExit);
 		expect(writes()).toHaveLength(created);
 	});
