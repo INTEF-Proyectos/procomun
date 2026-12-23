@@ -38,4 +38,25 @@ describe("AdminSidebar", () => {
 		);
 		expect(curatorHtml).not.toContain("Informes");
 	});
+
+	test("el botón del menú móvil controla el menú y nombra la sección actual (#817)", () => {
+		const html = renderToStaticMarkup(
+			<AdminSidebar
+				activeSection="tags"
+				onSectionChange={() => undefined}
+				userRole="curator"
+				userName="Curator"
+			/>,
+		);
+		const toggle = html.match(/<button[^>]*admin-nav-toggle.*?<\/button>/)?.[0];
+
+		expect(toggle).toContain('aria-expanded="false"');
+		expect(toggle).toContain("Menú de administración");
+		expect(toggle).toContain("Etiquetas");
+		const menuId = toggle?.match(/aria-controls="([^"]+)"/)?.[1];
+		expect(html).toContain(`<aside id="${menuId}"`);
+		// Una sola lista para móvil y escritorio.
+		expect(html.match(/<nav/g)).toHaveLength(1);
+		expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+	});
 });

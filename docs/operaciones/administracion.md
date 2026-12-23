@@ -10,6 +10,8 @@ El panel está disponible en `/admin` tras autenticarse con el rol `admin` o `cu
 - Gestión de comentarios y ratings.
 - Configuración global del sistema.
 
+En pantallas de más de 768 píxeles de ancho, el menú de secciones está siempre a la izquierda. En el móvil y en tabletas estrechas se abre con el botón «Menú de administración», que muestra también la sección en la que se está. Las secciones son las mismas en los dos casos y dependen del rol.
+
 ## Gestión editorial: flujo de publicación
 
 1. **Creación**: El autor sube un recurso (borrador).
