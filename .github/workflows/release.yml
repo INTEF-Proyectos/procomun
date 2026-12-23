@@ -54,38 +54,9 @@ jobs:
 
     - name: Tag the tested images
       id: promote
-      shell: bash
       env:
-        IMAGE_NAME: ghcr.io/${{ github.repository }}
-      run: |
-        image="${IMAGE_NAME,,}"
-        version="${GITHUB_REF_NAME#v}"
-        digest() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}'; }
-
-        # Primero se comprueban las dos imágenes; solo después se etiqueta.
-        declare -A tested
-        for target in app thumbnailer; do
-          name="$image"; [[ $target == app ]] || name="$image-$target"
-          if ! tested[$target]="$(digest "$name:sha-$GITHUB_SHA")"; then
-            echo "::error::No tested image for $GITHUB_SHA. Wait for CI Pipeline on main and run this again."
-            exit 1
-          fi
-          # Una versión publicada no se mueve a otra imagen.
-          if current="$(digest "$name:$version" 2>/dev/null)" && [[ "$current" != "${tested[$target]}" ]]; then
-            echo "::error::$name:$version already points to another image."
-            exit 1
-          fi
-        done
-
-        for target in app thumbnailer; do
-          name="$image"; [[ $target == app ]] || name="$image-$target"
-          docker buildx imagetools create --tag "$name:$version" "$name@${tested[$target]}"
-          if [[ "$(digest "$name:$version")" != "${tested[$target]}" ]]; then
-            echo "::error::$name:$version does not match the tested image."
-            exit 1
-          fi
-          echo "$target=$name:$version@${tested[$target]}" | tee -a "$GITHUB_OUTPUT"
-        done
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: bash scripts/promote-release.sh
 
   draft-release:
     needs: promote
@@ -107,6 +78,15 @@ jobs:
         APP_IMAGE: ${{ needs.promote.outputs.app }}
         THUMBNAILER_IMAGE: ${{ needs.promote.outputs.thumbnailer }}
       run: |
+        # A new run keeps the existing release and its edited notes. The list
+        # includes drafts, and the step stops if it cannot be read.
+        existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+          --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | .html_url')"
+        if [[ -n "$existing" ]]; then
+          echo "The release already exists: $existing"
+          exit 0
+        fi
+
         printf '%s\n' \
           "Commit: \`$GITHUB_SHA\`" "" \
           "Imágenes:" "" \

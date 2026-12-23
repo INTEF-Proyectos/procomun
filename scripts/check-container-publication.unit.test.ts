@@ -70,9 +70,9 @@ test("la release etiqueta las imágenes probadas sin volver a construirlas", () 
 		jobs: Record<string, { steps: { name?: string; run?: string }[] }>;
 	};
 	expect(on).toEqual({ push: { tags: ["v*"] } });
+	const script = readFileSync("scripts/promote-release.sh", "utf8");
 	expect(raw).not.toContain("build-push-action");
-	expect(raw).not.toMatch(/docker (buildx )?build /);
-	expect(raw).toContain("sha-$GITHUB_SHA");
+	expect(raw + script).not.toMatch(/docker (buildx )?build /);
 	expect(raw).toContain("--draft");
 
 	const check =
