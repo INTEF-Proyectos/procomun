@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import * as repo from "@procomun/db/repository";
+import { resourceTypeDisplayName } from "@procomun/db/resource-types";
 import { resources, resourceTags } from "@procomun/db/schema";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -231,5 +232,35 @@ describe("GET /api/admin/analytics/resource-counts (#774)", () => {
 			].join(","),
 		);
 		expect(lines).toHaveLength(body.data.length + 2);
+	});
+
+	test("los tipos en blanco salen como «Sin tipo» y siguen sumando en el total (#655)", async () => {
+		const createdAt = new Date("1986-06-15T10:00:00Z");
+		for (const type of ["", "  ", "\t", "articulo", "tipo-antiguo"]) {
+			await seedResource("draft", type, createdAt);
+		}
+		const range = "from=1986-01-01&to=1986-12-31";
+		const report = "/api/admin/analytics/resource-counts/types";
+
+		const res = await adminApp.request(`${report}?${range}`);
+		const body = (await res.json()) as {
+			data: Array<CountRow & { resourceType: string | null }>;
+		};
+		const csv = await adminApp.request(`${report}/export?${range}`);
+		const rows = csvLines(await csv.text())
+			.slice(1)
+			.map((line) => line.split(",").slice(0, 2).join(","));
+
+		// Same names as the panel table, which uses the same function.
+		expect(rows).toEqual([
+			...body.data.map(
+				(row) => `${resourceTypeDisplayName(row.resourceType)},${row.total}`,
+			),
+			"total,5",
+		]);
+		const untyped = rows.filter((row) => row.startsWith("Sin tipo,"));
+		expect(
+			untyped.reduce((sum, row) => sum + Number(row.split(",")[1]), 0),
+		).toBe(3);
 	});
 });

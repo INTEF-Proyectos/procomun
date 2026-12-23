@@ -132,4 +132,4 @@ Parte de #655 (apartado 3.2). Nueva pestaña «Comunidades» en «Informes».
 
 ## 2026-12-22 · Nombre del tipo en informes y listado (#655)
 
-El informe de recursos, los dos CSV con columna `tipo` y el listado de recursos del panel muestran el nombre del catálogo («Guía docente») y no el identificador (`guia-docente`), como ya hacía la tabla de recursos por tipo. Un valor que no está en el catálogo se muestra tal cual y uno vacío, como «Sin tipo». Los filtros y los datos guardados no cambian.
+El informe de recursos, los dos CSV con columna `tipo` y el listado de recursos del panel muestran el nombre del catálogo («Guía docente») y no el identificador (`guia-docente`), como ya hacía la tabla de recursos por tipo. Un valor que no está en el catálogo se muestra tal cual. Un recurso sin tipo, o con solo espacios, aparece como «Sin tipo» en todos ellos. Los filtros y los datos guardados no cambian.

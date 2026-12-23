@@ -6,6 +6,7 @@ import {
 	LRMI_LEARNING_RESOURCE_TYPES,
 	RESOURCE_TYPE_VALUES,
 	RESOURCE_TYPES,
+	resourceTypeDisplayName,
 	resourceTypeLabel,
 	SELECTABLE_RESOURCE_TYPE_VALUES,
 } from "./resource-types.ts";
@@ -76,6 +77,19 @@ describe("RESOURCE_TYPES", () => {
 		expect(isLegacyResourceType("evaluacion")).toBe(false);
 		expect(resourceTypeLabel("evaluacion")).toBe("Recurso de evaluación");
 		expect(resourceTypeLabel("podcast")).toBe("podcast");
+	});
+
+	it.each([
+		[null, "Sin tipo"],
+		[undefined, "Sin tipo"],
+		["", "Sin tipo"],
+		["   ", "Sin tipo"],
+		["\t\n", "Sin tipo"],
+		["guia-docente", "Guía docente"],
+		["video", "Vídeo"],
+		["tipo-antiguo", "tipo-antiguo"],
+	])("shows %j as «%s» in the admin panel", (value, label) => {
+		expect(resourceTypeDisplayName(value)).toBe(label);
 	});
 
 	// Drift guard: seed data may only use known types (see resource-types.ts).

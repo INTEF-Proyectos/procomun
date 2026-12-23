@@ -108,6 +108,33 @@ describe("GET /api/admin/analytics (#717)", () => {
 		expect(audit[audit.length - 1]?.userId).toBe("1");
 	});
 
+	test("el CSV de recursos muestra «Sin tipo» si el tipo está en blanco (#655)", async () => {
+		const license = `lic-${crypto.randomUUID().slice(0, 8)}`;
+		const cases = [
+			["", "Sin tipo"],
+			["  ", "Sin tipo"],
+			["\t\n", "Sin tipo"],
+			["guia-docente", "Guía docente"],
+			["tipo-antiguo", "tipo-antiguo"],
+			["=1+1", "'=1+1"],
+		] as const;
+		const expected: string[] = [];
+		for (const [resourceType, label] of cases) {
+			const { id } = await seedResource({ license, resourceType });
+			expected.push(`${id},${label}`);
+		}
+
+		const res = await adminApp.request(
+			`/api/admin/analytics/resources/export?license=${license}`,
+		);
+		const rows = (await res.text()).trimEnd().split("\r\n").slice(1);
+		const actual = rows.map((row) => {
+			const cells = row.split(",");
+			return `${cells[0]},${cells[4]}`;
+		});
+		expect(actual.sort()).toEqual(expected.sort());
+	});
+
 	test("altas de usuarios por rango, sin correo en el informe", async () => {
 		const id = crypto.randomUUID();
 		await repo.ensureUser(getDb().db, {

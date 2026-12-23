@@ -16,7 +16,7 @@ import { getApiClient } from "../../lib/get-api-client.ts";
 import { url } from "../../lib/paths.ts";
 import {
 	ALL_RESOURCE_TYPES,
-	resourceTypeLabel,
+	resourceTypeDisplayName,
 } from "@procomun/db/resource-types";
 import {
 	LANGUAGE_OPTIONS,
@@ -269,7 +269,7 @@ export function buildAdminResourceColumns(options: {
 			label: "Tipo",
 			render: (r) => (
 				<span className={`type-badge ${getTypeBadgeClass(r.resourceType)}`}>
-					{r.resourceType ? resourceTypeLabel(r.resourceType) : "-"}
+					{resourceTypeDisplayName(r.resourceType)}
 				</span>
 			),
 		},

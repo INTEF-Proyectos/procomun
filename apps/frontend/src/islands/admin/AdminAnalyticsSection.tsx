@@ -1,6 +1,6 @@
 import {
 	ALL_RESOURCE_TYPES,
-	resourceTypeLabel,
+	resourceTypeDisplayName,
 } from "@procomun/db/resource-types";
 import { VALID_LICENSES } from "@procomun/db/validation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -95,7 +95,7 @@ export function resourceColumns(): Column<ResourceReportRow>[] {
 		{
 			key: "type",
 			label: "Tipo",
-			render: (row) => resourceTypeLabel(row.resourceType),
+			render: (row) => resourceTypeDisplayName(row.resourceType),
 		},
 		{
 			key: "status",

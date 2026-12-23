@@ -33,9 +33,15 @@ describe("AdminAnalyticsSection (#717)", () => {
 
 	test("el informe de recursos muestra el nombre del tipo (#655)", () => {
 		const column = resourceColumns().find(({ key }) => key === "type");
-		expect(column?.render({ resourceType: "guia-docente" } as never)).toBe(
-			"Guía docente",
-		);
+		for (const [resourceType, label] of [
+			["guia-docente", "Guía docente"],
+			["tipo-antiguo", "tipo-antiguo"],
+			["", "Sin tipo"],
+			["  ", "Sin tipo"],
+			["\t\n", "Sin tipo"],
+		]) {
+			expect(column?.render({ resourceType } as never)).toBe(label as string);
+		}
 	});
 
 	test("los filtros vacíos no viajan a la API", () => {

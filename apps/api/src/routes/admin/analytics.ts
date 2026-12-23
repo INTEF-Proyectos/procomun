@@ -7,7 +7,7 @@
  * nombre visible y el rol, nada más.
  */
 import * as repo from "@procomun/db/repository";
-import { resourceTypeLabel } from "@procomun/db/resource-types";
+import { resourceTypeDisplayName } from "@procomun/db/resource-types";
 import { VALID_STATUSES } from "@procomun/db/validation";
 import type { Context } from "hono";
 import { Hono } from "hono";
@@ -133,7 +133,7 @@ function resourceRow(item: repo.ResourceReportRow): unknown[] {
 		item.slug,
 		item.title,
 		item.license,
-		resourceTypeLabel(item.resourceType),
+		resourceTypeDisplayName(item.resourceType),
 		item.editorialStatus,
 		item.createdAt,
 		item.viewCount,
@@ -278,9 +278,7 @@ analyticsRoutes.get("/resource-counts/types/export", async (c) => {
 	// One page: types are few. The last row is the platform total.
 	const rows: unknown[][] = [
 		...report.data.map((row) => [
-			row.resourceType === null
-				? "Sin tipo"
-				: resourceTypeLabel(row.resourceType),
+			resourceTypeDisplayName(row.resourceType),
 			...countCells(row),
 		]),
 		["total", ...countCells(report.totals)],

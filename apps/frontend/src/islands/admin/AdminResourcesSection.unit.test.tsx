@@ -60,13 +60,17 @@ test("la columna de tipo muestra el nombre del catálogo (#655)", () => {
 		user: curator,
 		onDelete: () => undefined,
 	}).find(({ key }) => key === "type");
-	const type = (resourceType: string) =>
+	const type = (resourceType: string | null) =>
 		renderToStaticMarkup(
 			column?.render({ resourceType } as Resource) as ReactElement,
 		);
 	expect(type("guia-docente")).toContain(">Guía docente<");
 	expect(type("tipo-desconocido")).toContain(">tipo-desconocido<");
-	expect(type("")).toContain(">-<");
+	for (const blank of [null, "", "  ", "\t\n"]) {
+		expect(type(blank)).toBe(
+			'<span class="type-badge type-badge--default">Sin tipo</span>',
+		);
+	}
 });
 
 describe("AdminResourcesSection — recursos archivados (#303)", () => {
