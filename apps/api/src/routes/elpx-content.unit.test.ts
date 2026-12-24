@@ -168,10 +168,12 @@ describe("HTML de Descartes y eXe (issue #406)", () => {
 		["etiquetas", "html", "<".repeat(100_000)],
 		["script", "html", '<script src="/api/v1/elpx/a"'.repeat(1_000)],
 		["iDevices", "html", '<div class="idevice_node '.repeat(1_500)],
-		["url()", "html", `${"url(".repeat(8_000)} `.repeat(20)],
+		["url()", "html", `${"url(".repeat(8_000)} `.repeat(60)],
 		["url()", "css", "url(".repeat(30_000)],
+		["atributos", "html", `<script${' src="/api/v1/elpx/a"'.repeat(20_000)}`],
+		["atributos", "html", `<div${' class="idevice_node"'.repeat(20_000)}`],
 	])(
-		"sirve en poco tiempo un archivo con muchos %s sin cerrar (%s)",
+		"sirve en poco tiempo un archivo con «%s» sin cerrar (%s)",
 		async (_what, ext, content) => {
 			const dir = path.join(process.env.UPLOAD_STORAGE_DIR ?? "", "elpx", HASH);
 			await writeFile(path.join(dir, `sin-cerrar.${ext}`), content, "utf8");
@@ -183,6 +185,54 @@ describe("HTML de Descartes y eXe (issue #406)", () => {
 			expect(performance.now() - start).toBeLessThan(1000);
 		},
 	);
+
+	test.each(["html", "css"])(
+		"las direcciones de un .%s no suman más de 2 MiB y el resto sigue relativo",
+		async (ext) => {
+			const dir = path.join(tmpRoot, "elpx", HASH, "a".repeat(200));
+			await mkdir(dir, { recursive: true });
+			const links = ext === "html" ? '<a href="b">'.repeat(4_000) : "";
+			await writeFile(
+				path.join(dir, `muchas.${ext}`),
+				links + "url(b)".repeat(50_000),
+			);
+
+			const res = await app.request(
+				`/api/v1/elpx/${HASH}/${"a".repeat(200)}/muchas.${ext}`,
+			);
+			const body = await res.text();
+
+			const absolute = body.split(`/${"a".repeat(200)}/b`).length - 1;
+			const length = `/api/v1/elpx/${HASH}/${"a".repeat(200)}/b`.length;
+			expect(absolute).toBe(Math.ceil((2 * 1024 * 1024) / length));
+			expect(body).toEndWith("url(b)");
+		},
+	);
+
+	test.each(["html", "css"])(
+		"un .%s de más de 4 MiB se sirve como está, con sus cabeceras",
+		async (ext) => {
+			const file = path.join(tmpRoot, "elpx", HASH, `grande.${ext}`);
+			const url = `/api/v1/elpx/${HASH}/grande.${ext}`;
+			const content = "url(b)".padEnd(4 * 1024 * 1024);
+
+			await writeFile(file, content, "utf8");
+			const rewritten = await app.request(url);
+			expect(await rewritten.text()).toContain(`/api/v1/elpx/${HASH}/b`);
+
+			await writeFile(file, `${content} `, "utf8");
+			const large = await app.request(url);
+			expect((await large.text()) === `${content} `).toBe(true);
+			expect(large.headers.toJSON()).toEqual(rewritten.headers.toJSON());
+		},
+	);
+
+	test("otro archivo de más de 4 MiB conserva su tipo", async () => {
+		const file = path.join(tmpRoot, "elpx", HASH, "grande.js");
+		await writeFile(file, " ".repeat(4 * 1024 * 1024 + 1));
+		const res = await app.request(`/api/v1/elpx/${HASH}/grande.js`);
+		expect(res.headers.get("content-type")).toBe("application/javascript");
+	});
 });
 
 // Un iDevice JSON de eXe (formulario de rellenar huecos, #431) guarda su
@@ -278,7 +328,8 @@ describe("iDevice JSON de un .elpx legacy sin datos en el HTML (issue #431)", ()
 <ode><odeNavStructures><odeNavStructure><odePagStructures><odePagStructure><odeComponents>
 <odeComponent><odeIdeviceId>idevice-form</odeIdeviceId><odeIdeviceTypeName>form</odeIdeviceTypeName>
 <htmlView><![CDATA[<p>Lee el párrafo.</p>]]></htmlView>
-<jsonProperties><![CDATA[${JSON.stringify(formData)}]]></jsonProperties></odeComponent>
+<jsonProperties><![CDATA[${JSON.stringify(formData)}]]></jsonProperties>
+<odeComponentsOrder>1</odeComponentsOrder><odeComponentsProperties/></odeComponent>
 <odeComponent><odeIdeviceId>idevice-video</odeIdeviceId><odeIdeviceTypeName>interactive-video</odeIdeviceTypeName>
 <htmlView><![CDATA[<p>Vídeo</p>]]></htmlView>
 <jsonProperties><![CDATA[{"slides":[]}]]></jsonProperties></odeComponent>
@@ -404,11 +455,37 @@ describe("iDevice JSON de un .elpx legacy sin datos en el HTML (issue #431)", ()
 		expect(readIdeviceJson(body)).toEqual(formData);
 	});
 
+	test.each([
+		"<!--",
+		"<![CDATA[",
+		"<odeComponent ",
+		"&#1114112;<odeComponent>",
+	])("lee en poco tiempo un content.xml con muchos «%s»", async (text) => {
+		const start = performance.now();
+		const body = await serveLegacy(
+			formDiv("idevice-form"),
+			contentXml + text.repeat(50_000),
+		);
+
+		expect(readIdeviceJson(body)).toEqual(formData);
+		expect(performance.now() - start).toBeLessThan(1000);
+	});
+
 	test("los datos puestos en una página no suman más que content.xml", async () => {
 		const body = await serveLegacy(formDiv("idevice-form").repeat(50));
 		expect(body.match(/data-idevice-json-data=/g)).toHaveLength(
 			Math.floor(contentXml.length / JSON.stringify(formData).length),
 		);
+	});
+
+	test("no pone en una página más de 2 MiB de datos de iDevices", async () => {
+		const long = { ...formData, relleno: "x".repeat(900 * 1024) };
+		const body = await serveLegacy(
+			formDiv("idevice-form").repeat(4),
+			contentXml.replace(JSON.stringify(formData), JSON.stringify(long)) +
+				" ".repeat(4 * 1024 * 1024),
+		);
+		expect(body.match(/data-idevice-json-data=/g)).toHaveLength(2);
 	});
 
 	test("sirve la página sin leer un content.xml mayor que el máximo", async () => {

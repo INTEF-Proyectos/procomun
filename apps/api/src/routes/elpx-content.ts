@@ -69,9 +69,17 @@ async function readEmbedShim(): Promise<string> {
 	return embedShimCache;
 }
 
-// Las expresiones de este archivo se detienen en el siguiente «<» o «(», y las
-// que leen una etiqueta entera comprueban antes que termina: el tiempo crece
-// solo con el tamaño de la página, también si algo queda sin cerrar.
+// Las expresiones que leen etiquetas o url() se detienen en el siguiente «<» o
+// «(», y las que leen una etiqueta entera comprueban antes que termina: el tiempo
+// crece solo con el tamaño de la página, también si algo queda sin cerrar.
+
+// Una página o un CSS mayor se sirve como está, sin leerlo entero en memoria. El
+// mayor de los cursos reales medidos ocupa 0,6 MB.
+const MAX_REWRITTEN_BYTES = 4 * 1024 * 1024; // 4 MiB
+
+// Lo máximo que suman en una página sus direcciones, y aparte los datos de sus
+// iDevices, en caracteres. En los cursos reales no pasan de 0,2 millones.
+const MAX_ADDED = 2 * 1024 * 1024;
 
 // Añade crossorigin="anonymous" a los <script src="/api/v1/elpx/..."> propios
 // del paquete para que se carguen en modo CORS bajo el origen opaco.
@@ -130,6 +138,20 @@ function resolveRelativePath(baseDir: string, relativePath: string): string {
 	return result.join("/");
 }
 
+// Para las direcciones de un archivo del paquete: da la absoluta, o null si se queda
+// como está porque ya parte de la raíz o porque las anteriores suman el máximo.
+function absoluteUrls(baseUrl: string, currentFile: string) {
+	const currentDir = path.dirname(currentFile);
+	const dir = currentDir === "." ? "" : currentDir;
+	let available = MAX_ADDED;
+	return (url: string): string | null => {
+		if (!url || url.startsWith("/") || available <= 0) return null;
+		const absolute = baseUrl + resolveRelativePath(dir, url);
+		available -= absolute.length;
+		return absolute;
+	};
+}
+
 // Valores de atributos data-*. eXe guarda ahí los datos de sus iDevices JSON
 // (data-idevice-json-data) escapados como atributo; el navegador los resuelve
 // igual que sin conexión, así que no se tocan (#431).
@@ -145,8 +167,7 @@ function rewriteRelativeUrls(
 	baseUrl: string,
 	currentFile: string,
 ): string {
-	const currentDir = path.dirname(currentFile);
-	const dir = currentDir === "." ? "" : currentDir;
+	const absoluteUrl = absoluteUrls(baseUrl, currentFile);
 
 	// Se apartan con una marca única por petición y se devuelven al final.
 	const mark = `procomun-data-${randomUUID()}`;
@@ -159,15 +180,13 @@ function rewriteRelativeUrls(
 	const attrPattern =
 		/(<[^<>]+\s)(src|href|poster|background)(\s*=\s*["'])(?!https?:\/\/|data:|\/\/|#|javascript:)([^"']+)(["'])/gi;
 	html = html.replace(attrPattern, (match, prefix, attr, eq, url, quote) => {
-		if (!url || url.startsWith("/")) return match;
-		const resolved = resolveRelativePath(dir, url);
-		return `${prefix}${attr}${eq}${baseUrl}${resolved}${quote}`;
+		const absolute = absoluteUrl(url);
+		return absolute ? `${prefix}${attr}${eq}${absolute}${quote}` : match;
 	});
 
 	html = html.replace(CSS_URL, (match, quote, url) => {
-		if (!url || url.startsWith("/")) return match;
-		const resolved = resolveRelativePath(dir, url);
-		return `url(${quote}${baseUrl}${resolved}${quote})`;
+		const absolute = absoluteUrl(url);
+		return absolute ? `url(${quote}${absolute}${quote})` : match;
 	});
 
 	return decodeDoubleEscapedEntities(html).replace(
@@ -233,7 +252,8 @@ const COMPONENT_PART =
 	/<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[([\s\S]*?)(?:\]\]>|$)|<(\/?(?:odeComponent|odeIdeviceId|jsonProperties))(?:\s[^<>]*)?>/g;
 
 // Se recorre el texto, sin montar el árbol de content.xml: se hace al servir una
-// página y solo hacen falta dos campos.
+// página y solo hacen falta dos campos. Lee la forma en que los escribe eXe, no
+// cualquier XML.
 function ideviceJsonById(contentXml: string): Map<string, string> {
 	const byId = new Map<string, string>();
 	let id = "";
@@ -265,7 +285,7 @@ function restoreIdeviceJsonData(
 ): string {
 	let byId: Map<string, string> | null = null;
 	// Cada iDevice está una vez en content.xml: los datos que se ponen en una
-	// página no pueden sumar más que el archivo.
+	// página tampoco pueden sumar más que el archivo.
 	let available = 0;
 	const depth = currentFile.split("/").length - 1;
 	const rootPrefix = "../".repeat(depth);
@@ -277,7 +297,7 @@ function restoreIdeviceJsonData(
 		if (!byId) {
 			const contentXml = readContentXml() ?? "";
 			byId = ideviceJsonById(contentXml);
-			available = contentXml.length;
+			available = Math.min(contentXml.length, MAX_ADDED);
 		}
 		const raw = byId.get(id) ?? "";
 		available -= raw.length;
@@ -312,15 +332,13 @@ function rewriteCssUrls(
 	baseUrl: string,
 	currentFile: string,
 ): string {
-	const currentDir = path.dirname(currentFile);
-	const dir = currentDir === "." ? "" : currentDir;
+	const absoluteUrl = absoluteUrls(baseUrl, currentFile);
 
 	return css.replace(
 		/url\s*\(\s*["']?(?!https?:\/\/|data:|\/\/|#)([^"'()\s]+)["']?\s*\)/gi,
 		(match, url) => {
-			if (!url || url.startsWith("/")) return match;
-			const resolved = resolveRelativePath(dir, url);
-			return `url("${baseUrl}${resolved}")`;
+			const absolute = absoluteUrl(url);
+			return absolute ? `url("${absolute}")` : match;
 		},
 	);
 }
@@ -353,6 +371,21 @@ function authorAssetHeaders(contentType: string): Record<string, string> {
 // bloquean el hijo. Sin la directiva carga, y «Ponlo en tu web» también.
 export const ELPX_HTML_CSP =
 	"default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self' https:; form-action 'self'; base-uri 'self'; sandbox allow-scripts allow-popups allow-forms allow-popups-to-escape-sandbox";
+
+const AUTHOR_HTML_HEADERS = {
+	"Content-Type": "text/html",
+	"X-Content-Type-Options": "nosniff",
+	"Referrer-Policy": "same-origin",
+	"Cache-Control": "no-cache, must-revalidate",
+	// El contenido del .elpx es embebible cross-origin y se ejecuta en
+	// origen opaco, por lo que sus propios recursos se piden en modo CORS.
+	"Access-Control-Allow-Origin": "*",
+	// La directiva `sandbox` fuerza un origen opaco para el contenido de
+	// autor del .elpx: el JS sigue ejecutándose (interactividad) pero NO
+	// con el origen autenticado de la plataforma, aunque se abra en una
+	// pestaña nueva. Sin `allow-same-origin` a propósito (ADR-0026).
+	"Content-Security-Policy": ELPX_HTML_CSP,
+};
 
 export const elpxContentRoutes = new Hono();
 
@@ -406,7 +439,15 @@ export async function serveElpxExtractedContent(options: {
 	const ext = path.extname(file).slice(1).toLowerCase();
 	const mimeType = MIME_TYPES[ext] || "application/octet-stream";
 
-	if (ext === "html" || ext === "htm") {
+	const isHtml = ext === "html" || ext === "htm";
+
+	if ((isHtml || ext === "css") && bunFile.size > MAX_REWRITTEN_BYTES) {
+		return new Response(bunFile, {
+			headers: isHtml ? AUTHOR_HTML_HEADERS : authorAssetHeaders("text/css"),
+		});
+	}
+
+	if (isHtml) {
 		// content.xml solo se lee si algún iDevice JSON viene sin sus datos.
 		const html = restoreIdeviceJsonData(
 			await Bun.file(fullPath).text(),
@@ -428,22 +469,7 @@ export async function serveElpxExtractedContent(options: {
 		if (options.corsLocalScripts !== false) {
 			rewritten = addCrossOriginToLocalScripts(rewritten);
 		}
-		return new Response(rewritten, {
-			headers: {
-				"Content-Type": "text/html",
-				"X-Content-Type-Options": "nosniff",
-				"Referrer-Policy": "same-origin",
-				"Cache-Control": "no-cache, must-revalidate",
-				// El contenido del .elpx es embebible cross-origin y se ejecuta en
-				// origen opaco, por lo que sus propios recursos se piden en modo CORS.
-				"Access-Control-Allow-Origin": "*",
-				// La directiva `sandbox` fuerza un origen opaco para el contenido de
-				// autor del .elpx: el JS sigue ejecutándose (interactividad) pero NO
-				// con el origen autenticado de la plataforma, aunque se abra en una
-				// pestaña nueva. Sin `allow-same-origin` a propósito (ADR-0026).
-				"Content-Security-Policy": ELPX_HTML_CSP,
-			},
-		});
+		return new Response(rewritten, { headers: AUTHOR_HTML_HEADERS });
 	}
 
 	if (ext === "css") {
