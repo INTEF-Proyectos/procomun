@@ -64,3 +64,19 @@ El resto de la sección es el detalle técnico. Precisa lo dicho en «Arquitectu
 - Decidir si los avisos graves bloquean la fusión. Propuesta: que sí, solo para los que introduzca cada PR y una vez revisados los actuales.
 
 **Reversión.** En Settings → Advanced Security → CodeQL → View CodeQL configuration → Edit, desmarcar JavaScript / TypeScript. Hay que dejar constancia del cambio y del motivo en este documento.
+
+## Revisión de las primeras alertas de CodeQL (2026-12-24)
+
+El primer análisis de TypeScript y JavaScript dejó 14 alertas de gravedad alta (de la 10 a la 23). Se han revisado una a una y se corrigen en el código, sin descartar ninguna en GitHub (#785).
+
+| Alertas | Qué avisaban | Resultado |
+|---|---|---|
+| 10, 12, 13 y 15 | Expresiones regulares cuyo tiempo se dispara con ciertos textos | Fallo real en el importador. La más grave era la 12: una vCard con miles de espacios y sin `EMAIL` lo dejaba bloqueado. |
+| 11, 14 y 16 | Lo mismo | El texto ya llegaba con los espacios o guiones agrupados, o limitado a 500 caracteres. Se simplifican las expresiones. |
+| 23 | Limpieza de HTML incompleta en las descripciones importadas | Podía quedar una etiqueta sin cerrar al final. No llegaba a ejecutarse, porque la interfaz escapa el texto. Ahora se quita. |
+| 17 | `Math.random()` para elegir usuario | Solo afecta a los datos de demostración. Usa `randomInt` de `node:crypto`. |
+| 18 a 22 | Sustituciones incompletas | Solo en tests. |
+
+La comprobación de correos estaba repetida en cuatro sitios, uno de ellos la API de administración. Ahora es una sola, `EMAIL_PATTERN`, en `packages/db/src/user-profile.ts`.
+
+Queda pendiente en #785 decidir si los avisos graves bloquean la fusión.
