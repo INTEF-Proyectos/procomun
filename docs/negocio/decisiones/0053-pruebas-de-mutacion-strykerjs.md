@@ -200,3 +200,19 @@ Se mantiene la ejecución manual sin bloqueo. Los pilotos verifican la viabilida
 ### 2026-12-19 · Mínimos por componente (#677)
 
 Con dos campañas completas comparables (4e5d2f6e y 1c892d7d) se fija una puntuación mínima por componente, la peor de las dos menos unos 2 puntos: api 74, db 72, frontend 50, cli 58 y thumbnailer 79. Una campaña completa por debajo sale con código 2, distinto del fallo de infraestructura. Sigue sin haber workflow: las ejecuciones son manuales. Los mínimos se suben cuando mejoran las pruebas; bajarlos requiere una revisión de este ADR.
+
+### 2026-12-22 · Sin TypeScript 6 en `tools/mutation` (#676)
+
+Se retira el riesgo «Dos TypeScript en el repositorio». El core 10.2.0 (#804) ya no carga `typescript` para leer `tsconfig.json`, y el runner 1.9.0 lo declara opcional y admite la 7.1. Se quitan `typescript` 6.0.3 y la excepción de Dependabot. El runner sigue siendo el comunitario.
+
+Se midió un fichero de cada componente antes y después, con los mismos tests y concurrencia 2. Las puntuaciones son idénticas:
+
+| Componente | Fichero | Antes | Después |
+| --- | --- | --- | --- |
+| db | `editorial.ts` | 72,15 % | 72,15 % |
+| api | `http/csv.ts` | 94,29 % | 94,29 % |
+| frontend | `lib/announcement.ts` | 77,27 % | 77,27 % |
+| cli | `import-errors.ts` | 100 % | 100 % |
+| thumbnailer | `config.ts` | 92,11 % | 92,11 % |
+
+En tres pasadas alternas de `http/csv.ts`, el tiempo es parecido. No se ha repetido ninguna campaña completa (la de `db` tarda unas dos horas), así que los mínimos por componente no se tocan.

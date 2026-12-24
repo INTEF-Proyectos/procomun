@@ -20,13 +20,10 @@ describe("AuthorLinks (#458)", () => {
 		const html = renderToStaticMarkup(
 			<AuthorSearchLinks author="Ana López, Luis Gil… para Cedec" />,
 		);
-		expect(html).toContain(
-			'<a class="author-link" href="/explorar?q=Ana%20L%C3%B3pez">Ana López</a>',
+		expect(html).toBe(
+			'<span><a class="author-link" href="/explorar?q=Ana%20L%C3%B3pez">Ana López</a></span>' +
+				'<span>, <a class="author-link" href="/explorar?q=Luis%20Gil">Luis Gil</a></span>',
 		);
-		expect(html).toContain(
-			'<a class="author-link" href="/explorar?q=Luis%20Gil">Luis Gil</a>',
-		);
-		expect(html.replace(/<[^>]+>/g, "")).toBe("Ana López, Luis Gil");
 	});
 
 	test("sin autor no pinta nada", () => {
