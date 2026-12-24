@@ -384,6 +384,13 @@ describe("iDevice JSON de un .elpx legacy sin datos en el HTML (issue #431)", ()
 		expect(readIdeviceJson(body)).toEqual(formData);
 	});
 
+	test("los datos puestos en una página no suman más que content.xml", async () => {
+		const body = await serveLegacy(formDiv("idevice-form").repeat(50));
+		expect(body.match(/data-idevice-json-data=/g)).toHaveLength(
+			Math.floor(contentXml.length / JSON.stringify(formData).length),
+		);
+	});
+
 	test("sirve la página sin leer un content.xml mayor que el máximo", async () => {
 		await serveLegacy(formDiv("idevice-form"));
 		// Crece sin ocupar disco: lo añadido son huecos.

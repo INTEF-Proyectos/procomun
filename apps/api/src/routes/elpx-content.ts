@@ -259,6 +259,9 @@ function restoreIdeviceJsonData(
 	currentFile: string,
 ): string {
 	let byId: Map<string, string> | null = null;
+	// Cada iDevice está una vez en content.xml: los datos que se ponen en una
+	// página no pueden sumar más que el archivo.
+	let available = 0;
 	const depth = currentFile.split("/").length - 1;
 	const rootPrefix = "../".repeat(depth);
 	return html.replace(IDEVICE_OPEN_TAG, (tag) => {
@@ -266,9 +269,14 @@ function restoreIdeviceJsonData(
 		const type = tag.match(/\sdata-idevice-type="([^"]*)"/)?.[1];
 		const id = tag.match(/\sid="([^"]*)"/)?.[1];
 		if (!type || !id || !JSON_IDEVICE_TYPES.has(type)) return tag;
-		byId ??= ideviceJsonById(readContentXml() ?? "");
-		const raw = byId.get(id);
-		if (!raw) return tag;
+		if (!byId) {
+			const contentXml = readContentXml() ?? "";
+			byId = ideviceJsonById(contentXml);
+			available = contentXml.length;
+		}
+		const raw = byId.get(id) ?? "";
+		available -= raw.length;
+		if (!raw || available < 0) return tag;
 		try {
 			const data = JSON.parse(raw);
 			if (!data || typeof data !== "object" || Array.isArray(data)) return tag;
