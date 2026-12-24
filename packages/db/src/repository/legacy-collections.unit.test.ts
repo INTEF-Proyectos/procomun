@@ -19,6 +19,8 @@ import {
 } from "../legacy-import/system-user.ts";
 import * as schema from "../schema/index.ts";
 import { createTables } from "../setup.ts";
+import { getCollectionById, updateCollection } from "./collections.ts";
+import { listKnowledgeAreas } from "./knowledge-areas.ts";
 import { importLegacyCollection } from "./legacy-collections.ts";
 import type { DrizzleDB } from "./shared.ts";
 
@@ -281,6 +283,177 @@ describe("importación de itinerarios como colecciones (#432)", () => {
 		const [row] = await collectionRows();
 		expect(row?.curatorId).toBe("u-1");
 		expect(row?.editorialStatus).toBe("published");
+	});
+
+	test.each([
+		["la descripción", { descriptionStr: "Descripción corregida" }],
+		["la fecha", { publicationDate: "2025-05-01T00:00:00.000Z" }],
+		["la fecha, que desaparece,", { publicationDate: null }],
+	])(
+		"si en origen solo cambia %s, también se actualiza",
+		async (_field, change) => {
+			const run = (overrides = {}) =>
+				importLegacyCollection(
+					db,
+					{ itinerary: itinerary(overrides), ownerId: null },
+					{ dryRun: false },
+				);
+			await run();
+			expect((await run(change)).outcome).toBe("updated");
+			const expected = itinerary(change);
+			expect((await collectionRows())[0]).toMatchObject({
+				title: expected.title,
+				description: expected.description,
+				publishedAt: expected.publishedAt,
+			});
+			expect((await run(change)).outcome).toBe("unchanged");
+		},
+	);
+
+	test("si en origen solo cambia el orden de los recursos, se reordenan", async () => {
+		const a = await addResource("es_a");
+		const b = await addResource("es_b");
+		const run = (itineraryContent: Record<string, string>) =>
+			importLegacyCollection(
+				db,
+				{
+					itinerary: itinerary({ itineraryContent, interestContent: {} }),
+					ownerId: null,
+				},
+				{ dryRun: false },
+			);
+		const first = await run({ es_a: "A", es_b: "B" });
+		expect((await run({ es_b: "B", es_a: "A" })).outcome).toBe("updated");
+		expect(await linkedResources(first.collectionId ?? "")).toEqual([
+			{ resourceId: b, position: 0 },
+			{ resourceId: a, position: 1 },
+		]);
+	});
+
+	test("al reimportar dice de quién es la colección", async () => {
+		await addUser("u-1", "autora@ejemplo.test");
+		const run = (id: string, ownerId: string | null) =>
+			importLegacyCollection(
+				db,
+				{ itinerary: itinerary({ id }), ownerId },
+				{ dryRun: false },
+			);
+		await run("it-sin-cuenta", null);
+		expect((await run("it-sin-cuenta", null)).owner).toBe("system");
+		await run("it-con-cuenta", "u-1");
+		expect((await run("it-con-cuenta", "u-1")).owner).toBe("owner");
+	});
+
+	test("al aparecer la cuenta no se republica lo que un editor archivó", async () => {
+		const first = await importLegacyCollection(
+			db,
+			{ itinerary: itinerary(), ownerId: null },
+			{ dryRun: false },
+		);
+		await db
+			.update(schema.collections)
+			.set({ editorialStatus: "archived" })
+			.where(eq(schema.collections.id, first.collectionId ?? ""));
+		await addUser("u-1", "autora@ejemplo.test");
+
+		const linked = await importLegacyCollection(
+			db,
+			{ itinerary: itinerary(), ownerId: "u-1" },
+			{ dryRun: false },
+		);
+		expect(linked.owner).toBe("linked");
+		expect((await collectionRows())[0]).toMatchObject({
+			curatorId: "u-1",
+			editorialStatus: "archived",
+		});
+	});
+
+	describe("metadatos que no se pueden importar tal cual", () => {
+		// Catálogo propio: tres áreas y cinco palabras clave es el máximo.
+		const ids = (prefix: string, n: number) =>
+			Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`);
+		const metadataCatalog = {
+			areas: new Map(ids("area", 4).map((id) => [id, id])),
+			keywords: new Map([
+				...ids("clave", 6).map((id): [string, string[]] => [id, [id]]),
+				["repetida", ["clave1", "clave2"]],
+			]),
+		};
+		const issuesOf = async (metadata: Record<string, string[]>) =>
+			(
+				await importLegacyCollection(
+					db,
+					{ itinerary: itinerary(metadata), ownerId: null },
+					{ dryRun: true, metadataCatalog },
+				)
+			).metadataIssues;
+
+		test("hasta el máximo de áreas y palabras clave no hay aviso; con una más, sí", async () => {
+			expect(
+				await issuesOf({
+					knowledgeArea: ids("area", 3),
+					labelsStr: ids("clave", 5),
+				}),
+			).toBeUndefined();
+			expect(
+				await issuesOf({
+					knowledgeArea: ids("area", 4),
+					labelsStr: ids("clave", 6),
+				}),
+			).toEqual({
+				knowledgeArea: { overLimit: true },
+				labelsStr: { overLimit: true },
+			});
+		});
+
+		test("avisa de las etiquetas ambiguas y de las etapas que no reconoce", async () => {
+			expect(
+				await issuesOf({
+					labelsStr: ["repetida", "clave3"],
+					learningContext: ["Etapa inventada"],
+				}),
+			).toEqual({
+				labelsStr: { ambiguous: 1 },
+				learningContext: { unmatched: 1 },
+			});
+		});
+
+		test("si no caben con las que ya tiene, no añade ninguna y lo reintenta al hacer sitio (#628)", async () => {
+			const areas = await listKnowledgeAreas(db);
+			const [a, b, c, d] = areas;
+			if (!a || !b || !c || !d) throw new Error("Faltan áreas en el catálogo");
+			const first = await importLegacyCollection(
+				db,
+				{ itinerary: itinerary(), ownerId: null },
+				{ dryRun: false },
+			);
+			const id = first.collectionId ?? "";
+			const areaIds = async () =>
+				(await getCollectionById(db, id))?.knowledgeAreas
+					.map((area) => area.id)
+					.sort();
+			const reimport = () =>
+				importLegacyCollection(
+					db,
+					{
+						itinerary: itinerary({ knowledgeArea: [c.label, d.label] }),
+						ownerId: null,
+					},
+					{ dryRun: false },
+				);
+
+			await updateCollection(db, id, { knowledgeAreaIds: [a.id, b.id] });
+			expect((await reimport()).metadataIssues).toEqual({
+				knowledgeArea: { overLimit: true },
+			});
+			expect(await areaIds()).toEqual([a.id, b.id].sort());
+
+			await updateCollection(db, id, { knowledgeAreaIds: [a.id] });
+			const retried = await reimport();
+			expect(retried.outcome).toBe("updated");
+			expect(retried.metadataIssues).toBeUndefined();
+			expect(await areaIds()).toEqual([a.id, c.id, d.id].sort());
+		});
 	});
 
 	describe("visitas del Procomún antiguo (#574)", () => {
