@@ -86,6 +86,8 @@ type ResourceListOptions = {
 	hideOthersDraftsFor?: string;
 	/** Solo recursos con el sello «Validado» (#568): buscadores y Novedades. */
 	validatedOnly?: boolean;
+	/** Same condition as `isResourceValidated` (#806): published with the seal. */
+	validation?: "validated" | "not_validated";
 	/** Orden descendente por fecha de alta (por defecto) o de edición (#530). */
 	orderBy?: "createdAt" | "updatedAt";
 	/**
@@ -276,6 +278,12 @@ function resourceListConditions(opts: ResourceListOptions) {
 	}
 	if (opts.status) conditions.push(eq(resources.editorialStatus, opts.status));
 	if (opts.validatedOnly) conditions.push(isNotNull(resources.validatedAt));
+	if (opts.validation) {
+		const validated = sql`(${resources.editorialStatus} = 'published' and ${resources.validatedAt} is not null)`;
+		conditions.push(
+			opts.validation === "validated" ? validated : sql`not ${validated}`,
+		);
+	}
 	if (opts.resourceType)
 		conditions.push(eq(resources.resourceType, opts.resourceType));
 	if (opts.language) conditions.push(eq(resources.language, opts.language));

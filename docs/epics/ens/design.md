@@ -14,7 +14,7 @@ Dada la naturaleza de los recursos (recursos educativos públicos) y el volumen 
 ## Arquitectura de Seguridad
 - **Identificación y Autenticación**: Basada en Better Auth (ADR-0007). Soporte OIDC para integración institucional.
 - **Control de Acceso**: RBAC (Role Based Access Control) ya implementado (ADR-0008).
-- **Análisis Estático**: GitHub CodeQL habilitado mediante el "Default Setup" de GitHub para garantizar la detección automática de vulnerabilidades sin conflictos de configuración.
+- **Análisis Estático**: GitHub CodeQL habilitado mediante el "Default Setup" de GitHub para garantizar la detección automática de vulnerabilidades sin conflictos de configuración. Alcance y límites reales en «Análisis estático con CodeQL (2026-12-22)».
 - **Auditoría**:
     - Ampliación de `activity_events` para cubrir operaciones CRUD críticas.
     - Implementación de middleware de logging para accesos API (Hono logger + almacenamiento en DB/Logs).
@@ -31,3 +31,36 @@ Se utilizará la tabla `activity_events` existente, asegurando que se registren:
 - Minimización de datos en el esquema de usuarios.
 - Auditoría de acceso a datos personales.
 - Procedimiento de supresión (ya iniciado con `deletedAt` en recursos, extender a usuarios si es necesario).
+
+## Análisis estático con CodeQL (2026-12-22)
+
+CodeQL es una herramienta de GitHub que lee el código y avisa cuando encuentra un posible problema de seguridad. Conviene no confundir cuatro cosas:
+
+- **Revisar la automatización.** Los ficheros de `.github/workflows/`, que lanzan las pruebas y publican las imágenes. Era lo único que se revisaba.
+- **Revisar Procomún.** El código de la aplicación. Se revisa desde el 2026-12-22.
+- **Avisar.** Cada posible problema aparece en la pestaña de seguridad del repositorio. Es lo que hace ahora.
+- **Impedir la fusión.** Que una PR con un aviso no se pueda incorporar hasta que alguien lo revise. No está activado y lo tiene que decidir INTEF.
+
+El resto de la sección es el detalle técnico. Precisa lo dicho en «Arquitectura de Seguridad» y deja la evidencia de `ens-task-05` (#785). Se usa el default setup de GitHub, así que no hay un workflow de CodeQL en `.github/workflows/`, aunque la tarea lo llame así.
+
+| Aspecto | Configuración |
+|---|---|
+| Lenguajes | `javascript-typescript` y `actions`. Hasta el 2026-12-22 solo se analizaba `actions`. |
+| Consultas | Suite `default`, que da pocos falsos positivos y deja fuera las consultas adicionales de `security-extended`. |
+| Modelo de amenazas | `remote`: solo cuentan como no fiables los datos que llegan por la red. |
+| Cuándo se ejecuta | Al enviar cambios a `main`, en las PR contra `main` que no vengan de un fork y una vez por semana si hay actividad ([documentación de GitHub](https://docs.github.com/en/code-security/concepts/code-scanning/setup-types)). |
+
+**Evidencia.** La API del repositorio devuelve esta configuración, actualizada el 2026-12-22 a las 05:04 UTC. La [ejecución inicial](https://github.com/INTEF-Proyectos/procomun/actions/runs/50977226345) terminó bien y hay análisis de `main` (`d29bc612`) para los dos lenguajes, sin errores. También se analizan las PR: la primera fue la #797, con los [dos lenguajes en verde](https://github.com/INTEF-Proyectos/procomun/actions/runs/50981389201). A veces no arranca al abrir la PR y sí con el siguiente envío de cambios, sin que se conozca la causa; conviene comprobar que el análisis aparece en cada una.
+
+**Límites**
+
+- No analiza las dependencias ni la imagen de contenedor. De las dependencias se ocupa Dependabot, y Trivy revisa las imágenes después de publicarlas desde `main`, sin bloquear la publicación.
+- Que no haya alertas no significa que no haya fallos.
+- Ninguna regla impide fusionar una PR con alertas.
+
+**Pendiente en #785**
+
+- Revisar las alertas del primer análisis de TypeScript y JavaScript. Le corresponde a quien tiene acceso a la pestaña de seguridad.
+- Decidir si los avisos graves bloquean la fusión. Propuesta: que sí, solo para los que introduzca cada PR y una vez revisados los actuales.
+
+**Reversión.** En Settings → Advanced Security → CodeQL → View CodeQL configuration → Edit, desmarcar JavaScript / TypeScript. Hay que dejar constancia del cambio y del motivo en este documento.

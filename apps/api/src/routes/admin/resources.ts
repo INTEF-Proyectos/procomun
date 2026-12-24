@@ -25,6 +25,7 @@ import { logActivity } from "../../activity/log.ts";
 import { type AuthEnv, requireRole } from "../../auth/middleware.ts";
 import {
 	canManageResource,
+	canReviewResource,
 	getCurrentUser,
 	hasMinRole,
 } from "../../auth/roles.ts";
@@ -40,7 +41,7 @@ import { contentDisposition, getUploadConfig } from "../../uploads/config.ts";
 import { buildCrudRoutes } from "../crud-builder.ts";
 import { readUploadContent, terminateUpload } from "../uploads.ts";
 import {
-	loadManageableResource,
+	loadReviewableResource,
 	parseJsonBodyOrNull,
 	requireManageableResource,
 	requireUploadSessionForManagedResource,
@@ -89,7 +90,7 @@ async function changeResourceStatus(
 		};
 	}
 
-	const check = await loadManageableResource(user, id);
+	const check = await loadReviewableResource(user, id);
 	if ("error" in check) {
 		return {
 			ok: false,
@@ -346,6 +347,8 @@ const resourceRoutes = buildCrudRoutes({
 	validateCreate: validateCreateResource,
 	validateUpdate: validateUpdateResource,
 	canManage: canManageResource,
+	// #496: any curator opens a resource with requested corrections.
+	canView: canReviewResource,
 	// #496: the creator cannot edit while the resource is in review.
 	forbiddenUpdate: (entity, _body, user) =>
 		resourceEditLockError(
@@ -357,6 +360,12 @@ const resourceRoutes = buildCrudRoutes({
 		const isCurator = !isAdmin && hasMinRole(user.role, "curator");
 		return {
 			status: params.status,
+			// #806: any other value means no filter.
+			validation:
+				params.validation === "validated" ||
+				params.validation === "not_validated"
+					? params.validation
+					: undefined,
 			// #718: los mismos filtros del catálogo, en el listado del panel.
 			resourceType: params.resourceType,
 			language: params.language,

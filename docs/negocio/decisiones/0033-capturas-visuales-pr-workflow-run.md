@@ -148,3 +148,9 @@ Consecuencia: los comentarios de capturas de PR cerrados dejan de mostrar sus im
 Precisiones tras la revisión del cambio (2026-11-24): solo se tocan los adjuntos con el nombre que pone el workflow (`pr-<número>-…`); las capturas anteriores del propio PR se quitan siempre y un fallo ahí detiene el paso, mientras que un fallo al limpiar las de PR cerrados solo deja un aviso y se reintenta en la siguiente ejecución; y si el PR se cerró mientras esperaba turno, el paso termina sin publicar ni dar error. El 2026-11-24 se retiraron a mano las 985 capturas de PR cerrados que había acumuladas. Queda por comprobar la primera ejecución tras la mezcla, porque `workflow_run` usa el workflow de `main`.
 
 Tras la revisión de la PR #640 (2026-11-24): el patrón se acota al nombre completo que genera el workflow, `pr-<número>-<12 hex>-<captura>.png`, para que el borrado automático no alcance otros adjuntos de un PR cerrado. Una lista vacía de PR abiertos es válida (se cerró el último) y deja el paso en «omitido»; si la consulta falla, el paso se detiene antes de borrar nada.
+
+## Adenda 2026-12-22 — las capturas salen de `CI Pipeline` (#784)
+
+Los E2E de las PR los llama ahora `ci.yml`, para que su resultado cuente en el check `summary`. `e2e.yml` ya no se dispara con `pull_request`, así que `visual-preview-publish.yml` escucha a `CI Pipeline` en lugar de a `E2E Tests`.
+
+Las PR que solo tocan documentación también ejecutan `CI Pipeline`, pero sin E2E y sin capturas. El workflow lo comprueba antes de descargar y termina sin publicar nada. El resto de la decisión no cambia: sigue sin hacer checkout ni ejecutar código de la PR.

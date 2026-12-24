@@ -4,6 +4,7 @@
 	"module": "apps/api/src/index.ts",
 	"type": "module",
 	"private": true,
+	"license": "AGPL-3.0-only",
 	"scripts": {
 		"dev": "bun run --filter '@procomun/*' dev",
 		"dev:api": "bun run --filter '@procomun/api' dev",

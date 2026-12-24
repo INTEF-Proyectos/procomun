@@ -1,0 +1,32 @@
+name: Fallo
+description: Algo no funciona como debería
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Si es un problema de seguridad, usa el [aviso privado](https://github.com/INTEF-Proyectos/procomun/security/advisories/new). No incluyas contraseñas ni datos personales reales.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Qué ocurre
+      description: Qué esperabas y qué pasa en su lugar. Las capturas ayudan.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Cómo reproducirlo
+      placeholder: |
+        1. Entrar en…
+        2. Pulsar…
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Dónde ocurre
+      description: Entorno, navegador, rol del usuario y versión o commit, si los sabes.
+  - type: input
+    id: related
+    attributes:
+      label: Issue relacionada

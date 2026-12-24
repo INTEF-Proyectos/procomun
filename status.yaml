@@ -6916,6 +6916,16 @@ tasks:
       total, publicados o nombre y exportan a CSV con la protección de
       fórmulas común, solo para admin. El tipo se agrupa por el valor
       guardado, sin tabla de correspondencias, a la espera de #594.
+  T-2026-12-22-13015827:
+    date: 2026-12-22
+    agent: "frontend-ux-accesibilidad"
+    task: "Filtro de recursos validados en el panel (#806)"
+    status: Done
+    related: ["#806", "#655", "ADR-0049"]
+    notes: >
+      Producto confirma que los certificados son los validados. Filtro Todos,
+      Validados y Sin validar en Recursos, con la misma regla que la ficha
+      pública, y distintivo en el listado. No crea ningún registro aparte.
   T-2026-12-19-23383263:
     date: 2026-12-19
     agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
@@ -6944,6 +6954,17 @@ tasks:
       en recursos y colecciones; aprobar, rechazar, asignar administrador y
       borrar reutilizan las acciones de las colas. Una consulta por página,
       con miembros y administración en subconsultas.
+  T-2026-12-22-12585503:
+    date: 2026-12-22
+    agent: "ingestas-y-migraciones"
+    task: "Diagnóstico de valores desconocidos en la simulación de tipos (#793)"
+    status: Done
+    related: ["#793", "ADR-0029"]
+    notes: >
+      La simulación separa los pendientes solo por un valor desconocido de los
+      que seguirían pendientes por otro motivo, y cuenta los valores por campo.
+      No cambia el clasificador ni el importador. Falta ejecutarla con los
+      datos de producción.
   T-2026-12-19-22484763:
     date: 2026-12-19
     agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
@@ -6972,6 +6993,18 @@ tasks:
       de ODE y artículos para traducir idDrupal a idODE. Reimportar sobre una
       base existente añade los enlaces que faltan sin duplicar ni pisar lo
       editado. Pendiente: repetir la importación real.
+  T-2026-12-22-05173188:
+    date: 2026-12-22
+    agent: "seguridad-privacidad-legal"
+    task: "Documentar el alcance real de CodeQL tras añadir TypeScript y JavaScript (#785)"
+    status: Done
+    related: ["#785", "ens-task-05"]
+    notes: >
+      El default setup analiza `javascript-typescript` y `actions`, con análisis
+      de `main` y de la PR #797 sin errores. Alcance, límites y reversión en
+      docs/epics/ens/design.md. Pendiente en #785: revisar las alertas
+      iniciales y que INTEF decida si las graves bloquean la fusión.
+
   T-2026-12-21-08393714:
     date: 2026-12-21
     agent: "qa-validacion"
@@ -6991,6 +7024,17 @@ tasks:
       Se mantienen las dos pesta?as, las consultas y las exportaciones CSV.
       Las 28 pruebas de los dos informes pasan, incluida la comprobaci?n de
       que ambas pesta?as se muestran juntas.
+  T-2026-12-22-12533890:
+    date: 2026-12-22
+    agent: "backend-api-servicios"
+    task: "user:create y user:list usan la base de datos configurada (#808)"
+    status: Done
+    related: ["#808", "#787"]
+    notes: >
+      Abrían siempre la base local PGlite e ignoraban DATABASE_URL, así que en
+      un servidor con PostgreSQL la primera cuenta de administración no se
+      creaba. Usan la misma conexión que la API y crean cuenta y contraseña en
+      una transacción.
   T-2026-12-21-16300342:
     date: 2026-12-21
     agent: "backend-api-servicios + ingestas-y-migraciones + qa-validacion"
@@ -7017,6 +7061,16 @@ tasks:
       migración y un plazo de 30 días tras la migración definitiva. README,
       ADR-0029 y épica 004 recogen el procedimiento manual de borrado. Sin
       cambios de código ni de permisos. La validación jurídica sigue en #504.
+  T-2026-12-22-12194757:
+    date: 2026-12-22
+    agent: "qa-validacion"
+    task: "Fechas explícitas en la prueba del listado de comunidades para que no falle al azar"
+    status: Done
+    related: ["#775", "#779", "#801"]
+    notes: >
+      Dos comunidades creadas en el mismo milisegundo se ordenaban por id, que
+      es aleatorio. La consulta ya era estable; solo cambia la prueba, que
+      añade el caso de fechas iguales con paginación.
   T-2026-12-21-15521543:
     date: 2026-12-21
     agent: "documentacion-y-roadmap"
@@ -7032,6 +7086,18 @@ tasks:
       con el corpus completo de recursos y la pantalla de relaciones
       pendientes.
 
+  T-2026-12-22-12511913:
+    date: 2026-12-22
+    agent: "backend-api-servicios"
+    task: "Cualquier curator puede devolver a borrador un recurso con correcciones solicitadas"
+    status: Done
+    related: ["#496", "ADR-0049"]
+    notes: >
+      Decisión de Producto del 2026-12-22 en #496. canReviewResource separa
+      decidir de gestionar: otro curator retira con motivo, pero no edita ni
+      borra. El creador que pasa a editor conserva la salida a borrador y
+      desde ahí publica. Sigue pendiente la edición de los rechazados.
+
   T-2026-12-21-15390798:
     date: 2026-12-21
     agent: "documentacion-y-roadmap"
@@ -7043,6 +7109,30 @@ tasks:
       dicho sobre `user_picture`, tarea descartada en la épica 004 y
       comentario del importador actualizado. Sin cambios de comportamiento.
 
+  T-2026-12-22-06303273:
+    date: 2026-12-22
+    agent: "documentacion-y-roadmap"
+    task: "Licencia, política de seguridad, guía de contribución y plantillas (#788)"
+    status: Done
+    related: ["#788"]
+    notes: >
+      SECURITY.md, CONTRIBUTING.md, plantilla de PR y formularios de issue.
+      LICENSE con la AGPL-3.0, decidida por INTEF en #788, y `AGPL-3.0-only`
+      en los package.json. Sin CODEOWNERS: no hay responsables por área
+      confirmados.
+  T-2026-12-22-05071763:
+    date: 2026-12-22
+    agent: "seguridad-privacidad-legal"
+    task: "Documentar la detección de secretos, la protección de envíos y qué hacer ante una filtración (#786)"
+    status: Done
+    related: ["#786", "ens-task-07"]
+    notes: >
+      Detección y protección de envíos activas en GitHub, comprobado por API.
+      Procedimiento en docs/operaciones/filtracion-de-secretos.md. 0 alertas a
+      las 05:06 UTC, sin confirmación de que el análisis del historial haya
+      terminado. Los incidentes los coordina y registra el jefe de
+      servicio de Sistemas en su infraestructura interna. Pendiente: repetir
+      la consulta de alertas.
   T-2026-12-22-06271951:
     date: 2026-12-22
     agent: "devops-sre"
@@ -7054,3 +7144,16 @@ tasks:
       etiqueta. Los workflows de forks piden aprobación a todos los externos.
       Decisión en docs/operaciones/operaciones.md. Pendiente tras la fusión:
       borrar la variable USE_SELFHOSTED_RUNNER, que ya no tiene efecto.
+
+  T-2026-12-22-06292264:
+    date: 2026-12-22
+    agent: "devops-sre"
+    task: "Check único summary en todas las PR y flujo de revisión documentado (#784)"
+    status: Done
+    related: ["#784", "ADR-0033"]
+    notes: >
+      ci.yml arranca en todas las PR y decide dentro qué se omite; los E2E se
+      llaman desde ci.yml. Los scripts de changes y summary tienen tests.
+      Puede revisar cualquiera del equipo de desarrollo con permiso de escritura
+      que no sea quien abre la PR (INTEF, #784). Pendiente tras la fusión: exigir
+      summary y una aprobación en la regla de main.

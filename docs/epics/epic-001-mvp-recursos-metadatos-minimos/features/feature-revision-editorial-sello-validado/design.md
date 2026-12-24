@@ -230,3 +230,10 @@ Los botones de la edición salen de la misma tabla de reglas que el servidor. La
 ### Fuera de esta fase
 
 Notificaciones y correo, cola de revisión dedicada, reasignación, comparación de versiones entre rondas, validación de lo publicado y cambios pendientes (G2).
+
+## Actualización 2026-12-22 — permiso para decidir y permiso para gestionar (#496)
+
+* `changes_requested → draft`: el creador, cualquier curator y el admin (motivo obligatorio salvo para el creador).
+* `canReviewResource` (`packages/db/src/validation.ts`) decide quién abre el recurso en el panel y cambia su estado. `canManageResource` sigue decidiendo la edición, los archivos, las versiones y el borrado.
+* `applyEditorialTransition` comprueba también ese permiso con la fila bloqueada, y `allowedEditorialActions` lo aplica antes de devolver acciones.
+* La página de edición queda en solo lectura para quien puede decidir pero no gestionar (`resourceEditLockError`).
