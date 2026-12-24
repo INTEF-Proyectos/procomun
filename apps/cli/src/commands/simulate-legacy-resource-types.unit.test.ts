@@ -341,6 +341,146 @@ describe("simulation report", () => {
 	});
 });
 
+// #793: what the «one unknown value is enough» rule costs. Synthetic values.
+const UNKNOWN_RECORDS: Record<string, unknown> = {
+	// The known values give one type: only the unknown value holds it back.
+	"u01-game": {
+		idODE: "u01",
+		certified: 1,
+		resourceType: ["Juego didáctico", "Pódcast"],
+		educationalLearningResourceTypeStr: ["podcast", "Podcast"],
+	},
+	"u02-exam": {
+		idODE: "u02",
+		resourceType: ["Examen"],
+		educationalLearningResourceTypeStr: ["navigation map"],
+	},
+	// Still pending without them.
+	"u03-conflict": {
+		idODE: "u03",
+		certified: 1,
+		resourceType: ["Lección magistral", "Examen", "Podcast"],
+	},
+	"u04-ambiguous": { idODE: "u04", resourceType: ["Webquest", "Podcast"] },
+	"u05-format": { idODE: "u05", resourceType: ["Video", "Podcast"] },
+	"u06-only": { idODE: "u06", resourceType: ["Podcast"] },
+	// Not pending because of an unknown value: out of the diagnosis.
+	"u07-article": { id: "u07", type: "POST", resourceType: ["Podcast"] },
+	"u08-webquest": { idODE: "u08", resourceType: ["Webquest"] },
+	"u09-duplicate": { idODE: "u01", resourceType: ["Podcast"] },
+};
+
+describe("diagnosis of unknown values (#793)", () => {
+	let dir: string;
+	const run = (lookup?: Parameters<typeof runResourceTypeSimulation>[1]) =>
+		runResourceTypeSimulation(
+			{ sourceDir: dir, sampleSize: 0, seed: "semilla" },
+			lookup,
+		);
+
+	beforeAll(async () => {
+		dir = await mkdtemp(path.join(tmpdir(), "procomun-sim-unknown-"));
+		for (const [name, json] of Object.entries(UNKNOWN_RECORDS))
+			await writeFile(path.join(dir, `${name}.json`), JSON.stringify(json));
+	});
+	afterAll(async () => {
+		await rm(dir, { recursive: true, force: true });
+	});
+
+	test("separates what the known values would settle from what stays doubtful", async () => {
+		const { unknownValueDiagnosis } = await run();
+		expect(unknownValueDiagnosis).toEqual({
+			resources: 6,
+			certified: 2,
+			wouldClassify: {
+				resources: 2,
+				certified: 1,
+				byType: [
+					{ type: "actividad-didactica", resources: 1, certified: 1 },
+					{ type: "evaluacion", resources: 1, certified: 0 },
+				],
+			},
+			stillPending: {
+				resources: 4,
+				certified: 1,
+				byReason: [
+					{ reason: "insufficient", resources: 2, certified: 0 },
+					{ reason: "conflicting", resources: 1, certified: 1 },
+					{ reason: "only_unknown", resources: 1, certified: 0 },
+				],
+			},
+		});
+	});
+
+	test("is only information: the decisions do not change", async () => {
+		const report = await run();
+		expect(report.classified).toMatchObject({
+			resources: 1,
+			byType: [{ type: "articulo", resources: 1, certified: 0 }],
+		});
+		expect(report.pending.byReason).toEqual([
+			{ reason: "unknown_value", resources: 6, certified: 2 },
+			{ reason: "insufficient", resources: 1, certified: 0 },
+		]);
+		expect(report.typeChanges.resources + report.typeChanges.unchanged).toBe(1);
+	});
+
+	test("counts each value by original field, resources apart from occurrences", async () => {
+		const report = await run();
+		expect(report.unknownValuesByField).toEqual({
+			resourceType: [{ value: "podcast", resources: 5, occurrences: 5 }],
+			educationalLearningResourceTypeStr: [
+				{ value: "navigation map", resources: 1, occurrences: 1 },
+				{ value: "podcast", resources: 1, occurrences: 2 },
+			],
+		});
+		// Unique resources in either field: u01 has it in both and counts once.
+		expect(report.unknownValues).toEqual([
+			{ value: "podcast", resources: 5 },
+			{ value: "navigation map", resources: 1 },
+		]);
+	});
+
+	test("with the database, adds how many are validated there", async () => {
+		const states = new Map([
+			["u01", { resourceType: "actividad-interactiva", validated: true }],
+			["u03", { resourceType: "documento", validated: true }],
+			["u06", { resourceType: "documento", validated: false }],
+			// Pending for another reason: not part of the diagnosis.
+			["u08", { resourceType: "documento", validated: true }],
+		]);
+		const report = await run(
+			async (ids) =>
+				new Map(
+					ids.flatMap((id) => {
+						const state = states.get(id);
+						return state ? [[id, state] as const] : [];
+					}),
+				),
+		);
+		expect(report.unknownValueDiagnosis).toMatchObject({
+			resources: 6,
+			validatedInDb: 2,
+			notInDb: 3,
+			wouldClassify: { resources: 2, validatedInDb: 1 },
+			stillPending: { resources: 4, validatedInDb: 1 },
+		});
+		// The absent ones of the diagnosis do not count as type changes.
+		expect(report.typeChanges).toMatchObject({ resources: 0, notInDb: 1 });
+	});
+
+	test("the summary explains it in plain words", async () => {
+		const summary = formatSimulationSummary(await run());
+		expect(summary).toContain(
+			"Pendientes solo por tener algún valor desconocido: 2 · certificados: 1",
+		);
+		expect(summary).toContain(
+			"Seguirían pendientes por otro motivo: 4 · certificados: 1",
+		);
+		expect(summary).toContain("podcast (5 recursos, 5 apariciones)");
+	});
+});
+
 describe("arguments", () => {
 	test("requires --source-dir and validates --sample-size", () => {
 		expect(() => parseSimulationArgs([])).toThrow("Falta --source-dir");

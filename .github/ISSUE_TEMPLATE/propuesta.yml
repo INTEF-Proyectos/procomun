@@ -1,0 +1,26 @@
+name: Propuesta
+description: Una funcionalidad nueva o una mejora
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Qué problema resuelve
+      description: A quién le pasa y en qué situación.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Qué propones
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Seguridad y datos personales
+      description: ¿Trata datos personales nuevos o cambia permisos? Si no lo sabes, dilo.
+  - type: input
+    id: related
+    attributes:
+      label: Issue relacionada
