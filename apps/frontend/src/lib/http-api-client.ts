@@ -1,6 +1,7 @@
 import type {
 	AccountRemovalReportRow,
 	AdminCatalogKeyword,
+	AdminFaqEntry,
 	AdminResourceListOptions,
 	AnalyticsFilters,
 	AnalyticsReportKind,
@@ -20,6 +21,7 @@ import type {
 	CollectionVisibility,
 	CreateResourceInput,
 	EditorialReview,
+	FaqEntry,
 	KeywordSuggestion,
 	KnowledgeAreaCatalog,
 	KnowledgeAreaInput,
@@ -1790,6 +1792,64 @@ export class HttpApiClient implements ApiClient {
 			throw new Error(err.error || "Error al guardar la configuración");
 		}
 		return res.json();
+	}
+
+	async listFaq(): Promise<FaqEntry[]> {
+		const res = await fetch("/api/v1/faq");
+		if (!res.ok) throw await res.json().catch(() => ({}));
+		return (await res.json()).data;
+	}
+
+	async listAdminFaq(): Promise<AdminFaqEntry[]> {
+		const res = await fetch("/api/admin/faq", { credentials: "include" });
+		if (!res.ok) throw await res.json().catch(() => ({}));
+		return (await res.json()).data;
+	}
+
+	async createFaqEntry(
+		input: Omit<AdminFaqEntry, "id">,
+	): Promise<AdminFaqEntry> {
+		const res = await fetch("/api/admin/faq", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify(input),
+		});
+		if (!res.ok) throw await res.json().catch(() => ({}));
+		return res.json();
+	}
+
+	async updateFaqEntry(
+		id: string,
+		changes: Partial<Omit<AdminFaqEntry, "id">>,
+	): Promise<AdminFaqEntry> {
+		const res = await fetch(`/api/admin/faq/${encodeURIComponent(id)}`, {
+			method: "PATCH",
+			headers: { "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify(changes),
+		});
+		if (!res.ok) throw await res.json().catch(() => ({}));
+		return res.json();
+	}
+
+	async reorderFaq(ids: string[]): Promise<AdminFaqEntry[]> {
+		const res = await fetch("/api/admin/faq/order", {
+			method: "PUT",
+			headers: { "Content-Type": "application/json" },
+			credentials: "include",
+			body: JSON.stringify({ ids }),
+		});
+		if (!res.ok) throw await res.json().catch(() => ({}));
+		return (await res.json()).data;
+	}
+
+	async deleteFaqEntry(id: string): Promise<void> {
+		const res = await fetch(`/api/admin/faq/${encodeURIComponent(id)}`, {
+			method: "DELETE",
+			credentials: "include",
+		});
+		if (!res.ok) throw await res.json().catch(() => ({}));
 	}
 
 	async seedResources(

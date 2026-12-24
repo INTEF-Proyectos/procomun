@@ -27,6 +27,7 @@ describe("AdminSidebar", () => {
 			/>,
 		);
 		expect(adminHtml).toContain("Informes");
+		expect(adminHtml).toContain("Preguntas frecuentes");
 
 		const curatorHtml = renderToStaticMarkup(
 			<AdminSidebar
@@ -37,6 +38,7 @@ describe("AdminSidebar", () => {
 			/>,
 		);
 		expect(curatorHtml).not.toContain("Informes");
+		expect(curatorHtml).not.toContain("Preguntas frecuentes");
 	});
 
 	test("el botón del menú móvil controla el menú y nombra la sección actual (#817)", () => {

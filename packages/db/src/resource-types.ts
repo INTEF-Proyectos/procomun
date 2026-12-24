@@ -182,3 +182,10 @@ export function resourceTypeLabel(value: string): string {
 		ALL_RESOURCE_TYPES.find((type) => type.value === value)?.label ?? value
 	);
 }
+
+/** Label for the admin panel and its CSV files: a blank type is «Sin tipo». */
+export function resourceTypeDisplayName(
+	value: string | null | undefined,
+): string {
+	return value?.trim() ? resourceTypeLabel(value) : "Sin tipo";
+}

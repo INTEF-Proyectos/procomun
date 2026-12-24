@@ -2,6 +2,9 @@
 # Procomún en un servidor con las imágenes que publica el CI en ghcr.io.
 # No construye nada. Instrucciones: docs/operaciones/instalacion.md
 #
+# PROCOMUN_VERSION (en .env) dice qué versión se despliega. No tiene valor por
+# defecto a propósito: sin ella, `docker compose` se detiene con un error.
+#
 # Hace falta, en esta misma carpeta:
 #   - seccomp-chromium.json  (apps/thumbnailer/seccomp-chromium.json del repo)
 #   - reset-on-update.sh     (solo en un entorno de pruebas, ver más abajo)
@@ -22,7 +25,7 @@ services:
       retries: 5
 
   app:
-    image: ghcr.io/intef-proyectos/procomun:main
+    image: ghcr.io/intef-proyectos/procomun:${PROCOMUN_VERSION:?indica en .env la versión que se despliega}
     restart: unless-stopped
     ports:
       - "3000:3000"
@@ -36,6 +39,9 @@ services:
       BETTER_AUTH_SECRET: CAMBIAR
       # Miniaturas generadas en el servidor. Sin esta variable no se generan.
       THUMBNAILER_URL: http://thumbnailer:3100
+      # false: aplica las migraciones y no carga los datos de ejemplo. Solo un
+      # entorno de pruebas debe ponerla a true.
+      LOAD_SAMPLE_DATA: ${LOAD_SAMPLE_DATA:-false}
       THUMBNAILER_CONCURRENCY: 2
     volumes:
       # Subidas; el thumbnailer las monta en solo lectura.
@@ -55,7 +61,7 @@ services:
   # Captura la portada de los .elpx sin imagen. Ejecuta contenido de autor
   # en Chromium: red interna sin salida, sin secretos, todo en solo lectura.
   thumbnailer:
-    image: ghcr.io/intef-proyectos/procomun-thumbnailer:main
+    image: ghcr.io/intef-proyectos/procomun-thumbnailer:${PROCOMUN_VERSION:?indica en .env la versión que se despliega}
     restart: unless-stopped
     environment:
       THUMBNAILER_STORAGE_DIR: /data/uploads
