@@ -20,29 +20,36 @@ Esta guía detalla los pasos necesarios para desplegar Procomun utilizando Docke
 
 ## Despliegue en un servidor con las imágenes publicadas (2026-11-24)
 
-Es la forma recomendada en un servidor. No hace falta clonar el repositorio ni construir nada: se descargan las imágenes que publica el CI en cada cambio de `main`, que son públicas.
+Es la forma recomendada en un servidor. No hace falta clonar el repositorio ni construir nada: se descargan las imágenes publicadas, que son públicas. Todavía no hay ninguna versión publicada; hasta entonces solo se puede montar un entorno de pruebas o de preproducción con la etiqueta `sha-<commit>` de un commit de `main` ([qué se publica](versiones-y-actualizacion.md#qué-se-publica)).
 
 1. **Crear una carpeta y descargar los ficheros**
    ```bash
    mkdir procomun && cd procomun
-   BASE=https://raw.githubusercontent.com/INTEF-Proyectos/procomun/main
+   REF=v1.2.3   # la etiqueta de git de la versión, o el commit si es sha-<commit>
+   BASE=https://raw.githubusercontent.com/INTEF-Proyectos/procomun/$REF
    curl -fsSLO $BASE/docs/operaciones/despliegue/docker-compose.yml
    curl -fsSLO $BASE/apps/thumbnailer/seccomp-chromium.json
    ```
 
-2. **Editar `docker-compose.yml`**
+2. **Indicar la versión**
+   ```bash
+   echo "PROCOMUN_VERSION=1.2.3" > .env   # sin la «v»; o sha-<commit>
+   ```
+   Sin esta variable, `docker compose` se detiene con un error.
+
+3. **Editar `docker-compose.yml`**
    - `POSTGRES_PASSWORD`, y la misma contraseña dentro de `DATABASE_URL`.
    - `BETTER_AUTH_SECRET`: una cadena aleatoria larga, por ejemplo la que da `openssl rand -base64 32`.
    - `BETTER_AUTH_URL` y `FRONTEND_URL`: la dirección con la que se entra a la plataforma.
 
-3. **Arrancar**
+4. **Arrancar**
    ```bash
    docker compose pull
    docker compose up -d
    docker compose ps
    ```
 
-Quedan tres contenedores: `db`, `app` y `thumbnailer`. La plataforma escucha en el puerto 3000 y arranca con los datos de ejemplo.
+Quedan tres contenedores: `db`, `app` y `thumbnailer`. La plataforma escucha en el puerto 3000 y arranca vacía, con las migraciones aplicadas. La primera cuenta de administración se crea con `docker compose exec app bun run apps/cli/src/index.ts user:create --role admin …`. En un entorno de pruebas, `LOAD_SAMPLE_DATA=true` en `.env` carga los datos de ejemplo; nunca en producción.
 
 **Comprobar las miniaturas.** En el registro de `app` debe aparecer `bucle activo`:
 
@@ -58,12 +65,7 @@ docker compose exec app bun run apps/cli/src/index.ts elpx:thumbnails
 
 Si el `thumbnailer` no arranca, la plataforma funciona igual: las tarjetas sin imagen muestran el icono del tipo de recurso.
 
-**Actualizar** a la última versión de `main`:
-
-```bash
-docker compose pull
-docker compose up -d
-```
+**Actualizar.** Sigue [Versiones y actualización en producción](versiones-y-actualizacion.md). En un entorno de pruebas con `PROCOMUN_VERSION=main` basta con `docker compose pull` y `docker compose up -d`.
 
 **Entorno de pruebas que se regenera solo.** Para que cada actualización empiece con la base de datos y las subidas vacías y los datos de ejemplo recién cargados, descarga además el script y descomenta en `docker-compose.yml` las dos líneas que lo usan (el volumen `./reset-on-update.sh` y `entrypoint`):
 

@@ -16,6 +16,7 @@ export * from "./repository/community-report.ts";
 export * from "./repository/editorial.ts";
 export * from "./repository/elpx-projects.ts";
 export * from "./repository/elpx-thumbnails.ts";
+export * from "./repository/faq.ts";
 export * from "./repository/keyword-catalog.ts";
 export * from "./repository/knowledge-areas.ts";
 export * from "./repository/legacy-authors.ts";

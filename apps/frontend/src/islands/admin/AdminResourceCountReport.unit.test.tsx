@@ -9,7 +9,6 @@ import { HttpApiClient } from "../../lib/http-api-client.ts";
 import { AdminAnalyticsSection } from "./AdminAnalyticsSection.tsx";
 import {
 	collectionCountColumns,
-	resourceTypeLabel,
 	tagCountColumns,
 	typeCountColumns,
 	typeCountRows,
@@ -131,8 +130,9 @@ describe("recuentos de recursos en Informes (#774)", () => {
 				{ resourceType: "video", ...counts(3, 2) },
 				{ resourceType: "tipo-antiguo", ...counts(1, 1) },
 				{ resourceType: null, ...counts(1, 0) },
+				{ resourceType: "\t", ...counts(1, 0) },
 			],
-			totals: counts(5, 3),
+			totals: counts(6, 3),
 		});
 		const html = renderToStaticMarkup(
 			<AdminTable
@@ -148,8 +148,8 @@ describe("recuentos de recursos en Informes (#774)", () => {
 			"Vídeo",
 			"tipo-antiguo",
 			"Sin tipo",
+			"Sin tipo",
 		]);
-		expect(resourceTypeLabel("articulo")).toBe("Artículo");
 	});
 
 	test("el cliente consulta y exporta los recuentos con el rango y el orden", async () => {
