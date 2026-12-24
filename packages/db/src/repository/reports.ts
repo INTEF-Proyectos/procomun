@@ -230,20 +230,6 @@ export async function updateReport(
 	await db.update(reports).set(updates).where(eq(reports.id, reportId));
 }
 
-export async function getReportCountByResource(
-	db: DrizzleDB,
-	resourceId: string,
-) {
-	const result = await db
-		.select({ count: sql<number>`count(*)` })
-		.from(reports)
-		.where(
-			and(eq(reports.resourceId, resourceId), eq(reports.status, "pending")),
-		);
-
-	return Number(result[0]?.count ?? 0);
-}
-
 /**
  * Lee y bloquea (FOR UPDATE) la fila de una colección dentro de una
  * transacción, para decidir sobre su estado actual sin carreras (#585).

@@ -216,3 +216,7 @@ Se midió un fichero de cada componente antes y después, con los mismos tests y
 | thumbnailer | `config.ts` | 92,11 % | 92,11 % |
 
 En tres pasadas alternas de `http/csv.ts`, el tiempo es parecido. No se ha repetido ninguna campaña completa (la de `db` tarda unas dos horas), así que los mínimos por componente no se tocan.
+
+### 2026-12-24 · Campaña completa de `db` sin TypeScript 6 (#676)
+
+La campaña que faltaba da un 75,01 %, y un 74,51 % al repetir sus timeouts con menos carga, frente al 74,73 % del 19 de diciembre. En el código que no ha cambiado desde el día 12, los 834 mutantes comparables tienen el mismo resultado. Los mínimos no cambian. Detalle en `docs/casos/mutation-testing/validation.md`.

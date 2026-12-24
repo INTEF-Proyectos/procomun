@@ -19,6 +19,7 @@ import {
 	ensureTag,
 	getTagById,
 	listPopularTags,
+	listResourceIdsByTagSlug,
 	listResourceTags,
 	listSimilarTagsFor,
 	listTags,
@@ -29,6 +30,7 @@ import {
 	syncTagsFromKeywords,
 	TagMergeError,
 	TagNotFoundError,
+	updateTag,
 } from "./tags.ts";
 
 describe("tags repository (issue #76)", () => {
@@ -367,5 +369,225 @@ describe("tags repository (issue #76)", () => {
 		expect(ids).toContain(tagged.id);
 		expect(ids).not.toContain(other.id);
 		expect(page.total).toBeGreaterThanOrEqual(1);
+	});
+
+	const MISSING = "00000000-0000-0000-0000-000000000000";
+
+	async function slugsOf(id: string) {
+		return (await listResourceTags(db, id)).map((tag) => tag.slug).sort();
+	}
+
+	test("una etiqueta en blanco no se crea ni sirve para renombrar", async () => {
+		await expect(ensureTag(db, "   ")).rejects.toThrow("required");
+		const tag = await ensureTag(db, "Historia");
+		// La API responde 400 si el mensaje dice «required».
+		await expect(updateTag(db, tag.id, { label: "  " })).rejects.toThrow(
+			"required",
+		);
+		expect((await getTagById(db, tag.id))?.label).toBe(tag.label);
+	});
+
+	test("listTags incluye los sinónimos solo si se piden", async () => {
+		const canonical = await ensureTag(db, "Sinónimos canónica");
+		const synonym = await ensureTag(db, "Sinónimos alternativa");
+		await mergeTags(db, synonym.id, canonical.id);
+
+		const ids = async (canonicalOnly?: boolean) =>
+			(await listTags(db, { search: "sinonimos", canonicalOnly })).data
+				.map(({ id }) => id)
+				.sort();
+		expect(await ids()).toEqual([canonical.id]);
+		expect(await ids(true)).toEqual([canonical.id]);
+		expect(await ids(false)).toEqual([canonical.id, synonym.id].sort());
+	});
+
+	test("suggestTags recorta espacios, respeta el límite y sin texto ofrece las más usadas", async () => {
+		await setResourceTagsByLabels(db, resourceId, ["Trasgo uno", "Trasgo dos"]);
+		await setResourceTagsByLabels(db, otherResourceId, ["Trasgo uno"]);
+		await ensureTag(db, "Trasgo sin uso");
+
+		expect(await suggestTags(db, "  trasgo  ")).toHaveLength(3);
+		expect(await suggestTags(db, "trasgo", 1)).toHaveLength(1);
+		expect((await suggestTags(db, "   ", 1)).map(({ slug }) => slug)).toEqual([
+			"trasgo-uno",
+		]);
+	});
+
+	test("suggestTags no propone sinónimos", async () => {
+		const canonical = await ensureTag(db, "Trasgo asturiano");
+		const synonym = await ensureTag(db, "Trasgo de Asturias");
+		await mergeTags(db, synonym.id, canonical.id);
+		expect((await suggestTags(db, "trasgo")).map(({ id }) => id)).toEqual([
+			canonical.id,
+		]);
+	});
+
+	test("quitar una etiqueta de un recurso baja su recuento de uso", async () => {
+		await setResourceTagsByLabels(db, resourceId, ["Compartida"]);
+		await setResourceTagsByLabels(db, otherResourceId, ["Compartida"]);
+		const { id } = await ensureTag(db, "Compartida");
+		expect((await getTagById(db, id))?.usageCount).toBe(2);
+		await setResourceTagsByLabels(db, resourceId, []);
+		expect((await getTagById(db, id))?.usageCount).toBe(1);
+	});
+
+	test("migrateKeywordsToTags cuenta lo creado y la segunda pasada no crea nada", async () => {
+		// Al crear el recurso ya se etiqueta: se quita para partir de cero.
+		await client.exec("DELETE FROM resource_tags; DELETE FROM tags;");
+		await setResourceTagsByLabels(db, otherResourceId, ["Previa"]);
+
+		// Solo el recurso A tiene palabras clave: «mates, física».
+		expect(await migrateKeywordsToTags(db)).toEqual({
+			resourcesProcessed: 1,
+			tagsCreated: 2,
+			linksCreated: 2,
+		});
+		expect(await slugsOf(resourceId)).toEqual(["fisica", "mates"]);
+		expect(await slugsOf(otherResourceId)).toEqual(["previa"]);
+		expect(await migrateKeywordsToTags(db)).toEqual({
+			resourcesProcessed: 1,
+			tagsCreated: 0,
+			linksCreated: 0,
+		});
+	});
+
+	describe("updateTag", () => {
+		test("cambia la etiqueta y su slug, y no toca la descripción", async () => {
+			const tag = await ensureTag(db, "Quimica");
+			await updateTag(db, tag.id, { description: "Ciencia de la materia" });
+			const renamed = await updateTag(db, tag.id, { label: "Física nuclear" });
+			expect(renamed).toMatchObject({
+				id: tag.id,
+				slug: "fisica-nuclear",
+				description: "Ciencia de la materia",
+			});
+			expect(renamed.updatedAt.getTime()).toBeGreaterThanOrEqual(
+				tag.updatedAt.getTime(),
+			);
+		});
+
+		test("cambiar solo la descripción conserva la etiqueta, y se puede vaciar", async () => {
+			const tag = await ensureTag(db, "Quimica");
+			const described = await updateTag(db, tag.id, { description: "Texto" });
+			expect(described).toMatchObject({
+				slug: tag.slug,
+				label: tag.label,
+				description: "Texto",
+			});
+			expect(
+				(await updateTag(db, tag.id, { description: null })).description,
+			).toBeNull();
+		});
+
+		test("corregir la tilde conserva el slug; uno ocupado recibe sufijo", async () => {
+			const tag = await ensureTag(db, "Quimica");
+			expect((await updateTag(db, tag.id, { label: "Química" })).slug).toBe(
+				"quimica",
+			);
+			const other = await ensureTag(db, "Otra");
+			expect((await updateTag(db, other.id, { label: "Química" })).slug).toBe(
+				"quimica-1",
+			);
+		});
+	});
+
+	describe("mergeTags", () => {
+		test("no cuenta como reasignado el recurso que ya tenía el destino", async () => {
+			await setResourceTagsByLabels(db, resourceId, ["Origen", "Destino"]);
+			await setResourceTagsByLabels(db, otherResourceId, ["Origen"]);
+			const source = await ensureTag(db, "Origen");
+			const target = await ensureTag(db, "Destino");
+
+			const result = await mergeTags(db, source.id, target.id);
+			expect(result.reassigned).toBe(1);
+			expect(result.target.usageCount).toBe(2);
+			expect(await slugsOf(resourceId)).toEqual(["destino"]);
+			expect(await slugsOf(otherResourceId)).toEqual(["destino"]);
+		});
+
+		test("los sinónimos del origen pasan a apuntar al destino", async () => {
+			const [old, source, target] = [
+				await ensureTag(db, "Antigua"),
+				await ensureTag(db, "Origen"),
+				await ensureTag(db, "Destino"),
+			];
+			await mergeTags(db, old.id, source.id);
+			await mergeTags(db, source.id, target.id);
+			expect((await getTagById(db, old.id))?.canonicalTagId).toBe(target.id);
+		});
+
+		test("rechaza un sinónimo como destino sin mover nada", async () => {
+			const canonical = await ensureTag(db, "Canónica");
+			const synonym = await ensureTag(db, "Sinónimo");
+			await mergeTags(db, synonym.id, canonical.id);
+			await setResourceTagsByLabels(db, resourceId, ["Origen"]);
+			const source = await ensureTag(db, "Origen");
+
+			// La API enseña este mensaje tal cual con un 400.
+			await expect(mergeTags(db, source.id, synonym.id)).rejects.toThrow(
+				new TagMergeError(
+					"Target tag is itself a synonym; merge into canonical",
+				),
+			);
+			expect(await slugsOf(resourceId)).toEqual(["origen"]);
+		});
+
+		test("rechaza mezclar una etiqueta libre con una palabra clave del catálogo (ADR-0042)", async () => {
+			const outcome = await createCatalogKeyword(db, {
+				label: "Del catálogo",
+				createdBy: userId,
+			});
+			if (outcome.status === "invalid") throw new Error("Sin palabra clave");
+			const free = await ensureTag(db, "Libre");
+			await expect(
+				mergeTags(db, free.id, outcome.keyword.id),
+			).rejects.toBeInstanceOf(TagMergeError);
+			expect((await getTagById(db, free.id))?.canonicalTagId).toBeNull();
+		});
+	});
+
+	test("las operaciones sobre una etiqueta que no existe lo dicen, con su identificador", async () => {
+		const tag = await ensureTag(db, "Existente");
+		for (const operation of [
+			() => mergeTags(db, tag.id, MISSING),
+			() => deleteTag(db, MISSING),
+			() => updateTag(db, MISSING, { description: "x" }),
+			() => listSimilarTagsFor(db, MISSING),
+			() => listResourceIdsByTagSlug(db, MISSING),
+		]) {
+			const error = await operation().then(
+				() => null,
+				(reason: unknown) => reason,
+			);
+			expect(error).toBeInstanceOf(TagNotFoundError);
+			expect((error as Error).message).toContain(MISSING);
+		}
+	});
+
+	test("listResourceIdsByTagSlug reúne la canónica y sus sinónimos, sin repetir recursos", async () => {
+		await setResourceTagsByLabels(db, resourceId, ["Canónica"]);
+		const canonical = await ensureTag(db, "Canónica");
+		const synonym = await ensureTag(db, "Sinónimo");
+		await mergeTags(db, synonym.id, canonical.id);
+		// Enlaces antiguos que se quedaron en el sinónimo.
+		await db.insert(schema.resourceTags).values(
+			[resourceId, otherResourceId].map((id) => ({
+				resourceId: id,
+				tagId: synonym.id,
+				createdAt: new Date(),
+			})),
+		);
+		await ensureTag(db, "Ajena");
+
+		for (const slug of ["canonica", "sinonimo"]) {
+			const found = await listResourceIdsByTagSlug(db, slug);
+			expect(found.tag.id).toBe(canonical.id);
+			expect(found.resourceIds.sort()).toEqual(
+				[resourceId, otherResourceId].sort(),
+			);
+		}
+		expect((await listResourceIdsByTagSlug(db, "ajena")).resourceIds).toEqual(
+			[],
+		);
 	});
 });
