@@ -215,6 +215,15 @@ describe("cleanLegacyItineraryDescription", () => {
 		).toBe("Uno & dos\ntres <4>\n\ncinco");
 	});
 
+	test("quita también una etiqueta sin cerrar y respeta los signos «<» sueltos", () => {
+		expect(cleanLegacyItineraryDescription('Uno <script src="x"')).toBe("Uno");
+		expect(cleanLegacyItineraryDescription("<p>Uno</p><!-- dos")).toBe("Uno");
+		expect(cleanLegacyItineraryDescription("<scr<b>ipt>uno")).toBe("ipt>uno");
+		expect(cleanLegacyItineraryDescription("si 1 < 2 y 2 <3")).toBe(
+			"si 1 < 2 y 2 <3",
+		);
+	});
+
 	test("no devuelve nada con valores vacíos o que no son texto", () => {
 		expect(cleanLegacyItineraryDescription(undefined)).toBe("");
 		expect(cleanLegacyItineraryDescription(null)).toBe("");

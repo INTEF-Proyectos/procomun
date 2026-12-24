@@ -9,8 +9,8 @@
  * tests de su componente (#699). No reutiliza resultados: no es el modo
  * incremental que descarta el ADR-0053.
  *
- * StrykerJS corre desde tools/mutation (entorno aislado, con su propio lockfile
- * y TypeScript 6) con el mismo runtime que este script (Bun), y lanza
+ * StrykerJS corre desde tools/mutation (entorno aislado, con su propio
+ * lockfile) con el mismo runtime que este script (Bun), y lanza
  * `bun test` con @hughescr/stryker-bun-runner.
  * Este script elige los componentes, ejecuta Stryker para cada uno, calcula las
  * métricas con mutation-testing-metrics (la misma librería que usan los
