@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import * as repo from "@procomun/db/repository";
@@ -9,6 +9,7 @@ import {
 	ELPX_PREVIEW_PREFIX,
 	verifyElpxPreviewToken,
 } from "../elpx/preview-token.ts";
+import { MAX_CONTENT_XML_BYTES } from "../services/elpx-safe-extract.ts";
 import { getUploadConfig } from "../uploads/config.ts";
 
 const MIME_TYPES: Record<string, string> = {
@@ -398,7 +399,10 @@ export async function serveElpxExtractedContent(options: {
 			await Bun.file(fullPath).text(),
 			() => {
 				try {
-					return readFileSync(path.join(basePath, "content.xml"), "utf8");
+					const contentPath = path.join(basePath, "content.xml");
+					// Paquetes anteriores al límite: la página se sirve sin esos datos.
+					if (statSync(contentPath).size > MAX_CONTENT_XML_BYTES) return null;
+					return readFileSync(contentPath, "utf8");
 				} catch {
 					return null;
 				}

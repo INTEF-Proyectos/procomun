@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
+import { MAX_CONTENT_XML_BYTES } from "../services/elpx-safe-extract.ts";
 import { seedPublishedElpxHash } from "../test-fixtures/published-elpx.ts";
 import {
 	AUTHOR_ASSET_CSP,
@@ -381,5 +382,19 @@ describe("iDevice JSON de un .elpx legacy sin datos en el HTML (issue #431)", ()
 			),
 		);
 		expect(readIdeviceJson(body)).toEqual(formData);
+	});
+
+	test("sirve la página sin leer un content.xml mayor que el máximo", async () => {
+		await serveLegacy(formDiv("idevice-form"));
+		// Crece sin ocupar disco: lo añadido son huecos.
+		await truncate(
+			path.join(tmpRoot, "elpx", LEGACY_HASH, "content.xml"),
+			MAX_CONTENT_XML_BYTES + 1,
+		);
+		const res = await app.request(
+			`/api/v1/elpx/${LEGACY_HASH}/html/autoevaluacion.html`,
+		);
+		expect(res.status).toBe(200);
+		expect(await res.text()).toContain(formDiv("idevice-form"));
 	});
 });

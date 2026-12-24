@@ -38,6 +38,12 @@ export const DEFAULT_ELPX_EXTRACT_LIMITS: ElpxExtractLimits = {
 	maxCompressionRatio: 500,
 };
 
+/**
+ * Tamaño máximo de content.xml, en bytes, porque se lee entero en memoria. El
+ * mayor de los cursos reales medidos ocupa 6,7 MB.
+ */
+export const MAX_CONTENT_XML_BYTES = 32 * 1024 * 1024; // 32 MiB
+
 export type ZipEntryInfo = {
 	name: string;
 	uncompressedSize: number;
@@ -215,6 +221,14 @@ export function inspectZipEntries(
 			);
 		}
 		canonicalNames.add(canonical);
+		if (
+			canonical === "content.xml" &&
+			entry.uncompressedSize > MAX_CONTENT_XML_BYTES
+		) {
+			throw new Error(
+				`El content.xml del .elpx excede el tamaño máximo permitido (${entry.uncompressedSize} > ${MAX_CONTENT_XML_BYTES} bytes)`,
+			);
+		}
 
 		totalUncompressed += entry.uncompressedSize;
 		totalCompressed += entry.compressedSize;
