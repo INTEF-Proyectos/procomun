@@ -55,6 +55,24 @@ function renderColumn(
 	return renderToStaticMarkup(column.render(item) as ReactElement);
 }
 
+test("la columna de tipo muestra el nombre del catálogo (#655)", () => {
+	const column = buildAdminResourceColumns({
+		user: curator,
+		onDelete: () => undefined,
+	}).find(({ key }) => key === "type");
+	const type = (resourceType: string | null) =>
+		renderToStaticMarkup(
+			column?.render({ resourceType } as Resource) as ReactElement,
+		);
+	expect(type("guia-docente")).toContain(">Guía docente<");
+	expect(type("tipo-desconocido")).toContain(">tipo-desconocido<");
+	for (const blank of [null, "", "  ", "\t\n"]) {
+		expect(type(blank)).toBe(
+			'<span class="type-badge type-badge--default">Sin tipo</span>',
+		);
+	}
+});
+
 describe("AdminResourcesSection — recursos archivados (#303)", () => {
 	test("STATUS_FILTERS incluye el estado archived", () => {
 		const values = ADMIN_RESOURCE_STATUS_FILTERS.map((f) => f.value);
