@@ -417,3 +417,40 @@ MUTATION_MUTATE=apps/frontend/src/ui/ElpxViewer.tsx MUTATION_TEST_FILES=apps/fro
 - **Visor**. De 40,48 % a 47,62 % (20 detectados de 42) al comprobar las acciones iniciales con y sin proyecto. El renderizado en el servidor deja 19 mutaciones sin cobertura porque no ejecuta el efecto de React. Los tres supervivientes cambian la disponibilidad del editor. Se probaron uno por uno en una copia temporal con la prueba de reintento de `e2e/tests/author/elpx-editor.e2e.ts`. Quitar el cuerpo del hook, omitir la dependencia del proyecto o devolver siempre falso impidió que apareciera «Editar en eXeLearning» en Chromium. La prueba pasó antes y después de restaurar el original. Estas comprobaciones de navegador se contabilizan aparte.
 
 Se repitió también todo el componente con `MUTATION_CONCURRENCY=2 make test-mutation-frontend`. En 21 min 29 s se detectaron 2705 mutaciones por prueba y diez por tiempo de espera. Quedaron 935 supervivientes, 1229 sin cobertura y 269 ignoradas. El resultado fue 55,65 % (55,44 % solo con las detecciones por prueba), por encima del mínimo de 50 %. La medición anterior del componente era 56,39 %. El alcance cambia al retirar el antiguo hook de reproducción e incluir `ElpxViewer.tsx`.
+
+## 2026-12-24 · Campaña de `db` sin TypeScript 6 y tests para los ficheros más flojos (#676)
+
+`MUTATION_CONCURRENCY=4 make test-mutation-db` sobre d82b415d, en una copia limpia, con Bun 1.5.0, el core 10.2.0 y el runner 1.9.0, los dos sin TypeScript. Los mutantes estáticos se omiten, como en las anteriores.
+
+| Campaña | Puntuación | Solo Killed | Mutantes | Supervivientes | Sin cobertura | Timeout | Error | Duración |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2026-12-19 (1c892d7d) | 74,73 % | 73,07 % | 6844 | 1031 | 539 | 103 | — | 127 min 34 s |
+| 2026-12-24 (d82b415d) | 75,01 % | 73,77 % | 7031 | 1028 | 538 | 78 | 3 | 76 min 8 s |
+| La misma, con los timeouts repetidos | **74,51 %** | 74,02 % | 7031 | 1060 | 538 | 31 | 0 | 21 min más |
+
+**Quitar TypeScript 6 no cambia el resultado.** El informe del 19 de diciembre no se conserva, así que la comparación mutante a mutante se hizo con el del 12 (4e5d2f6e). En los 17 ficheros con el mismo código en las dos campañas, los 834 mutantes comparables tienen el mismo resultado. Otros tres, de `legacy-authors.ts`, salieron como error de ejecución (el runner cortó el proceso con SIGTERM) y al repetirlos los mata un test, como el día 12.
+
+**Timeouts.** Se repitieron los 78 con 2 procesos: 32 sobreviven, 15 los mata un test y 31 vuelven a agotar el tiempo. Cuatro de cada diez eran falsos aciertos por la carga de la máquina, aunque el resumen no avisa hasta el 10 % del total.
+
+### Tests nuevos en los cuatro ficheros por debajo del 55 %
+
+| Fichero de `repository/` | Antes | Después | Quedan |
+|---|---:|---:|---|
+| `legacy-collections.ts` | 45,06 % | 90,43 % | 31 |
+| `uploads.ts` | 48,08 % | 94,23 % | 3 |
+| `reports.ts` | 54,55 % | 86,67 % | 8 |
+| `tags.ts` | 46,96 % | 64,79 % | 125 |
+
+Parte de la subida no viene de tests nuevos:
+
+- **`legacy-collections.ts`:** sus metadatos ya se probaban en `import-legacy-itineraries.integration.test.ts`, de la CLI, que la campaña de `db` no ejecutaba. Ahora está en sus `testFiles`. No se ha medido por separado cuánto aporta.
+- **Código sin uso:** se borran `getReportCountByResource` y `resolveCanonicalTagId`, que no llamaba nadie (13 mutantes sin cobertura).
+
+Lo que queda:
+
+- **`tags.ts`:** 74 mutantes sin cobertura, casi todos en los reintentos y conflictos entre operaciones simultáneas. Los prueba `tag-lock.integration.test.ts`, que se omite sin `TEST_DATABASE_URL` (PostgreSQL real). En el «después» hay 15 timeouts sin repetir; contando solo `Killed` es un 60,56 %.
+- **`reports.ts`:** los 8 son equivalentes. Drizzle ignora los campos `undefined` de un `set` y las condiciones vacías de un `and`, y `count(*)` siempre devuelve una fila.
+- **`uploads.ts`:** el bloqueo por cuenta no se puede comprobar con PGlite, que atiende una transacción cada vez. El tercero es equivalente.
+- **`legacy-collections.ts`:** sobre todo equivalentes (reescribir lo mismo) y la carrera de una colección reasignada durante la importación.
+
+El mínimo de `db` sigue en 72. Con estos ficheros, la puntuación rondaría el 78,8 %, pero es una suma de mediciones parciales: se subirá cuando lo confirme una campaña completa.

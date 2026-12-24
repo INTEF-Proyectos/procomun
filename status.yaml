@@ -7229,3 +7229,15 @@ tasks:
       descripciones importadas y aleatoriedad de node:crypto en el seed. El
       resto son tests. Detalle en docs/epics/ens/design.md. Pendiente: decidir
       si los avisos graves bloquean la fusión.
+  T-2026-12-24-19121414:
+    date: 2026-12-24
+    agent: "qa-validacion"
+    task: "Campaña de mutación de db sin TypeScript 6 y tests para los ficheros más flojos (#676)"
+    status: Done
+    related: ["#676", "ADR-0053"]
+    notes: >
+      75,01 % (74,51 % con los timeouts repetidos); mismos resultados que con
+      TypeScript 6 en el código sin cambios. Tests nuevos en denuncias, subidas,
+      etiquetas y colecciones importadas, y dos funciones sin uso borradas.
+      Pendiente: campaña completa para subir el mínimo y medir tags.ts con
+      PostgreSQL real.

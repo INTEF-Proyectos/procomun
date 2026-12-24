@@ -61,6 +61,8 @@ export const COMPONENTS = {
 			// matan mutantes de db gracias a scripts/mutation-workspace-preload.ts.
 			"apps/api/src/**/*.unit.test.ts",
 			"apps/api/src/**/*.integration.test.ts",
+			// Los metadatos que importa legacy-collections.ts se prueban desde la CLI.
+			"apps/cli/src/commands/import-legacy-itineraries.integration.test.ts",
 		],
 	},
 	frontend: {
