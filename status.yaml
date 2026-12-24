@@ -7141,5 +7141,6 @@ tasks:
     notes: >
       Los datos de los iDevices antiguos se leen del texto de content.xml, sin
       montar su árbol. content.xml ocupa como máximo 32 MiB y las rutas tienen
-      como máximo 20 niveles. Mismos resultados en 316 cursos reales. Detalle en
-      docs/hotfixes/lectura-elpx/validation.md.
+      como máximo 20 niveles. Un HTML o CSS de más de 4 MiB se sirve como está.
+      Un paquete que no se admite ya no retira el anterior. Mismos resultados en
+      316 cursos reales. Detalle en docs/hotfixes/lectura-elpx/validation.md.
