@@ -205,9 +205,9 @@ export function normalizeLegacyEducationalCategory(value: string): string {
 		.replace(/\s+/g, " ")
 		.trim()
 		.toLowerCase()
-		.replace(/\s*-\s*/g, "-")
-		.replace(/\(\s+/g, "(")
-		.replace(/\s+\)/g, ")");
+		.replace(/ ?- ?/g, "-")
+		.replace(/\( /g, "(")
+		.replace(/ \)/g, ")");
 }
 
 const RULES_BY_KEY = new Map<string, LegacyEducationalCategoryRule>();

@@ -16,7 +16,7 @@ describe("UserAvatar (#514)", () => {
 			/>,
 		);
 
-		expect(html).toContain(`src="${SRC.replace("&", "&amp;")}"`);
+		expect(html).toContain(`src="${SRC.replaceAll("&", "&amp;")}"`);
 		expect(html).toContain('class="avatar-img"');
 		expect(html).toContain('alt=""');
 		expect(html).not.toContain("avatar-fallback");
