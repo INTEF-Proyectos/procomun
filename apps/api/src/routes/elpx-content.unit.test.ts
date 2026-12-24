@@ -271,14 +271,14 @@ describe("iDevice JSON de un .elpx legacy sin datos en el HTML (issue #431)", ()
 		);
 	});
 
-	async function serveLegacy(body: string): Promise<string> {
+	async function serveLegacy(body: string, xml = contentXml): Promise<string> {
 		const dir = path.join(
 			process.env.UPLOAD_STORAGE_DIR ?? "",
 			"elpx",
 			LEGACY_HASH,
 		);
 		await mkdir(path.join(dir, "html"), { recursive: true });
-		await writeFile(path.join(dir, "content.xml"), contentXml, "utf8");
+		await writeFile(path.join(dir, "content.xml"), xml, "utf8");
 		await writeFile(
 			path.join(dir, "html", "autoevaluacion.html"),
 			`<html><head><title>Autoevaluación</title></head><body>${body}</body></html>`,
@@ -314,5 +314,72 @@ describe("iDevice JSON de un .elpx legacy sin datos en el HTML (issue #431)", ()
 			'<div id="idevice-video" class="idevice_node interactive-video" data-idevice-type="interactive-video"><p>Vídeo</p></div>',
 		);
 		expect(body).not.toContain("data-idevice-json-data");
+	});
+
+	const formDiv = (id: string) =>
+		`<div id="${id}" class="idevice_node form" data-idevice-type="form"></div>`;
+
+	// Los mismos datos, con texto que podría confundirse con marcado, escritos de
+	// las formas que admite XML.
+	const tricky = {
+		texto: `</jsonProperties></odeComponent> "ñ" & 'x' &amp; ]]> 😀`,
+	};
+	const json = JSON.stringify(tricky);
+	const escaped = ideviceJsonAttr(tricky);
+	const references = (prefix: string, radix: number) =>
+		Array.from(
+			json,
+			(char) => `&#${prefix}${char.codePointAt(0)?.toString(radix)};`,
+		).join("");
+	test.each([
+		[
+			"en CDATA",
+			`<jsonProperties><![CDATA[${json.replace("]]>", "]]]]><![CDATA[>")}]]></jsonProperties>`,
+		],
+		[
+			"con entidades",
+			`<jsonProperties>${escaped.replaceAll("'", "&apos;")}</jsonProperties>`,
+		],
+		[
+			"con referencias decimales",
+			`<jsonProperties>${references("", 10)}</jsonProperties>`,
+		],
+		[
+			"con referencias hexadecimales",
+			`<jsonProperties>${references("x", 16)}</jsonProperties>`,
+		],
+		[
+			"con atributos y un comentario",
+			`<jsonProperties\n lang="es" >${escaped}<!-- x --></jsonProperties >`,
+		],
+	])("lee los datos escritos %s", async (_form, jsonProperties) => {
+		const body = await serveLegacy(
+			formDiv("idevice-form"),
+			`<ode><odeComponent>${jsonProperties}<odeIdeviceId>idevice-form</odeIdeviceId></odeComponent></ode>`,
+		);
+		expect(readIdeviceJson(body)).toEqual(tricky);
+	});
+
+	test("no da a un iDevice sin datos los de otro ni los de un comentario", async () => {
+		const body = await serveLegacy(
+			formDiv("idevice-vacio"),
+			contentXml.replace(
+				"</odeComponents>",
+				'<odeComponent><odeIdeviceId>idevice-vacio</odeIdeviceId><jsonProperties/><!-- <jsonProperties>{"a":1}</jsonProperties> --></odeComponent></odeComponents>',
+			),
+		);
+		expect(body).not.toContain("data-idevice-json-data");
+	});
+
+	test("sirve la página aunque otro iDevice traiga miles de elementos anidados", async () => {
+		const nested = "<b>".repeat(30_000) + "</b>".repeat(30_000);
+		const body = await serveLegacy(
+			formDiv("idevice-form"),
+			contentXml.replace(
+				"</odeComponents>",
+				`<odeComponent><odeIdeviceId>idevice-otro</odeIdeviceId><jsonProperties>${nested}</jsonProperties></odeComponent></odeComponents>`,
+			),
+		);
+		expect(readIdeviceJson(body)).toEqual(formData);
 	});
 });

@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import * as repo from "@procomun/db/repository";
-import * as cheerio from "cheerio";
 import { type Context, Hono } from "hono";
 import { getDb } from "../db.ts";
 import {
@@ -202,15 +201,50 @@ function escapeAttr(value: string): string {
 		.replace(/>/g, "&gt;");
 }
 
+const XML_ENTITIES: Record<string, string> = {
+	"&amp;": "&",
+	"&lt;": "<",
+	"&gt;": ">",
+	"&quot;": '"',
+	"&apos;": "'",
+};
+
+function decodeXmlEntities(text: string): string {
+	return text.replace(
+		/&(?:amp|lt|gt|quot|apos|#\d+|#x[\da-fA-F]+);/g,
+		(entity) => {
+			const char = XML_ENTITIES[entity];
+			if (char) return char;
+			const code = Number(entity.slice(2, -1).replace("x", "0x"));
+			return code > 0x10ffff ? "\uFFFD" : String.fromCodePoint(code);
+		},
+	);
+}
+
+// Los comentarios y los CDATA casan enteros, también sin su cierre: lo que llevan
+// dentro no son etiquetas.
+const COMPONENT_PART =
+	/<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[([\s\S]*?)(?:\]\]>|$)|<(\/?(?:odeComponent|odeIdeviceId|jsonProperties))(?:\s[^<>]*)?>/g;
+
+// Se recorre el texto, sin montar el árbol de content.xml: se hace al servir una
+// página y solo hacen falta dos campos.
 function ideviceJsonById(contentXml: string): Map<string, string> {
-	const $ = cheerio.load(contentXml, { xml: true });
 	const byId = new Map<string, string>();
-	$("odeComponent").each((_i, el) => {
-		const component = $(el);
-		const id = component.children("odeIdeviceId").text().trim();
-		const json = component.children("jsonProperties").text().trim();
-		if (id && json) byId.set(id, json);
-	});
+	let id = "";
+	let json = "";
+	let text = "";
+	let from = 0;
+	for (const match of contentXml.matchAll(COMPONENT_PART)) {
+		const [part, cdata = "", tag] = match;
+		text += decodeXmlEntities(contentXml.slice(from, match.index)) + cdata;
+		from = match.index + part.length;
+		if (!tag) continue;
+		if (tag === "odeComponent") id = json = "";
+		if (tag === "/odeIdeviceId") id = text.trim();
+		if (tag === "/jsonProperties") json = text.trim();
+		if (tag === "/odeComponent" && id && json) byId.set(id, json);
+		text = "";
+	}
 	return byId;
 }
 
