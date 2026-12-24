@@ -122,21 +122,6 @@ export async function allocateUniqueSlug(
 	}
 }
 
-/** Resolve to canonical tag id when the row is a synonym. */
-export async function resolveCanonicalTagId(
-	db: DrizzleDB,
-	tagId: string,
-): Promise<string> {
-	const row = await db
-		.select({ id: tags.id, canonicalTagId: tags.canonicalTagId })
-		.from(tags)
-		.where(eq(tags.id, tagId))
-		.limit(1);
-	const found = row[0];
-	if (!found) throw new TagNotFoundError(tagId);
-	return found.canonicalTagId ?? found.id;
-}
-
 export async function getTagById(
 	db: DrizzleDB,
 	id: string,
