@@ -1,5 +1,8 @@
 import * as repo from "@procomun/db/repository";
-import { validateUserNameAndBio } from "@procomun/db/user-profile";
+import {
+	EMAIL_PATTERN,
+	validateUserNameAndBio,
+} from "@procomun/db/user-profile";
 import { ROLE_LEVELS } from "@procomun/db/validation";
 import { Hono } from "hono";
 import { logActivity } from "../../activity/log.ts";
@@ -9,7 +12,6 @@ import { getCurrentUser, hasMinRole } from "../../auth/roles.ts";
 import { getDb } from "../../db.ts";
 import { parsePagination } from "../../http/pagination.ts";
 
-const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const MIN_PASSWORD_LENGTH = 8;
 
 const userRoutes = new Hono<AuthEnv>();

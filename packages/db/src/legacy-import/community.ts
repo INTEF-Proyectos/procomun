@@ -236,6 +236,16 @@ function fillSearchIds(
 	return ambiguous;
 }
 
+const QUOTES = "\"'“”«»";
+
+function stripQuotes(value: string): string {
+	let start = 0;
+	let end = value.length;
+	while (start < end && QUOTES.includes(value.charAt(start))) start++;
+	while (end > start && QUOTES.includes(value.charAt(end - 1))) end--;
+	return value.slice(start, end);
+}
+
 /**
  * `labelsStr`: el exportador a veces deja las comillas de Elasticsearch
  * (`"\"tic\""`). Cada etiqueta se separa por comas, como en los itinerarios.
@@ -245,12 +255,7 @@ function parseLabels(value: unknown): string[] {
 	const labels = values
 		.filter((item): item is string => typeof item === "string")
 		.flatMap((item) => item.split(","))
-		.map((item) =>
-			item
-				.trim()
-				.replace(/^["'“”«»]+|["'“”«»]+$/g, "")
-				.trim(),
-		)
+		.map((item) => stripQuotes(item.trim()).trim())
 		.filter(Boolean);
 	const seen = new Set<string>();
 	return labels.filter((label) => {
