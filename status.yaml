@@ -6995,6 +6995,20 @@ tasks:
       con el corpus completo de recursos y la pantalla de relaciones
       pendientes.
 
+  T-2026-12-22-13153433:
+    date: 2026-12-22
+    agent: "backend-api-servicios"
+    task: "Gestionar las preguntas frecuentes desde el panel de administración (#807)"
+    status: Done
+    related: ["#807", "#655", "#724"]
+    notes: >
+      Tabla faq_entries (migración 0051) con las tres preguntas que había en el
+      código, sembradas en el mismo bloque que crea la tabla: no reaparecen al
+      reiniciar ni al actualizar. API solo para administración, endpoint
+      público con las publicadas, sección nueva en el panel y apartado #faq de
+      la Ayuda con esos datos. Las anclas de la Ayuda ya colocan la página al
+      entrar. Diseño en
+      docs/epics/epic-003/features/feature-ayuda-manual-usuario/design.md.
   T-2026-12-22-12511913:
     date: 2026-12-22
     agent: "backend-api-servicios"

@@ -9,6 +9,7 @@ import { AdminCategoriesSection } from "./AdminCategoriesSection.tsx";
 import { AdminCollectionsSection } from "./AdminCollectionsSection.tsx";
 import { AdminCommunitiesSection } from "./AdminCommunitiesSection.tsx";
 import { AdminDashboardSection } from "./AdminDashboardSection.tsx";
+import { AdminFaqSection } from "./AdminFaqSection.tsx";
 import { AdminKeywordsSection } from "./AdminKeywordsSection.tsx";
 import { AdminKnowledgeAreasSection } from "./AdminKnowledgeAreasSection.tsx";
 import { AdminReportsSection } from "./AdminReportsSection.tsx";
@@ -32,7 +33,8 @@ export type AdminSection =
 	| "users"
 	| "communities"
 	| "api-tokens"
-	| "announcements";
+	| "announcements"
+	| "faq";
 
 export function AdminPageIsland() {
 	const [section, setSection] = useState<AdminSection>("dashboard");
@@ -142,6 +144,9 @@ export function AdminPageIsland() {
 				)}
 				{section === "announcements" && userLevel >= ROLE_LEVELS.admin && (
 					<AdminAnnouncementsSection />
+				)}
+				{section === "faq" && userLevel >= ROLE_LEVELS.admin && (
+					<AdminFaqSection />
 				)}
 			</main>
 		</div>

@@ -83,13 +83,10 @@ export const HELP_SECTIONS: HelpSection[] = [
 		eyebrow: "Resolver dudas",
 		title: "Preguntas frecuentes",
 		description:
-			"Estas respuestas cubren los bloqueos más habituales durante la exploración y la publicación.",
+			"Respuestas a los bloqueos más habituales durante la exploración y la publicación.",
 		icon: "quiz",
-		items: [
-			"¿Necesito cuenta para descargar materiales? No. La consulta pública del catálogo está abierta; la cuenta se pide para publicar y gestionar espacios personales.",
-			"¿Qué hago si no encuentro resultados? Prueba con menos filtros, términos más generales o cambia la licencia y el idioma para ampliar el rango.",
-			"¿Quién publica definitivamente un recurso? Un perfil curador o administrador debe validarlo cuando sale de revisión.",
-		],
+		// Managed from the admin panel and read from the API (#807).
+		items: [],
 	},
 	{
 		id: "roles-permisos",

@@ -9,6 +9,7 @@ import { adminApiTokensRoutes } from "./api-tokens.ts";
 import { collectionRoutes } from "./collections.ts";
 import { communityAdminRoutes } from "./communities.ts";
 import { elpxAdminRoutes } from "./elpx.ts";
+import { faqAdminRoutes } from "./faq.ts";
 import { ftsRoutes } from "./fts.ts";
 import { keywordAdminRoutes } from "./keywords.ts";
 import { knowledgeAreaAdminRoutes } from "./knowledge-areas.ts";
@@ -68,6 +69,9 @@ adminRoutes.use("/users", requireRole("curator"));
 adminRoutes.use("/users/*", requireRole("curator"));
 adminRoutes.use("/settings", requireRole("admin"));
 adminRoutes.use("/settings/*", requireRole("admin"));
+// #807: frequently asked questions of the help page.
+adminRoutes.use("/faq", requireRole("admin"));
+adminRoutes.use("/faq/*", requireRole("admin"));
 adminRoutes.use("/fts", requireRole("admin"));
 adminRoutes.use("/fts/*", requireRole("admin"));
 adminRoutes.use("/api-tokens", requireRole("admin"));
@@ -86,6 +90,7 @@ adminRoutes.route("/elpx", elpxAdminRoutes);
 adminRoutes.route("/settings", settingsRoutes);
 adminRoutes.route("/reports", reportRoutes);
 adminRoutes.route("/analytics", analyticsRoutes);
+adminRoutes.route("/faq", faqAdminRoutes);
 adminRoutes.route("/fts", ftsRoutes);
 adminRoutes.route("/api-tokens", adminApiTokensRoutes);
 

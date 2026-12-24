@@ -2498,3 +2498,77 @@ describe("migración del catálogo de tipos de recurso (#793)", () => {
 		}
 	});
 });
+
+// #807: the questions that used to be in the code are the initial content.
+// They are inserted in the same block that creates the table, so the existence
+// of the table is what marks them as already seeded.
+describe("migración 0051_faq_entries (#807)", () => {
+	const TAG = "0051_faq_entries";
+	const readMigration = () =>
+		readFile(path.join(migrationsDir, `${TAG}.sql`), "utf8");
+	const questions = async (db: PGlite) =>
+		(
+			await db.query<{ question: string }>(
+				"SELECT question FROM faq_entries ORDER BY position",
+			)
+		).rows.map((row) => row.question);
+	const INITIAL = [
+		"¿Necesito cuenta para descargar materiales?",
+		"¿Qué hago si no encuentro resultados?",
+		"¿Quién publica definitivamente un recurso?",
+	];
+
+	test("está en el journal y coincide con setup.ts", async () => {
+		const journal = JSON.parse(
+			await readFile(path.join(migrationsDir, "meta/_journal.json"), "utf8"),
+		) as { entries: Array<{ tag: string }> };
+		expect(journal.entries.map((entry) => entry.tag)).toContain(TAG);
+
+		const { FAQ_ENTRIES_SCHEMA } = await import("./setup.ts");
+		const statement = (await readMigration()).replace(/^--.*\n/gm, "").trim();
+		expect(statement).toBe(`${FAQ_ENTRIES_SCHEMA};`);
+	});
+
+	for (const [name, apply] of [
+		["la migración", async (db: PGlite) => db.exec(await readMigration())],
+		[
+			"el arranque de PGlite",
+			async (db: PGlite) => {
+				const { createTables } = await import("./setup.ts");
+				await createTables(db);
+			},
+		],
+	] as const) {
+		test(`${name} siembra una vez y no pisa ediciones ni recupera borradas`, async () => {
+			const db = new PGlite();
+			try {
+				await apply(db);
+				expect(await questions(db)).toEqual(INITIAL);
+
+				await db.exec(`DELETE FROM faq_entries WHERE position = 2;
+					UPDATE faq_entries SET question = 'Editada', published = false, position = 9 WHERE position = 1;`);
+				await apply(db);
+				expect(await questions(db)).toEqual([INITIAL[2] as string, "Editada"]);
+
+				await db.exec("DELETE FROM faq_entries");
+				await apply(db);
+				expect(await questions(db)).toEqual([]);
+			} finally {
+				await db.close();
+			}
+		});
+	}
+
+	test("una base PGlite anterior recibe las preguntas al arrancar", async () => {
+		const { createTables } = await import("./setup.ts");
+		const db = new PGlite();
+		try {
+			await createTables(db);
+			await db.exec("DROP TABLE faq_entries");
+			await createTables(db);
+			expect(await questions(db)).toEqual(INITIAL);
+		} finally {
+			await db.close();
+		}
+	});
+});
