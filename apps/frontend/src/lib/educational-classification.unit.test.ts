@@ -155,8 +155,8 @@ describe("categorización educativa en formulario, ficha y buscador", () => {
 			}),
 		);
 		// Cada valor es un enlace de búsqueda (#459); el texto no cambia.
-		expect(detail.replace(/<[^>]+>/g, "")).toContain(
-			"ELE - Español como Lengua Extranjera: Avanzado",
+		expect(detail).toContain(
+			'>ELE - Español como Lengua Extranjera</a>: <span><a class="meta-value-link" href="/explorar?q=Avanzado">Avanzado</a>',
 		);
 		expect(detail).toContain("Educación Especial");
 		expect(detail).not.toContain("Básico");

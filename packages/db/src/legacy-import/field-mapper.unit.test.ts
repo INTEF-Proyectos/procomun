@@ -210,6 +210,23 @@ describe("mapLegacyRecord", () => {
 			expect(result.resource.otherAuthors).toBeNull();
 		});
 
+		it("una vCard sin EMAIL y llena de espacios no bloquea la importación", () => {
+			const start = performance.now();
+			const result = mapLegacyRecord(
+				{
+					...base,
+					authorStr: ["Ana Pérez"],
+					lifecycleContributeStr: [
+						`author##BEGIN:VCARD FN:${" ".repeat(5_000)}END:VCARD##`,
+					],
+				},
+				"fallback.elpx",
+			);
+
+			expect(result.resource.otherAuthors).toBeNull();
+			expect(performance.now() - start).toBeLessThan(1000);
+		});
+
 		it("trunca otherAuthors a 1000 caracteres sin partir un nombre y avisa", () => {
 			const names = Array.from({ length: 80 }, (_, i) => `Autor Número ${i}`);
 			const result = mapLegacyRecord(

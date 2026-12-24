@@ -50,7 +50,7 @@ import { closeCliDb } from "./import-legacy-users.ts";
 const TAG = "[import:legacy-communities]";
 const LEGACY_USER_ID_PREFIX = "legacy-procomun:user:";
 
-const EMAIL_LIKE = /[^\s@]+@[^\s@]+/;
+const EMAIL_LIKE = /[^\s@]@[^\s@]/;
 
 /**
  * Un campo de identificador no debe llevar un correo a la consola ni al

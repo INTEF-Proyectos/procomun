@@ -520,7 +520,7 @@ describe("Catalog islands", () => {
 		expect(html).toContain("Familias profesionales");
 		// En el atributo, el & va escapado.
 		expect(html).toContain(
-			`href="${url("explorar?educationalCategory=formacion-profesional&professionalFamilies=hosteleria-y-turismo").replace("&", "&amp;")}">Hostelería y Turismo</a>`,
+			`href="${url("explorar?educationalCategory=formacion-profesional&professionalFamilies=hosteleria-y-turismo").replaceAll("&", "&amp;")}">Hostelería y Turismo</a>`,
 		);
 		expect(renderDetail({}, "viewer")).not.toContain("Familias profesionales");
 	});

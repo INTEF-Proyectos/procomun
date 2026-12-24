@@ -18,7 +18,7 @@ export function normalizeKey(value: string): string {
 function slugify(value: string): string {
 	const slug = stripAccents(value.toLowerCase())
 		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "");
+		.replace(/^-|-$/g, "");
 	return slug || "recurso";
 }
 
