@@ -6,6 +6,7 @@
  * comunidad). Solo el `admin` de la plataforma actúa sobre cualquiera.
  * Viven en @procomun/db para que la API y la interfaz usen las mismas reglas.
  */
+import { EMAIL_PATTERN } from "./user-profile.ts";
 import { hasMinRole, type ValidationResult } from "./validation.ts";
 
 export const COMMUNITY_STATUSES = [
@@ -41,7 +42,6 @@ export const COMMUNITY_JOIN_MESSAGE_MAX_LENGTH = 1000;
 /** Caducidad de las invitaciones (Q-4, R-3). */
 export const COMMUNITY_INVITATION_TTL_DAYS = 14;
 const EMAIL_MAX_LENGTH = 254;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type Viewer = { id: string; role?: string | null } | null;
 

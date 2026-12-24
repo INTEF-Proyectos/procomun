@@ -6883,6 +6883,16 @@ tasks:
       de ODE y artículos para traducir idDrupal a idODE. Reimportar sobre una
       base existente añade los enlaces que faltan sin duplicar ni pisar lo
       editado. Pendiente: repetir la importación real.
+  T-2026-12-22-12565655:
+    date: 2026-12-22
+    agent: "qa-validacion"
+    task: "Retirar TypeScript 6 del entorno de mutación (#676)"
+    status: Done
+    related: ["#676", "ADR-0053"]
+    notes: >
+      stryker-bun-runner 1.9.0 y core 10.2.0 ya no necesitan TypeScript.
+      Se quita la 6.0.3 y la excepción de Dependabot. Mismas puntuaciones
+      antes y después en un fichero de cada componente.
   T-2026-12-22-05173188:
     date: 2026-12-22
     agent: "seguridad-privacidad-legal"
@@ -7047,3 +7057,16 @@ tasks:
       Puede revisar cualquiera del equipo de desarrollo con permiso de escritura
       que no sea quien abre la PR (INTEF, #784). Pendiente tras la fusión: exigir
       summary y una aprobación en la regla de main.
+
+  T-2026-12-24-09371808:
+    date: 2026-12-24
+    agent: "seguridad-privacidad-legal"
+    task: "Revisar y corregir las 14 primeras alertas de CodeQL (#785)"
+    status: Done
+    related: ["#785", "ens-task-05"]
+    notes: >
+      Expresiones regulares lineales en el importador y en la validación de
+      correos (EMAIL_PATTERN única), etiquetas HTML sin cerrar fuera de las
+      descripciones importadas y aleatoriedad de node:crypto en el seed. El
+      resto son tests. Detalle en docs/epics/ens/design.md. Pendiente: decidir
+      si los avisos graves bloquean la fusión.

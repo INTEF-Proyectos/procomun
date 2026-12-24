@@ -1,3 +1,4 @@
+import { EMAIL_PATTERN } from "../user-profile.ts";
 import type { MappingWarning } from "./types.ts";
 
 /**
@@ -70,7 +71,6 @@ export interface MappedLegacyUser {
 	warnings: MappingWarning[];
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Mismos formatos que verifica apps/api/src/auth/legacy-password.ts. */
 const SUPPORTED_PASSWORD_HASH_RE =
 	/^(?:\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}|\$S\$[./A-Za-z0-9]{52})$/;
@@ -275,7 +275,7 @@ export function mapLegacyUser(record: LegacyUserJson): MappedLegacyUser {
 
 	const rawEmail = asNonEmptyString(record.mail);
 	const email = rawEmail?.toLowerCase();
-	if (!email || !EMAIL_RE.test(email)) {
+	if (!email || !EMAIL_PATTERN.test(email)) {
 		throw new Error("mail ausente o inválido");
 	}
 
