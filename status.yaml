@@ -7047,3 +7047,16 @@ tasks:
       Puede revisar cualquiera del equipo de desarrollo con permiso de escritura
       que no sea quien abre la PR (INTEF, #784). Pendiente tras la fusión: exigir
       summary y una aprobación en la regla de main.
+
+  T-2026-12-24-09371808:
+    date: 2026-12-24
+    agent: "seguridad-privacidad-legal"
+    task: "Revisar y corregir las 14 primeras alertas de CodeQL (#785)"
+    status: Done
+    related: ["#785", "ens-task-05"]
+    notes: >
+      Expresiones regulares lineales en el importador y en la validación de
+      correos (EMAIL_PATTERN única), etiquetas HTML sin cerrar fuera de las
+      descripciones importadas y aleatoriedad de node:crypto en el seed. El
+      resto son tests. Detalle en docs/epics/ens/design.md. Pendiente: decidir
+      si los avisos graves bloquean la fusión.

@@ -131,6 +131,18 @@ describe("mapLegacyCommunity (#495)", () => {
 		expect(JSON.stringify(mapped)).not.toContain("no.se.usa@ejemplo.es");
 	});
 
+	test("labelsStr: quita las comillas de los extremos, no las de dentro", () => {
+		const start = performance.now();
+		const quotes = '"'.repeat(100_000);
+		const { mapped } = mapLegacyCommunity(
+			community({
+				metadata: { labelsStr: ["«“l'art”»", '""', `a${quotes}b`] },
+			}),
+		);
+		expect(mapped?.labels).toEqual(["l'art", `a${quotes}b`]);
+		expect(performance.now() - start).toBeLessThan(1000);
+	});
+
 	test("imagen: solo una ruta relativa al portal", () => {
 		expect(
 			mapLegacyCommunity(

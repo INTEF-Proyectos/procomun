@@ -16,6 +16,12 @@ export const PROFILE_LIMITS = {
 	url: 2048,
 } as const;
 
+/**
+ * Forma mínima de un correo. El tramo tras la arroba para en el primer punto
+ * (`[^\s@.]*`) para que el tiempo sea lineal también con entradas hostiles.
+ */
+export const EMAIL_PATTERN = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
+
 /** Campos de `user_profile` que se editan, en el orden del formulario. */
 export const PROFILE_DETAIL_FIELDS = [
 	"countryCode",
