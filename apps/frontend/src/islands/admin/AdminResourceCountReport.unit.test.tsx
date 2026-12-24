@@ -31,9 +31,18 @@ function counts(total: number, published: number): ResourceCounts {
 }
 
 function cells(html: string) {
-	return [...html.matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((match) =>
-		(match[1] ?? "").replace(/<[^>]+>/g, ""),
-	);
+	const texts: string[] = [];
+	new HTMLRewriter()
+		.on("th, td", {
+			element() {
+				texts.push("");
+			},
+			text(chunk) {
+				texts[texts.length - 1] += chunk.text;
+			},
+		})
+		.transform(html);
+	return texts;
 }
 
 describe("recuentos de recursos en Informes (#774)", () => {

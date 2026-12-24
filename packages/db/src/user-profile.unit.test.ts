@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
 	COUNTRY_CODES,
+	EMAIL_PATTERN,
 	PROFILE_LIMITS,
 	validateProfileUpdate,
 	validateUserNameAndBio,
@@ -11,6 +12,31 @@ function errorsOf(result: ReturnType<typeof validateProfileUpdate>) {
 		? []
 		: result.errors.map(({ field, code }) => ({ field, code }));
 }
+
+describe("EMAIL_PATTERN", () => {
+	test("exige una arroba y un dominio con punto", () => {
+		for (const email of ["a@b.c", "ana.gil@sub.ejemplo.es", "a@b..c", "a@..c"])
+			expect(EMAIL_PATTERN.test(email)).toBe(true);
+		for (const email of [
+			"",
+			"a",
+			"a@b",
+			"@b.c",
+			"a@.c",
+			"a@b.",
+			"a@b@c.d",
+			"a b@c.d",
+			"a@b.c d",
+		])
+			expect(EMAIL_PATTERN.test(email)).toBe(false);
+	});
+
+	test("una entrada hostil no dispara el tiempo", () => {
+		const start = performance.now();
+		expect(EMAIL_PATTERN.test(`a@a${".a".repeat(100_000)}@`)).toBe(false);
+		expect(performance.now() - start).toBeLessThan(1000);
+	});
+});
 
 describe("validateUserNameAndBio (#533)", () => {
 	test("rechaza un nombre vacío, en blanco o que no es texto", () => {

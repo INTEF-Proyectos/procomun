@@ -49,11 +49,6 @@ updates:
     groups:
       mutation-tools:
         patterns: ["*"]
-    # El runner de Bun exige typescript < 7 (peer). El proyecto sigue en 7;
-    # este TypeScript 6 solo lo usa Stryker para leer tsconfig.json.
-    ignore:
-      - dependency-name: "typescript"
-        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/"

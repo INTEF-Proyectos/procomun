@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import path from "node:path";
 import { getEducationalCategory } from "@procomun/db/educational-areas";
 import { initialThumbnailStatus } from "@procomun/db/repository";
@@ -463,17 +464,15 @@ export async function seedWithClient(
 
 				for (let j = 0; j < batch; j++) {
 					// Spread downloads over the last 90 days
-					const daysAgo = Math.floor(Math.random() * 90);
+					const daysAgo = randomInt(90);
 					const downloadDate = new Date(
 						Date.now() - daysAgo * 86400000,
 					).toISOString();
 					// 70% anonymous, 30% authenticated
 					const pickedUser =
-						userIds.length > 0
-							? userIds[Math.floor(Math.random() * userIds.length)]
-							: undefined;
+						userIds.length > 0 ? userIds[randomInt(userIds.length)] : undefined;
 					const userId =
-						Math.random() > 0.3 || pickedUser === undefined ? null : pickedUser;
+						randomInt(10) >= 3 || pickedUser === undefined ? null : pickedUser;
 
 					values.push(
 						`($${paramIdx}, $${paramIdx + 1}, $${paramIdx + 2}, $${paramIdx + 3})`,

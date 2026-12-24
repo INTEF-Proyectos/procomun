@@ -1,3 +1,4 @@
+import { EMAIL_PATTERN } from "../user-profile.ts";
 import { DEFAULT_LICENSE } from "../validation.ts";
 import {
 	buildLegacyArticleDescription,
@@ -121,15 +122,17 @@ function extractVcardAuthorNames(
 	const names: string[] = [];
 	for (const entry of entries ?? []) {
 		if (!entry?.startsWith("author##")) continue;
-		const match = entry.match(/FN:\s*([\s\S]*?)\s*EMAIL/);
-		const name = match?.[1]?.trim();
+		const start = entry.indexOf("FN:");
+		const end = start < 0 ? -1 : entry.indexOf("EMAIL", start);
+		if (end < 0) continue;
+		const name = entry.slice(start + 3, end).trim();
 		if (name && !isEmail(name)) names.push(name);
 	}
 	return names;
 }
 
 function isEmail(value: string): boolean {
-	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+	return EMAIL_PATTERN.test(value.trim());
 }
 
 function authorKey(name: string): string {

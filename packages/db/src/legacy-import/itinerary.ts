@@ -97,7 +97,8 @@ const HTML_ENTITIES: Record<string, string> = {
 /**
  * Descripción en texto plano. El exportador la da con saltos de Windows,
  * tabuladores, espacios duros y, a veces, HTML. Se quitan las etiquetas (las
- * de bloque pasan a salto de línea), se decodifican las entidades habituales
+ * de bloque pasan a salto de línea) y también una que quede sin cerrar al
+ * final, se decodifican las entidades habituales
  * y se deja como mucho una línea en blanco seguida.
  */
 export function cleanLegacyItineraryDescription(value: unknown): string {
@@ -106,7 +107,7 @@ export function cleanLegacyItineraryDescription(value: unknown): string {
 		.replace(/\r\n?/g, "\n")
 		.replace(/<br\s*\/?>/gi, "\n")
 		.replace(/<\/(p|div|li|ul|ol|h[1-6]|tr|blockquote)\s*>/gi, "\n")
-		.replace(/<[^>]*>/g, "")
+		.replace(/<(?:[^>]*>|[a-z/!][^>]*$)/gi, "")
 		.replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (_, name: string) => {
 			return HTML_ENTITIES[name] ?? "";
 		})

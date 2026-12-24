@@ -844,7 +844,7 @@ async function assertPlatformAdmin(tx: DrizzleDB, actorId: string) {
 }
 
 export const LEGACY_RESOLUTION_NOTE_MAX_LENGTH = 500;
-const EMAIL_IN_TEXT = /[^\s@]+@[^\s@]+/;
+const EMAIL_IN_TEXT = /[^\s@]@[^\s@]/;
 
 function validateNote(note: string | null | undefined) {
 	const trimmed = note?.trim() || null;
