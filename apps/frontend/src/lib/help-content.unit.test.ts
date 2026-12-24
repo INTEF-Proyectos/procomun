@@ -33,6 +33,12 @@ describe("help content", () => {
 		]);
 	});
 
+	// #807: the questions are managed from the admin panel, not in the code.
+	test("el apartado de preguntas frecuentes no lleva preguntas escritas", () => {
+		const faq = HELP_SECTIONS.find(({ id }) => id === "faq");
+		expect(faq?.items).toEqual([]);
+	});
+
 	// #613: cualquier usuario crea colecciones privadas.
 	test("explica que cualquiera crea colecciones privadas y quién las hace públicas", () => {
 		const collections = HELP_SECTIONS.find(({ id }) => id === "colecciones");

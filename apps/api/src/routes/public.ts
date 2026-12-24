@@ -273,6 +273,16 @@ publicRoutes.get("/config/announcement", async (c) => {
 	return c.json(parseAnnouncement(settings));
 });
 
+// #807: published questions of the help page, in the order set by admins.
+publicRoutes.get("/faq", async (c) => {
+	const entries = await repo.listFaqEntries(getDb().db, {
+		publishedOnly: true,
+	});
+	return c.json({
+		data: entries.map(({ id, question, answer }) => ({ id, question, answer })),
+	});
+});
+
 publicRoutes.get("/search", async (c) => {
 	const query = c.req.query("q") ?? "";
 	if (!query.trim()) {

@@ -638,6 +638,17 @@ export interface AnnouncementConfig {
 	variant: AnnouncementVariant;
 }
 
+/** Published question of the help page (#807). Plain text. */
+export interface FaqEntry {
+	id: string;
+	question: string;
+	answer: string;
+}
+
+export interface AdminFaqEntry extends FaqEntry {
+	published: boolean;
+}
+
 export interface SignInResult {
 	ok: boolean;
 	error?: string;
@@ -1232,6 +1243,17 @@ export interface ApiClient {
 	updateSettings(
 		settings: Record<string, string>,
 	): Promise<Record<string, string>>;
+
+	// Frequently asked questions (#807)
+	listFaq(): Promise<FaqEntry[]>;
+	listAdminFaq(): Promise<AdminFaqEntry[]>;
+	createFaqEntry(input: Omit<AdminFaqEntry, "id">): Promise<AdminFaqEntry>;
+	updateFaqEntry(
+		id: string,
+		changes: Partial<Omit<AdminFaqEntry, "id">>,
+	): Promise<AdminFaqEntry>;
+	reorderFaq(ids: string[]): Promise<AdminFaqEntry[]>;
+	deleteFaqEntry(id: string): Promise<void>;
 
 	// API Tokens (User)
 	listApiTokens(): Promise<ApiTokenRecord[]>;

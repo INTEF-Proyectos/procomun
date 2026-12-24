@@ -274,6 +274,13 @@
 			"when": 1795900000000,
 			"tag": "0050_resource_type_catalogue",
 			"breakpoints": true
+		},
+		{
+			"idx": 39,
+			"version": "7",
+			"when": 1796000000000,
+			"tag": "0051_faq_entries",
+			"breakpoints": true
 		}
 	]
 }

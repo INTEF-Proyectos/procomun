@@ -58,7 +58,11 @@ function cleanText(value: string): string {
 	return stripControlChars(value).trim();
 }
 
-function normalizeText(label: string, value: string, max: number): string {
+export function normalizeText(
+	label: string,
+	value: string,
+	max: number,
+): string {
 	const cleaned = cleanText(value);
 	if (cleaned.length > max) {
 		throw new Error(`${label} no puede superar los ${max} caracteres`);

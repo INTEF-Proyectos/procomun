@@ -40,3 +40,10 @@ Procomun utiliza vocabularios controlados para:
 - Licencias (Creative Commons).
 
 Estas taxonomías se gestionan a través del panel de administración en el apartado "Taxonomías" para mantener la consistencia en el descubrimiento de contenidos.
+
+## Preguntas frecuentes de la Ayuda — 2026-12-22 (#807)
+
+En «Preguntas frecuentes» del panel (`/admin?section=faq`), una cuenta de administración crea, edita, ordena, publica, oculta y borra las preguntas de la página de Ayuda. Los cambios se ven al recargar la Ayuda, sin desplegar.
+
+- Ocultar una pregunta la quita de la Ayuda y la conserva en el panel. Borrarla no se puede deshacer.
+- La instalación trae tres preguntas de partida. Se crean una sola vez: si se borran, no vuelven al reiniciar ni al actualizar.
