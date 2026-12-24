@@ -7058,6 +7058,32 @@ tasks:
       que no sea quien abre la PR (INTEF, #784). Pendiente tras la fusión: exigir
       summary y una aprobación en la regla de main.
 
+  T-2026-12-22-06363646:
+    date: 2026-12-22
+    agent: "devops-sre"
+    task: "Versiones identificadas, promoción de imágenes probadas y procedimiento de actualización (#787)"
+    status: Done
+    related: ["#787"]
+    notes: >
+      release.yml etiqueta por SemVer la imagen que ya pasó las pruebas, sin
+      construirla otra vez. El compose de despliegue exige PROCOMUN_VERSION y
+      aplica las migraciones en lugar de cargar los datos de ejemplo. Sin
+      ninguna versión publicada. La primera será v1.0.0; por ahora la acepta y
+      la despliega Juanda, que lo registra en la aplicación interna de gestión
+      de proyectos (#787).
+
+  T-2026-12-23-07503271:
+    date: 2026-12-23
+    agent: "devops-sre"
+    task: "Atender la revisión de la PR #801: publicación de versiones y guía de actualización (#787)"
+    status: Done
+    related: ["#787", "#801"]
+    notes: >
+      scripts/promote-release.sh consulta las dos imágenes antes de etiquetar y
+      solo publica si el registro confirma que la versión no existe. Tests con
+      el registro simulado. La guía mantiene producción en marcha hasta la
+      ventana de mantenimiento y explica qué hacer si algo falla. Ensayada en un
+      entorno aislado con imágenes locales; sin ninguna versión publicada.
   T-2026-12-24-09371808:
     date: 2026-12-24
     agent: "seguridad-privacidad-legal"

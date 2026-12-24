@@ -1,0 +1,102 @@
+name: Release
+
+# Se lanza al enviar una etiqueta de versión (v1.2.3 o v1.2.3-rc.1). No construye
+# nada: pone la etiqueta a las imágenes que ci.yml publicó para ese commit
+# después de pasar las pruebas y deja la release en borrador.
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      app: ${{ steps.promote.outputs.app }}
+      thumbnailer: ${{ steps.promote.outputs.thumbnailer }}
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: Check version tag
+      shell: bash
+      run: |
+        if [[ ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+          echo "::error::$GITHUB_REF_NAME is not a SemVer tag such as v1.2.3 or v1.2.3-rc.1."
+          exit 1
+        fi
+        if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+          echo "::error::The tagged commit is not in main."
+          exit 1
+        fi
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v4
+
+    - name: Log in to GHCR
+      uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Tag the tested images
+      id: promote
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: bash scripts/promote-release.sh
+
+  draft-release:
+    needs: promote
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    # En borrador: la publica una persona cuando la versión está aceptada.
+    - name: Create draft release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        APP_IMAGE: ${{ needs.promote.outputs.app }}
+        THUMBNAILER_IMAGE: ${{ needs.promote.outputs.thumbnailer }}
+      run: |
+        # A new run keeps the existing release and its edited notes. The list
+        # includes drafts, and the step stops if it cannot be read.
+        existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+          --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | .html_url')"
+        if [[ -n "$existing" ]]; then
+          echo "The release already exists: $existing"
+          exit 0
+        fi
+
+        printf '%s\n' \
+          "Commit: \`$GITHUB_SHA\`" "" \
+          "Imágenes:" "" \
+          "- \`$APP_IMAGE\`" \
+          "- \`$THUMBNAILER_IMAGE\`" > notes.md
+
+        args=(--draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md)
+        [[ "$GITHUB_REF_NAME" == *-* ]] && args+=(--prerelease)
+        # Las notas automáticas parten de la versión anterior; en la primera no hay.
+        if previous="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$GITHUB_SHA^" 2>/dev/null)"; then
+          args+=(--generate-notes --notes-start-tag "$previous")
+        fi
+        gh release create "$GITHUB_REF_NAME" "${args[@]}"
