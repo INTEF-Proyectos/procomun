@@ -20,6 +20,7 @@ test("el visor monta el reproductor fuera del contenido y conserva la URL firmad
 	expect(html).toContain('sandbox="allow-scripts allow-forms allow-downloads"');
 	expect(html).toContain('data-elpx=""');
 	expect(html).toContain('referrerPolicy="no-referrer"');
+	expect(html).toContain('allowFullScreen=""');
 	expect(html).toContain('loading="lazy"');
 	expect(html).not.toContain("allow-same-origin");
 	expect(html).not.toContain("allow-popups");

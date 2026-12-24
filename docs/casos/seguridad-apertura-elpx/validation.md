@@ -160,3 +160,13 @@ El 22 de diciembre de 2026 se instaló en limpio [`v0.0.0-viewer.20261222.2c8988
 - Pasaron 3.315 pruebas unitarias, 434 de interfaz y 193 de integración con PostgreSQL 17.
 - Pasaron 20 pruebas por motor en Chromium, Firefox y WebKit. En los perfiles móviles emulados de Chrome y Safari pasaron las siete pruebas del visor público en cada uno.
 - Con Signal Studio se comprobó que un error 503 permite reintentar el guardado y que escribir mientras se guarda mantiene el editor abierto con los cambios pendientes. En cada motor se volvió a abrir el proyecto y se exportó a web, SCORM, IMS y EPUB.
+
+## Vídeo dentro de la actividad
+
+El 23 de diciembre de 2026 se actualizaron los ficheros del visor a la biblioteca 1.2.0-rc.3. La guía de instalación sigue apuntando al editor `2c898860f` hasta que se publique la distribución siguiente.
+
+- Se abrió un juego de preguntas con vídeo de YouTube exportado a web. Al empezar la partida, el vídeo se reprodujo dentro del área de vídeo del juego y no en un reproductor aparte. Se comprobó con Chrome en la ficha, la edición, el historial de versiones y «Ver online»; con Firefox, en «Ver online»; y con WebKit, en la ficha. En WebKit sin interfaz hubo que pulsar el botón de reproducción que ofrece el visor, porque ese motor no deja iniciarla sola.
+- El botón de pantalla completa del juego funcionó en los tres motores y el vídeo siguió en su sitio. Los marcos del curso ya llevaban `allowfullscreen` y no se cambiaron.
+- En «Ver online» se cargaron los reproductores de `geo.dailymotion.com` y de la Mediateca sin que la política de la página los bloqueara.
+- Pasaron 3.315 pruebas unitarias y 434 de interfaz. De las 193 de integración pasaron 124. Las otras 69 necesitan PostgreSQL o un Chromium para las capturas y se omitieron.
+- Pasaron las siete pruebas de navegador del visor en Chromium, Firefox y WebKit.

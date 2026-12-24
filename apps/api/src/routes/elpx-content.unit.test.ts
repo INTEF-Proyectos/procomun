@@ -111,7 +111,7 @@ describe("reproductor compartido de eXeLearning", () => {
 			path.join(dir, "verify.mjs"),
 			dir,
 			"--build-hash",
-			"1c1452ddea048be2e12fac993c14727cc022de6f7f8904dab69c78494067d519",
+			"797e815cd079971364f6abc810fac7025c7245cd9bf35432b5a7e53b072dc231",
 		]);
 		expect(await check.exited).toBe(0);
 		for (const [url, part] of [

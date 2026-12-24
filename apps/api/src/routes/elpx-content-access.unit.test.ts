@@ -193,11 +193,15 @@ describe("contenido .elpx por hash según el estado del recurso (#466)", () => {
 			expect(res.status).toBe(200);
 			expect(res.headers.get("referrer-policy")).toBe("no-referrer");
 			expect(res.headers.get("cache-control")).toContain("no-store");
+			expect(res.headers.get("content-security-policy")).toContain(
+				"frame-src 'self' https:;",
+			);
 			const shell = await res.text();
 			expect(shell).toContain('src="/api/v1/elpx/visor.js"');
 			expect(shell).toContain(
 				'sandbox="allow-scripts allow-forms allow-downloads"',
 			);
+			expect(shell).toContain("allowfullscreen");
 			expect(shell).toContain('src="?"');
 			expect(shell).not.toContain("style.css");
 			expect(shell).not.toContain(url);
