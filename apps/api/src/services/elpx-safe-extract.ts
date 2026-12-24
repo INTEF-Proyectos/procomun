@@ -66,7 +66,7 @@ const ZIP_METHOD_DEFLATE = 8;
 
 /**
  * Entradas que nunca deben extraerse: nombre vacío, backslash (rutas Windows),
- * ruta absoluta, esquema `scheme://`, o traversal `..`.
+ * ruta absoluta, esquema `scheme://`, traversal `..` o más de 20 niveles.
  *
  * Port directo de `zip_utils.php::is_unsafe_zip_entry`.
  */
@@ -80,6 +80,8 @@ export function isUnsafeZipEntry(name: string): boolean {
 	if (/^[a-zA-Z]:/.test(name)) return true;
 	if (/^[a-zA-Z]+:\/\//.test(name)) return true;
 	if (/(^|\/)\.\.(\/|$)/.test(name)) return true;
+	// Cada nivel es una carpeta en disco. Los cursos reales no pasan de 6.
+	if (name.split("/").length - 1 > 20) return true;
 	return false;
 }
 
