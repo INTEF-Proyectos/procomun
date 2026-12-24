@@ -14,7 +14,7 @@ La cobertura de líneas solo dice qué líneas se ejecutaron. Un test que llama 
 
 | Pieza | Dónde | Para qué |
 |---|---|---|
-| Entorno aislado | `tools/mutation/package.json` y `bun.lock` | Stryker, runner, `mutation-testing-metrics` y TypeScript 6, con versiones exactas. No es un workspace ni entra en Docker |
+| Entorno aislado | `tools/mutation/package.json` y `bun.lock` | Stryker, runner y `mutation-testing-metrics`, con versiones exactas. No es un workspace ni entra en Docker |
 | Configuración | `tools/mutation/components.mjs` | Opciones comunes y componentes (qué se muta y con qué tests) |
 | Punto de entrada | `tools/mutation/stryker.config.mjs` | Lo que lee Stryker. Elige el componente por `MUTATION_COMPONENT` |
 | Preload de workspaces | `scripts/mutation-workspace-preload.ts` | En el sandbox, hace que `@procomun/*` resuelva a la copia mutada y no al original (#678) |
@@ -27,7 +27,7 @@ Fallow y mizchi/mutator se evaluaron como alternativas el 2026-12-09 y se descar
 ### Compatibilidad con Bun y TypeScript
 
 * Bun 1.4.5 o posterior para los tests y para Stryker, que se lanza con el mismo runtime que `scripts/run-mutation.ts`. Ya no hace falta Node.js. El job de calidad de CI usa canary de 1.5 para `bun lint` hasta que haya release estable (ADR-0057).
-* Stryker solo usa `typescript` para leer `tsconfig.json`, y la API que necesita no existe en la TypeScript 7 que incorpora `bun check`. Por eso `tools/mutation` trae TypeScript 6.0.3, que Stryker resuelve desde su propia carpeta. `make check-types` no necesita TypeScript instalado: lo trae Bun.
+* El entorno de mutación no lleva TypeScript (#676). Desde la 10.2.0, el core de Stryker no lo usa, y en el runner 1.9.0 es una dependencia opcional que solo hace falta para el checker de tipos. `make check-types` tampoco necesita TypeScript instalado: lo trae Bun.
 * No hay checker de tipos de Stryker (`@stryker-mutator/typescript-checker`): un mutante que no compilaría se ejecuta igual, porque Bun no comprueba tipos, y lo matan los tests. Activarlo requeriría la API de TypeScript 6 o el modo experimental de la 7.
 
 ## Ejecución local
