@@ -34,7 +34,7 @@ Del más barato al más caro:
 | Lo cambiado en la rama | `make test-mutation-changed` (`BASE=<rama>` si no es `main`) | 1–10 min |
 | Un módulo tras reforzar sus tests | `MUTATION_MUTATE=<fichero> make test-mutation-<componente>` | 1–12 min |
 | Un módulo cuyos mutantes salen como `Ignored` en masa | Añade `MUTATION_TEST_FILES=<sus tests>` (runner#10) | — |
-| Un componente entero | `make test-mutation-<componente>` | 18–40 min con 4 procesos |
+| Un componente entero | `make test-mutation-<componente>` | 2–35 min con 4 procesos; `db`, de 1 a 2 h |
 
 * Componentes: `api`, `db`, `frontend`, `cli` y `thumbnailer`.
 * Con la máquina libre, `MUTATION_CONCURRENCY=4`. Con carga, deja 2: si no, salen `Timeout` falsos.
