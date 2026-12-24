@@ -69,11 +69,15 @@ async function readEmbedShim(): Promise<string> {
 	return embedShimCache;
 }
 
+// Las expresiones de este archivo se detienen en el siguiente «<» o «(», y las
+// que leen una etiqueta entera comprueban antes que termina: el tiempo crece
+// solo con el tamaño de la página, también si algo queda sin cerrar.
+
 // Añade crossorigin="anonymous" a los <script src="/api/v1/elpx/..."> propios
 // del paquete para que se carguen en modo CORS bajo el origen opaco.
 export function addCrossOriginToLocalScripts(html: string): string {
 	return html.replace(
-		/<script\b([^>]*\bsrc\s*=\s*["']\/api\/v1\/elpx\/[^"']*["'][^>]*)>/gi,
+		/<script\b(?=[^<>]*>)([^<>]*\bsrc\s*=\s*["']\/api\/v1\/elpx\/[^"']*["'][^<>]*)>/gi,
 		(match, attrs) =>
 			/\bcrossorigin\b/i.test(attrs)
 				? match
@@ -134,7 +138,7 @@ const DATA_ATTRIBUTE_VALUE = /(\sdata-[\w:.-]+\s*=\s*)("[^"]*"|'[^']*')/gi;
 // url() con o sin comillas. Dentro de un style="…" las comillas van como
 // &quot; o &#39;, y hay que conservarlas para no cerrar el atributo.
 const CSS_URL =
-	/url\s*\(\s*(&quot;|&#0?39;|&apos;|["']?)(?!https?:\/\/|data:|\/\/|#)((?:(?!&quot;|&#0?39;|&apos;)[^"')\s])+)\1\s*\)/gi;
+	/url\s*\(\s*(&quot;|&#0?39;|&apos;|["']?)(?!https?:\/\/|data:|\/\/|#)((?:(?!&quot;|&#0?39;|&apos;)[^"'()\s])+)\1\s*\)/gi;
 
 function rewriteRelativeUrls(
 	html: string,
@@ -153,7 +157,7 @@ function rewriteRelativeUrls(
 	});
 
 	const attrPattern =
-		/(<[^>]+\s)(src|href|poster|background)(\s*=\s*["'])(?!https?:\/\/|data:|\/\/|#|javascript:)([^"']+)(["'])/gi;
+		/(<[^<>]+\s)(src|href|poster|background)(\s*=\s*["'])(?!https?:\/\/|data:|\/\/|#|javascript:)([^"']+)(["'])/gi;
 	html = html.replace(attrPattern, (match, prefix, attr, eq, url, quote) => {
 		if (!url || url.startsWith("/")) return match;
 		const resolved = resolveRelativePath(dir, url);
@@ -192,7 +196,8 @@ const JSON_IDEVICE_TYPES = new Set([
 	"trueorfalse",
 ]);
 
-const IDEVICE_OPEN_TAG = /<div\b[^>]*\bclass="idevice_node\b[^>]*>/g;
+const IDEVICE_OPEN_TAG =
+	/<div\b(?=[^<>]*>)[^<>]*\bclass="idevice_node\b[^<>]*>/g;
 
 function escapeAttr(value: string): string {
 	return value
@@ -311,7 +316,7 @@ function rewriteCssUrls(
 	const dir = currentDir === "." ? "" : currentDir;
 
 	return css.replace(
-		/url\s*\(\s*["']?(?!https?:\/\/|data:|\/\/|#)([^"')\s]+)["']?\s*\)/gi,
+		/url\s*\(\s*["']?(?!https?:\/\/|data:|\/\/|#)([^"'()\s]+)["']?\s*\)/gi,
 		(match, url) => {
 			if (!url || url.startsWith("/")) return match;
 			const resolved = resolveRelativePath(dir, url);

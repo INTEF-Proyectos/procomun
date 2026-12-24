@@ -163,6 +163,26 @@ describe("HTML de Descartes y eXe (issue #406)", () => {
 		expect(res.status).toBe(404);
 		expect(res.headers.get("access-control-allow-origin")).toBe("*");
 	});
+
+	test.each([
+		["etiquetas", "html", "<".repeat(100_000)],
+		["script", "html", '<script src="/api/v1/elpx/a"'.repeat(1_000)],
+		["iDevices", "html", '<div class="idevice_node '.repeat(1_500)],
+		["url()", "html", `${"url(".repeat(8_000)} `.repeat(20)],
+		["url()", "css", "url(".repeat(30_000)],
+	])(
+		"sirve en poco tiempo un archivo con muchos %s sin cerrar (%s)",
+		async (_what, ext, content) => {
+			const dir = path.join(process.env.UPLOAD_STORAGE_DIR ?? "", "elpx", HASH);
+			await writeFile(path.join(dir, `sin-cerrar.${ext}`), content, "utf8");
+
+			const start = performance.now();
+			const res = await app.request(`/api/v1/elpx/${HASH}/sin-cerrar.${ext}`);
+
+			expect(await res.text()).toEndWith(content);
+			expect(performance.now() - start).toBeLessThan(1000);
+		},
+	);
 });
 
 // Un iDevice JSON de eXe (formulario de rellenar huecos, #431) guarda su
