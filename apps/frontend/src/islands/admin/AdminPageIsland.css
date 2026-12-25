@@ -34,14 +34,6 @@
 		margin-left: 0;
 		padding: 1rem;
 	}
-
-	/* The content is now as wide as the screen and the table card clips what
-	   does not fit, so the page buttons wrap instead of being cut off. */
-	.admin-pagination,
-	.admin-pagination-buttons {
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
 }
 
 /* ---------- Sidebar ---------- */
@@ -2273,6 +2265,7 @@ a.admin-resource-title:focus-visible,
 		height: 2.75rem;
 	}
 
+	/* The table card clips what does not fit, so the page buttons wrap. */
 	.admin-pagination,
 	.admin-pagination-buttons {
 		flex-wrap: wrap;
