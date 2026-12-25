@@ -21,6 +21,7 @@ import {
 	DEFAULT_ELPX_EXTRACT_LIMITS,
 	inspectZipEntries,
 	isUnsafeZipEntry,
+	MAX_CONTENT_XML_BYTES,
 	readZipCentralDirectory,
 	safeExtractElpx,
 } from "./elpx-safe-extract.ts";
@@ -309,6 +310,20 @@ describe("inspectZipEntries con ZIP forjados", () => {
 		expect(() =>
 			inspectZipEntries(zip, { ...limits, maxTotalUncompressed: 3 }),
 		).toThrow("excede el tamaño máximo permitido (4 > 3 bytes)");
+	});
+
+	it("el límite de content.xml admite justo el máximo y no afecta a otros archivos", () => {
+		const inspect = (name: string, uncompressedSize: number) =>
+			inspectZipEntries(
+				forgeZip([{ name, compressedSize: 1024 * 1024, uncompressedSize }]),
+			);
+		expect(inspect("content.xml", MAX_CONTENT_XML_BYTES)).toHaveLength(1);
+		expect(inspect("video.mp4", MAX_CONTENT_XML_BYTES + 1)).toHaveLength(1);
+		for (const name of ["content.xml", "./content.xml"]) {
+			expect(() => inspect(name, MAX_CONTENT_XML_BYTES + 1)).toThrow(
+				"El content.xml del .elpx excede el tamaño máximo permitido (33554433 > 33554432 bytes)",
+			);
+		}
 	});
 
 	it("el ratio de compresión admite justo el máximo y lo informa redondeado", () => {

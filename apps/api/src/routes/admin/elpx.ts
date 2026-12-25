@@ -78,6 +78,24 @@ elpxAdminRoutes.post("/analyze", requireRole("author"), async (c) => {
 	}
 });
 
+// Por qué no se admite un paquete, o null. Se lee entero, como en /analyze,
+// antes de retirar el anterior.
+async function packageError(buffer: Buffer): Promise<string | null> {
+	const tempPath = path.join(
+		tmpdir(),
+		`procomun-elpx-${crypto.randomUUID()}.elpx`,
+	);
+	try {
+		await writeFile(tempPath, buffer);
+		await parseElpxMetadata(tempPath);
+		return null;
+	} catch (err) {
+		return (err as Error).message;
+	} finally {
+		await unlink(tempPath).catch(() => {});
+	}
+}
+
 elpxAdminRoutes.post(
 	"/upload/:resourceId",
 	requireRole("author"),
@@ -107,6 +125,10 @@ elpxAdminRoutes.post(
 		// #420: un .elpx nuevo del autor quita el sello «Validado». Antes del
 		// primer cambio: si el proceso falla a medias, no queda con sello.
 		await onPublicContentChanged(getDb().db, resourceId, user);
+
+		const buffer = Buffer.from(await file.arrayBuffer());
+		const error = await packageError(buffer);
+		if (error) return c.json({ error }, 400);
 
 		const config = getUploadConfig();
 		const existingMediaRows = await repo.listMediaItemsForResource(
@@ -146,7 +168,6 @@ elpxAdminRoutes.post(
 			return c.json({ error: "Cuota de almacenamiento superada" }, 413);
 		}
 		await mkdir(path.dirname(storagePath), { recursive: true });
-		const buffer = Buffer.from(await file.arrayBuffer());
 		await writeFile(storagePath, buffer);
 		const checksum = await computeFileSha256(storagePath);
 
@@ -229,6 +250,10 @@ elpxAdminRoutes.post("/save/:resourceId", requireRole("author"), async (c) => {
 	// Antes del primer cambio: si el proceso falla a medias, no queda con sello.
 	await onPublicContentChanged(getDb().db, resourceId, user);
 
+	const buffer = Buffer.from(await file.arrayBuffer());
+	const error = await packageError(buffer);
+	if (error) return c.json({ error }, 400);
+
 	const config = getUploadConfig();
 	const filename = file.name || "project.elpx";
 	const existingElpx = await repo.getElpxProjectByResourceId(
@@ -241,7 +266,6 @@ elpxAdminRoutes.post("/save/:resourceId", requireRole("author"), async (c) => {
 
 	const uploadId = crypto.randomUUID();
 	const storagePath = path.join(config.storageDir, uploadId);
-	const buffer = Buffer.from(await file.arrayBuffer());
 	const reserved = await repo.createUploadSessionWithinQuota(
 		getDb().db,
 		{
