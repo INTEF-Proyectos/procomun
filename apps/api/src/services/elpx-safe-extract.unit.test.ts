@@ -127,6 +127,13 @@ describe("isUnsafeZipEntry", () => {
 		expect(isUnsafeZipEntry("file..name.txt")).toBe(false);
 		expect(isUnsafeZipEntry("a/b..c/d.txt")).toBe(false);
 	});
+
+	it("admite 20 niveles de carpetas y rechaza 21", () => {
+		expect(isUnsafeZipEntry(`${"a/".repeat(20)}b.txt`)).toBe(false);
+		expect(isUnsafeZipEntry("a/".repeat(20))).toBe(false);
+		expect(isUnsafeZipEntry(`${"a/".repeat(21)}b.txt`)).toBe(true);
+		expect(isUnsafeZipEntry("a/".repeat(21))).toBe(true);
+	});
 });
 
 // ---------------------------------------------------------------------------

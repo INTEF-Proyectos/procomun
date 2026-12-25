@@ -61,6 +61,7 @@ async function uploadFixture(
 	app: ReturnType<typeof createApp>,
 	resourceId: string,
 	filename = "nueva-entrega.elpx",
+	route = "upload",
 ) {
 	const form = new FormData();
 	form.append(
@@ -69,7 +70,7 @@ async function uploadFixture(
 			type: "application/zip",
 		}),
 	);
-	return app.request(`/api/admin/elpx/upload/${resourceId}`, {
+	return app.request(`/api/admin/elpx/${route}/${resourceId}`, {
 		method: "POST",
 		body: form,
 	});
@@ -230,20 +231,70 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
 		expect(await repo.listResourceVersions(db, id)).toHaveLength(1);
 	});
 
-	test("an unversioned working copy is retired when the uploaded ELPX becomes v1", async () => {
-		const app = createApp();
-		const { id } = await seedResource();
-		const previous = await seedWorkingProject(id);
+	test.each(["upload", "save"])(
+		"an unversioned working copy is retired when the ELPX sent to /%s becomes v1",
+		async (route) => {
+			const app = createApp();
+			const { id } = await seedResource();
+			const previous = await seedWorkingProject(id);
 
-		const res = await uploadFixture(app, id);
-		expect(res.status).toBe(200);
+			const res = await uploadFixture(app, id, undefined, route);
+			expect(res.status).toBe(200);
 
-		const history = await repo.listResourceVersions(getDb().db, id);
-		expect(history).toHaveLength(1);
-		expect(history[0]?.versionNumber).toBe(1);
-		expect(history[0]?.elpxProjectId).not.toBe(previous.id);
-		expect(existsSync(previous.extractPath)).toBe(false);
-	});
+			const history = await repo.listResourceVersions(getDb().db, id);
+			expect(history).toHaveLength(1);
+			expect(history[0]?.versionNumber).toBe(1);
+			expect(history[0]?.elpxProjectId).not.toBe(previous.id);
+			expect(existsSync(previous.extractPath)).toBe(false);
+		},
+	);
+
+	const unsafe = [
+		"index.html",
+		"../ex.html",
+		"Entrada de ZIP no segura: ../ex.html",
+	];
+	const other = [
+		"content.xml",
+		"contenu.xml",
+		"El archivo no es un .elpx válido (no contiene content.xml)",
+	];
+	test.each([
+		["upload", ...unsafe],
+		["save", ...unsafe],
+		["upload", ...other],
+		["save", ...other],
+	] as [string, string, string, string][])(
+		"a package refused by /%s leaves the previous one as it was (%s)",
+		async (route, name, renamed, error) => {
+			const app = createApp();
+			const { id } = await seedResource();
+			const previous = await seedWorkingProject(id);
+			const attachment = await repo.createMediaItem(getDb().db, {
+				resourceId: id,
+				type: "file",
+				mimeType: "application/zip",
+				url: "/anterior.elpx",
+				filename: "anterior.elpx",
+			});
+
+			const form = new FormData();
+			const zip = readFileSync(FIXTURE, "latin1").replaceAll(name, renamed);
+			form.append("file", new File([Buffer.from(zip, "latin1")], "x.elpx"));
+			const res = await app.request(`/api/admin/elpx/${route}/${id}`, {
+				method: "POST",
+				body: form,
+			});
+
+			expect(res.status).toBe(400);
+			expect(await res.json()).toEqual({ error });
+			const project = await repo.getElpxProjectByResourceId(getDb().db, id);
+			expect(project?.id).toBe(previous.id);
+			expect(existsSync(previous.extractPath)).toBe(true);
+			const media = await repo.listMediaItemsForResource(getDb().db, id);
+			expect(media.map((item) => item.id)).toEqual([attachment.id]);
+		},
+	);
 });
 
 describe("POST /api/admin/elpx/generate/:resourceId", () => {

@@ -206,7 +206,7 @@ async function storeProject(c: Context<AuthEnv>, source: "upload" | "save") {
 			return c.json({ error: error.message }, 400);
 		}
 		if (!result && error instanceof Error && !("code" in error)) {
-			return c.json({ error: "No se pudo leer el paquete .elpx." }, 400);
+			return c.json({ error: error.message }, 400);
 		}
 		throw error;
 	}
