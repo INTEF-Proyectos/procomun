@@ -758,5 +758,6 @@
 	"admin_community_col_admins": "Administratzaileak",
 	"admin_community_search": "Bilatu izenburuaren edo deskribapenaren arabera",
 	"admin_community_status_all": "Guztiak",
-	"admin_community_empty_all": "Ez dago iragazki horiekin bat datorren komunitaterik."
+	"admin_community_empty_all": "Ez dago iragazki horiekin bat datorren komunitaterik.",
+	"table_scroll_region": "Taula desplazagarria"
 }

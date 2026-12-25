@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { TableScrollRegion } from "../shared/TableScrollRegion.tsx";
 
 export interface Column<T> {
 	key: string;
@@ -92,7 +93,7 @@ export function AdminTable<T>({
 
 	return (
 		<div className="admin-table-wrap">
-			<div className="admin-table-overflow">
+			<TableScrollRegion>
 				<table className="admin-table">
 					<thead>
 						<tr>
@@ -163,7 +164,7 @@ export function AdminTable<T>({
 							})}
 					</tbody>
 				</table>
-			</div>
+			</TableScrollRegion>
 			{total > pageSize && onPageChange && (
 				<div className="admin-pagination">
 					<span className="admin-pagination-info">

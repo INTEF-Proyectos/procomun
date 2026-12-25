@@ -1412,7 +1412,15 @@ a.admin-resource-title:focus-visible,
 
 /* ---------- Responsive table overflow ---------- */
 .admin-table-overflow {
+	/* Clips the sr-only labels too: they are absolute and, without a positioned
+	   box, they widened the page as if the table did not scroll (#819). */
+	position: relative;
 	overflow-x: auto;
+}
+
+.admin-table-overflow:focus-visible {
+	outline: 2px solid var(--color-primary);
+	outline-offset: -2px;
 }
 
 /* ---------- sr-only ---------- */
@@ -2183,4 +2191,48 @@ a.admin-resource-title:focus-visible,
 .admin-faq-form {
 	display: grid;
 	gap: 1rem;
+}
+
+/* ---------- Narrow screens (#819) ---------- */
+/* Filters wrap and wide tables scroll inside their own box, so the page never
+   scrolls sideways. */
+@media (max-width: 1023px) {
+	/* Flex, grid and fieldset boxes refuse to get narrower than their content. */
+	.admin-content,
+	.admin-form-field {
+		min-width: 0;
+	}
+
+	.admin-status-pills-inner {
+		flex-wrap: wrap;
+		height: auto;
+	}
+
+	.admin-status-pill {
+		height: 2.75rem;
+	}
+
+	.admin-pagination,
+	.admin-pagination-buttons {
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+	.admin-filter-bar-inner {
+		flex-wrap: wrap;
+	}
+
+	.admin-filter-search {
+		flex: 1 1 16rem;
+	}
+}
+
+/* The two-row site header covers the first pixels of the fixed sidebar. */
+@media (min-width: 769px) and (max-width: 1023px) {
+	.admin-sidebar {
+		padding-top: 2rem;
+		scroll-padding-top: 2rem;
+	}
 }
