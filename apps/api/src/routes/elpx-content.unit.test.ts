@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
+import { createElpxPreviewToken } from "../elpx/preview-token.ts";
 import { MAX_CONTENT_XML_BYTES } from "../services/elpx-safe-extract.ts";
 import { seedPublishedElpxHash } from "../test-fixtures/published-elpx.ts";
 import {
@@ -99,6 +100,41 @@ describe("elpx-content CSP (XSS almacenado vía SVG)", () => {
 		expect(res.headers.get("content-type")).toBe("application/xml");
 		expectStrictAssetSandbox(res.headers.get("content-security-policy"));
 	});
+});
+
+test("el vídeo admite rangos HTTP en la ruta pública y en la vista previa firmada", async () => {
+	const video = Uint8Array.from({ length: 1024 * 1024 }, (_, i) => i % 251);
+	await writeFile(path.join(tmpRoot, "elpx", HASH, "video.mp4"), video);
+	// Bun aplica Range al enviar el archivo por HTTP. app.request no pasa por esa capa.
+	const server = Bun.serve({
+		hostname: "127.0.0.1",
+		port: 0,
+		fetch: app.fetch,
+	});
+	try {
+		const preview = `preview/${HASH}/${createElpxPreviewToken(HASH)}`;
+		for (const route of [HASH, preview]) {
+			const url = new URL(`/api/v1/elpx/${route}/video.mp4`, server.url);
+			for (const [range, start, end] of [
+				["", 0, video.length],
+				["bytes=500000-500099", 500000, 500100],
+				["bytes=1000000-", 1000000, video.length],
+				["bytes=-512", video.length - 512, video.length],
+			] as const) {
+				const res = await fetch(url, { headers: range ? { range } : {} });
+				expect(res.status).toBe(range ? 206 : 200);
+				expect(res.headers.get("content-type")).toContain("video/mp4");
+				expectStrictAssetSandbox(res.headers.get("content-security-policy"));
+				expect(res.headers.get("content-range")).toBe(
+					range ? `bytes ${start}-${end - 1}/${video.length}` : null,
+				);
+				const bytes = new Uint8Array(await res.arrayBuffer());
+				expect(Buffer.compare(bytes, video.subarray(start, end))).toBe(0);
+			}
+		}
+	} finally {
+		server.stop(true);
+	}
 });
 
 describe("reproductor compartido de eXeLearning", () => {
