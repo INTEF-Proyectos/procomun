@@ -415,11 +415,14 @@
 }
 
 /* Responsive */
-@media (max-width: 768px) {
+/* Help is also in the main links and the rest in the account menu. */
+@media (max-width: 1023px) {
 	.pnav-nav-link {
 		display: none;
 	}
+}
 
+@media (max-width: 768px) {
 	.pnav-dropdown {
 		width: calc(100vw - 2rem);
 		max-width: 320px;

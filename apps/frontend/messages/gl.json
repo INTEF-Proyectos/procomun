@@ -758,5 +758,6 @@
 	"admin_community_col_admins": "Administración",
 	"admin_community_search": "Buscar por título ou descrición",
 	"admin_community_status_all": "Todos",
-	"admin_community_empty_all": "Non hai comunidades con eses filtros."
+	"admin_community_empty_all": "Non hai comunidades con eses filtros.",
+	"table_scroll_region": "Táboa desprazable"
 }

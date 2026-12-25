@@ -758,5 +758,6 @@
 	"admin_community_col_admins": "Administrators",
 	"admin_community_search": "Search by title or description",
 	"admin_community_status_all": "All",
-	"admin_community_empty_all": "No communities match these filters."
+	"admin_community_empty_all": "No communities match these filters.",
+	"table_scroll_region": "Scrollable table"
 }

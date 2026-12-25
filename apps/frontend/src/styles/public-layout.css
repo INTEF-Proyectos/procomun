@@ -335,7 +335,9 @@ body.nav-search-visible .public-nav-search {
 	}
 }
 
-@media (max-width: 767px) {
+/* #819: below the desktop width the links do not fit next to the search and the
+   account actions, so they take a second row and the header stays in the flow. */
+@media (max-width: 1023px) {
 	.public-nav-bar {
 		position: sticky;
 		background: white;
@@ -353,11 +355,23 @@ body.nav-search-visible .public-nav-search {
 
 	.public-nav-links {
 		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1.5rem;
 		order: 2;
 		width: 100%;
 		justify-content: center;
 	}
 
+	.public-main-full {
+		padding-top: 0;
+	}
+
+	.public-main {
+		padding-top: 1.5rem;
+	}
+}
+
+@media (max-width: 767px) {
 	.public-nav-links > :not(.public-nav-catalog),
 	body:not(.nav-search-visible) .public-nav-search {
 		display: none;
@@ -372,10 +386,6 @@ body.nav-search-visible .public-nav-search {
 		flex-basis: 100%;
 		min-width: 0;
 		margin: auto;
-	}
-
-	.public-main-full {
-		padding-top: 0;
 	}
 
 	.public-main {
