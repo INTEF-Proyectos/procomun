@@ -7094,6 +7094,17 @@ tasks:
       que no sea quien abre la PR (INTEF, #784). Pendiente tras la fusión: exigir
       summary y una aprobación en la regla de main.
 
+  T-2026-12-23-08541567:
+    date: 2026-12-23
+    agent: "frontend-ux-accesibilidad"
+    task: "Menú de secciones del panel de administración en el móvil (#817)"
+    status: Done
+    related: ["#817"]
+    notes: >
+      A 768 px o menos, un botón despliega el mismo menú lateral, con los
+      mismos permisos. Escritorio sin cambios. E2E en los cinco proyectos de
+      Playwright. Pendiente aparte: los filtros de Recursos, Colecciones,
+      Categorías, Informes y Usuarios siguen siendo más anchos que el móvil.
   T-2026-12-22-06363646:
     date: 2026-12-22
     agent: "devops-sre"

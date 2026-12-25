@@ -26,13 +26,29 @@
 }
 
 @media (max-width: 768px) {
+	.admin-shell {
+		flex-direction: column;
+	}
+
 	.admin-content {
 		margin-left: 0;
 		padding: 1rem;
 	}
+
+	/* The content is now as wide as the screen and the table card clips what
+	   does not fit, so the page buttons wrap instead of being cut off. */
+	.admin-pagination,
+	.admin-pagination-buttons {
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
 }
 
 /* ---------- Sidebar ---------- */
+.admin-nav-toggle {
+	display: none;
+}
+
 .admin-sidebar {
 	position: fixed;
 	left: 0;
@@ -204,8 +220,53 @@
 }
 
 @media (max-width: 768px) {
+	/* #817: the same sidebar becomes a menu that unfolds in the page flow. */
+	.admin-nav-toggle {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-height: 2.75rem;
+		margin: 0 1rem;
+		padding: var(--space-2) var(--space-4);
+		border: 1px solid var(--color-outline-variant);
+		border-radius: var(--radius-md);
+		background: var(--color-surface-container-lowest);
+		color: var(--color-on-surface);
+		font-family: var(--font-body);
+		font-size: 0.875rem;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.admin-nav-toggle-label {
+		display: block;
+		color: var(--color-on-surface-variant);
+		font-size: 0.75rem;
+	}
+
 	.admin-sidebar {
+		position: static;
+		width: auto;
+		height: auto;
+		margin: 0.5rem 1rem 0;
+		padding: 0.5rem 0;
+		border-radius: var(--radius-md);
+	}
+
+	.admin-sidebar:not(.admin-sidebar-open),
+	.admin-sidebar-header,
+	.admin-sidebar-footer {
 		display: none;
+	}
+
+	.admin-nav-item {
+		min-height: 2.75rem;
+	}
+
+	/* Keep the focused control clear of the sticky site header. */
+	.admin-nav-toggle,
+	.admin-nav-item {
+		scroll-margin-top: 12rem;
 	}
 }
 
