@@ -34,7 +34,7 @@
 		"test": "bun test"
 	},
 	"dependencies": {
-		"@electric-sql/pglite": "0.6.3",
+		"@electric-sql/pglite": "0.6.4",
 		"@faker-js/faker": "10.6.0",
 		"drizzle-orm": "0.45.4"
 	},
