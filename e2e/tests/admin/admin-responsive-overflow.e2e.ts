@@ -215,6 +215,25 @@ for (const width of [320, 768, 769]) {
 	});
 }
 
+for (const width of [320, 768]) {
+	test(`el menú de secciones no ensancha la página a ${width} px`, async ({
+		page,
+	}) => {
+		await loginAs(page, "admin");
+		for (const section of ["users", "collections"]) {
+			await openSection(page, section, width);
+			const toggle = page.getByRole("button", {
+				name: /^Menú de administración/,
+			});
+			for (const expanded of ["true", "false"]) {
+				await toggle.tap();
+				await expect(toggle).toHaveAttribute("aria-expanded", expanded);
+				await expectNoOverflow(page, `${section}, menu open: ${expanded}`);
+			}
+		}
+	});
+}
+
 test("una tabla sin controles se desplaza con el teclado", async ({ page }) => {
 	await loginAs(page, "admin");
 	await openSection(page, "analytics", 320);
