@@ -351,22 +351,25 @@ describe("ediciones posteriores (#420)", () => {
 		expect((await stored(id)).validatedAt).toBeNull();
 	});
 
-	test("un .elpx roto del autor también lo quita, aunque falle el proceso", async () => {
-		const { id, author } = await approvedByCurator();
-		const form = new FormData();
-		form.append(
-			"file",
-			new File(["no es un zip"], "roto.elpx", { type: "application/zip" }),
-		);
+	test.each(["upload", "save"])(
+		"un .elpx roto del autor enviado a /%s también lo quita",
+		async (route) => {
+			const { id, author } = await approvedByCurator();
+			const form = new FormData();
+			form.append(
+				"file",
+				new File(["no es un zip"], "roto.elpx", { type: "application/zip" }),
+			);
 
-		const res = await author.app.request(`/api/admin/elpx/upload/${id}`, {
-			method: "POST",
-			body: form,
-		});
+			const res = await author.app.request(`/api/admin/elpx/${route}/${id}`, {
+				method: "POST",
+				body: form,
+			});
 
-		expect(res.status).toBeGreaterThanOrEqual(400);
-		expect((await stored(id)).validatedAt).toBeNull();
-	});
+			expect(res.status).toBeGreaterThanOrEqual(400);
+			expect((await stored(id)).validatedAt).toBeNull();
+		},
+	);
 });
 
 describe("restaurar una versión (#420)", () => {

@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import * as repo from "@procomun/db/repository";
-import * as cheerio from "cheerio";
 import { type Context, Hono } from "hono";
 import { getDb } from "../db.ts";
 import {
 	ELPX_PREVIEW_PREFIX,
 	verifyElpxPreviewToken,
 } from "../elpx/preview-token.ts";
+import { MAX_CONTENT_XML_BYTES } from "../services/elpx-safe-extract.ts";
 import { getUploadConfig } from "../uploads/config.ts";
 
 const MIME_TYPES: Record<string, string> = {
@@ -69,11 +69,23 @@ async function readEmbedShim(): Promise<string> {
 	return embedShimCache;
 }
 
+// Las expresiones que leen etiquetas o url() se detienen en el siguiente «<» o
+// «(», y las que leen una etiqueta entera comprueban antes que termina: el tiempo
+// crece solo con el tamaño de la página, también si algo queda sin cerrar.
+
+// Una página o un CSS mayor se sirve como está, sin leerlo entero en memoria. El
+// mayor de los cursos reales medidos ocupa 0,6 MB.
+const MAX_REWRITTEN_BYTES = 4 * 1024 * 1024; // 4 MiB
+
+// Lo máximo que suman en una página sus direcciones, y aparte los datos de sus
+// iDevices, en caracteres. En los cursos reales no pasan de 0,2 millones.
+const MAX_ADDED = 2 * 1024 * 1024;
+
 // Añade crossorigin="anonymous" a los <script src="/api/v1/elpx/..."> propios
 // del paquete para que se carguen en modo CORS bajo el origen opaco.
 export function addCrossOriginToLocalScripts(html: string): string {
 	return html.replace(
-		/<script\b([^>]*\bsrc\s*=\s*["']\/api\/v1\/elpx\/[^"']*["'][^>]*)>/gi,
+		/<script\b(?=[^<>]*>)([^<>]*\bsrc\s*=\s*["']\/api\/v1\/elpx\/[^"']*["'][^<>]*)>/gi,
 		(match, attrs) =>
 			/\bcrossorigin\b/i.test(attrs)
 				? match
@@ -126,6 +138,20 @@ function resolveRelativePath(baseDir: string, relativePath: string): string {
 	return result.join("/");
 }
 
+// Para las direcciones de un archivo del paquete: da la absoluta, o null si se queda
+// como está porque ya parte de la raíz o porque las anteriores suman el máximo.
+function absoluteUrls(baseUrl: string, currentFile: string) {
+	const currentDir = path.dirname(currentFile);
+	const dir = currentDir === "." ? "" : currentDir;
+	let available = MAX_ADDED;
+	return (url: string): string | null => {
+		if (!url || url.startsWith("/") || available <= 0) return null;
+		const absolute = baseUrl + resolveRelativePath(dir, url);
+		available -= absolute.length;
+		return absolute;
+	};
+}
+
 // Valores de atributos data-*. eXe guarda ahí los datos de sus iDevices JSON
 // (data-idevice-json-data) escapados como atributo; el navegador los resuelve
 // igual que sin conexión, así que no se tocan (#431).
@@ -134,15 +160,14 @@ const DATA_ATTRIBUTE_VALUE = /(\sdata-[\w:.-]+\s*=\s*)("[^"]*"|'[^']*')/gi;
 // url() con o sin comillas. Dentro de un style="…" las comillas van como
 // &quot; o &#39;, y hay que conservarlas para no cerrar el atributo.
 const CSS_URL =
-	/url\s*\(\s*(&quot;|&#0?39;|&apos;|["']?)(?!https?:\/\/|data:|\/\/|#)((?:(?!&quot;|&#0?39;|&apos;)[^"')\s])+)\1\s*\)/gi;
+	/url\s*\(\s*(&quot;|&#0?39;|&apos;|["']?)(?!https?:\/\/|data:|\/\/|#)((?:(?!&quot;|&#0?39;|&apos;)[^"'()\s])+)\1\s*\)/gi;
 
 function rewriteRelativeUrls(
 	html: string,
 	baseUrl: string,
 	currentFile: string,
 ): string {
-	const currentDir = path.dirname(currentFile);
-	const dir = currentDir === "." ? "" : currentDir;
+	const absoluteUrl = absoluteUrls(baseUrl, currentFile);
 
 	// Se apartan con una marca única por petición y se devuelven al final.
 	const mark = `procomun-data-${randomUUID()}`;
@@ -153,17 +178,15 @@ function rewriteRelativeUrls(
 	});
 
 	const attrPattern =
-		/(<[^>]+\s)(src|href|poster|background)(\s*=\s*["'])(?!https?:\/\/|data:|\/\/|#|javascript:)([^"']+)(["'])/gi;
+		/(<[^<>]+\s)(src|href|poster|background)(\s*=\s*["'])(?!https?:\/\/|data:|\/\/|#|javascript:)([^"']+)(["'])/gi;
 	html = html.replace(attrPattern, (match, prefix, attr, eq, url, quote) => {
-		if (!url || url.startsWith("/")) return match;
-		const resolved = resolveRelativePath(dir, url);
-		return `${prefix}${attr}${eq}${baseUrl}${resolved}${quote}`;
+		const absolute = absoluteUrl(url);
+		return absolute ? `${prefix}${attr}${eq}${absolute}${quote}` : match;
 	});
 
 	html = html.replace(CSS_URL, (match, quote, url) => {
-		if (!url || url.startsWith("/")) return match;
-		const resolved = resolveRelativePath(dir, url);
-		return `url(${quote}${baseUrl}${resolved}${quote})`;
+		const absolute = absoluteUrl(url);
+		return absolute ? `url(${quote}${absolute}${quote})` : match;
 	});
 
 	return decodeDoubleEscapedEntities(html).replace(
@@ -192,7 +215,8 @@ const JSON_IDEVICE_TYPES = new Set([
 	"trueorfalse",
 ]);
 
-const IDEVICE_OPEN_TAG = /<div\b[^>]*\bclass="idevice_node\b[^>]*>/g;
+const IDEVICE_OPEN_TAG =
+	/<div\b(?=[^<>]*>)[^<>]*\bclass="idevice_node\b[^<>]*>/g;
 
 function escapeAttr(value: string): string {
 	return value
@@ -202,15 +226,51 @@ function escapeAttr(value: string): string {
 		.replace(/>/g, "&gt;");
 }
 
+const XML_ENTITIES: Record<string, string> = {
+	"&amp;": "&",
+	"&lt;": "<",
+	"&gt;": ">",
+	"&quot;": '"',
+	"&apos;": "'",
+};
+
+function decodeXmlEntities(text: string): string {
+	return text.replace(
+		/&(?:amp|lt|gt|quot|apos|#\d+|#x[\da-fA-F]+);/g,
+		(entity) => {
+			const char = XML_ENTITIES[entity];
+			if (char) return char;
+			const code = Number(entity.slice(2, -1).replace("x", "0x"));
+			return code > 0x10ffff ? "\uFFFD" : String.fromCodePoint(code);
+		},
+	);
+}
+
+// Los comentarios y los CDATA casan enteros, también sin su cierre: lo que llevan
+// dentro no son etiquetas.
+const COMPONENT_PART =
+	/<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[([\s\S]*?)(?:\]\]>|$)|<(\/?(?:odeComponent|odeIdeviceId|jsonProperties))(?:\s[^<>]*)?>/g;
+
+// Se recorre el texto, sin montar el árbol de content.xml: se hace al servir una
+// página y solo hacen falta dos campos. Lee la forma en que los escribe eXe, no
+// cualquier XML.
 function ideviceJsonById(contentXml: string): Map<string, string> {
-	const $ = cheerio.load(contentXml, { xml: true });
 	const byId = new Map<string, string>();
-	$("odeComponent").each((_i, el) => {
-		const component = $(el);
-		const id = component.children("odeIdeviceId").text().trim();
-		const json = component.children("jsonProperties").text().trim();
-		if (id && json) byId.set(id, json);
-	});
+	let id = "";
+	let json = "";
+	let text = "";
+	let from = 0;
+	for (const match of contentXml.matchAll(COMPONENT_PART)) {
+		const [part, cdata = "", tag] = match;
+		text += decodeXmlEntities(contentXml.slice(from, match.index)) + cdata;
+		from = match.index + part.length;
+		if (!tag) continue;
+		if (tag === "odeComponent") id = json = "";
+		if (tag === "/odeIdeviceId") id = text.trim();
+		if (tag === "/jsonProperties") json = text.trim();
+		if (tag === "/odeComponent" && id && json) byId.set(id, json);
+		text = "";
+	}
 	return byId;
 }
 
@@ -224,6 +284,9 @@ function restoreIdeviceJsonData(
 	currentFile: string,
 ): string {
 	let byId: Map<string, string> | null = null;
+	// Cada iDevice está una vez en content.xml: los datos que se ponen en una
+	// página tampoco pueden sumar más que el archivo.
+	let available = 0;
 	const depth = currentFile.split("/").length - 1;
 	const rootPrefix = "../".repeat(depth);
 	return html.replace(IDEVICE_OPEN_TAG, (tag) => {
@@ -231,9 +294,14 @@ function restoreIdeviceJsonData(
 		const type = tag.match(/\sdata-idevice-type="([^"]*)"/)?.[1];
 		const id = tag.match(/\sid="([^"]*)"/)?.[1];
 		if (!type || !id || !JSON_IDEVICE_TYPES.has(type)) return tag;
-		byId ??= ideviceJsonById(readContentXml() ?? "");
-		const raw = byId.get(id);
-		if (!raw) return tag;
+		if (!byId) {
+			const contentXml = readContentXml() ?? "";
+			byId = ideviceJsonById(contentXml);
+			available = Math.min(contentXml.length, MAX_ADDED);
+		}
+		const raw = byId.get(id) ?? "";
+		available -= raw.length;
+		if (!raw || available < 0) return tag;
 		try {
 			const data = JSON.parse(raw);
 			if (!data || typeof data !== "object" || Array.isArray(data)) return tag;
@@ -264,15 +332,13 @@ function rewriteCssUrls(
 	baseUrl: string,
 	currentFile: string,
 ): string {
-	const currentDir = path.dirname(currentFile);
-	const dir = currentDir === "." ? "" : currentDir;
+	const absoluteUrl = absoluteUrls(baseUrl, currentFile);
 
 	return css.replace(
-		/url\s*\(\s*["']?(?!https?:\/\/|data:|\/\/|#)([^"')\s]+)["']?\s*\)/gi,
+		/url\s*\(\s*["']?(?!https?:\/\/|data:|\/\/|#)([^"'()\s]+)["']?\s*\)/gi,
 		(match, url) => {
-			if (!url || url.startsWith("/")) return match;
-			const resolved = resolveRelativePath(dir, url);
-			return `url("${baseUrl}${resolved}")`;
+			const absolute = absoluteUrl(url);
+			return absolute ? `url("${absolute}")` : match;
 		},
 	);
 }
@@ -305,6 +371,21 @@ function authorAssetHeaders(contentType: string): Record<string, string> {
 // bloquean el hijo. Sin la directiva carga, y «Ponlo en tu web» también.
 export const ELPX_HTML_CSP =
 	"default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self' https:; form-action 'self'; base-uri 'self'; sandbox allow-scripts allow-popups allow-forms allow-popups-to-escape-sandbox";
+
+const AUTHOR_HTML_HEADERS = {
+	"Content-Type": "text/html",
+	"X-Content-Type-Options": "nosniff",
+	"Referrer-Policy": "same-origin",
+	"Cache-Control": "no-cache, must-revalidate",
+	// El contenido del .elpx es embebible cross-origin y se ejecuta en
+	// origen opaco, por lo que sus propios recursos se piden en modo CORS.
+	"Access-Control-Allow-Origin": "*",
+	// La directiva `sandbox` fuerza un origen opaco para el contenido de
+	// autor del .elpx: el JS sigue ejecutándose (interactividad) pero NO
+	// con el origen autenticado de la plataforma, aunque se abra en una
+	// pestaña nueva. Sin `allow-same-origin` a propósito (ADR-0026).
+	"Content-Security-Policy": ELPX_HTML_CSP,
+};
 
 export const elpxContentRoutes = new Hono();
 
@@ -358,13 +439,24 @@ export async function serveElpxExtractedContent(options: {
 	const ext = path.extname(file).slice(1).toLowerCase();
 	const mimeType = MIME_TYPES[ext] || "application/octet-stream";
 
-	if (ext === "html" || ext === "htm") {
+	const isHtml = ext === "html" || ext === "htm";
+
+	if ((isHtml || ext === "css") && bunFile.size > MAX_REWRITTEN_BYTES) {
+		return new Response(bunFile, {
+			headers: isHtml ? AUTHOR_HTML_HEADERS : authorAssetHeaders("text/css"),
+		});
+	}
+
+	if (isHtml) {
 		// content.xml solo se lee si algún iDevice JSON viene sin sus datos.
 		const html = restoreIdeviceJsonData(
 			await Bun.file(fullPath).text(),
 			() => {
 				try {
-					return readFileSync(path.join(basePath, "content.xml"), "utf8");
+					const contentPath = path.join(basePath, "content.xml");
+					// Paquetes anteriores al límite: la página se sirve sin esos datos.
+					if (statSync(contentPath).size > MAX_CONTENT_XML_BYTES) return null;
+					return readFileSync(contentPath, "utf8");
 				} catch {
 					return null;
 				}
@@ -377,22 +469,7 @@ export async function serveElpxExtractedContent(options: {
 		if (options.corsLocalScripts !== false) {
 			rewritten = addCrossOriginToLocalScripts(rewritten);
 		}
-		return new Response(rewritten, {
-			headers: {
-				"Content-Type": "text/html",
-				"X-Content-Type-Options": "nosniff",
-				"Referrer-Policy": "same-origin",
-				"Cache-Control": "no-cache, must-revalidate",
-				// El contenido del .elpx es embebible cross-origin y se ejecuta en
-				// origen opaco, por lo que sus propios recursos se piden en modo CORS.
-				"Access-Control-Allow-Origin": "*",
-				// La directiva `sandbox` fuerza un origen opaco para el contenido de
-				// autor del .elpx: el JS sigue ejecutándose (interactividad) pero NO
-				// con el origen autenticado de la plataforma, aunque se abra en una
-				// pestaña nueva. Sin `allow-same-origin` a propósito (ADR-0026).
-				"Content-Security-Policy": ELPX_HTML_CSP,
-			},
-		});
+		return new Response(rewritten, { headers: AUTHOR_HTML_HEADERS });
 	}
 
 	if (ext === "css") {
