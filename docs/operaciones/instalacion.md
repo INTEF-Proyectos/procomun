@@ -159,3 +159,18 @@ Tras recrear el servicio, comprueba que `GET /api/v1/config` devuelve esa URL en
 - Con valor, aparece el enlace «Banco multimedia» en la cabecera, junto a «Explorar», y un aviso con «Ir al banco multimedia» en `/nuevo`. Se abre en la misma pestaña.
 - Sin definir, vacía, sin `//` tras el esquema (`https:banco.example.org`) o con otro esquema (`javascript:`, `ftp:`, una ruta relativa…), `mediaBankUrl` vale `null` y el enlace no aparece. Si es válida, se publica normalizada (`HTTPS://Banco.Example.org` → `https://banco.example.org/`).
 - En pantallas de menos de 768 px los enlaces de la cabecera, incluido este, están ocultos, como «Explorar».
+
+## Editor de eXeLearning
+
+El visor y la descarga de paquetes funcionan sin instalar el editor. Para habilitar la edición y la exportación desde la ficha se necesita una distribución estática que incluya la vista previa local, la confirmación de importación y la opción `usePackageTheme` de [eXeLearning #55](https://github.com/ateeducacion/exelearning/pull/55). `make download-exelearning-editor` y la imagen Docker descargan la última versión publicada. Hasta que se publique una versión compatible, compilar el [commit f9f05a1f0](https://github.com/ateeducacion/exelearning/commit/f9f05a1f07417a0b24185c6d3e8bee4e07d9d09b) con `bun install --frozen-lockfile` y `bun run build:static` en una copia limpia de eXeLearning. La carpeta resultante es `dist/static`.
+
+1. Instalar el directorio `static` completo en `apps/api/static/exelearning-editor/static` o montarlo ahí en la imagen de la API. Sustituir la instalación anterior en bloque para evitar mezclar versiones.
+2. Configurar `FRONTEND_URL` con el origen público que sirve `/api/v1/elpx/`. WebKit necesita la URL explícita para cargar plantillas desde el marco aislado.
+3. Comprobar que `GET /api/v1/config` devuelve `exelearningEditorAvailable: true`. La API comprueba `index.html`, `app/preview.html` y los dos scripts de `app/common/exe_external_media/dist/`. Si faltan, el arranque del editor responde 503 y la interfaz oculta edición y exportación. La descarga directa sigue disponible.
+4. Abrir un recurso de prueba. El botón «Guardar» se habilita cuando el editor confirma la importación con `DOCUMENT_LOADED` y `projectImported: true`. Si aparece el aviso de actualización, sustituir el editor completo. Si la importación falla, revisar la descarga y los límites del archivo antes de volver a intentarlo.
+
+La reproducción utiliza las peticiones HTTP por rangos. Comprobar que el proxy conserva `Range`, `Content-Range` y el estado 206. La subida por partes mediante TUS requiere que la política de la instalación admita `.elpx` en `UPLOAD_ALLOWED_EXTENSIONS` y el tipo de archivo en `UPLOAD_ALLOWED_MIME_TYPES`. Este ajuste es independiente de los límites de la subida directa y del guardado del editor.
+
+El editor de [la compilación probada](https://github.com/ateeducacion/exelearning/commit/f9f05a1f07417a0b24185c6d3e8bee4e07d9d09b) permite hasta 200 MiB por fichero descomprimido dentro del ZIP. Un vídeo mayor puede reproducirse en el visor aunque el editor rechace el proyecto. Ampliar el límite HTTP no cambia el límite de importación.
+
+La subida directa y el guardado envían el paquete completo en una petición multipart. Si se supera el límite de Bun o del proxy se recibe HTTP 413. Para el ejemplo con un vídeo de 200 MiB se puede establecer `API_MAX_REQUEST_BODY_BYTES=268435456` (256 MiB) en el entorno de la API y reiniciarla. El límite se aplica a **toda la API**. Dimensionar la memoria para guardados simultáneos, reservar margen para el formulario y revisar también el límite del proxy. Sin ese ajuste se conserva el valor predeterminado de Bun. Las cuotas y los límites de extracción siguen vigentes.

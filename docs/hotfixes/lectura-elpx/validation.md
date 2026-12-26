@@ -9,7 +9,7 @@ Qué cambia, además de los límites de ADR-0026, que siguen igual:
 - Una ruta del paquete tiene como máximo 20 niveles de carpetas (`isUnsafeZipEntry`).
 - El tiempo de reescribir las direcciones de una página o de una hoja de estilos crece solo con su tamaño, también si una etiqueta o un `url()` queda sin cerrar. Cuando las direcciones llegan a 2 MiB, el resto se queda relativo.
 - Un HTML o un CSS de más de 4 MiB (`MAX_REWRITTEN_BYTES`) se sirve como está, sin leerlo entero.
-- Al subir o guardar un paquete se lee entero, como en `/analyze`, antes de retirar el anterior. Si no se admite, la respuesta es 400 con el motivo y el recurso conserva el que tenía. Si se supera la cuota, el anterior se sigue retirando antes de responder.
+- Al subir o guardar un paquete se lee entero, como en `/analyze`, antes de retirar el anterior. Si no se admite, la respuesta es 400 con el motivo y el recurso conserva el que tenía. Tampoco se retira si se supera la cuota.
 
 En 316 cursos reales, el `content.xml` más grande ocupa 6,7 MB, el HTML más grande 0,6 MB y ninguna ruta pasa de 6 niveles. Las direcciones de una página suman como máximo 46.278 caracteres (75.951 en la vista previa firmada) y los datos de sus iDevices, 189.739.
 

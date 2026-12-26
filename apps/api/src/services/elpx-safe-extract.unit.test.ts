@@ -179,14 +179,19 @@ describe("readZipCentralDirectory", () => {
 });
 
 describe("inspectZipEntries", () => {
-	it("acepta un .elpx legítimo", async () => {
+	it("distingue archivos en la raíz y en subcarpetas de un .elpx", async () => {
 		const zipPath = path.join(tempDir, "ok.zip");
 		await createRawZip(zipPath, {
-			files: { "content.xml": "<ode/>", "index.html": "<html></html>" },
+			files: {
+				"content.xml": "<ode/>",
+				"index.html": "<html></html>",
+				"audio1.mp3": "uno",
+				"audio/1.mp3": "dos",
+			},
 		});
 		const buf = Buffer.from(await Bun.file(zipPath).bytes());
 		const entries = inspectZipEntries(buf);
-		expect(entries.length).toBe(2);
+		expect(entries.length).toBe(4);
 	});
 
 	it("rechaza zip slip (entrada con ../)", async () => {
@@ -295,6 +300,22 @@ describe("assertExtractionContained", () => {
 // safeExtractElpx
 // ---------------------------------------------------------------------------
 describe("safeExtractElpx", () => {
+	it("solo admite el signo de interrogación si se pide, y nombra el archivo", async () => {
+		const zipPath = path.join(tempDir, "interrogacion.elpx");
+		const dest = path.join(tempDir, "interrogacion");
+		await createRawZip(zipPath, { files: { "docs/¿Qué es?.pdf": "pdf" } });
+
+		await expect(safeExtractElpx(zipPath, dest)).rejects.toThrow(
+			"docs/¿Qué es?.pdf",
+		);
+		expect(await pathExists(dest)).toBe(false);
+
+		await safeExtractElpx(zipPath, dest, undefined, true);
+		expect(await Bun.file(path.join(dest, "docs/¿Qué es?.pdf")).text()).toBe(
+			"pdf",
+		);
+	});
+
 	it("extrae un .elpx válido", async () => {
 		const zipPath = path.join(tempDir, "valid-extract.elpx");
 		await createRawZip(zipPath, {

@@ -1,7 +1,7 @@
+import { ElpxViewer } from "../ui/ElpxViewer.tsx";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getApiClient } from "../lib/get-api-client.ts";
-import { url } from "../lib/paths.ts";
 import type { ResourceVersionRecord } from "../lib/resource-version-api.ts";
 import { Dialog } from "../ui/Dialog.tsx";
 
@@ -33,12 +33,10 @@ export function ResourceVersionPreviewDialog({
 			size="lg"
 			className="resource-version-preview-dialog"
 		>
-			<iframe
+			<ElpxViewer
 				className="resource-version-preview-iframe"
-				src={url(version.previewUrl.replace(/^\//, ""))}
+				src={version.previewUrl}
 				title={`Contenido de la versión ${version.versionNumber}`}
-				sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-				referrerPolicy="no-referrer"
 			/>
 		</Dialog>
 	);
@@ -131,7 +129,7 @@ export function ResourceVersionPanel() {
 							)}{" "}
 							{version.downloadUrl && (
 								<a
-									href={url(version.downloadUrl.replace(/^\//, ""))}
+									href={version.downloadUrl}
 									download={version.originalFilename ?? undefined}
 								>
 									Descargar

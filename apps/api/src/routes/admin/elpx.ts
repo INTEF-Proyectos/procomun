@@ -1,4 +1,4 @@
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -10,7 +10,7 @@ import {
 	DEFAULT_LICENSE,
 	resourceEditLockError,
 } from "@procomun/db/validation";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { type AuthEnv, requireRole } from "../../auth/middleware.ts";
 import { canManageResource, getCurrentUser } from "../../auth/roles.ts";
 import { getDb } from "../../db.ts";
@@ -22,9 +22,12 @@ import {
 	listElpxThemes,
 } from "../../services/elpx-generator.ts";
 import {
+	type ElpxProcessResult,
 	parseElpxMetadata,
+	removeElpxExtraction,
 	processElpxUpload,
 } from "../../services/elpx-processor.ts";
+import { ElpxFilenameError } from "../../services/elpx-safe-extract.ts";
 import {
 	retireUploadArtifacts,
 	retireWorkingCopyProject,
@@ -65,8 +68,7 @@ elpxAdminRoutes.post("/analyze", requireRole("author"), async (c) => {
 		`procomun-elpx-${crypto.randomUUID()}.elpx`,
 	);
 	try {
-		const buffer = await file.arrayBuffer();
-		await writeFile(tempPath, Buffer.from(buffer));
+		await Bun.write(tempPath, file);
 		const metadata = await parseElpxMetadata(tempPath);
 		return c.json({ ok: true, metadata, filename: safeFilename });
 	} catch (err: unknown) {
@@ -78,196 +80,41 @@ elpxAdminRoutes.post("/analyze", requireRole("author"), async (c) => {
 	}
 });
 
-// Por qué no se admite un paquete, o null. Se lee entero, como en /analyze,
-// antes de retirar el anterior.
-async function packageError(buffer: Buffer): Promise<string | null> {
-	const tempPath = path.join(
-		tmpdir(),
-		`procomun-elpx-${crypto.randomUUID()}.elpx`,
-	);
-	try {
-		await writeFile(tempPath, buffer);
-		await parseElpxMetadata(tempPath);
-		return null;
-	} catch (err) {
-		return (err as Error).message;
-	} finally {
-		await unlink(tempPath).catch(() => {});
-	}
-}
-
-elpxAdminRoutes.post(
-	"/upload/:resourceId",
-	requireRole("author"),
-	async (c) => {
-		const user = getCurrentUser(c);
-		const resourceId = c.req.param("resourceId");
-		if (!resourceId) return c.json({ error: "Falta resourceId" }, 400);
-
-		const resource = await repo.getResourceById(getDb().db, resourceId);
-		if (!resource) return c.json({ error: "Recurso no encontrado" }, 404);
-		if (!canManageResource(user, resource)) {
-			return c.json({ error: "Permisos insuficientes" }, 403);
-		}
-		// #496: the creator cannot edit while the resource is in review.
-		const locked = resourceEditLockError(user, resource);
-		if (locked) return c.json({ error: locked }, 403);
-
-		const body = await c.req.parseBody();
-		const file = body.file;
-		if (!file || !(file instanceof File)) {
-			return c.json({ error: "Se requiere un archivo .elpx" }, 400);
-		}
-		if (!isElpxFile(file.name)) {
-			return c.json({ error: "El archivo debe ser .elpx" }, 400);
-		}
-
-		// #420: un .elpx nuevo del autor quita el sello «Validado». Antes del
-		// primer cambio: si el proceso falla a medias, no queda con sello.
-		await onPublicContentChanged(getDb().db, resourceId, user);
-
-		const buffer = Buffer.from(await file.arrayBuffer());
-		const error = await packageError(buffer);
-		if (error) return c.json({ error }, 400);
-
-		const config = getUploadConfig();
-		const existingMediaRows = await repo.listMediaItemsForResource(
-			getDb().db,
-			resourceId,
-		);
-		const prevElpxItems = existingMediaRows.filter((m) => {
-			const ext = path.extname(m.filename ?? "").toLowerCase();
-			return ext === ".elpx" || ext === ".elp";
-		});
-		await Promise.all(
-			prevElpxItems.map(async (m) => {
-				if (m.uploadId) {
-					await retireUploadArtifacts(getDb().db, m.uploadId, config);
-				}
-				await repo.deleteMediaItem(getDb().db, m.id).catch(() => {});
-			}),
-		);
-
-		const uploadId = crypto.randomUUID();
-		const storagePath = path.join(config.storageDir, uploadId);
-		const reserved = await repo.createUploadSessionWithinQuota(
-			getDb().db,
-			{
-				id: uploadId,
-				resourceId,
-				ownerId: user.id,
-				originalFilename: file.name,
-				mimeType: "application/zip",
-				storageKey: `resource/${resourceId}/${uploadId}/${file.name}`,
-				declaredSize: file.size,
-				expiresAt: null,
-			},
-			config.maxTotalBytesPerUser,
-		);
-		if (!reserved) {
-			return c.json({ error: "Cuota de almacenamiento superada" }, 413);
-		}
-		await mkdir(path.dirname(storagePath), { recursive: true });
-		await writeFile(storagePath, buffer);
-		const checksum = await computeFileSha256(storagePath);
-
-		const media = await repo.createMediaItem(getDb().db, {
-			resourceId,
-			type: "file",
-			mimeType: "application/zip",
-			url: buildUploadPublicUrl(uploadId),
-			fileSize: file.size,
-			filename: file.name,
-			isPrimary: true,
-		});
-		await repo.completeUploadSession(getDb().db, uploadId, {
-			receivedBytes: file.size,
-			publicUrl: buildUploadPublicUrl(uploadId),
-			mediaItemId: media.id,
-			finalChecksum: checksum,
-		});
-
-		const existingElpx = await repo.getElpxProjectByResourceId(
-			getDb().db,
-			resourceId,
-		);
-		if (existingElpx) {
-			await retireWorkingCopyProject(getDb().db, existingElpx);
-		}
-
-		const result = await processElpxUpload(storagePath, config.storageDir);
-		const { id: elpxProjectId } = await repo.createElpxProject(getDb().db, {
-			resourceId,
-			hash: result.hash,
-			extractPath: result.extractPath,
-			originalFilename: file.name,
-			uploadSessionId: uploadId,
-			version: 3,
-			hasPreview: result.hasPreview,
-			hasScreenshot: result.hasScreenshot,
-			elpxMetadata: result.metadata,
-		});
-		const version = await repo.publishResourceVersion(getDb().db, {
-			resourceId,
-			elpxProjectId,
-			createdBy: user.id,
-		});
-		return c.json({
-			ok: true,
-			uploadId,
-			mediaItemId: media.id,
-			elpxHash: result.hash,
-			hasPreview: result.hasPreview,
-			previewUrl: result.hasPreview
-				? elpxPreviewUrlForStatus(result.hash, resource.editorialStatus)
-				: null,
-			versionNumber: version.versionNumber,
-		});
-	},
+elpxAdminRoutes.post("/upload/:resourceId", requireRole("author"), (c) =>
+	storeProject(c, "upload"),
+);
+elpxAdminRoutes.post("/save/:resourceId", requireRole("author"), (c) =>
+	storeProject(c, "save"),
 );
 
-elpxAdminRoutes.post("/save/:resourceId", requireRole("author"), async (c) => {
+// La entrega manual y el guardado del editor comparten validación y versionado.
+async function storeProject(c: Context<AuthEnv>, source: "upload" | "save") {
+	const db = getDb().db;
 	const user = getCurrentUser(c);
 	const resourceId = c.req.param("resourceId");
 	if (!resourceId) return c.json({ error: "Falta resourceId" }, 400);
-
-	const resource = await repo.getResourceById(getDb().db, resourceId);
+	const resource = await repo.getResourceById(db, resourceId);
 	if (!resource) return c.json({ error: "Recurso no encontrado" }, 404);
-	if (!canManageResource(user, resource)) {
+	if (!canManageResource(user, resource))
 		return c.json({ error: "Permisos insuficientes" }, 403);
-	}
 	// #496: the creator cannot edit while the resource is in review.
 	const locked = resourceEditLockError(user, resource);
 	if (locked) return c.json({ error: locked }, 403);
 
-	const body = await c.req.parseBody();
-	const file = body.file;
-	if (!file || !(file instanceof File)) {
+	const { file } = await c.req.parseBody();
+	if (!(file instanceof File))
 		return c.json({ error: "Se requiere un archivo .elpx" }, 400);
-	}
+	const filename = file.name || (source === "save" ? "project.elpx" : "");
+	if (!isElpxFile(filename))
+		return c.json({ error: "El archivo debe ser .elpx" }, 400);
 
-	// #420: guardar desde el editor como autor quita el sello «Validado».
-	// Antes del primer cambio: si el proceso falla a medias, no queda con sello.
-	await onPublicContentChanged(getDb().db, resourceId, user);
-
-	const buffer = Buffer.from(await file.arrayBuffer());
-	const error = await packageError(buffer);
-	if (error) return c.json({ error }, 400);
-
+	// #420: el intento de modificación retira el sello aunque el archivo falle.
+	await onPublicContentChanged(db, resourceId, user);
 	const config = getUploadConfig();
-	const filename = file.name || "project.elpx";
-	const existingElpx = await repo.getElpxProjectByResourceId(
-		getDb().db,
-		resourceId,
-	);
-	if (existingElpx) {
-		await retireWorkingCopyProject(getDb().db, existingElpx);
-	}
-
 	const uploadId = crypto.randomUUID();
 	const storagePath = path.join(config.storageDir, uploadId);
 	const reserved = await repo.createUploadSessionWithinQuota(
-		getDb().db,
+		db,
 		{
 			id: uploadId,
 			resourceId,
@@ -275,61 +122,115 @@ elpxAdminRoutes.post("/save/:resourceId", requireRole("author"), async (c) => {
 			originalFilename: filename,
 			mimeType: "application/zip",
 			storageKey: `resource/${resourceId}/${uploadId}/${filename}`,
-			declaredSize: buffer.byteLength,
+			declaredSize: file.size,
 			expiresAt: null,
 		},
 		config.maxTotalBytesPerUser,
 	);
-	if (!reserved) {
+	if (!reserved)
 		return c.json({ error: "Cuota de almacenamiento superada" }, 413);
+
+	let result: ElpxProcessResult | undefined;
+	let saved;
+	try {
+		await mkdir(config.storageDir, { recursive: true });
+		await Bun.write(storagePath, file);
+		result = await processElpxUpload(storagePath, config.storageDir, {
+			allowQuestionMark: source === "save",
+		});
+		const project = result;
+		const checksum = await computeFileSha256(storagePath);
+		saved = await db.transaction(async (tx: repo.DrizzleDB) => {
+			const previous = await repo.getElpxProjectByResourceId(tx, resourceId);
+			// El guardado solo puede conservar nombres presentes en la copia de trabajo.
+			if (project.legacyNames.length) {
+				const stored = new Set(
+					previous
+						? await readdir(previous.extractPath, { recursive: true })
+						: [],
+				);
+				for (const name of project.legacyNames) {
+					if (!stored.has(name)) throw new ElpxFilenameError(name);
+				}
+			}
+			const oldMedia =
+				source === "upload"
+					? (await repo.listMediaItemsForResource(tx, resourceId)).filter((m) =>
+							isElpxFile(m.filename ?? ""),
+						)
+					: [];
+			const publicUrl = buildUploadPublicUrl(uploadId);
+			const media = await repo.createMediaItem(tx, {
+				resourceId,
+				type: "file",
+				mimeType: "application/zip",
+				url: publicUrl,
+				fileSize: file.size,
+				filename,
+				isPrimary: true,
+			});
+			await repo.completeUploadSession(tx, uploadId, {
+				receivedBytes: file.size,
+				publicUrl,
+				mediaItemId: media.id,
+				finalChecksum: checksum,
+			});
+			const { id: elpxProjectId } = await repo.createElpxProject(tx, {
+				resourceId,
+				hash: project.hash,
+				extractPath: project.extractPath,
+				originalFilename: filename,
+				uploadSessionId: uploadId,
+				version: 3,
+				hasPreview: project.hasPreview,
+				hasScreenshot: project.hasScreenshot,
+				elpxMetadata: project.metadata,
+			});
+			const version = await repo.publishResourceVersion(tx, {
+				resourceId,
+				elpxProjectId,
+				createdBy: user.id,
+			});
+			for (const item of oldMedia) await repo.deleteMediaItem(tx, item.id);
+			return {
+				previous,
+				oldMedia,
+				mediaItemId: media.id,
+				versionNumber: version.versionNumber,
+			};
+		});
+	} catch (error) {
+		await retireUploadArtifacts(db, uploadId, config);
+		if (result) await removeElpxExtraction(result.extractPath);
+		if (error instanceof ElpxFilenameError) {
+			return c.json({ error: error.message }, 400);
+		}
+		if (!result && error instanceof Error && !("code" in error)) {
+			return c.json({ error: error.message }, 400);
+		}
+		throw error;
 	}
-	await writeFile(storagePath, buffer);
-	const checksum = await computeFileSha256(storagePath);
 
-	const media = await repo.createMediaItem(getDb().db, {
-		resourceId,
-		type: "file",
-		mimeType: "application/zip",
-		url: buildUploadPublicUrl(uploadId),
-		fileSize: buffer.byteLength,
-		filename,
-		isPrimary: true,
-	});
-	await repo.completeUploadSession(getDb().db, uploadId, {
-		receivedBytes: buffer.byteLength,
-		publicUrl: buildUploadPublicUrl(uploadId),
-		mediaItemId: media.id,
-		finalChecksum: checksum,
-	});
-
-	const result = await processElpxUpload(storagePath, config.storageDir);
-	const { id: elpxProjectId } = await repo.createElpxProject(getDb().db, {
-		resourceId,
-		hash: result.hash,
-		extractPath: result.extractPath,
-		originalFilename: filename,
-		uploadSessionId: uploadId,
-		version: 3,
-		hasPreview: result.hasPreview,
-		hasScreenshot: result.hasScreenshot,
-		elpxMetadata: result.metadata,
-	});
-	const version = await repo.publishResourceVersion(getDb().db, {
-		resourceId,
-		elpxProjectId,
-		createdBy: user.id,
-	});
+	// Solo después de confirmar el reemplazo. El historial conserva sus ficheros.
+	if (saved.previous) await retireWorkingCopyProject(db, saved.previous);
+	for (const item of saved.oldMedia) {
+		if (item.uploadId) await retireUploadArtifacts(db, item.uploadId, config);
+	}
 	return c.json({
 		ok: true,
-		hash: result.hash,
+		...(source === "upload"
+			? { uploadId, mediaItemId: saved.mediaItemId, elpxHash: result.hash }
+			: {
+					hash: result.hash,
+					elpxFileUrl: `/api/admin/uploads/${uploadId}/content`,
+				}),
 		hasPreview: result.hasPreview,
 		previewUrl: result.hasPreview
 			? elpxPreviewUrlForStatus(result.hash, resource.editorialStatus)
 			: null,
-		elpxFileUrl: `/api/admin/uploads/${uploadId}/content`,
-		versionNumber: version.versionNumber,
+		versionNumber: saved.versionNumber,
 	});
-});
+}
 
 elpxAdminRoutes.post(
 	"/generate/:resourceId",

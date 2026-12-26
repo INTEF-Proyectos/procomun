@@ -25,7 +25,16 @@ if (import.meta.main) {
 	});
 }
 
+// El guardado del editor envía el ELPX entero en una petición multipart.
+export function resolveMaxRequestBodySize(value: string | undefined) {
+	const bytes = Number(value);
+	return Number.isSafeInteger(bytes) && bytes > 0 ? bytes : undefined;
+}
+
 export default {
+	maxRequestBodySize: resolveMaxRequestBodySize(
+		process.env.API_MAX_REQUEST_BODY_BYTES,
+	),
 	port: Number(process.env.PORT ?? 3000),
 	fetch: app.fetch,
 };

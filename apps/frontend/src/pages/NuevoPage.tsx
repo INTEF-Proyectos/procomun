@@ -26,6 +26,7 @@ import {
 	selectionsToAssignments,
 } from "../lib/educational-classification.ts";
 import { getApiClient } from "../lib/get-api-client.ts";
+import { postElpx } from "../lib/http-api-client.ts";
 import { familiesToSave } from "../lib/knowledge-area-field.ts";
 import { url } from "../lib/paths.ts";
 import { hasMinRole } from "../lib/shared-utils.ts";
@@ -136,7 +137,7 @@ export default function NuevoPage() {
 	const [showAuthCheck, setShowAuthCheck] = useState(false);
 	const [showElpxDrawer, setShowElpxDrawer] = useState(false);
 	const [showForm, setShowForm] = useState(false);
-	const [errorMsg, setErrorMsg] = useState("");
+	const [errorMsg, setErrorMsg] = useState<React.ReactNode>("");
 	const [successMsg, setSuccessMsg] = useState("");
 	const [elpxSuccessBanner, setElpxSuccessBanner] = useState("");
 	const [elpxLoading, setElpxLoading] = useState(false);
@@ -246,18 +247,7 @@ export default function NuevoPage() {
 		setElpxLoading(true);
 		setElpxError("");
 		try {
-			const formData = new FormData();
-			formData.append("file", file);
-			const res = await fetch(url("api/admin/elpx/analyze"), {
-				method: "POST",
-				credentials: "include",
-				body: formData,
-			});
-			if (!res.ok) {
-				const err = await res.json().catch(() => ({ error: "Error" }));
-				setElpxError(err.error);
-				return;
-			}
+			const res = await postElpx("analyze", file);
 			const result = await res.json();
 			const metadata: ElpxMetadata = result.metadata;
 			const filename: string = result.filename;
@@ -268,8 +258,10 @@ export default function NuevoPage() {
 			setElpxSuccessBanner(
 				`Metadatos extraídos de ${filename || file.name}. Revisa y crea el recurso.`,
 			);
-		} catch {
-			setElpxError("Error al analizar el archivo");
+		} catch (error) {
+			setElpxError(
+				error instanceof Error ? error.message : "Error al analizar el archivo",
+			);
 		} finally {
 			setElpxLoading(false);
 		}
@@ -324,13 +316,22 @@ export default function NuevoPage() {
 			const data = await api.createResource(body);
 			if (storedElpxFileRef.current) {
 				setSubmitBtnText("Subiendo archivo .elpx…");
-				const uploadForm = new FormData();
-				uploadForm.append("file", storedElpxFileRef.current);
-				await fetch(url(`api/admin/elpx/upload/${data.id}`), {
-					method: "POST",
-					credentials: "include",
-					body: uploadForm,
-				});
+				try {
+					await postElpx(`upload/${data.id}`, storedElpxFileRef.current);
+				} catch (error) {
+					setShowForm(false);
+					setElpxSuccessBanner("");
+					setErrorMsg(
+						<>
+							Se creó el borrador, pero no se pudo adjuntar el archivo.{" "}
+							{error instanceof Error && error.message}{" "}
+							<a href={url(`editar?id=${data.id}`)}>
+								Abrir el borrador para reintentar la subida
+							</a>
+						</>,
+					);
+					return;
+				}
 			}
 			setSuccessMsg("Recurso creado. Redirigiendo…");
 			setTimeout(() => {

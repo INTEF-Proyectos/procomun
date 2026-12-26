@@ -404,6 +404,20 @@ En `db` los mutantes casi se duplican (de unos 3891 a 6844) por el código nuevo
 
 El mínimo de cada componente es la peor puntuación de las dos campañas menos unos 2 puntos, para absorber la variación por timeouts.
 
+## 2026-12-19 · Extracción y visor ELPX (#317)
+
+Dos mediciones por fichero con Bun 1.5.0. Los mínimos de la campaña completa se mantienen. La puntuación de cada muestra no representa a todo el componente.
+
+```sh
+MUTATION_MUTATE=apps/api/src/services/elpx-safe-extract.ts MUTATION_TEST_FILES='apps/api/src/services/elpx-safe-extract*.unit.test.ts' MUTATION_CONCURRENCY=2 make test-mutation-api
+MUTATION_MUTATE=apps/frontend/src/ui/ElpxViewer.tsx MUTATION_TEST_FILES=apps/frontend/src/ui/ElpxViewer.unit.test.tsx MUTATION_CONCURRENCY=2 make test-mutation-frontend
+```
+
+- **Extracción**. De 89,43 % a 92,53 % tras comprobar el descriptor de los ZIP que genera el editor. Al distinguir `audio1.mp3` de `audio/1.mp3` en la prueba de un curso válido se alcanzó el 93,04 % (359 detectados, 23 supervivientes, cuatro sin cobertura y dos tiempos de espera, 92,53 % solo con los detectados). Se comprobó que la prueba fallaba si se quitaba el separador interior de la ruta. Los supervivientes incluyen límites de lectura de cabeceras y del descriptor, la razón de compresión con tamaños vacíos y comprobaciones de ruta redundantes para las entradas admitidas. Hay casos sin distinguir en los límites exactos. El flujo no entrega bloques vacíos en estas pruebas. La mutación que omite el cierre del fichero pasó de superviviente a detectada sin cambiar ese código ni sus pruebas. Esta variación no se atribuye al nuevo caso de rutas. Las cuatro mutaciones sin cobertura están en las segundas comprobaciones de contención y los dos tiempos de espera corresponden al bucle de lectura.
+- **Visor**. De 40,48 % a 47,62 % (20 detectados de 42) al comprobar las acciones iniciales con y sin proyecto. El renderizado en el servidor deja 19 mutaciones sin cobertura porque no ejecuta el efecto de React. Los tres supervivientes cambian la disponibilidad del editor. Se probaron uno por uno en una copia temporal con la prueba de reintento de `e2e/tests/author/elpx-editor.e2e.ts`. Quitar el cuerpo del hook, omitir la dependencia del proyecto o devolver siempre falso impidió que apareciera «Editar en eXeLearning» en Chromium. La prueba pasó antes y después de restaurar el original. Estas comprobaciones de navegador se contabilizan aparte.
+
+Se repitió también todo el componente con `MUTATION_CONCURRENCY=2 make test-mutation-frontend`. En 21 min 29 s se detectaron 2705 mutaciones por prueba y diez por tiempo de espera. Quedaron 935 supervivientes, 1229 sin cobertura y 269 ignoradas. El resultado fue 55,65 % (55,44 % solo con las detecciones por prueba), por encima del mínimo de 50 %. La medición anterior del componente era 56,39 %. El alcance cambia al retirar el antiguo hook de reproducción e incluir `ElpxViewer.tsx`.
+
 ## 2026-12-24 · Campaña de `db` sin TypeScript 6 y tests para los ficheros más flojos (#676)
 
 `MUTATION_CONCURRENCY=4 make test-mutation-db` sobre d82b415d, en una copia limpia, con Bun 1.5.0, el core 10.2.0 y el runner 1.9.0, los dos sin TypeScript. Los mutantes estáticos se omiten, como en las anteriores.

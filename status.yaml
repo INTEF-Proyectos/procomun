@@ -6801,6 +6801,116 @@ tasks:
       su estado vigente, confirma que se borró una fila y registra la
       actividad en la misma transacción. Las dos carreras del issue fallaban
       antes del cambio contra PostgreSQL 17 real y pasan después.
+  T-2026-12-19-21283493:
+    date: 2026-12-19
+    agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
+    task: "Unificar el visor aislado de eXeLearning y la vista previa local"
+    status: Done
+    related: ["#317", "ADR-0048"]
+    notes: >
+      Una distribución del reproductor para ficha, edición, historial e inserción.
+      El editor compatible previsualiza en el navegador. La subida y el guardado
+      extraen una vez y conservan la versión anterior ante errores. Pasaron 3803
+      pruebas con PostgreSQL 17. El corpus se comprobó en Chromium, Firefox y
+      WebKit. El ADR queda propuesto para revisión en el borrador.
+  T-2026-12-19-22592637:
+    date: 2026-12-19
+    agent: "qa-validacion"
+    task: "Comprobar la extracción de paquetes y la disponibilidad del editor con mutaciones"
+    status: Done
+    related: ["#317", "ADR-0048", "ADR-0053"]
+    notes: >
+      Las mediciones por fichero pasan de 89,43 % a 93,04 % en la extracción y
+      de 40,48 % a 47,62 % en el visor. Chromium detecta por separado los tres
+      supervivientes del visor. El frontend completo obtiene 55,65 % y mantiene
+      el mínimo del 50 %. Alcance y límites en la validación de mutation-testing.
+  T-2026-12-20-12234898:
+    date: 2026-12-20
+    agent: "frontend-ux-accesibilidad"
+    task: "Confirmar la escritura de un ELPX sin perder cambios posteriores"
+    status: Done
+    related: ["#317", "ADR-0048"]
+    notes: >
+      El botón y el atajo usan la misma solicitud. Un error permite reintentar
+      y una edición posterior impide cerrar el editor automáticamente.
+      Se probó la misma distribución del editor antes y después del cambio en
+      tres motores, con guardado real, reapertura y cuatro exportaciones.
+  T-2026-12-21-07165143:
+    date: 2026-12-21
+    agent: "frontend-ux-accesibilidad"
+    task: "Validar el editor compartido de eXeLearning en Procomún"
+    status: Done
+    related: ["#317", "ADR-0048"]
+    notes: >
+      La revisión 153c82e92 pasó las pruebas con Signal Studio en Chromium,
+      Firefox y WebKit. Se verificaron la pestaña independiente, el reintento
+      tras un 503, la reapertura del documento y los cuatro formatos de exportación.
+  T-2026-12-23-14511055:
+    date: 2026-12-23
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Actualizar el visor para reproducir el vídeo dentro de la actividad"
+    status: Done
+    related: ["#317", "ADR-0048"]
+    notes: >
+      El visor pasa a la biblioteca 1.2.0-rc.3. El vídeo de un juego se
+      reproduce dentro de la actividad en la ficha, la edición, el historial
+      y «Ver online», también con el juego a pantalla completa. No hizo falta
+      tocar los marcos ni la política de «Ver online». Probado con YouTube en
+      Chrome, Firefox y WebKit. La instalación sigue apuntando al editor
+      2c898860f hasta que se publique el siguiente.
+  T-2026-12-22-23431078:
+    date: 2026-12-22
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Conservar el progreso del curso al seguir un resultado del buscador"
+    status: Done
+    related: ["#317", "ADR-0026", "ADR-0048"]
+    notes: >
+      Las consultas de la misma página y los enlaces de correo y teléfono
+      conservan su destino. Probado con el editor 2c898860f, en la ficha
+      y en «Ver online». Los 60 casos de escritorio y los 14 de móvil
+      emulado pasaron. La recarga sigue descartando el progreso temporal.
+  T-2026-12-22-07080633:
+    date: 2026-12-22
+    agent: "backend-api-servicios + ingestas-y-migraciones + qa-validacion"
+    task: "Conservar las inserciones del visor y los nombres históricos de archivos ELPX"
+    status: Done
+    related: ["#317", "ADR-0026", "ADR-0048"]
+    notes: >
+      Las inserciones externas con referencia de origen usan el visor sin
+      ampliar los permisos del curso. Los guardados solo conservan las rutas
+      con «?» que ya existían en la copia de trabajo. La subida de paquetes
+      nuevos indica el nombre incompatible y mantiene la versión anterior. Probado con el editor 332ab3620.
+  T-2026-12-21-14270973:
+    date: 2026-12-21
+    agent: "backend-api-servicios + qa-validacion"
+    task: "Integrar el bloqueo de revisión en las rutas de eXeLearning y verificar el editor actualizado"
+    status: Done
+    related: ["#317", "#496", "ADR-0048"]
+    notes: >
+      Las rutas de subida, guardado y generación de ELPX respetan el bloqueo
+      de edición durante la revisión. Se comprobó el editor e67cb4423 con
+      Signal Studio en Chromium, Firefox y WebKit. Las pruebas esperan a que
+      el perfil confirme la sesión antes de salir hacia el editor.
+  T-2026-12-21-20194870:
+    date: 2026-12-21
+    agent: "qa-validacion"
+    task: "Conservar el historial del visor, los perfiles y las comunidades"
+    status: Done
+    related: ["#317", "#791", "#792"]
+    notes: >
+      Se conservan las entradas de las dos ramas. La actualización del
+      importador solo modifica un comentario. Pasan las pruebas de importación
+      de usuarios, edición y bloqueo durante la revisión.
+  T-2026-12-21-21445395:
+    date: 2026-12-21
+    agent: "qa-validacion"
+    task: "Comprobar el catálogo de tipos en la creación y edición de recursos eXeLearning"
+    status: Done
+    related: ["#317", "#793", "#794", "#795"]
+    notes: >
+      La carga de un ELPX propone una actividad didáctica. Al editar un
+      recurso anterior se conserva su tipo. Se mantienen el bloqueo durante
+      la revisión y las entradas de seguimiento de las dos ramas.
   T-2026-12-19-23561218:
     date: 2026-12-19
     agent: "backend-api-servicios + frontend-ux-accesibilidad + qa-validacion"
@@ -7155,3 +7265,16 @@ tasks:
       como máximo 20 niveles. Un HTML o CSS de más de 4 MiB se sirve como está.
       Un paquete que no se admite ya no retira el anterior. Mismos resultados en
       316 cursos reales. Detalle en docs/hotfixes/lectura-elpx/validation.md.
+
+  T-2026-12-25-22595738:
+    date: 2026-12-25
+    agent: "qa-validacion"
+    task: "Comprobar la reproducción por rangos en el visor de eXeLearning"
+    status: Done
+    related: ["#317"]
+    notes: >
+      Las rutas pública y de vista previa firmada devuelven el vídeo completo
+      con HTTP 200 y los fragmentos solicitados con HTTP 206. La prueba usa un
+      servidor local de Bun y comprueba los bytes y la política de aislamiento.
+      Pasan las 47 pruebas de elpx-content. Se verificó la instalación del
+      editor estático de fb25df27c en la ruta documentada.

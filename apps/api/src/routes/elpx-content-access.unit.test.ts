@@ -157,6 +157,65 @@ describe("contenido .elpx por hash según el estado del recurso (#466)", () => {
 		expect(body.elpxPreview?.previewUrl).toBe(`/api/v1/elpx/${hash}/`);
 	});
 
+	test("una inserción antigua carga el visor una sola vez y conserva el aislamiento", async () => {
+		const url = `/api/v1/elpx/${seeded.published.hash}/`;
+		const headers = {
+			"Sec-Fetch-Dest": "iframe",
+			"Sec-Fetch-Site": "cross-site",
+		};
+		const embedded = await app.request(url, {
+			headers: { ...headers, Referer: "https://centro.example/" },
+		});
+		expect(await embedded.text()).toContain('src="/api/v1/elpx/visor.js"');
+		expect(embedded.headers.get("vary")).toContain("Referer");
+		for (const request of [
+			headers,
+			{
+				...headers,
+				"Sec-Fetch-Site": "same-origin",
+				Referer: "https://procomun.example/",
+			},
+		]) {
+			const content = await app.request(url, { headers: request });
+			expect(content.headers.get("content-security-policy")).not.toContain(
+				"allow-popups",
+			);
+			expect(await content.text()).toContain("style.css");
+		}
+	});
+
+	test("el visor independiente conserva los permisos y nunca incluye HTML de autor", async () => {
+		const draft = seeded.draft;
+		const signed = await adminPreviewUrl(authorApp, draft.resourceId);
+		const published = `/api/v1/elpx/${seeded.published.hash}/`;
+		for (const url of [published, signed]) {
+			const res = await app.request(`${url}?visor`);
+			expect(res.status).toBe(200);
+			expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+			expect(res.headers.get("cache-control")).toContain("no-store");
+			expect(res.headers.get("content-security-policy")).toContain(
+				"frame-src 'self' https:;",
+			);
+			const shell = await res.text();
+			expect(shell).toContain('src="/api/v1/elpx/visor.js"');
+			expect(shell).toContain(
+				'sandbox="allow-scripts allow-forms allow-downloads"',
+			);
+			expect(shell).toContain("allowfullscreen");
+			expect(shell).toContain('src="?"');
+			expect(shell).not.toContain("style.css");
+			expect(shell).not.toContain(url);
+		}
+		expect(
+			(await app.request(`/api/v1/elpx/${draft.hash}/?visor`)).status,
+		).toBe(404);
+		expect(
+			(await app.request(`${signed}style.css?visor`)).headers.get(
+				"content-type",
+			),
+		).toBe("text/css");
+	});
+
 	test("la autora recibe un enlace firmado que carga sin cookies, con subrecursos y subpáginas", async () => {
 		const { hash, resourceId } = seeded.draft;
 		const previewUrl = await adminPreviewUrl(authorApp, resourceId);

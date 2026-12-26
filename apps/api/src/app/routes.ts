@@ -13,7 +13,10 @@ import { communityRoutes } from "../routes/communities.ts";
 import { communityMembershipRoutes } from "../routes/community-membership.ts";
 import { devRoutes } from "../routes/dev.ts";
 import { elpxContentRoutes } from "../routes/elpx-content.ts";
-import { exelearningEditorRoutes } from "../routes/exelearning-editor.ts";
+import {
+	exelearningEditorRoutes,
+	hasIsolatedEditor,
+} from "../routes/exelearning-editor.ts";
 import { feedRoutes } from "../routes/feeds.ts";
 import { keywordRoutes } from "../routes/keywords.ts";
 import { knowledgeAreaRoutes } from "../routes/knowledge-areas.ts";
@@ -37,6 +40,7 @@ export function registerRoutes(app: Hono<AuthEnv>) {
 			// red aquí: el calentado va en segundo plano (ver oidc-discovery.ts).
 			oidcEndSessionUrl: getCachedOidcEndSessionUrl(process.env),
 			mediaBankUrl: resolveMediaBankUrl(process.env),
+			exelearningEditorAvailable: hasIsolatedEditor(),
 		}),
 	);
 

@@ -1,6 +1,5 @@
 import { canManageResource } from "@procomun/db/validation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useElpxEmbedRelay } from "../../hooks/use-elpx-embed-relay.ts";
 import type {
 	RelatedResource,
 	RelatedResourcesResult,
@@ -47,7 +46,11 @@ import {
 	EducationalClassificationList,
 	SearchValue,
 } from "./EducationalClassificationList.tsx";
-import { EmbedModal } from "./EmbedModal.tsx";
+import {
+	ElpxViewer,
+	projectImportError,
+	useIsolatedEditor,
+} from "../../ui/ElpxViewer.tsx";
 import "../../lib/paraglide-client.ts";
 import * as m from "../../paraglide/messages.js";
 import { getLocale } from "../../paraglide/runtime.js";
@@ -143,7 +146,7 @@ function EmbedSection({
 		typeof window !== "undefined"
 			? new URL(previewUrl, window.location.origin).href
 			: previewUrl;
-	const iframeCode = `<iframe title="${title.replace(/"/g, "&quot;")}" src="${fullUrl}" width="1100" height="540" frameborder="0" allowfullscreen></iframe>`;
+	const iframeCode = `<iframe title="${title.replace(/"/g, "&quot;")}" src="${fullUrl}" width="1100" height="540" frameborder="0" referrerpolicy="no-referrer" allowfullscreen></iframe>`;
 
 	function handleCopy() {
 		navigator.clipboard.writeText(iframeCode).then(() => {
@@ -279,26 +282,30 @@ export function ResourceDetailContent({
 		0,
 	);
 	const exportSourceUrl = getResourceElpxFileUrl(resource);
+	const editorAvailable = useIsolatedEditor(!!exportSourceUrl);
+	const exportRequest = useRef<string | null>(null);
 	const iframeRef = useRef<HTMLIFrameElement | null>(null);
-	// Relay de embeds del preview: vídeos/PDF promocionados a un player de
-	// confianza en el frame principal sin perder el origen opaco (ADR-0027).
-	const previewIframeRef = useRef<HTMLIFrameElement | null>(null);
-	const { activeEmbed, close: closeEmbed } = useElpxEmbedRelay(
-		previewIframeRef,
-		previewUrl,
-	);
-	const [exportReady, setExportReady] = useState(false);
 	const [exportingFormat, setExportingFormat] =
 		useState<ResourceExportKind | null>(null);
 	const [exportError, setExportError] = useState("");
 
 	useEffect(() => {
-		if (!exportSourceUrl) return;
+		if (!editorAvailable || !exportingFormat) return;
+		const option = RESOURCE_EXPORT_OPTIONS.find(
+			(item) => item.id === exportingFormat,
+		);
+		if (!option) return;
+		const { id: format, editorFormat } = option;
 
 		function handleMessage(event: MessageEvent) {
-			if (event.source !== iframeRef.current?.contentWindow) return;
+			if (
+				event.origin !== window.location.origin ||
+				event.source !== iframeRef.current?.contentWindow
+			)
+				return;
 			const message = event.data as {
 				type?: string;
+				projectImported?: boolean;
 				requestId?: string;
 				bytes?: ArrayBuffer;
 				filename?: string;
@@ -307,27 +314,34 @@ export function ResourceDetailContent({
 			};
 			if (!message?.type) return;
 
-			if (message.type === "EXELEARNING_READY") {
+			const importError = projectImportError(message);
+			if (importError) {
+				setExportError(importError);
+				setExportingFormat(null);
+				return;
+			}
+			if (message.type === "DOCUMENT_LOADED" && !exportRequest.current) {
+				exportRequest.current = crypto.randomUUID();
 				iframeRef.current?.contentWindow?.postMessage(
 					{
-						type: "CONFIGURE",
-						requestId: `cfg-${crypto.randomUUID()}`,
+						type: "REQUEST_EXPORT",
+						requestId: exportRequest.current,
 						data: {
-							hideUI: { fileMenu: true, saveButton: true, userMenu: true },
+							format: editorFormat,
+							filename: buildExportFilename(resource.title, format),
 						},
 					},
 					window.location.origin,
 				);
 				return;
 			}
-
-			if (message.type === "DOCUMENT_LOADED") {
-				setExportReady(true);
-				setExportError("");
+			if (!exportRequest.current || message.requestId !== exportRequest.current)
 				return;
-			}
-
-			if (message.type === "EXPORT_FILE" && message.bytes) {
+			if (
+				message.type === "EXPORT_FILE" &&
+				message.bytes instanceof ArrayBuffer
+			) {
+				exportRequest.current = null;
 				const blob = new Blob([message.bytes], {
 					type: message.mimeType || "application/octet-stream",
 				});
@@ -340,18 +354,18 @@ export function ResourceDetailContent({
 				link.click();
 				document.body.removeChild(link);
 				URL.revokeObjectURL(downloadUrl);
-				const formatTrack = exportingFormat || undefined;
 				setExportingFormat(null);
 				void getApiClient()
-					.then((api) => api.trackDownload(resource.slug, formatTrack))
+					.then((api) => api.trackDownload(resource.slug, format))
 					.then((result) => {
-						if (onDownloadTracked) onDownloadTracked(result.count, formatTrack);
+						if (onDownloadTracked) onDownloadTracked(result.count, format);
 					})
 					.catch(() => {});
 				return;
 			}
 
 			if (message.type === "REQUEST_EXPORT_ERROR") {
+				exportRequest.current = null;
 				setExportError(message.error || "No se pudo exportar el recurso.");
 				setExportingFormat(null);
 			}
@@ -359,36 +373,25 @@ export function ResourceDetailContent({
 
 		window.addEventListener("message", handleMessage);
 		return () => window.removeEventListener("message", handleMessage);
-	}, [exportSourceUrl, onDownloadTracked, resource.slug, exportingFormat]);
+	}, [
+		editorAvailable,
+		onDownloadTracked,
+		resource.slug,
+		resource.title,
+		exportingFormat,
+	]);
 
-	const handleExport = useCallback(
-		(format: ResourceExportKind) => {
-			const iframeWindow = iframeRef.current?.contentWindow;
-			if (!iframeWindow || !exportReady) return;
+	// Leer una ficha no debe descargar el editor ni una segunda copia del proyecto.
+	function handleExport(format: ResourceExportKind) {
+		exportRequest.current = null;
+		setExportError("");
+		setExportingFormat(exportingFormat ? null : format);
+	}
 
-			const option = RESOURCE_EXPORT_OPTIONS.find((item) => item.id === format);
-			if (!option) return;
-
-			setExportError("");
-			setExportingFormat(format);
-			iframeWindow.postMessage(
-				{
-					type: "REQUEST_EXPORT",
-					requestId: `export-${format}-${crypto.randomUUID()}`,
-					data: {
-						format: option.editorFormat,
-						filename: buildExportFilename(resource.title, format),
-					},
-				},
-				window.location.origin,
-			);
-		},
-		[exportReady, resource.title],
-	);
-
-	const editorUrl = exportSourceUrl
-		? `${url("api/v1/exelearning-editor/index.html")}?elpxUrl=${encodeURIComponent(exportSourceUrl)}`
-		: null;
+	const editorUrl =
+		editorAvailable && exportSourceUrl
+			? `/api/v1/exelearning-editor/index.html?elpxUrl=${encodeURIComponent(exportSourceUrl)}`
+			: null;
 
 	return (
 		<>
@@ -487,7 +490,7 @@ export function ResourceDetailContent({
 					<div className="detail-actions-bar">
 						{hasPreview ? (
 							<a
-								href={previewUrl}
+								href={`${previewUrl}?visor`}
 								target="_blank"
 								rel="noopener noreferrer"
 								className="detail-action-primary"
@@ -553,10 +556,13 @@ export function ResourceDetailContent({
 											type="button"
 											className="detail-export-pill"
 											onClick={() => handleExport(option.id)}
-											disabled={!exportReady || exportingFormat !== null}
+											disabled={
+												exportingFormat !== null &&
+												exportingFormat !== option.id
+											}
 										>
 											{exportingFormat === option.id
-												? `Preparando ${option.label}...`
+												? `Cancelar exportación ${option.label}`
 												: option.label}
 											{stats?.exportCounts?.[option.id] ? (
 												<span className="detail-action-count">
@@ -574,7 +580,7 @@ export function ResourceDetailContent({
 							</div>
 						) : null}
 					</div>
-					{editorUrl ? (
+					{editorUrl && exportingFormat ? (
 						<iframe
 							ref={iframeRef}
 							src={editorUrl}
@@ -590,18 +596,14 @@ export function ResourceDetailContent({
 						<section className="elpx-preview-section">
 							<h2>{m.detail_preview_title()}</h2>
 							<div className="elpx-preview-wrapper">
-								<iframe
-									ref={previewIframeRef}
+								<ElpxViewer
 									src={previewUrl}
 									className="elpx-preview-iframe"
-									sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-									referrerPolicy="no-referrer"
 									loading="lazy"
 									title={m.detail_preview_iframe()}
 									onLoad={onPreviewOpened}
 								/>
 							</div>
-							<EmbedModal embed={activeEmbed} onClose={closeEmbed} />
 						</section>
 					) : null}
 
@@ -610,7 +612,7 @@ export function ResourceDetailContent({
 					{hasPreview && resource.editorialStatus === "published" ? (
 						<EmbedSection
 							title={resource.title}
-							previewUrl={previewUrl}
+							previewUrl={`${previewUrl}?visor`}
 							slug={resource.slug}
 						/>
 					) : null}
