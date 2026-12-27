@@ -84,6 +84,7 @@ ignorePatterns = [
 	"local-data/",
 	"apps/api/static/exelearning-editor/",
 	"apps/api/static/elpx/exe_external_media/",
+	"apps/frontend/vendor/exelearning/",
 	"apps/frontend/src/paraglide/",
 	".claude/",
 	".cursor/",

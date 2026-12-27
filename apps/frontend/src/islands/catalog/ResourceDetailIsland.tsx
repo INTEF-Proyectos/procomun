@@ -1,5 +1,12 @@
 import { canManageResource } from "@procomun/db/validation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useEffectEvent,
+	useRef,
+	useState,
+} from "react";
+import { EmbeddingClient } from "../../../vendor/exelearning/EmbeddingClient.js";
 import type {
 	RelatedResource,
 	RelatedResourcesResult,
@@ -283,115 +290,81 @@ export function ResourceDetailContent({
 	);
 	const exportSourceUrl = getResourceElpxFileUrl(resource);
 	const editorAvailable = useIsolatedEditor(!!exportSourceUrl);
-	const exportRequest = useRef<string | null>(null);
 	const iframeRef = useRef<HTMLIFrameElement | null>(null);
 	const [exportingFormat, setExportingFormat] =
 		useState<ResourceExportKind | null>(null);
 	const [exportError, setExportError] = useState("");
 
-	useEffect(() => {
-		if (!editorAvailable || !exportingFormat) return;
-		const option = RESOURCE_EXPORT_OPTIONS.find(
-			(item) => item.id === exportingFormat,
-		);
-		if (!option) return;
-		const { id: format, editorFormat } = option;
-
-		function handleMessage(event: MessageEvent) {
-			if (
-				event.origin !== window.location.origin ||
-				event.source !== iframeRef.current?.contentWindow
-			)
-				return;
-			const message = event.data as {
-				type?: string;
-				projectImported?: boolean;
-				requestId?: string;
-				bytes?: ArrayBuffer;
-				filename?: string;
-				mimeType?: string;
-				error?: string;
-			};
-			if (!message?.type) return;
-
-			const importError = projectImportError(message);
-			if (importError) {
-				setExportError(importError);
-				setExportingFormat(null);
-				return;
-			}
-			if (message.type === "DOCUMENT_LOADED" && !exportRequest.current) {
-				exportRequest.current = crypto.randomUUID();
-				iframeRef.current?.contentWindow?.postMessage(
-					{
-						type: "REQUEST_EXPORT",
-						requestId: exportRequest.current,
-						data: {
-							format: editorFormat,
-							filename: buildExportFilename(resource.title, format),
-						},
-					},
-					window.location.origin,
-				);
-				return;
-			}
-			if (!exportRequest.current || message.requestId !== exportRequest.current)
-				return;
-			if (
-				message.type === "EXPORT_FILE" &&
-				message.bytes instanceof ArrayBuffer
-			) {
-				exportRequest.current = null;
-				const blob = new Blob([message.bytes], {
-					type: message.mimeType || "application/octet-stream",
-				});
-				const downloadUrl = URL.createObjectURL(blob);
-				const link = document.createElement("a");
-				link.href = downloadUrl;
-				link.download = message.filename || "export.zip";
-				link.style.display = "none";
-				document.body.appendChild(link);
-				link.click();
-				document.body.removeChild(link);
-				URL.revokeObjectURL(downloadUrl);
-				setExportingFormat(null);
-				void getApiClient()
-					.then((api) => api.trackDownload(resource.slug, format))
-					.then((result) => {
-						if (onDownloadTracked) onDownloadTracked(result.count, format);
-					})
-					.catch(() => {});
-				return;
-			}
-
-			if (message.type === "REQUEST_EXPORT_ERROR") {
-				exportRequest.current = null;
-				setExportError(message.error || "No se pudo exportar el recurso.");
-				setExportingFormat(null);
-			}
-		}
-
-		window.addEventListener("message", handleMessage);
-		return () => window.removeEventListener("message", handleMessage);
-	}, [
-		editorAvailable,
-		onDownloadTracked,
-		resource.slug,
-		resource.title,
-		exportingFormat,
-	]);
-
-	// Leer una ficha no debe descargar el editor ni una segunda copia del proyecto.
-	function handleExport(format: ResourceExportKind) {
-		exportRequest.current = null;
-		setExportError("");
-		setExportingFormat(exportingFormat ? null : format);
-	}
-
 	const editorUrl =
 		editorAvailable && exportSourceUrl
 			? `/api/v1/exelearning-editor/index.html?elpxUrl=${encodeURIComponent(exportSourceUrl)}`
 			: null;
+
+	const trackExport = useEffectEvent((format: ResourceExportKind) => {
+		void getApiClient()
+			.then((api) => api.trackDownload(resource.slug, format))
+			.then((result) => onDownloadTracked?.(result.count, format))
+			.catch(() => {});
+	});
+
+	useEffect(() => {
+		const frame = iframeRef.current;
+		const option = RESOURCE_EXPORT_OPTIONS.find(
+			(item) => item.id === exportingFormat,
+		);
+		if (!frame || !editorUrl || !option) return;
+		const client = new EmbeddingClient(frame);
+		let active = true;
+		const { id, editorFormat } = option;
+		const filename = buildExportFilename(resource.title, id);
+		const ready = client.ready("DOCUMENT_LOADED");
+		frame.src = editorUrl;
+
+		void (async () => {
+			try {
+				const importError = projectImportError(await ready);
+				if (importError) {
+					if (active) setExportError(importError);
+					return;
+				}
+				const file = await client.requestExport(editorFormat, filename);
+				if (!active) return;
+				const blob = new Blob([file.bytes], {
+					type: file.mimeType || "application/octet-stream",
+				});
+				const link = document.createElement("a");
+				link.href = URL.createObjectURL(blob);
+				link.download = file.filename || filename;
+				link.hidden = true;
+				document.body.appendChild(link);
+				try {
+					link.click();
+					trackExport(id);
+				} finally {
+					link.remove();
+					URL.revokeObjectURL(link.href);
+				}
+			} catch (error) {
+				if (active) {
+					const type = error instanceof Error ? error.name : "";
+					setExportError(
+						projectImportError({ type }) ?? "No se pudo exportar el recurso.",
+					);
+				}
+			} finally {
+				if (active) setExportingFormat(null);
+			}
+		})();
+		return () => {
+			active = false;
+			client.destroy();
+		};
+	}, [editorUrl, resource.title, exportingFormat]);
+
+	function handleExport(format: ResourceExportKind) {
+		setExportError("");
+		setExportingFormat(exportingFormat ? null : format);
+	}
 
 	return (
 		<>
@@ -583,7 +556,6 @@ export function ResourceDetailContent({
 					{editorUrl && exportingFormat ? (
 						<iframe
 							ref={iframeRef}
-							src={editorUrl}
 							title="Exportador eXeLearning"
 							aria-hidden="true"
 							tabIndex={-1}

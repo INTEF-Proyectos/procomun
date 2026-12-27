@@ -72,6 +72,73 @@ test("un editor anterior sin confirmación no exporta un documento vacío", asyn
 	await expect(exportButton).toBeEnabled();
 });
 
+for (const scenario of [
+	"vacío",
+	"formato distinto",
+	"sin importar",
+	"sin exportar",
+	"cancelado",
+]) {
+	test(`el exportador ${scenario} deja libre la ficha sin registrar descargas`, async ({
+		page,
+	}) => {
+		const downloads: string[] = [];
+		page.on("download", (file) => downloads.push(file.suggestedFilename()));
+		await page.route("**/api/v1/resources/*/download", (route) => {
+			downloads.push(route.request().url());
+			return route.fulfill({ json: { count: 1 } });
+		});
+		await page.route(editorPath, (route) =>
+			route.fulfill({
+				contentType: "text/html",
+				body: `<script>
+				const scenario = ${JSON.stringify(scenario)};
+				if (scenario !== "sin importar") {
+					parent.postMessage({type:"DOCUMENT_LOADED",projectImported:true}, location.origin);
+				}
+				addEventListener("message", ({data}) => {
+					if (data.type !== "REQUEST_EXPORT") return;
+					document.body.textContent = "solicitado";
+					if (scenario === "sin exportar" || scenario === "cancelado") return;
+					const bytes = new ArrayBuffer(scenario === "vacío" ? 0 : 4);
+					const format = scenario === "formato distinto" ? "epub3" : data.data.format;
+					parent.postMessage({type:"EXPORT_FILE",requestId:data.requestId,format,bytes},location.origin);
+				});
+				</script><body></body>`,
+			}),
+		);
+		await page.clock.install();
+		const button = await openResource(page);
+		await button.click();
+		const editor = page.getByTitle("Exportador eXeLearning");
+		if (scenario === "sin exportar" || scenario === "cancelado") {
+			await expect(editor.contentFrame().locator("body")).toHaveText(
+				"solicitado",
+			);
+		}
+		if (scenario === "cancelado") {
+			await expect(editor).toBeHidden();
+			expect(
+				await editor.evaluate((frame) => frame.clientWidth),
+			).toBeGreaterThan(0);
+			await page
+				.getByRole("button", { name: /Cancelar exportación Web/ })
+				.click();
+		} else {
+			if (scenario.startsWith("sin ")) {
+				await expect(editor).toHaveCount(1);
+				await page.clock.fastForward(61000);
+			}
+			await expect(page.getByRole("alert")).toContainText(
+				"No se pudo exportar",
+			);
+		}
+		await expect(editor).toHaveCount(0);
+		await expect(button).toBeEnabled();
+		expect(downloads).toEqual([]);
+	});
+}
+
 test("el editor solo se carga al exportar y se libera tras la descarga", async ({
 	page,
 }) => {

@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Hono } from "hono";
@@ -66,9 +66,13 @@ export function hasIsolatedEditor(dir = EDITOR_STATIC_DIR): boolean {
 	return [
 		"index.html",
 		"app/preview.html",
+		"app/embedding/manifest.json",
 		"app/common/exe_external_media/dist/exe-external-media-host.min.js",
 		"app/common/exe_external_media/dist/exe-external-media-child.min.js",
-	].every((file) => existsSync(path.join(dir, file)));
+	].every((file) => {
+		const info = statSync(path.join(dir, file), { throwIfNoEntry: false });
+		return info?.isFile() && info.size > 0;
+	});
 }
 
 export function createEditorRoutes(dir = EDITOR_STATIC_DIR) {

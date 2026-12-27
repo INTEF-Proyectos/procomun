@@ -35,6 +35,11 @@ RUN RELEASE_URL=$(curl -s "https://api.github.com/repos/exelearning/exelearning/
     unzip -o -q /tmp/exelearning-static.zip -d /exelearning-editor && \
     rm /tmp/exelearning-static.zip
 
+COPY apps/api/scripts/check-editor.sh apps/api/scripts/
+COPY apps/api/static/elpx/exe_external_media/verify.mjs apps/api/static/elpx/exe_external_media/
+COPY apps/frontend/vendor/exelearning/EmbeddingClient.js apps/frontend/vendor/exelearning/
+RUN sh apps/api/scripts/check-editor.sh /exelearning-editor/static
+
 # --- Build frontend (Vite SPA) ---
 FROM base AS frontend-build
 

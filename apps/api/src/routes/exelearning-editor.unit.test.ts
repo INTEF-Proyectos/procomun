@@ -18,6 +18,7 @@ beforeAll(() => {
 	for (const file of [
 		"app/app.bundle.js",
 		"app/preview.html",
+		"app/embedding/manifest.json",
 		"app/common/exe_external_media/dist/exe-external-media-child.min.js",
 		"app/common/exe_external_media/dist/exe-external-media-host.min.js",
 	]) {
@@ -32,6 +33,16 @@ beforeAll(() => {
 
 afterAll(() => {
 	rmSync(editorDir, { recursive: true, force: true });
+});
+
+test("un manifiesto de integración vacío desactiva la edición", () => {
+	const file = path.join(editorDir, "app/embedding/manifest.json");
+	writeFileSync(file, "");
+	try {
+		expect(hasIsolatedEditor(editorDir)).toBe(false);
+	} finally {
+		writeFileSync(file, "// mock");
+	}
 });
 
 test("el editor anterior no se activa aunque exista el antiguo worker", async () => {

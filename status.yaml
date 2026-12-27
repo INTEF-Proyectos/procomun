@@ -7278,3 +7278,18 @@ tasks:
       servidor local de Bun y comprueba los bytes y la política de aislamiento.
       Pasan las 47 pruebas de elpx-content. Se verificó la instalación del
       editor estático de fb25df27c en la ruta documentada.
+
+  T-2026-12-27-11060927:
+    date: 2026-12-27
+    agent: "qa-validacion"
+    task: "Validar la exportación de eXeLearning desde la ficha del recurso"
+    status: Done
+    related: ["#317"]
+    notes: >
+      La ficha espera la importación y pide la exportación con el cliente
+      de eXeLearning. Los errores y la cancelación dejan libre el botón sin
+      registrar descargas. Se retiraron los dos módulos sin consumidores y
+      se comprobó la lectura de metadatos en el servidor. Pasaron 42 casos
+      con mensajes simulados y tres exportaciones Web con el editor de
+      423dc8271 en Chromium, Firefox y WebKit. Cada ZIP tenía 67 archivos
+      y tres páginas. La cobertura de líneas alcanzó el 93,87 %.

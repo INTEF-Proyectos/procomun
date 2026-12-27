@@ -19,3 +19,15 @@ Comprobado con el código anterior y con el nuevo:
 - Una página por paquete con todos sus iDevices, cada uno con su tipo real (355 páginas, 438 iDevices recuperados), sale idéntica byte a byte. También los 1.679 archivos HTML y CSS distintos de los 316 cursos.
 - 576 páginas con el HTML real de los iDevices salen idénticas byte a byte, y las expresiones que reescriben direcciones dan lo mismo en 4.016 archivos HTML y CSS de paquetes completos.
 - Las pruebas nuevas de cada límite fallan con el código anterior. Las de las formas de escribir los datos (CDATA, entidades, referencias numéricas, atributos) pasan con los dos.
+
+## 2026-12-27 · Exportaciones desde la ficha
+
+La ficha usa el cliente del editor de eXeLearning. Una importación sin confirmar, una respuesta vacía, un formato distinto o un plazo agotado liberan el botón sin generar el archivo ni contar la descarga. Cancelar descarta la respuesta pendiente. Una exportación válida genera una sola descarga.
+
+- `bunx playwright test e2e/tests/author/elpx-editor.e2e.ts` pasó en Chromium, Firefox y WebKit. Son 14 casos por navegador con los mensajes del editor simulados. Cubren también la escritura pendiente y la confirmación perdida al guardar.
+- `make check-exelearning-editor` pasó con la distribución estática de [eXeLearning 423dc8271](https://github.com/ateeducacion/exelearning/commit/423dc8271b57895b552db4c70554ca82e026ba05). Se comprobó que la copia de `EmbeddingClient.js` coincide byte a byte.
+- El procesador del servidor lee los metadatos de `propiedades.elpx` y `really-simple-test-project.elpx`. La ficha ya no necesita los lectores anteriores del navegador.
+
+Las versiones anteriores del editor sin manifiesto conservan los recursos para la generación de paquetes. La edición y la exportación desde la ficha requieren el editor compatible.
+
+Además, con el editor instalado y una respuesta local que servía Signal Studio, la ficha generó un ZIP Web de 67 archivos en cada navegador. Se comprobaron las tres páginas, una sola petición de registro y la retirada del marco. Con un marco de tamaño cero, WebKit avisaba de un ciclo de redimensionado del título. El marco ahora reserva espacio para el diseño y permanece oculto. Las tres repeticiones en WebKit terminaron sin ese aviso.

@@ -215,6 +215,20 @@ afterAll(async () => {
 // parseElpxMetadata
 // ---------------------------------------------------------------------------
 describe("parseElpxMetadata", () => {
+	for (const [file, title] of [
+		["really-simple-test-project.elpx", "Really Simple Test Project"],
+		["propiedades.elpx", "propiedades"],
+	] as const) {
+		it(`lee el título de ${file} en la ruta de importación`, async () => {
+			const filePath = path.join(
+				import.meta.dir,
+				"../test-fixtures/elpx",
+				file,
+			);
+			expect((await parseElpxMetadata(filePath)).title).toBe(title);
+		});
+	}
+
 	it("extrae los 6 campos de metadatos correctamente", async () => {
 		const metadata = await parseElpxMetadata(validElpxPath);
 
