@@ -7305,3 +7305,14 @@ tasks:
       de la ficha en Chromium, Firefox y WebKit. Las tres exportaciones Web
       de Signal Studio conservaron las tres páginas y registraron una sola
       descarga por navegador.
+
+  T-2026-12-27-19052161:
+    date: 2026-12-27
+    agent: "qa-validacion"
+    task: "Validar la exportación de la ficha con eXeLearning 675d88ee6"
+    status: Done
+    related: ["#317"]
+    notes: >
+      Las 45 pruebas de la ficha pasaron con el nuevo editor estático.
+      Las exportaciones Web de Signal Studio conservaron las tres páginas
+      y generaron un único registro de descarga en Chromium, Firefox y WebKit.

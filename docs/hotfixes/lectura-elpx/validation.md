@@ -37,3 +37,7 @@ Además, con el editor instalado y una respuesta local que servía Signal Studio
 Con el ZIP de [eXeLearning 64ab1e892](https://github.com/ateeducacion/exelearning/commit/64ab1e892d09b55e01c49e11b74c76b979683acd) se repitieron los 42 casos de la ficha con mensajes simulados y las tres exportaciones Web de Signal Studio. Chromium, Firefox y WebKit generaron un ZIP de 67 archivos y tres páginas cada uno. La ficha registró una sola descarga por exportación.
 
 La optimización de descargas concurrentes pertenece al editor de eXeLearning. Procomún sigue abriendo el paquete localmente y conserva sus permisos y su registro de descargas.
+
+## 2026-12-27 · Verificación de la caché del editor
+
+Con [eXeLearning 675d88ee6](https://github.com/ateeducacion/exelearning/commit/675d88ee60fd9df162c4269ff656a911ff7e5b88) pasaron los 42 casos de la ficha con mensajes simulados y las tres exportaciones Web de Signal Studio. Chromium, Firefox y WebKit generaron un ZIP de 67 archivos con las tres páginas del recurso. La ficha registró una sola descarga en cada navegador.
