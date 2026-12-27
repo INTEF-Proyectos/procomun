@@ -31,3 +31,9 @@ La ficha usa el cliente del editor de eXeLearning. Una importación sin confirma
 Las versiones anteriores del editor sin manifiesto conservan los recursos para la generación de paquetes. La edición y la exportación desde la ficha requieren el editor compatible.
 
 Además, con el editor instalado y una respuesta local que servía Signal Studio, la ficha generó un ZIP Web de 67 archivos en cada navegador. Se comprobaron las tres páginas, una sola petición de registro y la retirada del marco. Con un marco de tamaño cero, WebKit avisaba de un ciclo de redimensionado del título. El marco ahora reserva espacio para el diseño y permanece oculto. Las tres repeticiones en WebKit terminaron sin ese aviso.
+
+## 2026-12-27 · Actualización del editor
+
+Con el ZIP de [eXeLearning 64ab1e892](https://github.com/ateeducacion/exelearning/commit/64ab1e892d09b55e01c49e11b74c76b979683acd) se repitieron los 42 casos de la ficha con mensajes simulados y las tres exportaciones Web de Signal Studio. Chromium, Firefox y WebKit generaron un ZIP de 67 archivos y tres páginas cada uno. La ficha registró una sola descarga por exportación.
+
+La optimización de descargas concurrentes pertenece al editor de eXeLearning. Procomún sigue abriendo el paquete localmente y conserva sus permisos y su registro de descargas.

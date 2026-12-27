@@ -7293,3 +7293,15 @@ tasks:
       con mensajes simulados y tres exportaciones Web con el editor de
       423dc8271 en Chromium, Firefox y WebKit. Cada ZIP tenía 67 archivos
       y tres páginas. La cobertura de líneas alcanzó el 93,87 %.
+
+  T-2026-12-27-13554753:
+    date: 2026-12-27
+    agent: "qa-validacion"
+    task: "Comprobar la ficha con el editor de eXeLearning 64ab1e892"
+    status: Done
+    related: ["#317"]
+    notes: >
+      El editor estático pasó make check-exelearning-editor y las 45 pruebas
+      de la ficha en Chromium, Firefox y WebKit. Las tres exportaciones Web
+      de Signal Studio conservaron las tres páginas y registraron una sola
+      descarga por navegador.
