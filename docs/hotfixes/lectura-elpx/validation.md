@@ -41,3 +41,7 @@ La optimización de descargas concurrentes pertenece al editor de eXeLearning. P
 ## 2026-12-27 · Verificación de la caché del editor
 
 Con [eXeLearning 675d88ee6](https://github.com/ateeducacion/exelearning/commit/675d88ee60fd9df162c4269ff656a911ff7e5b88) pasaron los 42 casos de la ficha con mensajes simulados y las tres exportaciones Web de Signal Studio. Chromium, Firefox y WebKit generaron un ZIP de 67 archivos con las tres páginas del recurso. La ficha registró una sola descarga en cada navegador.
+
+## 2026-12-28 · Importación y exportación con el editor actualizado
+
+Se verificó la instalación de [eXeLearning 8f2ca8c46](https://github.com/ateeducacion/exelearning/commit/8f2ca8c46712e82287ba9ded59c2dda1d380804c) tras los ajustes de importación y reproducción. Pasaron 42 casos de la ficha con mensajes simulados. Con el editor real, Chromium, Firefox y WebKit exportaron las tres páginas de Signal Studio en un ZIP Web de 67 archivos y la ficha registró una sola descarga por navegador.

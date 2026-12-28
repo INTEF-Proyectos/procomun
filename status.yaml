@@ -7316,3 +7316,14 @@ tasks:
       Las 45 pruebas de la ficha pasaron con el nuevo editor estático.
       Las exportaciones Web de Signal Studio conservaron las tres páginas
       y generaron un único registro de descarga en Chromium, Firefox y WebKit.
+
+  T-2026-12-28-00235056:
+    date: 2026-12-28
+    agent: "qa-validacion"
+    task: "Comprobar el editor 8f2ca8c46 en la ficha de Procomún"
+    status: Done
+    related: ["#317"]
+    notes: >
+      Las 45 pruebas de la ficha pasaron con la nueva compilación de eXeLearning.
+      Chromium, Firefox y WebKit exportaron las tres páginas de Signal Studio.
+      Se registró una descarga por navegador.
