@@ -7338,3 +7338,14 @@ tasks:
       Las 45 pruebas de la ficha pasaron con el editor del mismo origen.
       Chromium, Firefox y WebKit exportaron las tres páginas de Signal Studio
       y registraron una descarga por navegador.
+
+  T-2026-12-29-13290054:
+    date: 2026-12-29
+    agent: "qa-validacion"
+    task: "Comprobar el editor ea82a7de8 en la ficha de Procomún"
+    status: Done
+    related: ["#317"]
+    notes: >
+      Se actualizó la referencia de instalación tras cambiar el filtro de vista previa e impresión.
+      Pasaron 45 pruebas. Las tres exportaciones de Signal Studio con el editor instalado
+      conservaron todas las páginas y registraron una descarga por navegador.

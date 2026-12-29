@@ -49,3 +49,7 @@ Se verificó la instalación de [eXeLearning 8f2ca8c46](https://github.com/ateed
 ## 2026-12-29 · Compatibilidad con el cliente compartido
 
 El editor y el cliente de [eXeLearning d7d78d97f](https://github.com/ateeducacion/exelearning/commit/d7d78d97f03a555b5cc7aa2d1bc00a68ec42b091) conservan el origen de Procomún por defecto. Pasaron los 42 casos de la ficha con mensajes simulados. Al exportar Signal Studio con el editor instalado, Chromium, Firefox y WebKit generaron un ZIP Web de 67 archivos con las tres páginas del proyecto y registraron una descarga por navegador.
+
+## 2026-12-29 · Filtro de vista previa e impresión
+
+Con [eXeLearning ea82a7de8](https://github.com/ateeducacion/exelearning/commit/ea82a7de83c22df8a89534af181c92f39fac7eb7) cambiaron el filtro y la compilación del editor. El cliente de integración y el lector conservaron sus archivos. Pasaron 42 casos de la ficha con mensajes simulados y tres exportaciones con el editor instalado. En Chromium, Firefox y WebKit, cada ZIP de Signal Studio incluyó las tres páginas y se registró una sola descarga.
