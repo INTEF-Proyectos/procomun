@@ -7327,3 +7327,14 @@ tasks:
       Las 45 pruebas de la ficha pasaron con la nueva compilación de eXeLearning.
       Chromium, Firefox y WebKit exportaron las tres páginas de Signal Studio.
       Se registró una descarga por navegador.
+
+  T-2026-12-29-08232305:
+    date: 2026-12-29
+    agent: "qa-validacion"
+    task: "Validar el cliente compartido d7d78d97f en la ficha de Procomún"
+    status: Done
+    related: ["#317"]
+    notes: >
+      Las 45 pruebas de la ficha pasaron con el editor del mismo origen.
+      Chromium, Firefox y WebKit exportaron las tres páginas de Signal Studio
+      y registraron una descarga por navegador.
