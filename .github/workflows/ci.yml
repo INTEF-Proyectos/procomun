@@ -76,6 +76,21 @@ jobs:
     if: needs.changes.outputs.code != 'false'
     runs-on: ubuntu-latest
 
+    # La versión que se despliega (ADR-0058). PGlite, que usan las demás
+    # pruebas, puede llevar otra.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: pg
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
     steps:
     - name: Checkout repository
       uses: actions/checkout@v7
@@ -120,8 +135,12 @@ jobs:
     # Falla si falla algún test, no solo si el coverage baja del 90 %. Antes
     # check-coverage ignoraba el código de salida de bun test y main salía en
     # verde con «1308 pass / 4 fail».
+    # Con TEST_DATABASE_URL corren también las pruebas con PostgreSQL real
+    # (concurrencia e instalación desde cero), que sin ella se saltan.
     - name: Run Tests & Coverage
       run: make check-coverage
+      env:
+        TEST_DATABASE_URL: postgres://postgres:pg@localhost:5432/postgres
 
     # Los *.unit.test.tsx (islas React) no entraban en check-coverage y no se
     # ejecutaban en ningún sitio. Van sin coverage: ver SUITE_DEFINITIONS.ui.

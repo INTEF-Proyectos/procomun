@@ -4,7 +4,7 @@
  * serializa las transacciones en una sola conexión y no puede reproducir la
  * carrera: hace falta PostgreSQL real.
  *
- *   docker run -d --rm -p 55432:5432 -e POSTGRES_PASSWORD=pg postgres:17-alpine
+ *   docker run -d --rm -p 55432:5432 -e POSTGRES_PASSWORD=pg postgres:18-alpine
  *   TEST_DATABASE_URL=postgres://postgres:pg@localhost:55432/postgres \
  *     bun test apps/api/src/social/resource-views-service.integration.test.ts
  *

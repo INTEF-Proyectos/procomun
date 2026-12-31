@@ -3,7 +3,7 @@
  * serializa las transacciones en una sola conexión y no puede reproducir la
  * espera del bloqueo: hace falta PostgreSQL real.
  *
- *   docker run -d --rm -p 55432:5432 -e POSTGRES_PASSWORD=pg postgres:17-alpine
+ *   docker run -d --rm -p 55432:5432 -e POSTGRES_PASSWORD=pg postgres:18-alpine
  *   TEST_DATABASE_URL=postgres://postgres:pg@localhost:55432/postgres \
  *     bun test packages/db/src/repository/legacy-area-review-race.integration.test.ts
  *

@@ -7168,3 +7168,15 @@ tasks:
       como máximo 20 niveles. Un HTML o CSS de más de 4 MiB se sirve como está.
       Un paquete que no se admite ya no retira el anterior. Mismos resultados en
       316 cursos reales. Detalle en docs/hotfixes/lectura-elpx/validation.md.
+
+  T-2026-12-31-08173923:
+    date: 2026-12-31
+    agent: "devops-sre"
+    task: "PostgreSQL 18 en los Docker Compose, las E2E y la CI"
+    status: Done
+    related: ["#837", "ADR-0058"]
+    notes: >
+      Las pruebas con PostgreSQL real se ejecutan ahora en la CI. Ensayado el
+      paso de la 17 a la 18 con las imágenes publicadas. Pendiente: pedir la
+      versión a Sistemas, validar en PRE y decidir quién hace las copias cuando
+      la base esté fuera de Docker.

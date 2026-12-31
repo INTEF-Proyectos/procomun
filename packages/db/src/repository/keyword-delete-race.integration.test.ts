@@ -3,7 +3,7 @@
  * (#721, revisión de #725). PGlite serializa las transacciones en una sola
  * conexión y no puede reproducirla: hace falta PostgreSQL real.
  *
- *   docker run -d --rm -p 55432:5432 -e POSTGRES_PASSWORD=pg postgres:17-alpine
+ *   docker run -d --rm -p 55432:5432 -e POSTGRES_PASSWORD=pg postgres:18-alpine
  *   TEST_DATABASE_URL=postgres://postgres:pg@localhost:55432/postgres \
  *     bun test packages/db/src/repository/keyword-delete-race.integration.test.ts
  *

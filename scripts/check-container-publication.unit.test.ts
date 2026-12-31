@@ -107,3 +107,38 @@ test("el despliegue exige una versión y no carga datos de ejemplo", () => {
 		`\${LOAD_SAMPLE_DATA:-false}`,
 	);
 });
+
+// #837, ADR-0058: la CI y las pruebas usan la misma versión que se despliega.
+test("PostgreSQL es la misma versión en desarrollo, despliegue, E2E y CI", () => {
+	type Service = { image: string; volumes?: string[] };
+	const services = (file: string) =>
+		(
+			Bun.YAML.parse(readFileSync(file, "utf8")) as {
+				services: Record<string, Service>;
+			}
+		).services;
+	const local = services("docker-compose.yml").db;
+	const deploy = services("docs/operaciones/despliegue/docker-compose.yml").db;
+	const e2e = services("e2e/docker-compose.postgres.yml").postgres;
+	const { build } = (
+		Bun.YAML.parse(readFileSync(".github/workflows/ci.yml", "utf8")) as {
+			jobs: {
+				build: {
+					services?: Record<string, Service>;
+					steps: { run?: string; env?: Record<string, string> }[];
+				};
+			};
+		}
+	).jobs;
+
+	for (const service of [local, deploy, e2e, build.services?.postgres]) {
+		expect(service?.image).toBe("postgres:18-alpine");
+	}
+	// Desde la 18, la imagen guarda los datos en /var/lib/postgresql/<versión>.
+	for (const service of [local, deploy]) {
+		expect(service?.volumes).toEqual(["pgdata:/var/lib/postgresql"]);
+	}
+	// Sin TEST_DATABASE_URL, las pruebas con PostgreSQL real se saltan.
+	const tests = build.steps.find((step) => step.run === "make check-coverage");
+	expect(tests?.env?.TEST_DATABASE_URL).toStartWith("postgres://");
+});
