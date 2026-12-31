@@ -57,8 +57,6 @@
 		"drizzle-orm": "^0.45.4"
 	},
 	"overrides": {
-		"@esbuild-kit/core-utils": {
-			"esbuild": "^0.25.4"
-		}
+		"@esbuild-kit/esm-loader": "npm:tsx@^4.22.4"
 	}
 }

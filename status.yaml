@@ -7286,15 +7286,6 @@ tasks:
       Dependabot no lee bun.lock. Una PR falla solo si introduce un aviso nuevo;
       el análisis completo de main publica en Code scanning y no bloquea.
 
-  T-2026-12-31-17223213:
-    date: 2026-12-31
-    agent: "devops-sre"
-    task: "Herramientas de desarrollo sin avisos de seguridad"
-    status: Done
-    related: ["ADR-0053", "ADR-0056"]
-    notes: >
-      Con overrides, porque StrykerJS y drizzle-kit fijan versiones anteriores.
-      Se pueden quitar cuando las actualicen.
   T-2026-12-31-17105334:
     date: 2026-12-31
     agent: "devops-sre"
