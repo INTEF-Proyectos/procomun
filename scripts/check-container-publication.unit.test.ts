@@ -163,3 +163,24 @@ test("las E2E de la CI usan el PostgreSQL que se despliega", () => {
 		expect(job.env?.DATABASE_URL).toStartWith("postgres://");
 	}
 });
+
+// #859
+test.each([
+	"docker-compose.yml",
+	"docs/operaciones/despliegue/docker-compose.yml",
+])("%s quita los permisos especiales a todos los servicios", (file) => {
+	const { services } = Bun.YAML.parse(readFileSync(file, "utf8")) as {
+		services: Record<
+			string,
+			{ user?: string; cap_drop?: string[]; security_opt?: string[] }
+		>;
+	};
+	expect(Object.keys(services)).toEqual(["db", "app", "thumbnailer"]);
+	for (const service of Object.values(services)) {
+		expect(service.cap_drop).toEqual(["ALL"]);
+		expect(service.security_opt).toContain("no-new-privileges:true");
+	}
+	// La imagen oficial arranca como root y luego cambia de usuario; sin
+	// permisos no puede, así que se indica desde el principio.
+	expect(services.db?.user).toBe("postgres");
+});

@@ -298,6 +298,22 @@ Si la base se creó con los datos de ejemplo, mantener `LOAD_SAMPLE_DATA=true`: 
 
 En un equipo de desarrollo, si los datos no importan, basta con el paso 2 y `make up-postgres`.
 
+## Pasar a la imagen sin root
+
+Solo afecta a un servidor con subidas hechas antes de #859. La aplicación ya no se ejecuta como `root` y sus ficheros antiguos sí son de `root`. Sin este paso no arranca y en el registro sale `No se puede escribir en /app/local-data/uploads`.
+
+Con la aplicación parada y el `docker-compose.yml` nuevo:
+
+```bash
+docker compose run --rm --no-deps --user root --cap-add CHOWN --entrypoint chown app \
+  -R bun:bun /app/local-data/uploads
+docker compose up -d
+```
+
+Si las subidas están en una carpeta del servidor y no en un volumen de Docker, la carpeta tiene que ser del usuario 1000: `chown -R 1000:1000 <carpeta>`.
+
+Para volver a una versión anterior no hay que deshacer nada: `root` puede leer y escribir esos ficheros.
+
 ## Pasar a este modo un servidor de pruebas que ya existe
 
 No afecta a producción, que se instalará desde cero. Un servidor instalado antes de este cambio tiene la base creada por la carga de datos de ejemplo, sin registro de migraciones. Al pasar a `LOAD_SAMPLE_DATA=false`, el migrador compara el esquema con el actual: si coincide, crea el registro y sigue; si no, se detiene sin modificar nada. Hay que probarlo antes con una copia. Los datos y las cuentas de ejemplo que ya estén cargados no se borran solos: hay que retirarlos antes de usar ese servidor en producción.

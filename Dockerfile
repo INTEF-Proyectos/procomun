@@ -170,6 +170,13 @@ RUN bun run paraglide:compile:api
 
 ENV NODE_ENV=production
 ENV SERVE_FRONTEND=./frontend-dist
+
+# Sin root (#859). El código es de root y la aplicación no puede cambiarlo: solo
+# escribe en local-data (las subidas), en /tmp y donde la carga de ejemplo genera
+# sus .elpx. Es el mismo usuario que el de thumbnailer, que lee las subidas.
+RUN mkdir -p local-data/uploads apps/api/src/test-fixtures/elpx/demo \
+    && chown -R bun:bun local-data apps/api/src/test-fixtures/elpx/demo
+USER bun
 EXPOSE 3000/tcp
 
 ENTRYPOINT ["./docker-entrypoint.sh"]

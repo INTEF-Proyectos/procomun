@@ -40,6 +40,17 @@ describe("Dockerfile: node_modules de cada workspace", () => {
 		);
 	});
 
+	// #859: las que publica ci.yml.
+	it.each(["app", "thumbnailer"])(
+		"la imagen %s no arranca como root",
+		(name) => {
+			const users = stages
+				.find((stage) => stage.name === name)
+				?.lines.filter((line) => line.startsWith("USER "));
+			expect(users?.at(-1)).toBe("USER bun");
+		},
+	);
+
 	for (const stage of stages) {
 		const copiesRootDeps = stage.lines.some((l) =>
 			/^COPY --from=\S+ \/app\/node_modules /.test(l),

@@ -11,6 +11,12 @@
 services:
   db:
     image: postgres:18-alpine
+    # Sin root ni permisos especiales (#859).
+    user: postgres
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     environment:
       POSTGRES_USER: procomun
@@ -26,6 +32,10 @@ services:
 
   app:
     image: ghcr.io/intef-proyectos/procomun:${PROCOMUN_VERSION:?indica en .env la versión que se despliega}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
     ports:
       - "3000:3000"
