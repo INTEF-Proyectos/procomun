@@ -13,9 +13,9 @@ test.describe("Resource detail page", () => {
 
 	test("shows resource description", async ({ page }) => {
 		await page.goto(`/recurso?slug=${PUBLISHED_RESOURCE.slug}`);
-		// Resource should have a description visible
-		const mainContent = page.getByRole("main").or(page.locator("article"));
-		await expect(mainContent).toBeVisible();
+		await expect(
+			page.getByRole("main").getByText(PUBLISHED_RESOURCE.description).first(),
+		).toBeVisible();
 	});
 
 	test("shows resource metadata fields", async ({ page }) => {

@@ -101,6 +101,9 @@ test.describe("Accessibility - Public pages", () => {
 		page,
 	}) => {
 		await gotoSettled(page, `/recurso?slug=${PUBLISHED_RESOURCE.slug}`);
+		// #847: los recomendados cargan después; sin esperarlos, unas veces se
+		// revisaban y otras no.
+		await expect(page.locator("article.rc-card").first()).toBeVisible();
 		await expectNoCriticalA11yViolations(page);
 	});
 

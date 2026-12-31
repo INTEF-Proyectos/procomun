@@ -7,6 +7,7 @@
 export const PUBLISHED_RESOURCE = {
 	slug: "sistemas-ia-etica-aplicaciones-aula",
 	title: "Sistemas de Inteligencia Artificial: Ética y Aplicaciones en el Aula",
+	description: "explora los fundamentos éticos de la inteligencia artificial",
 };
 
 /** A resource in draft state (res-21). */

@@ -53,3 +53,7 @@ Las 69 pruebas con PostgreSQL real (instalación desde cero, migraciones y concu
 * De los [cambios incompatibles de la 18](https://www.postgresql.org/docs/18/release-18.html), el único que toca al código es que las claves `ON DELETE RESTRICT` dan el error `23001` en lugar de `23503`. La aplicación trata igual todos los `23xxx`.
 * Antes de abrir PRO, validar en PRE la instalación, las migraciones y una restauración completa.
 * Actualiza la versión indicada en la ADR-0015.
+
+## Actualización (2026-12-31, #847)
+
+Las E2E de la CI pasan de PGlite a PostgreSQL 18, para probar el mismo motor y el mismo cliente que se despliegan. PGlite sigue en el desarrollo local y en las pruebas unitarias.

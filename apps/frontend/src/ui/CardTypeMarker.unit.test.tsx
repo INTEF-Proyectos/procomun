@@ -57,6 +57,17 @@ describe("ResourceCard (#409)", () => {
 		expect(html).toMatch(/aria-hidden="true"[^>]*>🚀/);
 	});
 
+	// #847: el lector de pantalla leía «person» o «share», el nombre del icono.
+	test("los iconos no se leen: van ocultos a los lectores de pantalla", () => {
+		const html = renderToStaticMarkup(
+			<ResourceCard href="/recurso?slug=r1" resource={BASE} />,
+		);
+		const icons =
+			html.match(/<span[^>]*material-symbols-outlined[^>]*>/g) ?? [];
+		expect(icons.length).toBeGreaterThan(0);
+		for (const icon of icons) expect(icon).toContain('aria-hidden="true"');
+	});
+
 	// Revisión de #471: screenshot.png en la raíz y sin index.html.
 	test("con screenshot.png y sin visor pinta la imagen, sin iframe ni marcador", () => {
 		const html = renderToStaticMarkup(
