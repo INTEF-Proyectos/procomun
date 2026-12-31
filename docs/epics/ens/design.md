@@ -54,7 +54,7 @@ El resto de la sección es el detalle técnico. Precisa lo dicho en «Arquitectu
 
 **Límites**
 
-- No analiza las dependencias ni la imagen de contenedor. De las dependencias se ocupa Dependabot, y Trivy revisa las imágenes después de publicarlas desde `main`, sin bloquear la publicación.
+- No analiza las dependencias ni la imagen de contenedor. De las dependencias se ocupan Dependabot y, desde el 2026-12-31, OSV-Scanner, que lee también las indirectas de `bun.lock` (ADR-0056). Trivy revisa las imágenes después de publicarlas desde `main`, sin bloquear la publicación.
 - Que no haya alertas no significa que no haya fallos.
 - Ninguna regla impide fusionar una PR con alertas.
 
