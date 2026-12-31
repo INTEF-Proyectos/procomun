@@ -7275,3 +7275,13 @@ tasks:
       Usuario bun, sin permisos especiales en la aplicación ni en la base de
       datos. Un servidor con subidas anteriores tiene que cambiarles el dueño una
       vez. Ensayado con el Compose de despliegue.
+
+  T-2026-12-31-16420626:
+    date: 2026-12-31
+    agent: "devops-sre"
+    task: "Avisos de seguridad de las dependencias indirectas con OSV-Scanner"
+    status: Done
+    related: ["ADR-0056"]
+    notes: >
+      Dependabot no lee bun.lock. Una PR falla solo si introduce un aviso nuevo;
+      el análisis completo de main publica en Code scanning y no bloquea.

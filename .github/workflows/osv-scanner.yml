@@ -1,0 +1,107 @@
+name: OSV-Scanner
+
+# Contrasta los dos bun.lock con https://osv.dev. Dependabot no los lee: solo ve
+# las dependencias directas de los package.json (ADR-0056).
+# Una PR falla solo por los avisos que introduce ella. El análisis completo de
+# main no falla: sus resultados están en Security > Code scanning.
+#
+# No usa los workflows reutilizables de OSV-Scanner porque los runners se
+# declaran en este repositorio (#789, scripts/check-workflow-runners.unit.test.ts).
+on:
+  pull_request:
+    branches: [ "main", "develop" ]
+    paths:
+    - "**/bun.lock"
+    - ".github/workflows/osv-scanner.yml"
+  push:
+    branches: [ "main" ]
+    paths:
+    - "**/bun.lock"
+    - ".github/workflows/osv-scanner.yml"
+  schedule:
+  - cron: "7 5 * * 2"
+
+permissions:
+  contents: read
+
+jobs:
+  scan-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+      with:
+        # El commit de fusión de la PR y sus dos padres; el primero es la base.
+        fetch-depth: 2
+        persist-credentials: false
+
+    - name: Checkout base
+      run: git checkout --quiet HEAD^1
+
+    # El escáner devuelve error si hay avisos. Lo que decide es la comparación.
+    - name: Scan base
+      uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+      continue-on-error: true
+      with:
+        scan-args: |-
+          --format=json
+          --output=old-results.json
+          -r
+          ./
+
+    - name: Checkout pull request
+      run: git checkout --quiet "$GITHUB_SHA"
+
+    - name: Scan pull request
+      uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+      continue-on-error: true
+      with:
+        scan-args: |-
+          --format=json
+          --output=new-results.json
+          -r
+          ./
+
+    # Sin este paso, un análisis que no termina contaría como «sin avisos».
+    - name: Check that both scans finished
+      run: test -s old-results.json && test -s new-results.json
+
+    - name: Fail on new advisories
+      uses: google/osv-scanner-action/osv-reporter-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+      with:
+        scan-args: |-
+          --old=old-results.json
+          --new=new-results.json
+          --gh-annotations=true
+          --fail-on-vuln=true
+
+  scan-main:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # Publicar los resultados en Code scanning
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Scan main
+      uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+      continue-on-error: true
+      with:
+        scan-args: |-
+          --format=sarif
+          --output=results.sarif
+          -r
+          ./
+
+    # Falla si el análisis no terminó y no dejó resultados.
+    - name: Upload results to code scanning
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: results.sarif
