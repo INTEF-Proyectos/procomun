@@ -41,3 +41,7 @@ Se formaliza el uso de **Docker Compose** como la base de la infraestructura de 
 ## Actualización (2026-12-31, #837)
 
 El servicio `db` pasa a `postgres:18-alpine` (ADR-0058).
+
+## Actualización (2026-12-31, #859)
+
+Los tres servicios funcionan sin `root` y sin permisos especiales (`cap_drop: ALL`, `no-new-privileges`). La aplicación solo puede escribir en las subidas y en los ficheros temporales.
