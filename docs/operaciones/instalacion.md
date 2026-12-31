@@ -49,7 +49,7 @@ Es la forma recomendada en un servidor. No hace falta clonar el repositorio ni c
    docker compose ps
    ```
 
-Quedan tres contenedores: `db`, `app` y `thumbnailer`. La plataforma escucha en el puerto 3000 y arranca vacía, con las migraciones aplicadas. La primera cuenta de administración se crea con `docker compose exec app bun run apps/cli/src/index.ts user:create --role admin …`. En un entorno de pruebas, `LOAD_SAMPLE_DATA=true` en `.env` carga los datos de ejemplo; nunca en producción.
+Quedan tres contenedores: `db`, `app` y `thumbnailer`. La plataforma escucha en el puerto 3000 y arranca sin recursos ni cuentas, con las migraciones aplicadas y los catálogos de tipos, idiomas, licencias y áreas cargados. La primera cuenta de administración se crea con `docker compose exec app bun run apps/cli/src/index.ts user:create --role admin …`. En un entorno de pruebas, `LOAD_SAMPLE_DATA=true` en `.env` carga los datos de ejemplo; nunca en producción.
 
 **Comprobar las miniaturas.** En el registro de `app` debe aparecer `bucle activo`:
 

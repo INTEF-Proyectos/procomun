@@ -130,6 +130,9 @@ describe.skipIf(!baseUrl)("instalación sobre PostgreSQL vacío (#751)", () => {
 			const [journal] = await cliClient`
 				SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations`;
 			expect(Number(journal?.n)).toBe(1);
+			const [catalogue] = await cliClient`
+				SELECT count(DISTINCT type)::int AS types FROM taxonomies`;
+			expect(Number(catalogue?.types)).toBe(3);
 		} finally {
 			await cliClient.end();
 		}
