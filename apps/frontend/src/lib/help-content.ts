@@ -4,6 +4,7 @@ export type HelpSectionId =
 	| "primeros-pasos"
 	| "explorar-recursos"
 	| "publicar-recurso"
+	| "exelearning"
 	| "colecciones"
 	| "faq"
 	| "roles-permisos"
@@ -17,11 +18,16 @@ export interface HelpSection {
 	description: string;
 	icon: string;
 	items: string[];
+	/** Webs externas, debajo de la lista. */
+	links?: { label: string; href: string }[];
 }
 
 export interface HelpFooterLink {
 	label: string;
-	sectionId: Extract<HelpSectionId, "contacto" | "mapa-web" | "faq">;
+	sectionId: Extract<
+		HelpSectionId,
+		"contacto" | "mapa-web" | "faq" | "exelearning"
+	>;
 }
 
 export const HELP_SECTIONS: HelpSection[] = [
@@ -62,6 +68,28 @@ export const HELP_SECTIONS: HelpSection[] = [
 			'Entra en "Publicar" para abrir el formulario de alta y completa al menos título, descripción, tipo, licencia e idioma.',
 			"Añade ficheros o enlaces y revisa la calidad de los metadatos para facilitar el descubrimiento posterior.",
 			"Cuando el borrador esté listo, publícalo si tienes rol editor. Con rol autor, envíalo a revisión para que curación o administración lo validen antes de publicarlo.",
+		],
+	},
+	{
+		id: "exelearning",
+		eyebrow: "Herramienta de autor",
+		title: "Crear con eXeLearning",
+		description:
+			"eXeLearning es un editor libre y gratuito para crear recursos educativos interactivos. Procomún lo incluye: puedes usarlo desde el navegador, sin instalar nada.",
+		icon: "edit_note",
+		items: [
+			"Si ya tienes un recurso de eXeLearning, entra en «Publicar» y sube el archivo .elpx. El título, la descripción y otros datos se rellenan solos.",
+			"Si empiezas de cero, elige «Crear recurso manualmente», completa la ficha y añade tus archivos. Procomún prepara con ellos el paquete .elpx.",
+			"Para cambiar el contenido, abre la edición de tu recurso y pulsa «Editar en eXeLearning».",
+			"Para adaptar un recurso de otra persona, descárgalo desde su ficha, ábrelo con eXeLearning y respeta su licencia.",
+			"Desde la ficha también puedes llevarte los recursos de eXeLearning en SCORM, IMS, web o EPUB para usarlos en un aula virtual o sin conexión.",
+		],
+		links: [
+			{ label: "Web de eXeLearning", href: "https://exelearning.net/" },
+			{
+				label: "Manual y tutoriales de eXeLearning",
+				href: "https://exelearning.net/ayuda/",
+			},
 		],
 	},
 	{
@@ -136,6 +164,7 @@ export const HELP_FOOTER_LINKS: HelpFooterLink[] = [
 	{ label: "Contacto", sectionId: "contacto" },
 	{ label: "Mapa Web", sectionId: "mapa-web" },
 	{ label: "Preguntas Frecuentes", sectionId: "faq" },
+	{ label: "Crear con eXeLearning", sectionId: "exelearning" },
 ];
 
 export function buildHelpHref(sectionId?: HelpSectionId): string {

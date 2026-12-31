@@ -7,6 +7,20 @@ import {
 } from "./listing-history.ts";
 
 describe("listing history helpers", () => {
+	// #851
+	test("guarda el orden por fecha en la dirección y omite el de relevancia", () => {
+		const recent = readListingState("?q=robots&sort=recent");
+		expect(recent.sort).toBe("recent");
+		expect(buildListingUrl("/explorar", "", recent)).toBe(
+			"/explorar?q=robots&sort=recent",
+		);
+		const relevance = readListingState("?q=robots&sort=otro");
+		expect(relevance.sort).toBe("relevance");
+		expect(buildListingUrl("/explorar", "?sort=recent", relevance)).toBe(
+			"/explorar?q=robots",
+		);
+	});
+
 	test("builds listing URL with query and page", () => {
 		expect(
 			buildListingUrl("/", "", {
@@ -70,6 +84,7 @@ describe("listing history helpers", () => {
 			educationalOption: "",
 			knowledgeAreas: [],
 			professionalFamilies: [],
+			sort: "relevance",
 		});
 	});
 

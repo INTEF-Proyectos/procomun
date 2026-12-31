@@ -139,7 +139,7 @@ export function AdminCategoriesSection() {
 			void loadAllTaxonomies();
 		} catch (err) {
 			const msg = (err as { error?: string })?.error;
-			setCreateError(msg || "No se pudo crear la taxonomia.");
+			setCreateError(msg || "No se pudo crear la taxonomía.");
 		} finally {
 			setCreateBusy(false);
 		}
@@ -174,7 +174,7 @@ export function AdminCategoriesSection() {
 			setEditTarget(null);
 			void loadTaxonomies(page, search.trim(), typeFilter);
 		} catch {
-			setEditError("No se pudo actualizar la taxonomia.");
+			setEditError("No se pudo actualizar la taxonomía.");
 		} finally {
 			setEditBusy(false);
 		}
@@ -291,15 +291,15 @@ export function AdminCategoriesSection() {
 	return (
 		<>
 			<div className="admin-section-header">
-				<h1>Categorias y Taxonomias</h1>
-				<p>Gestion de materias, niveles educativos y etiquetas</p>
+				<h1>Categorías y Taxonomías</h1>
+				<p>Gestión de materias, niveles educativos y etiquetas</p>
 			</div>
 
 			{/* Filter bar */}
 			<div className="admin-filter-bar">
 				<div className="admin-filter-bar-inner">
 					<div className="admin-filter-search">
-						<span className="admin-filter-label">Buscar taxonomia</span>
+						<span className="admin-filter-label">Buscar taxonomía</span>
 						<div className="admin-search-wrap">
 							<input
 								type="search"
@@ -345,7 +345,7 @@ export function AdminCategoriesSection() {
 							onClick={() => setShowCreate(true)}
 						>
 							<span className="material-symbols-outlined">add</span>
-							Nueva Taxonomia
+							Nueva Taxonomía
 						</button>
 					</div>
 				</div>
@@ -360,7 +360,7 @@ export function AdminCategoriesSection() {
 				page={page}
 				pageSize={PAGE_SIZE}
 				onPageChange={(p) => void loadTaxonomies(p, search.trim(), typeFilter)}
-				emptyMessage="No hay taxonomias para los filtros actuales."
+				emptyMessage="No hay taxonomías para los filtros actuales."
 			/>
 
 			{/* Create dialog */}
@@ -372,7 +372,7 @@ export function AdminCategoriesSection() {
 					onClose={() => setShowCreate(false)}
 				>
 					<form onSubmit={handleCreate}>
-						<h2 id="create-taxonomy-title">Crear nueva taxonomia</h2>
+						<h2 id="create-taxonomy-title">Crear nueva taxonomía</h2>
 						<div className="admin-form-row">
 							<div className="admin-form-field">
 								<label htmlFor="tax-create-name">Nombre</label>
@@ -410,7 +410,7 @@ export function AdminCategoriesSection() {
 						<div className="admin-form-row admin-form-row--full">
 							<div className="admin-form-field">
 								<label htmlFor="tax-create-parent">
-									Categoria padre (opcional)
+									Categoría padre (opcional)
 								</label>
 								<select
 									id="tax-create-parent"
@@ -464,7 +464,7 @@ export function AdminCategoriesSection() {
 					onClose={() => setEditTarget(null)}
 				>
 					<form onSubmit={handleEdit}>
-						<h2 id="edit-taxonomy-title">Editar taxonomia</h2>
+						<h2 id="edit-taxonomy-title">Editar taxonomía</h2>
 						<div className="admin-form-row">
 							<div className="admin-form-field">
 								<label htmlFor="tax-edit-name">Nombre</label>
@@ -502,7 +502,7 @@ export function AdminCategoriesSection() {
 						<div className="admin-form-row admin-form-row--full">
 							<div className="admin-form-field">
 								<label htmlFor="tax-edit-parent">
-									Categoria padre (opcional)
+									Categoría padre (opcional)
 								</label>
 								<select
 									id="tax-edit-parent"
@@ -549,8 +549,8 @@ export function AdminCategoriesSection() {
 
 			<ConfirmDialog
 				open={deleteTarget !== null}
-				title="Eliminar taxonomia"
-				message={`Seguro que deseas eliminar "${deleteTarget?.name ?? "esta taxonomia"}"?`}
+				title="Eliminar taxonomía"
+				message={`¿Seguro que deseas eliminar "${deleteTarget?.name ?? "esta taxonomía"}"?`}
 				confirmLabel="Eliminar"
 				busy={busyDelete}
 				onCancel={() => setDeleteTarget(null)}

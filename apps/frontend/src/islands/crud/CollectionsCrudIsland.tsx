@@ -316,7 +316,7 @@ export function CollectionsCrudIsland({
 			setCreateForm(EMPTY_COLLECTION_FORM);
 			setCreateMetadata(EMPTY_COLLECTION_METADATA);
 			setCreateFormKey((key) => key + 1);
-			setCreateFeedback({ message: "Coleccion creada.", variant: "success" });
+			setCreateFeedback({ message: "Colección creada.", variant: "success" });
 			await loadCollections(0, appliedSearch);
 		} catch (error) {
 			setCreateFeedback({
@@ -342,7 +342,7 @@ export function CollectionsCrudIsland({
 			setDeleteTarget(null);
 			await loadCollections(nextOffset, appliedSearch);
 		} catch {
-			setStatusMessage("No se pudo eliminar la coleccion.");
+			setStatusMessage("No se pudo eliminar la colección.");
 		} finally {
 			setBusyAction(null);
 		}
@@ -352,7 +352,7 @@ export function CollectionsCrudIsland({
 		<>
 			{/* #613: cualquier usuario crea colecciones. */}
 			<section className="admin-inline-form">
-				<h3>Nueva coleccion</h3>
+				<h3>Nueva colección</h3>
 				<form onSubmit={handleCreate}>
 					<div className="admin-form-row">
 						<div className="admin-form-field">
@@ -450,7 +450,7 @@ export function CollectionsCrudIsland({
 							className="admin-form-btn admin-form-btn--primary"
 							disabled={busyAction === "create"}
 						>
-							{busyAction === "create" ? "Creando..." : "Crear coleccion"}
+							{busyAction === "create" ? "Creando..." : "Crear colección"}
 						</button>
 					</div>
 				</form>
@@ -536,8 +536,8 @@ export function CollectionsCrudIsland({
 
 			<ConfirmDialog
 				open={deleteTarget !== null}
-				title="Eliminar coleccion"
-				message={`Seguro que deseas eliminar "${deleteTarget?.title ?? "esta coleccion"}"?`}
+				title="Eliminar colección"
+				message={`¿Seguro que deseas eliminar "${deleteTarget?.title ?? "esta colección"}"?`}
 				confirmLabel="Eliminar"
 				busy={busyAction === "delete"}
 				onCancel={() => setDeleteTarget(null)}

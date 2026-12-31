@@ -35,7 +35,7 @@ const PAGE_SIZE = 10;
 
 const STATUS_MAP: Record<string, { label: string; className: string }> = {
 	published: { label: "Publicado", className: "status-published" },
-	review: { label: "En Revision", className: "status-review" },
+	review: { label: "En Revisión", className: "status-review" },
 	changes_requested: {
 		label: "Correcciones solicitadas",
 		className: "status-review",
@@ -49,7 +49,7 @@ const STATUS_MAP: Record<string, { label: string; className: string }> = {
 export const ADMIN_RESOURCE_STATUS_FILTERS = [
 	{ value: "", label: "Todos" },
 	{ value: "published", label: "Publicado" },
-	{ value: "review", label: "En Revision" },
+	{ value: "review", label: "En Revisión" },
 	{ value: "changes_requested", label: "Correcciones solicitadas" },
 	{ value: "rejected", label: "Rechazado" },
 	{ value: "draft", label: "Borrador" },
@@ -243,7 +243,7 @@ export function buildAdminResourceColumns(options: {
 	return [
 		{
 			key: "title",
-			label: "Titulo del Recurso",
+			label: "Título del Recurso",
 			render: (r) => {
 				const iconInfo = getResourceIcon(r.resourceType);
 				const destination = canReview(r)
@@ -323,7 +323,7 @@ export function buildAdminResourceColumns(options: {
 		},
 		{
 			key: "updatedAt",
-			label: "Ultima Act.",
+			label: "Última Act.",
 			render: (r) => (
 				<span className="admin-date-cell">{formatDate(r.updatedAt)}</span>
 			),
@@ -610,7 +610,7 @@ export function AdminResourcesSection() {
 		<>
 			<div className="admin-section-header">
 				<h1>Listado de Recursos</h1>
-				<p>Gestion centralizada de contenidos educativos</p>
+				<p>Gestión centralizada de contenidos educativos</p>
 			</div>
 
 			{/* Stat cards */}
@@ -650,13 +650,13 @@ export function AdminResourcesSection() {
 						<div className="admin-stat-icon admin-stat-icon--review">
 							<span className="material-symbols-outlined">pending_actions</span>
 						</div>
-						<span className="admin-stat-label">En Revision</span>
+						<span className="admin-stat-label">En Revisión</span>
 					</div>
 					<div className="admin-stat-value">
 						{statReview.toLocaleString("es-ES")}
 					</div>
 					<div className="admin-stat-subtitle admin-stat-subtitle--tertiary">
-						Requiere atencion
+						Requiere atención
 					</div>
 				</div>
 
@@ -686,7 +686,7 @@ export function AdminResourcesSection() {
 						{statArchived.toLocaleString("es-ES")}
 					</div>
 					<div className="admin-stat-subtitle admin-stat-subtitle--muted">
-						Retirados del catalogo
+						Retirados del catálogo
 					</div>
 				</div>
 			</div>
@@ -695,12 +695,12 @@ export function AdminResourcesSection() {
 			<div className="admin-filter-bar">
 				<div className="admin-filter-bar-inner">
 					<div className="admin-filter-search">
-						<span className="admin-filter-label">Busqueda avanzada</span>
+						<span className="admin-filter-label">Búsqueda avanzada</span>
 						<div className="admin-search-wrap">
 							<input
 								type="search"
 								className="admin-search-input"
-								placeholder="Buscar por titulo, autor o palabra clave..."
+								placeholder="Buscar por título, autor o palabra clave..."
 								value={filters.search}
 								onChange={(e) => updateFilter("search", e.target.value)}
 								onKeyDown={(e) => {

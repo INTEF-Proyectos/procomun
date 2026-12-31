@@ -9,7 +9,6 @@ import {
 import type { SessionUser } from "../../lib/api-client.ts";
 import { getApiClient } from "../../lib/get-api-client.ts";
 import { gravatarUrl } from "../../lib/gravatar.ts";
-import { buildHelpHref } from "../../lib/help-content.ts";
 import { LOCALE_LABELS } from "../../lib/i18n.ts";
 import { url } from "../../lib/paths.ts";
 import * as m from "../../paraglide/messages.js";
@@ -230,21 +229,10 @@ export function PublicNavIsland() {
 		}
 	}
 
-	const helpHref = url(buildHelpHref());
-
 	// While loading, show language switcher and reserve space for auth actions
 	if (loading) {
 		return (
 			<div className="pnav-actions">
-				<a href={helpHref} className="pnav-nav-link">
-					<span
-						className="material-symbols-outlined pnav-btn-icon"
-						aria-hidden="true"
-					>
-						help
-					</span>
-					{m.footer_help()}
-				</a>
 				<LanguageSwitcher sync={languageSync} syncState={languageState} />
 				<div className="pnav-placeholder" aria-hidden="true" />
 			</div>
@@ -255,15 +243,6 @@ export function PublicNavIsland() {
 	if (!user) {
 		return (
 			<div className="pnav-actions">
-				<a href={helpHref} className="pnav-nav-link">
-					<span
-						className="material-symbols-outlined pnav-btn-icon"
-						aria-hidden="true"
-					>
-						help
-					</span>
-					{m.footer_help()}
-				</a>
 				<LanguageSwitcher sync={languageSync} syncState={languageState} />
 				<a href={url("login")} className="pnav-btn-acceder">
 					{m.nav_login()}
@@ -283,15 +262,6 @@ export function PublicNavIsland() {
 	return (
 		<div className="pnav-actions">
 			{/* Extra nav links visible only when authenticated */}
-			<a href={helpHref} className="pnav-nav-link">
-				<span
-					className="material-symbols-outlined pnav-btn-icon"
-					aria-hidden="true"
-				>
-					help
-				</span>
-				{m.footer_help()}
-			</a>
 			<a href={url("perfil?tab=resources")} className="pnav-nav-link">
 				{m.nav_my_resources()}
 			</a>

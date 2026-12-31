@@ -125,7 +125,7 @@ export function TagResourcesIsland() {
 					<a
 						href={url(`explorar?tag=${encodeURIComponent(tag?.slug ?? slug)}`)}
 					>
-						Filtrar en el catalogo
+						Filtrar en el catálogo
 					</a>
 				</p>
 			</header>
@@ -185,7 +185,7 @@ export function TagResourcesIsland() {
 						Anterior
 					</button>
 					<span>
-						Pagina {page} de {totalPages}
+						Página {page} de {totalPages}
 					</span>
 					<button
 						type="button"

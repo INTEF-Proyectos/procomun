@@ -7385,6 +7385,16 @@ tasks:
       columnas jsonb usan ahora packages/db/src/schema/jsonb.ts y una prueba
       avisa si una nueva no lo hace. Sin migración: PRE y PRO no tienen datos.
 
+  T-2026-12-31-12120485:
+    date: 2026-12-31
+    agent: "frontend-ux-accesibilidad"
+    task: "Componentes del frontend sin uso, borrados"
+    status: Done
+    related: ["#854"]
+    notes: >
+      Se conservan los controles de src/ui, que DESIGN.md da como referencia, y
+      elpx-export y elpx-browser, que modifica #317.
+
   T-2026-12-31-10452461:
     date: 2026-12-31
     agent: "frontend-ux-accesibilidad"
@@ -7395,6 +7405,15 @@ tasks:
       Las reglas de #819 valen para cualquier ancho. El panel usa todo el ancho
       junto al menú lateral y los accesos repetidos de la cabecera se ocultan
       por debajo de 1280 píxeles.
+
+  T-2026-12-31-12120489:
+    date: 2026-12-31
+    agent: "documentacion-y-roadmap"
+    task: "Apartado de eXeLearning en la ayuda y en el pie"
+    status: Done
+    related: ["#852", "#831"]
+    notes: >
+      Los textos institucionales siguen en #831.
 
   T-2026-12-31-09270502:
     date: 2026-12-31
@@ -7407,6 +7426,16 @@ tasks:
       la carga de ejemplo y PGlite. Sin migración: no hay servidores de
       producción instalados.
 
+  T-2026-12-31-12120429:
+    date: 2026-12-31
+    agent: "busqueda-y-descubrimiento"
+    task: "El orden de Explorar funciona: relevancia o fecha"
+    status: Done
+    related: ["#851"]
+    notes: >
+      La API acepta sort=relevance: primero el título, luego las palabras clave y
+      luego el resto. Sin el parámetro ordena por fecha, como antes.
+
   T-2026-12-31-10303133:
     date: 2026-12-31
     agent: "qa-validacion"
@@ -7418,3 +7447,13 @@ tasks:
       recurso van ocultos a los lectores de pantalla y la prueba de la
       descripción comprueba el texto. En local, las E2E siguen con PGlite salvo
       que se indique DATABASE_URL.
+
+  T-2026-12-31-12120486:
+    date: 2026-12-31
+    agent: "frontend-ux-accesibilidad"
+    task: "Restos de desarrollo fuera de la cabecera, el pie y la imagen, y tildes de la interfaz"
+    status: Done
+    related: ["#850", "#853"]
+    notes: >
+      Una sola «Ayuda» en la cabecera, sin enlace a /dev/ en el pie. La imagen ya no
+      lleva la documentación interna. Los catálogos nuevos se cargan con tildes.

@@ -147,7 +147,7 @@ export function createErrorMessage(error: unknown): string {
 	if (reasons.length) return reasons.join(" ");
 	return typeof message === "string" && message
 		? message
-		: "Error al crear la coleccion.";
+		: "Error al crear la colección.";
 }
 
 /**

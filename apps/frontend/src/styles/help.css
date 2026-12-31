@@ -225,3 +225,15 @@
 		width: 100%;
 	}
 }
+
+.help-section-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1.5rem;
+	margin-top: 1rem;
+}
+
+.help-section-links a {
+	color: #0f4ccf;
+	font-weight: 600;
+}

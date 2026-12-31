@@ -196,7 +196,7 @@ test("un lector ve «Mis colecciones» y crea con la visibilidad fija en «Priva
 		page.getByRole("tab", { name: "Mis colecciones" }),
 	).toHaveAttribute("aria-selected", "true");
 	await expect(
-		page.getByRole("button", { name: /Crear coleccion/i }),
+		page.getByRole("button", { name: /Crear colección/i }),
 	).toBeVisible();
 	const visibility = page.getByRole("group", { name: "Visibilidad" }).first();
 	await expect(
@@ -215,7 +215,7 @@ for (const role of ["curator", "admin"] as const) {
 		await loginAs(page, role);
 		await page.goto("/admin?section=collections");
 		await expect(
-			page.getByRole("button", { name: /Crear coleccion/i }),
+			page.getByRole("button", { name: /Crear colección/i }),
 		).toBeVisible();
 	});
 }

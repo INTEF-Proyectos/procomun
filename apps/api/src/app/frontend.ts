@@ -17,9 +17,9 @@ export function registerFrontendServing(
 		return;
 	}
 
-	// El dashboard de desarrollo y la documentación interna se copian en `dist/dev`
-	// dentro del despliegue all-in-one. Sólo deben servirse en modo desarrollo para
-	// no exponer información interna (status, decisiones, roles) sin autenticación.
+	// El panel de desarrollo (/dev/) lee documentación interna (estado, decisiones,
+	// roles). La imagen ya no lo lleva (#850); esta guarda evita servirlo si alguien
+	// despliega un `dist` compilado a mano.
 	//
 	// La guarda debe comparar exactamente la misma ruta que resuelve `serveStatic`:
 	// - `c.req.path` es la ruta que consume `serveStatic`, ya decodificada por Hono

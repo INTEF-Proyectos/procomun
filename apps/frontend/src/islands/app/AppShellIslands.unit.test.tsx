@@ -27,6 +27,13 @@ describe("App shell islands", () => {
 		expect(html).toContain("Acceder con cuenta institucional");
 	});
 
+	test("«Ayuda» sale una vez en la cabecera y el pie no enlaza al panel de desarrollo (#850)", () => {
+		const html = renderPublicNav("/explorar");
+		const header = html.slice(html.indexOf("<nav"), html.indexOf("</nav>"));
+		expect(header.match(/href="\/ayuda"/g)).toHaveLength(1);
+		expect(html).not.toContain("/dev/");
+	});
+
 	test("el buscador superior de Explorar, Colecciones y Ayuda tiene botón Buscar (#403)", () => {
 		for (const path of ["/explorar", "/colecciones", "/ayuda"]) {
 			const html = renderPublicNav(path);

@@ -29,6 +29,17 @@ describe("Dockerfile: node_modules de cada workspace", () => {
 		expect(stages.map((s) => s.name)).toContain("app");
 	});
 
+	// #850: el panel /dev/ y la documentación interna son solo para desarrollo.
+	it("ninguna imagen lleva la documentación interna ni el panel de desarrollo", () => {
+		const lines = stages.flatMap((stage) => stage.lines);
+		expect(
+			lines.filter((l) => /^COPY (docs|\.agents|status\.yaml)/.test(l)),
+		).toEqual([]);
+		expect(stages.find((s) => s.name === "frontend-build")?.lines).toContain(
+			"RUN cd apps/frontend && bun run build && rm -rf dist/dev",
+		);
+	});
+
 	for (const stage of stages) {
 		const copiesRootDeps = stage.lines.some((l) =>
 			/^COPY --from=\S+ \/app\/node_modules /.test(l),

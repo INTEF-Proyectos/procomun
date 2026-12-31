@@ -55,7 +55,7 @@ async function selectAll(page: Page, stamp: string, titles: string[]) {
 	// selección: se espera a que termine antes de filtrar.
 	await page.waitForLoadState("networkidle");
 	await page
-		.getByPlaceholder("Buscar por titulo, autor o palabra clave...")
+		.getByPlaceholder("Buscar por título, autor o palabra clave...")
 		.fill(stamp);
 	await page.getByRole("button", { name: "Aplicar filtros" }).click();
 	for (const title of titles) {

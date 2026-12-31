@@ -75,6 +75,7 @@ function resourceFilterParams(opts?: {
 	educationalOption?: string;
 	knowledgeAreas?: string[];
 	professionalFamilies?: string[];
+	sort?: "relevance" | "recent";
 }): URLSearchParams {
 	const params = new URLSearchParams();
 	if (opts?.status) params.set("status", opts.status);
@@ -97,6 +98,7 @@ function resourceFilterParams(opts?: {
 	if (opts?.professionalFamilies?.length) {
 		params.set("professionalFamilies", opts.professionalFamilies.join(","));
 	}
+	if (opts?.sort) params.set("sort", opts.sort);
 	return params;
 }
 
@@ -159,6 +161,7 @@ export class HttpApiClient implements ApiClient {
 		educationalOption?: string;
 		knowledgeAreas?: string[];
 		professionalFamilies?: string[];
+		sort?: "relevance" | "recent";
 	}): Promise<ResourceListResult> {
 		const qs = resourceFilterParams(opts).toString();
 		const res = await fetch(`/api/v1/resources${qs ? `?${qs}` : ""}`);

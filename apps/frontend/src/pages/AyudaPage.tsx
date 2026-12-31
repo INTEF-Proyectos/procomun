@@ -98,23 +98,23 @@ export default function AyudaPage() {
 			<section className="help-hero">
 				<div className="help-hero-copy">
 					<p className="help-eyebrow">Centro de ayuda</p>
-					<h1>Manual de uso de Procomun</h1>
+					<h1>Manual de uso de Procomún</h1>
 					<p className="help-lead">
-						Esta guia resume como descubrir recursos, publicar materiales,
+						Esta guía resume cómo descubrir recursos, publicar materiales,
 						organizar colecciones y entender el flujo editorial de la
 						plataforma.
 					</p>
 					<div className="help-hero-actions">
 						<a href="#indice-ayuda" className="help-primary-link">
-							Ir al indice
+							Ir al índice
 						</a>
 						<a href="#contacto" className="help-secondary-link">
 							Solicitar soporte
 						</a>
 					</div>
 				</div>
-				<aside className="help-hero-card" aria-label="Accesos rapidos de ayuda">
-					<h2>Accesos rapidos</h2>
+				<aside className="help-hero-card" aria-label="Accesos rápidos de ayuda">
+					<h2>Accesos rápidos</h2>
 					<ul>
 						{HELP_FOOTER_LINKS.map((link) => (
 							<li key={link.sectionId}>
@@ -129,9 +129,9 @@ export default function AyudaPage() {
 				<nav
 					id="indice-ayuda"
 					className="help-index"
-					aria-label="Indice de ayuda"
+					aria-label="Índice de ayuda"
 				>
-					<h2>Indice</h2>
+					<h2>Índice</h2>
 					<ol>
 						{HELP_SECTIONS.map((section) => (
 							<li key={section.id}>
@@ -168,6 +168,15 @@ export default function AyudaPage() {
 									))}
 								</ul>
 							)}
+							{section.links ? (
+								<p className="help-section-links">
+									{section.links.map((link) => (
+										<a key={link.href} href={link.href}>
+											{link.label}
+										</a>
+									))}
+								</p>
+							) : null}
 						</article>
 					))}
 				</div>

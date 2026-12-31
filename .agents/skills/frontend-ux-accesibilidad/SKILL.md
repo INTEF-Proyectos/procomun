@@ -102,13 +102,12 @@ islands/
 ├── admin/           → AdminPageIsland, AdminSidebar, AdminDashboardSection,
 │                      AdminResourcesSection, AdminUsersSection, etc.
 ├── auth/            → LoginIsland, RegisterIsland
-├── catalog/         → CatalogIsland, CatalogSearchIsland, ResourceDetailIsland
-├── crud/            → CrudTable, TaxonomyCrudIsland, CollectionsCrudIsland,
-│                      ResourcesTableIsland, UsersCrudIsland
+├── catalog/         → CatalogIsland, ResourceDetailIsland
+├── crud/            → CrudTable, CollectionsCrudIsland
 ├── dashboard/       → DashboardIsland, PublicDashboardIsland
-├── home/            → HeroIsland, FeaturedResourcesIsland
-├── layout/          → BaseNavIsland, PublicNavIsland, AdminNavIsland, PreviewBannerIsland
-├── resources/       → ResourceFormIsland, ResourceEditorIsland
+├── home/            → HeroIsland, HomeDataIsland
+├── layout/          → PublicNavIsland, AdminNavIsland, PreviewBannerIsland
+├── resources/       → campos de clasificación, licencia y palabras clave
 ├── social/          → CommentSectionIsland, RatingIsland, FavoriteIsland
 └── shared/          → AccessibleFeedback, ConfirmDialog, ModalFrame
 ```
