@@ -10,14 +10,14 @@
 #   - reset-on-update.sh     (solo en un entorno de pruebas, ver más abajo)
 services:
   db:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: procomun
       POSTGRES_PASSWORD: CAMBIAR
       POSTGRES_DB: procomun
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U procomun"]
       interval: 5s

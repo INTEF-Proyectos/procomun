@@ -37,3 +37,7 @@ Se formaliza el uso de **Docker Compose** como la base de la infraestructura de 
 
 * La documentación de instalación y operación reside en `docs/operaciones/`.
 * El despliegue se inicia mediante `docker compose up -d`.
+
+## Actualización (2026-12-31, #837)
+
+El servicio `db` pasa a `postgres:18-alpine` (ADR-0058).
