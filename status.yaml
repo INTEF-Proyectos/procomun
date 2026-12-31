@@ -6815,6 +6815,19 @@ tasks:
       total, publicados o nombre y exportan a CSV con la protección de
       fórmulas común, solo para admin. El tipo se agrupa por el valor
       guardado, sin tabla de correspondencias, a la espera de #594.
+  T-2026-12-25-08540917:
+    date: 2026-12-25
+    agent: "frontend-ux-accesibilidad"
+    task: "Panel de administración y cabecera sin desplazamiento horizontal en móviles y tabletas (#819)"
+    status: Done
+    related: ["#819", "#817"]
+    notes: >
+      Por debajo de 1024 px los filtros pasan de línea y las tablas anchas se
+      desplazan dentro de su recuadro, también con el teclado. Entre 768 y 1023
+      px los enlaces de la cabecera ocupan una segunda fila y el menú de la
+      cuenta queda a la vista. A partir de 1024 px no cambia nada. Pendiente: a
+      1024 px o más, varias secciones y, hasta unos 1190 px, la cabecera con
+      sesión iniciada también se salen de la pantalla.
   T-2026-12-22-13015827:
     date: 2026-12-22
     agent: "frontend-ux-accesibilidad"

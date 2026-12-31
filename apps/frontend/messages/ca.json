@@ -758,5 +758,6 @@
 	"admin_community_col_admins": "Administració",
 	"admin_community_search": "Cerca per títol o descripció",
 	"admin_community_status_all": "Tots",
-	"admin_community_empty_all": "No hi ha comunitats amb aquests filtres."
+	"admin_community_empty_all": "No hi ha comunitats amb aquests filtres.",
+	"table_scroll_region": "Taula desplaçable"
 }
