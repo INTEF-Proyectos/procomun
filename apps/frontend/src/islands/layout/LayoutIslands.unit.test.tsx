@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { renderToStaticMarkup } from "react-dom/server";
-import { BaseNavIsland } from "./BaseNavIsland.tsx";
 import { toNavUser } from "./PublicNavIsland.tsx";
 
 function sha256Hex(value: string): string {
@@ -24,14 +22,5 @@ describe("toNavUser (#514)", () => {
 			name: "Docente",
 			role: "author",
 		});
-	});
-});
-
-describe("Layout islands", () => {
-	test("BaseNavIsland renderiza el shell de navegación pública", () => {
-		const html = renderToStaticMarkup(<BaseNavIsland />);
-
-		expect(html).toContain("Crear recurso");
-		expect(html).toContain("Iniciar sesion");
 	});
 });

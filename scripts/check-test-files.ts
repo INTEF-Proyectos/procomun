@@ -27,7 +27,6 @@ const EXCLUDED_EXACT_FILES = new Set([
 	"apps/api/src/test-setup.ts",
 	"apps/frontend/astro.config.ts",
 	"apps/frontend/src/lib/api-client.ts",
-	"apps/frontend/src/lib/catalog-controller.ts",
 	"apps/frontend/src/lib/catalog-events.ts",
 	"apps/frontend/src/lib/elpx-preview-service.ts",
 	"apps/frontend/src/lib/get-api-client.ts",

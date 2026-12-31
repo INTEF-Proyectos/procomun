@@ -7192,6 +7192,16 @@ tasks:
       columnas jsonb usan ahora packages/db/src/schema/jsonb.ts y una prueba
       avisa si una nueva no lo hace. Sin migración: PRE y PRO no tienen datos.
 
+  T-2026-12-31-12120485:
+    date: 2026-12-31
+    agent: "frontend-ux-accesibilidad"
+    task: "Componentes del frontend sin uso, borrados"
+    status: Done
+    related: ["#854"]
+    notes: >
+      Se conservan los controles de src/ui, que DESIGN.md da como referencia, y
+      elpx-export y elpx-browser, que modifica #317.
+
   T-2026-12-31-10452461:
     date: 2026-12-31
     agent: "frontend-ux-accesibilidad"
