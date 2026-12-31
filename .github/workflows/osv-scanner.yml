@@ -12,11 +12,13 @@ on:
     branches: [ "main", "develop" ]
     paths:
     - "**/bun.lock"
+    - "**/osv-scanner.toml"
     - ".github/workflows/osv-scanner.yml"
   push:
     branches: [ "main" ]
     paths:
     - "**/bun.lock"
+    - "**/osv-scanner.toml"
     - ".github/workflows/osv-scanner.yml"
   schedule:
   - cron: "7 5 * * 2"
