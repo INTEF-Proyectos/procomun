@@ -7295,3 +7295,12 @@ tasks:
     notes: >
       Mismo resultado con unas veinte dependencias indirectas menos, entre ellas
       las que tenían avisos de seguridad.
+  T-2026-12-31-17105334:
+    date: 2026-12-31
+    agent: "devops-sre"
+    task: "undici y @xmldom/xmldom actualizados a versiones con correcciones de seguridad"
+    status: Done
+    related: ["ADR-0056"]
+    notes: >
+      Solo cambian sus dos líneas de bun.lock. Las traen cheerio y mammoth, que
+      extraen el texto de los HTML y DOCX subidos.
