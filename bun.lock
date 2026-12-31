@@ -22,7 +22,7 @@
         "@hono/bun": "1.0.3",
         "@procomun/db": "workspace:*",
         "@tus/file-store": "2.1.4",
-        "@tus/server": "2.4.11",
+        "@tus/server": "2.4.13",
         "better-auth": "1.7.32",
         "cheerio": "^1.2.0",
         "drizzle-orm": "0.45.4",
@@ -350,7 +350,7 @@
 
     "@tus/file-store": ["@tus/file-store@2.1.4", "", { "dependencies": { "@tus/utils": "^0.7.5", "debug": "^4.3.4" }, "optionalDependencies": { "@redis/client": "^5.0.0" } }, "sha512-vPgzF1fxdslr0Dt3xrUMRoDmNMH6k/rVsADboh0n5i/ofHaNHWEOlyQOm56/JL0jjY/vnZCUZcvSg6uXGZ6mpQ=="],
 
-    "@tus/server": ["@tus/server@2.4.11", "", { "dependencies": { "@tus/utils": "^0.7.6", "debug": "^4.3.4", "lodash.throttle": "^4.1.1", "srvx": "~0.11.15" }, "optionalDependencies": { "@redis/client": "^5.0.0", "ioredis": "^5.4.1" } }, "sha512-AGyC4ydVghfqh6mbWopX+m7PG+4sd1XihCa7d0MWc8hAML9Iw2OdXuNG9mtLdAWy0Ba3hU7T0YxyMIuIj6f3QQ=="],
+    "@tus/server": ["@tus/server@2.4.13", "", { "dependencies": { "@tus/utils": "^0.7.7", "debug": "^4.3.4", "lodash.throttle": "^4.1.1", "srvx": "~0.11.15" }, "optionalDependencies": { "@redis/client": "^5.0.0", "ioredis": "^5.4.1" } }, "sha512-McJdh3TPZq95rpf1P6QWEgIr9NCRbVstXv6vHbPoFC219LCJonbwMW7LaUiZpjiPR2/eMqwVItCVwm9mIaiaJg=="],
 
     "@tus/utils": ["@tus/utils@0.7.7", "", {}, "sha512-pxobl1cGm1e8MNaa5fqcpa9j/10p37t9ehFm7y8OUtJL7GnsyLXryS4JN/ub5Q4YFvUrHHlLhqvPip7pfbFLfw=="],
 
