@@ -6925,6 +6925,19 @@ tasks:
       total, publicados o nombre y exportan a CSV con la protección de
       fórmulas común, solo para admin. El tipo se agrupa por el valor
       guardado, sin tabla de correspondencias, a la espera de #594.
+  T-2026-12-25-08540917:
+    date: 2026-12-25
+    agent: "frontend-ux-accesibilidad"
+    task: "Panel de administración y cabecera sin desplazamiento horizontal en móviles y tabletas (#819)"
+    status: Done
+    related: ["#819", "#817"]
+    notes: >
+      Por debajo de 1024 px los filtros pasan de línea y las tablas anchas se
+      desplazan dentro de su recuadro, también con el teclado. Entre 768 y 1023
+      px los enlaces de la cabecera ocupan una segunda fila y el menú de la
+      cuenta queda a la vista. A partir de 1024 px no cambia nada. Pendiente: a
+      1024 px o más, varias secciones y, hasta unos 1190 px, la cabecera con
+      sesión iniciada también se salen de la pantalla.
   T-2026-12-22-13015827:
     date: 2026-12-22
     agent: "frontend-ux-accesibilidad"
@@ -7349,3 +7362,36 @@ tasks:
       Se actualizó la referencia de instalación tras cambiar el filtro de vista previa e impresión.
       Pasaron 45 pruebas. Las tres exportaciones de Signal Studio con el editor instalado
       conservaron todas las páginas y registraron una descarga por navegador.
+  T-2026-12-31-08173923:
+    date: 2026-12-31
+    agent: "devops-sre"
+    task: "PostgreSQL 18 en los Docker Compose, las E2E y la CI"
+    status: Done
+    related: ["#837", "ADR-0058"]
+    notes: >
+      Las pruebas con PostgreSQL real se ejecutan ahora en la CI. Ensayado el
+      paso de la 17 a la 18 con las imágenes publicadas. Pendiente: pedir la
+      versión a Sistemas, validar en PRE y decidir quién hace las copias cuando
+      la base esté fuera de Docker.
+
+  T-2026-12-31-08542242:
+    date: 2026-12-31
+    agent: "backend-api-servicios"
+    task: "Los campos jsonb se guardan como lista u objeto con PostgreSQL real"
+    status: Done
+    related: ["#843", "ADR-0006"]
+    notes: >
+      El cliente de Bun volvía a convertir el JSON que ya convierte Drizzle. Las
+      columnas jsonb usan ahora packages/db/src/schema/jsonb.ts y una prueba
+      avisa si una nueva no lo hace. Sin migración: PRE y PRO no tienen datos.
+
+  T-2026-12-31-09270502:
+    date: 2026-12-31
+    agent: "backend-api-servicios"
+    task: "Una instalación nueva con PostgreSQL carga los tipos, idiomas y licencias"
+    status: Done
+    related: ["#845", "#751"]
+    notes: >
+      Los catálogos y los ajustes pasan a SCHEMA_STATEMENTS, que usan db:migrate,
+      la carga de ejemplo y PGlite. Sin migración: no hay servidores de
+      producción instalados.

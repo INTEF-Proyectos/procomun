@@ -21,6 +21,7 @@ import {
 	VISIBILITY_LABELS,
 } from "../islands/collections/CollectionFormFields.tsx";
 import { AccessibleFeedback } from "../islands/shared/AccessibleFeedback.tsx";
+import { TableScrollRegion } from "../islands/shared/TableScrollRegion.tsx";
 import type {
 	CollectionRecord,
 	CollectionResourceRecord,
@@ -466,7 +467,7 @@ export function CollectionEditView({
 						</div>
 
 						<div className="admin-table-wrap collection-resource-table-wrap">
-							<div className="admin-table-overflow">
+							<TableScrollRegion>
 								<table className="admin-table">
 									<caption className="sr-only">
 										{m.collection_resources()}
@@ -565,11 +566,11 @@ export function CollectionEditView({
 										)}
 									</tbody>
 								</table>
-							</div>
+							</TableScrollRegion>
 						</div>
 
 						<div className="admin-table-wrap">
-							<div className="admin-table-overflow">
+							<TableScrollRegion>
 								<table className="admin-table">
 									<caption className="sr-only">
 										{m.collection_search_resources()}
@@ -609,7 +610,7 @@ export function CollectionEditView({
 										)}
 									</tbody>
 								</table>
-							</div>
+							</TableScrollRegion>
 						</div>
 
 						<AccessibleFeedback

@@ -1,7 +1,6 @@
 import { relations } from "drizzle-orm";
 import {
 	integer,
-	jsonb,
 	pgTable,
 	text,
 	timestamp,
@@ -11,6 +10,7 @@ import {
 import { user } from "./auth.ts";
 import { elpxProjects } from "./elpx.ts";
 import { resources } from "./resources.ts";
+import { jsonb } from "./jsonb.ts";
 
 /**
  * Historial de versiones de un recurso (issue #31, ADR-0039).

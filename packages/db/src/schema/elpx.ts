@@ -2,13 +2,13 @@ import { relations } from "drizzle-orm";
 import {
 	boolean,
 	integer,
-	jsonb,
 	pgTable,
 	text,
 	timestamp,
 	varchar,
 } from "drizzle-orm/pg-core";
 import { resources } from "./resources.ts";
+import { jsonb } from "./jsonb.ts";
 
 export const elpxProjects = pgTable("elpx_projects", {
 	id: text("id").primaryKey(),

@@ -506,3 +506,13 @@ ADR-0057:
     configuración pasa a bunfig.toml. Bun 1.5 aún no es estable: el job de
     calidad de CI usa canary temporal y el resto queda en 1.4.5. Vite se
     mantiene ejecutado bajo Bun; Playwright y Stryker también.
+
+ADR-0058:
+  title: "PostgreSQL 18 en PRE, PRO y el resto de entornos"
+  status: Aceptado
+  date: 2026-12-31
+  file: 0058-postgresql-18.md
+  notes: >
+    Issue #837. Un año más de soporte que la 17 sin nada que migrar, y siete
+    versiones correctivas frente a la 19.0. La CI pasa a probar con PostgreSQL
+    18 real. Actualiza la versión de la ADR-0015.

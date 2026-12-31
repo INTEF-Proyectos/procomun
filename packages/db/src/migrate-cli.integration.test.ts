@@ -1,10 +1,10 @@
 /**
- * Instalación inicial sobre PostgreSQL 17 real (#751). Verifica el camino
+ * Instalación inicial sobre PostgreSQL real (#751). Verifica el camino
  * soportado: base completamente vacía → línea base con el esquema actual →
  * migrador de Drizzle → segunda ejecución sin cambios, y el CLI real
  * `bun run db:migrate`.
  *
- *   docker run -d --rm -p 55432:5432 -e POSTGRES_PASSWORD=pg postgres:17-alpine
+ *   docker run -d --rm -p 55432:5432 -e POSTGRES_PASSWORD=pg postgres:18-alpine
  *   TEST_DATABASE_URL=postgres://postgres:pg@localhost:55432/postgres \
  *     bun test packages/db/src/migrate-cli.integration.test.ts
  *
@@ -130,6 +130,9 @@ describe.skipIf(!baseUrl)("instalación sobre PostgreSQL vacío (#751)", () => {
 			const [journal] = await cliClient`
 				SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations`;
 			expect(Number(journal?.n)).toBe(1);
+			const [catalogue] = await cliClient`
+				SELECT count(DISTINCT type)::int AS types FROM taxonomies`;
+			expect(Number(catalogue?.types)).toBe(3);
 		} finally {
 			await cliClient.end();
 		}

@@ -48,7 +48,7 @@ export async function insertSeedElpxProject(
 	},
 ) {
 	await client.query(
-		`INSERT INTO "elpx_projects" (id, resource_id, hash, extract_path, original_filename, version, has_preview, has_screenshot, elpx_metadata, thumbnail_status, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, 3, $6, $7, $8, $9, $10, $10)`,
+		`INSERT INTO "elpx_projects" (id, resource_id, hash, extract_path, original_filename, version, has_preview, has_screenshot, elpx_metadata, thumbnail_status, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, 3, $6, $7, $8::text::jsonb, $9, $10, $10)`,
 		[
 			project.id,
 			project.resourceId,

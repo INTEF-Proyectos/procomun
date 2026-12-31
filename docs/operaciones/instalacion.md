@@ -49,7 +49,7 @@ Es la forma recomendada en un servidor. No hace falta clonar el repositorio ni c
    docker compose ps
    ```
 
-Quedan tres contenedores: `db`, `app` y `thumbnailer`. La plataforma escucha en el puerto 3000 y arranca vacía, con las migraciones aplicadas. La primera cuenta de administración se crea con `docker compose exec app bun run apps/cli/src/index.ts user:create --role admin …`. En un entorno de pruebas, `LOAD_SAMPLE_DATA=true` en `.env` carga los datos de ejemplo; nunca en producción.
+Quedan tres contenedores: `db`, `app` y `thumbnailer`. La plataforma escucha en el puerto 3000 y arranca sin recursos ni cuentas, con las migraciones aplicadas y los catálogos de tipos, idiomas, licencias y áreas cargados. La primera cuenta de administración se crea con `docker compose exec app bun run apps/cli/src/index.ts user:create --role admin …`. En un entorno de pruebas, `LOAD_SAMPLE_DATA=true` en `.env` carga los datos de ejemplo; nunca en producción.
 
 **Comprobar las miniaturas.** En el registro de `app` debe aparecer `bucle activo`:
 
@@ -127,7 +127,9 @@ Si el repositorio ya está clonado en el servidor, `make up-docker-images` hace 
 
 ## Configuración de PostgreSQL
 
-La base de datos se despliega como un servicio `db` en Docker Compose utilizando la imagen `postgres:17-alpine`. Los datos se persisten en un volumen llamado `pgdata`.
+La base de datos se despliega como un servicio `db` en Docker Compose utilizando la imagen `postgres:18-alpine` ([ADR-0058](../negocio/decisiones/0058-postgresql-18.md)). Los datos se persisten en un volumen llamado `pgdata`.
+
+Si el volumen es de la versión 17, `db` no arranca y no toca los datos: hay que [pasarlos a la 18](versiones-y-actualizacion.md#pasar-de-postgresql-17-a-18).
 
 ## Configuración de Almacenamiento
 

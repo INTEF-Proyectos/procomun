@@ -33,6 +33,7 @@
 /* Header */
 .edit-header {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
 	margin-bottom: var(--space-4);
@@ -40,6 +41,7 @@
 
 .edit-header-top {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 0.75rem;
 }
@@ -146,14 +148,14 @@ fieldset.edit-main:disabled .edit-dropzone {
 /* Grid: main + sidebar */
 .edit-grid {
 	display: grid;
-	grid-template-columns: 1fr;
+	grid-template-columns: minmax(0, 1fr);
 	gap: var(--space-6);
 	align-items: start;
 }
 
 @media (min-width: 768px) {
 	.edit-grid {
-		grid-template-columns: 1fr 300px;
+		grid-template-columns: minmax(0, 1fr) 300px;
 	}
 }
 
@@ -564,6 +566,13 @@ fieldset.edit-main:disabled .edit-dropzone {
 	.edit-sidebar {
 		position: sticky;
 		top: 5rem;
+	}
+}
+
+/* The site header has two rows (#819). */
+@media (min-width: 768px) and (max-width: 1023px) {
+	.edit-sidebar {
+		top: 6rem;
 	}
 }
 

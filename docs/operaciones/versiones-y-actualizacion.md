@@ -273,6 +273,31 @@ echo "Copia restaurada" || echo "LA RESTAURACIÓN HA FALLADO"
 
 Si falla, no arrancar la aplicación: corregir la causa y repetir el bloque entero. Cuando salga `Copia restaurada`, recuperar los ficheros anteriores y arrancar como en [solo la aplicación](#solo-la-aplicación).
 
+## Pasar de PostgreSQL 17 a 18
+
+Solo afecta a un servidor con la base de datos en Docker instalado antes de #837. Con el `docker-compose.yml` nuevo y los datos de la 17, `db` se detiene con el error `in 18+, these Docker images are configured…` y no modifica nada.
+
+1. Con el `docker-compose.yml` **anterior**, parar la aplicación, hacer la copia y comprobarla como en el [paso 7](#7-parar-y-hacer-la-copia-definitiva), con `COPIA=copia-pg17`. No seguir sin `Copia legible` y los totales iguales, y sin tener la copia fuera del servidor.
+2. Borrar los contenedores y el volumen de la base. **El volumen no se puede recuperar**: desde aquí los datos solo están en la copia. No usar `down -v`, que borraría también las subidas.
+   ```bash
+   docker compose down
+   docker volume ls --filter name=pgdata      # ver el nombre exacto
+   docker volume rm <proyecto>_pgdata
+   ```
+3. Poner el `docker-compose.yml` nuevo con las contraseñas y direcciones del anterior, crear la base y restaurar:
+   ```bash
+   docker compose up -d --wait db &&
+   docker compose exec -T db pg_restore -U procomun -d procomun --exit-on-error < "$COPIA/base.dump" &&
+   docker compose up -d
+   ```
+4. [Comprobar](#9-comprobar) como en cualquier actualización.
+
+Para volver a la 17, repetir los pasos 2 y 3 con el `docker-compose.yml` de la copia. Se pierde lo creado desde entonces.
+
+Si la base se creó con los datos de ejemplo, mantener `LOAD_SAMPLE_DATA=true`: al restaurar una copia, PostgreSQL reescribe algunas restricciones y el migrador no reconoce el esquema.
+
+En un equipo de desarrollo, si los datos no importan, basta con el paso 2 y `make up-postgres`.
+
 ## Pasar a este modo un servidor de pruebas que ya existe
 
 No afecta a producción, que se instalará desde cero. Un servidor instalado antes de este cambio tiene la base creada por la carga de datos de ejemplo, sin registro de migraciones. Al pasar a `LOAD_SAMPLE_DATA=false`, el migrador compara el esquema con el actual: si coincide, crea el registro y sigue; si no, se detiene sin modificar nada. Hay que probarlo antes con una copia. Los datos y las cuentas de ejemplo que ya estén cargados no se borran solos: hay que retirarlos antes de usar ese servidor en producción.

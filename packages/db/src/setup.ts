@@ -568,6 +568,54 @@ export const FAQ_ENTRIES_SCHEMA = `DO $$ BEGIN
 	END IF;
 END $$`;
 
+// Van en SCHEMA_STATEMENTS para que lleguen a cualquier instalación nueva, no
+// solo a PGlite (#845).
+const SEED_TAXONOMIES = `
+INSERT INTO taxonomies (id, slug, name, type, created_at, updated_at) VALUES
+  ('rt-documento', 'documento', 'Documento', 'resource-type', NOW(), NOW()),
+  ('rt-presentacion', 'presentacion', 'Presentacion', 'resource-type', NOW(), NOW()),
+  ('rt-video', 'video', 'Video', 'resource-type', NOW(), NOW()),
+  ('rt-audio', 'audio', 'Audio', 'resource-type', NOW(), NOW()),
+  ('rt-imagen', 'imagen', 'Imagen', 'resource-type', NOW(), NOW()),
+  ('rt-actividad-interactiva', 'actividad-interactiva', 'Actividad interactiva', 'resource-type', NOW(), NOW()),
+  ('rt-secuencia-didactica', 'secuencia-didactica', 'Secuencia didactica', 'resource-type', NOW(), NOW()),
+  ('rt-ejercicio', 'ejercicio', 'Ejercicio', 'resource-type', NOW(), NOW()),
+  ('rt-evaluacion', 'evaluacion', 'Recurso de evaluación', 'resource-type', NOW(), NOW()),
+  ('rt-proyecto', 'proyecto', 'Proyecto', 'resource-type', NOW(), NOW()),
+  ('rt-articulo', 'articulo', 'Artículo', 'resource-type', NOW(), NOW()),
+  ('rt-situacion-de-aprendizaje', 'situacion-de-aprendizaje', 'Situación de aprendizaje', 'resource-type', NOW(), NOW()),
+  ('rt-propuesta-didactica', 'propuesta-didactica', 'Propuesta didáctica', 'resource-type', NOW(), NOW()),
+  ('rt-actividad-didactica', 'actividad-didactica', 'Actividad didáctica', 'resource-type', NOW(), NOW()),
+  ('rt-guia-docente', 'guia-docente', 'Guía docente', 'resource-type', NOW(), NOW()),
+  ('rt-material-de-consulta', 'material-de-consulta', 'Material de consulta', 'resource-type', NOW(), NOW()),
+  ('lang-es', 'es', 'Espanol', 'language', NOW(), NOW()),
+  ('lang-en', 'en', 'Ingles', 'language', NOW(), NOW()),
+  ('lang-ca', 'ca', 'Catalan', 'language', NOW(), NOW()),
+  ('lang-eu', 'eu', 'Euskera', 'language', NOW(), NOW()),
+  ('lang-gl', 'gl', 'Gallego', 'language', NOW(), NOW()),
+  ('lang-fr', 'fr', 'Frances', 'language', NOW(), NOW()),
+  ('lang-pt', 'pt', 'Portugues', 'language', NOW(), NOW()),
+  ('lang-de', 'de', 'Aleman', 'language', NOW(), NOW()),
+  ('lang-it', 'it', 'Italiano', 'language', NOW(), NOW()),
+  ('lic-cc-by', 'cc-by', 'CC BY', 'license', NOW(), NOW()),
+  ('lic-cc-by-sa', 'cc-by-sa', 'CC BY-SA', 'license', NOW(), NOW()),
+  ('lic-cc-by-nc', 'cc-by-nc', 'CC BY-NC', 'license', NOW(), NOW()),
+  ('lic-cc-by-nc-sa', 'cc-by-nc-sa', 'CC BY-NC-SA', 'license', NOW(), NOW()),
+  ('lic-cc-by-nc-nd', 'cc-by-nc-nd', 'CC BY-NC-ND', 'license', NOW(), NOW()),
+  ('lic-cc-by-nd', 'cc-by-nd', 'CC BY-ND', 'license', NOW(), NOW()),
+  ('lic-cc0', 'cc0', 'CC0 (Dominio publico)', 'license', NOW(), NOW())
+ON CONFLICT DO NOTHING
+`;
+
+const SEED_SETTINGS = `
+INSERT INTO platform_settings (key, value, updated_at) VALUES
+  ('badge_novedad_days', '30', NOW()),
+  ('badge_destacado_min_ratings', '3', NOW()),
+  ('badge_destacado_min_avg', '4.0', NOW()),
+  ('badge_destacado_min_favorites', '3', NOW())
+ON CONFLICT (key) DO NOTHING
+`;
+
 export const SCHEMA_STATEMENTS = [
 	// Extensions for Full Text Search (may not be available in PGlite)
 	`DO $$ BEGIN
@@ -1071,53 +1119,9 @@ export const SCHEMA_STATEMENTS = [
 	EXCEPTION WHEN duplicate_object THEN NULL;
 	END $$`,
 	FAQ_ENTRIES_SCHEMA,
+	SEED_TAXONOMIES,
+	SEED_SETTINGS,
 ] as const;
-
-const SEED_TAXONOMIES = `
-INSERT INTO taxonomies (id, slug, name, type, created_at, updated_at) VALUES
-  ('rt-documento', 'documento', 'Documento', 'resource-type', NOW(), NOW()),
-  ('rt-presentacion', 'presentacion', 'Presentacion', 'resource-type', NOW(), NOW()),
-  ('rt-video', 'video', 'Video', 'resource-type', NOW(), NOW()),
-  ('rt-audio', 'audio', 'Audio', 'resource-type', NOW(), NOW()),
-  ('rt-imagen', 'imagen', 'Imagen', 'resource-type', NOW(), NOW()),
-  ('rt-actividad-interactiva', 'actividad-interactiva', 'Actividad interactiva', 'resource-type', NOW(), NOW()),
-  ('rt-secuencia-didactica', 'secuencia-didactica', 'Secuencia didactica', 'resource-type', NOW(), NOW()),
-  ('rt-ejercicio', 'ejercicio', 'Ejercicio', 'resource-type', NOW(), NOW()),
-  ('rt-evaluacion', 'evaluacion', 'Recurso de evaluación', 'resource-type', NOW(), NOW()),
-  ('rt-proyecto', 'proyecto', 'Proyecto', 'resource-type', NOW(), NOW()),
-  ('rt-articulo', 'articulo', 'Artículo', 'resource-type', NOW(), NOW()),
-  ('rt-situacion-de-aprendizaje', 'situacion-de-aprendizaje', 'Situación de aprendizaje', 'resource-type', NOW(), NOW()),
-  ('rt-propuesta-didactica', 'propuesta-didactica', 'Propuesta didáctica', 'resource-type', NOW(), NOW()),
-  ('rt-actividad-didactica', 'actividad-didactica', 'Actividad didáctica', 'resource-type', NOW(), NOW()),
-  ('rt-guia-docente', 'guia-docente', 'Guía docente', 'resource-type', NOW(), NOW()),
-  ('rt-material-de-consulta', 'material-de-consulta', 'Material de consulta', 'resource-type', NOW(), NOW()),
-  ('lang-es', 'es', 'Espanol', 'language', NOW(), NOW()),
-  ('lang-en', 'en', 'Ingles', 'language', NOW(), NOW()),
-  ('lang-ca', 'ca', 'Catalan', 'language', NOW(), NOW()),
-  ('lang-eu', 'eu', 'Euskera', 'language', NOW(), NOW()),
-  ('lang-gl', 'gl', 'Gallego', 'language', NOW(), NOW()),
-  ('lang-fr', 'fr', 'Frances', 'language', NOW(), NOW()),
-  ('lang-pt', 'pt', 'Portugues', 'language', NOW(), NOW()),
-  ('lang-de', 'de', 'Aleman', 'language', NOW(), NOW()),
-  ('lang-it', 'it', 'Italiano', 'language', NOW(), NOW()),
-  ('lic-cc-by', 'cc-by', 'CC BY', 'license', NOW(), NOW()),
-  ('lic-cc-by-sa', 'cc-by-sa', 'CC BY-SA', 'license', NOW(), NOW()),
-  ('lic-cc-by-nc', 'cc-by-nc', 'CC BY-NC', 'license', NOW(), NOW()),
-  ('lic-cc-by-nc-sa', 'cc-by-nc-sa', 'CC BY-NC-SA', 'license', NOW(), NOW()),
-  ('lic-cc-by-nc-nd', 'cc-by-nc-nd', 'CC BY-NC-ND', 'license', NOW(), NOW()),
-  ('lic-cc-by-nd', 'cc-by-nd', 'CC BY-ND', 'license', NOW(), NOW()),
-  ('lic-cc0', 'cc0', 'CC0 (Dominio publico)', 'license', NOW(), NOW())
-ON CONFLICT (id) DO NOTHING
-`;
-
-const SEED_SETTINGS = `
-INSERT INTO platform_settings (key, value, updated_at) VALUES
-  ('badge_novedad_days', '30', NOW()),
-  ('badge_destacado_min_ratings', '3', NOW()),
-  ('badge_destacado_min_avg', '4.0', NOW()),
-  ('badge_destacado_min_favorites', '3', NOW())
-ON CONFLICT (key) DO NOTHING
-`;
 
 export async function createTables(executor: {
 	exec: (sql: string) => Promise<unknown>;
@@ -1125,6 +1129,4 @@ export async function createTables(executor: {
 	for (const statement of SCHEMA_STATEMENTS) {
 		await executor.exec(statement);
 	}
-	await executor.exec(SEED_TAXONOMIES);
-	await executor.exec(SEED_SETTINGS);
 }
