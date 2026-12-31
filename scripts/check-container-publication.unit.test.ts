@@ -142,3 +142,24 @@ test("PostgreSQL es la misma versión en desarrollo, despliegue, E2E y CI", () =
 	const tests = build.steps.find((step) => step.run === "make check-coverage");
 	expect(tests?.env?.TEST_DATABASE_URL).toStartWith("postgres://");
 });
+
+// #847: con PGlite, las E2E no veían los fallos que solo da PostgreSQL.
+test("las E2E de la CI usan el PostgreSQL que se despliega", () => {
+	const { jobs } = Bun.YAML.parse(
+		readFileSync(".github/workflows/e2e.yml", "utf8"),
+	) as {
+		jobs: Record<
+			string,
+			{
+				services?: Record<string, { image: string }>;
+				env?: Record<string, string>;
+			}
+		>;
+	};
+	expect(Object.keys(jobs)).toEqual(["e2e-chromium", "e2e-cross-browser"]);
+	for (const job of Object.values(jobs)) {
+		expect(job.services?.postgres?.image).toBe("postgres:18-alpine");
+		// En el job y no en un paso: lo necesitan la carga de datos y la API.
+		expect(job.env?.DATABASE_URL).toStartWith("postgres://");
+	}
+});

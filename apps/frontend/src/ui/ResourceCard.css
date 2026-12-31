@@ -188,7 +188,7 @@
 }
 .rc-author-avatar .material-symbols-outlined {
 	font-size: 14px;
-	color: var(--color-outline);
+	color: var(--color-on-surface-variant);
 }
 .rc-author-name {
 	font-size: 0.75rem;

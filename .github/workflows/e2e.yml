@@ -18,6 +18,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    # El motor que se despliega (ADR-0058). Con PGlite no se veían los fallos
+    # que solo da PostgreSQL (#847).
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: pg
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:pg@localhost:5432/postgres
+
     steps:
     - name: Checkout repository
       uses: actions/checkout@v7
@@ -113,6 +130,23 @@ jobs:
     strategy:
       matrix:
         browser: [firefox, webkit]
+
+    # El motor que se despliega (ADR-0058). Con PGlite no se veían los fallos
+    # que solo da PostgreSQL (#847).
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: pg
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:pg@localhost:5432/postgres
 
     steps:
     - name: Checkout repository
