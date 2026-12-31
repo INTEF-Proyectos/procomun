@@ -195,7 +195,7 @@ function CollectionsSection({
 	return (
 		<>
 			<div className="home-collections-header">
-				<h2 className="home-section-title">Colecciones Tematicas</h2>
+				<h2 className="home-section-title">Colecciones Temáticas</h2>
 				<div className="home-collections-arrows">
 					<button
 						className="home-collections-arrow-btn"
@@ -416,7 +416,7 @@ export function HomeDataIsland() {
 						<div>
 							<h2 className="home-section-title">Recursos Destacados</h2>
 							<p className="home-section-subtitle">
-								Seleccion editorial de los contenidos mas valorados y de mayor
+								Selección editorial de los contenidos más valorados y de mayor
 								calidad.
 							</p>
 						</div>
@@ -446,16 +446,16 @@ export function HomeDataIsland() {
 					<div className="home-cta-gradient" aria-hidden="true" />
 					<div className="home-cta-left">
 						<h2 className="home-cta-title">
-							La educacion se construye en comunidad
+							La educación se construye en comunidad
 						</h2>
 						<p className="home-cta-desc">
-							Unete a miles de docentes que comparten su pasion. Crea tu propio
+							Únete a miles de docentes que comparten su pasión. Crea tu propio
 							perfil, guarda tus recursos favoritos y participa en comunidades
 							especializadas.
 						</p>
 						{/* #535: «Saber mas» enlazaba a `sobre`, una ruta que no
-						    existe en App.tsx, y llevaba a una pagina vacia. Se quita
-						    el boton; no hay pagina institucional que ofrecer todavia. */}
+						    existe en App.tsx, y llevaba a una página vacía. Se quita
+						    el botón; no hay página institucional que ofrecer todavía. */}
 						<div className="home-cta-buttons">
 							<a href={url("registro")} className="home-cta-btn-primary">
 								Empezar ahora
@@ -471,7 +471,7 @@ export function HomeDataIsland() {
 								group
 							</span>
 							<h4>Comunidades</h4>
-							<p>Espacios de debate y colaboracion por materias y niveles.</p>
+							<p>Espacios de debate y colaboración por materias y niveles.</p>
 						</div>
 						<div className="home-cta-feature">
 							<span
@@ -491,7 +491,7 @@ export function HomeDataIsland() {
 								auto_awesome
 							</span>
 							<h4>Itinerarios</h4>
-							<p>Crea secuencias didacticas completas y compartelas.</p>
+							<p>Crea secuencias didácticas completas y compártelas.</p>
 						</div>
 						<div className="home-cta-feature">
 							<span
@@ -513,7 +513,7 @@ export function HomeDataIsland() {
 					<div className="home-news-inner">
 						<div className="home-news-header">
 							<h2 className="home-section-title home-section-title-sm">
-								Ultimas Novedades
+								Últimas Novedades
 							</h2>
 							<a href={url("explorar")} className="home-news-feed-link">
 								Ver feed completo

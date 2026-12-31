@@ -60,11 +60,11 @@ describe("createErrorMessage (#614)", () => {
 				details: [{ field: "title", message: "El título es obligatorio" }],
 			}),
 		).toBe("El título es obligatorio");
-		expect(createErrorMessage({})).toBe("Error al crear la coleccion.");
+		expect(createErrorMessage({})).toBe("Error al crear la colección.");
 		expect(createErrorMessage(new TypeError("Failed to fetch"))).toBe(
-			"Error al crear la coleccion.",
+			"Error al crear la colección.",
 		);
-		expect(createErrorMessage(null)).toBe("Error al crear la coleccion.");
+		expect(createErrorMessage(null)).toBe("Error al crear la colección.");
 	});
 });
 
@@ -207,7 +207,7 @@ describe("visibilityOf (#613)", () => {
 describe("del registro al formulario de edición (#646)", () => {
 	const row: CollectionRecord = {
 		id: "col-1",
-		slug: "coleccion",
+		slug: "colección",
 		title: "Colección",
 		description: "Descripción",
 		coverImageUrl: "https://example.org/portada.jpg",

@@ -797,6 +797,8 @@ export interface ApiClient {
 		educationalOption?: string;
 		knowledgeAreas?: string[];
 		professionalFamilies?: string[];
+		/** Orden de una búsqueda (#851): por fecha si no se indica. */
+		sort?: "relevance" | "recent";
 	}): Promise<ResourceListResult>;
 	getKnowledgeAreaCatalog(): Promise<PublicKnowledgeAreaCatalog>;
 	getResourceBySlug(slug: string): Promise<Resource | null>;

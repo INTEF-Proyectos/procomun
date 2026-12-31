@@ -12,6 +12,7 @@ describe("help content", () => {
 			"primeros-pasos",
 			"explorar-recursos",
 			"publicar-recurso",
+			"exelearning",
 			"colecciones",
 			"faq",
 			"roles-permisos",
@@ -30,6 +31,20 @@ describe("help content", () => {
 			{ label: "Contacto", sectionId: "contacto" },
 			{ label: "Mapa Web", sectionId: "mapa-web" },
 			{ label: "Preguntas Frecuentes", sectionId: "faq" },
+			{ label: "Crear con eXeLearning", sectionId: "exelearning" },
+		]);
+	});
+
+	// #852
+	test("explica cómo crear, editar y reutilizar con eXeLearning", () => {
+		const section = HELP_SECTIONS.find(({ id }) => id === "exelearning");
+		const text = section?.items.join(" ") ?? "";
+		for (const word of [".elpx", "Editar en eXeLearning", "SCORM"]) {
+			expect(text).toContain(word);
+		}
+		expect(section?.links?.map(({ href }) => href)).toEqual([
+			"https://exelearning.net/",
+			"https://exelearning.net/ayuda/",
 		]);
 	});
 

@@ -46,24 +46,8 @@ COPY --from=install /app/apps/frontend/node_modules ./apps/frontend/node_modules
 COPY --from=install /app/packages/db/node_modules ./packages/db/node_modules
 
 ENV NODE_ENV=production
-RUN cd apps/frontend && bun run build
-
-# TODO: Quitar al salir a producción — copia docs y datos del repo para
-# que el dashboard de desarrollo (/dev/) pueda cargar los .md y YAML.
-# El dashboard carga docs desde /dev/docs/* y datos desde /dev/data/*.
-COPY docs/ /tmp/repo-docs/docs/
-COPY .agents/ /tmp/repo-docs/.agents/
-COPY status.yaml README.md AGENTS.md /tmp/repo-docs/
-RUN mkdir -p /app/apps/frontend/dist/dev/data \
-             /app/apps/frontend/dist/dev/docs && \
-    cp /tmp/repo-docs/status.yaml /app/apps/frontend/dist/dev/data/status.yaml && \
-    cp /tmp/repo-docs/docs/negocio/decisiones/decision-log.yaml /app/apps/frontend/dist/dev/data/decision-log.yaml && \
-    cp -r /tmp/repo-docs/docs /app/apps/frontend/dist/dev/docs/docs && \
-    cp -r /tmp/repo-docs/.agents /app/apps/frontend/dist/dev/docs/.agents && \
-    cp /tmp/repo-docs/README.md /app/apps/frontend/dist/dev/docs/README.md && \
-    cp /tmp/repo-docs/AGENTS.md /app/apps/frontend/dist/dev/docs/AGENTS.md && \
-    cp /tmp/repo-docs/status.yaml /app/apps/frontend/dist/dev/docs/status.yaml && \
-    rm -rf /tmp/repo-docs
+# El panel /dev/ es solo para desarrollo (#850).
+RUN cd apps/frontend && bun run build && rm -rf dist/dev
 
 # --- API (produccion) ---
 FROM base AS api

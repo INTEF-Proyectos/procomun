@@ -49,6 +49,7 @@ publicRoutes.get("/resources", async (c) => {
 			educationalOption,
 			knowledgeAreas,
 			professionalFamilies,
+			orderBy: c.req.query("sort") === "relevance" ? "relevance" : undefined,
 		}),
 	);
 });

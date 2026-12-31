@@ -77,7 +77,7 @@ socialRoutes.post("/resources/:slug/ratings", requireAuth, async (c) => {
 		!Number.isInteger(body.score)
 	) {
 		return c.json(
-			{ error: "La puntuacion debe ser un entero entre 1 y 5" },
+			{ error: "La puntuación debe ser un entero entre 1 y 5" },
 			400,
 		);
 	}

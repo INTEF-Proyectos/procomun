@@ -81,7 +81,7 @@ async function expectArchivedWithReason(
 async function filterResources(page: Page, query: string) {
 	await page.goto("/admin?section=resources");
 	await page
-		.getByPlaceholder("Buscar por titulo, autor o palabra clave...")
+		.getByPlaceholder("Buscar por título, autor o palabra clave...")
 		.fill(query);
 	await page.getByRole("button", { name: "Aplicar filtros" }).click();
 }

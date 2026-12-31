@@ -573,12 +573,12 @@ END $$`;
 const SEED_TAXONOMIES = `
 INSERT INTO taxonomies (id, slug, name, type, created_at, updated_at) VALUES
   ('rt-documento', 'documento', 'Documento', 'resource-type', NOW(), NOW()),
-  ('rt-presentacion', 'presentacion', 'Presentacion', 'resource-type', NOW(), NOW()),
-  ('rt-video', 'video', 'Video', 'resource-type', NOW(), NOW()),
+  ('rt-presentacion', 'presentacion', 'Presentación', 'resource-type', NOW(), NOW()),
+  ('rt-video', 'video', 'Vídeo', 'resource-type', NOW(), NOW()),
   ('rt-audio', 'audio', 'Audio', 'resource-type', NOW(), NOW()),
   ('rt-imagen', 'imagen', 'Imagen', 'resource-type', NOW(), NOW()),
   ('rt-actividad-interactiva', 'actividad-interactiva', 'Actividad interactiva', 'resource-type', NOW(), NOW()),
-  ('rt-secuencia-didactica', 'secuencia-didactica', 'Secuencia didactica', 'resource-type', NOW(), NOW()),
+  ('rt-secuencia-didactica', 'secuencia-didactica', 'Secuencia didáctica', 'resource-type', NOW(), NOW()),
   ('rt-ejercicio', 'ejercicio', 'Ejercicio', 'resource-type', NOW(), NOW()),
   ('rt-evaluacion', 'evaluacion', 'Recurso de evaluación', 'resource-type', NOW(), NOW()),
   ('rt-proyecto', 'proyecto', 'Proyecto', 'resource-type', NOW(), NOW()),
@@ -588,14 +588,14 @@ INSERT INTO taxonomies (id, slug, name, type, created_at, updated_at) VALUES
   ('rt-actividad-didactica', 'actividad-didactica', 'Actividad didáctica', 'resource-type', NOW(), NOW()),
   ('rt-guia-docente', 'guia-docente', 'Guía docente', 'resource-type', NOW(), NOW()),
   ('rt-material-de-consulta', 'material-de-consulta', 'Material de consulta', 'resource-type', NOW(), NOW()),
-  ('lang-es', 'es', 'Espanol', 'language', NOW(), NOW()),
-  ('lang-en', 'en', 'Ingles', 'language', NOW(), NOW()),
-  ('lang-ca', 'ca', 'Catalan', 'language', NOW(), NOW()),
+  ('lang-es', 'es', 'Español', 'language', NOW(), NOW()),
+  ('lang-en', 'en', 'Inglés', 'language', NOW(), NOW()),
+  ('lang-ca', 'ca', 'Catalán', 'language', NOW(), NOW()),
   ('lang-eu', 'eu', 'Euskera', 'language', NOW(), NOW()),
   ('lang-gl', 'gl', 'Gallego', 'language', NOW(), NOW()),
-  ('lang-fr', 'fr', 'Frances', 'language', NOW(), NOW()),
-  ('lang-pt', 'pt', 'Portugues', 'language', NOW(), NOW()),
-  ('lang-de', 'de', 'Aleman', 'language', NOW(), NOW()),
+  ('lang-fr', 'fr', 'Francés', 'language', NOW(), NOW()),
+  ('lang-pt', 'pt', 'Portugués', 'language', NOW(), NOW()),
+  ('lang-de', 'de', 'Alemán', 'language', NOW(), NOW()),
   ('lang-it', 'it', 'Italiano', 'language', NOW(), NOW()),
   ('lic-cc-by', 'cc-by', 'CC BY', 'license', NOW(), NOW()),
   ('lic-cc-by-sa', 'cc-by-sa', 'CC BY-SA', 'license', NOW(), NOW()),
@@ -603,7 +603,7 @@ INSERT INTO taxonomies (id, slug, name, type, created_at, updated_at) VALUES
   ('lic-cc-by-nc-sa', 'cc-by-nc-sa', 'CC BY-NC-SA', 'license', NOW(), NOW()),
   ('lic-cc-by-nc-nd', 'cc-by-nc-nd', 'CC BY-NC-ND', 'license', NOW(), NOW()),
   ('lic-cc-by-nd', 'cc-by-nd', 'CC BY-ND', 'license', NOW(), NOW()),
-  ('lic-cc0', 'cc0', 'CC0 (Dominio publico)', 'license', NOW(), NOW())
+  ('lic-cc0', 'cc0', 'CC0 (Dominio público)', 'license', NOW(), NOW())
 ON CONFLICT DO NOTHING
 `;
 

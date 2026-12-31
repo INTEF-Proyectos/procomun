@@ -7213,6 +7213,15 @@ tasks:
       junto al menú lateral y los accesos repetidos de la cabecera se ocultan
       por debajo de 1280 píxeles.
 
+  T-2026-12-31-12120489:
+    date: 2026-12-31
+    agent: "documentacion-y-roadmap"
+    task: "Apartado de eXeLearning en la ayuda y en el pie"
+    status: Done
+    related: ["#852", "#831"]
+    notes: >
+      Los textos institucionales siguen en #831.
+
   T-2026-12-31-09270502:
     date: 2026-12-31
     agent: "backend-api-servicios"
@@ -7223,6 +7232,16 @@ tasks:
       Los catálogos y los ajustes pasan a SCHEMA_STATEMENTS, que usan db:migrate,
       la carga de ejemplo y PGlite. Sin migración: no hay servidores de
       producción instalados.
+
+  T-2026-12-31-12120429:
+    date: 2026-12-31
+    agent: "busqueda-y-descubrimiento"
+    task: "El orden de Explorar funciona: relevancia o fecha"
+    status: Done
+    related: ["#851"]
+    notes: >
+      La API acepta sort=relevance: primero el título, luego las palabras clave y
+      luego el resto. Sin el parámetro ordena por fecha, como antes.
 
   T-2026-12-31-10303133:
     date: 2026-12-31
@@ -7235,3 +7254,13 @@ tasks:
       recurso van ocultos a los lectores de pantalla y la prueba de la
       descripción comprueba el texto. En local, las E2E siguen con PGlite salvo
       que se indique DATABASE_URL.
+
+  T-2026-12-31-12120486:
+    date: 2026-12-31
+    agent: "frontend-ux-accesibilidad"
+    task: "Restos de desarrollo fuera de la cabecera, el pie y la imagen, y tildes de la interfaz"
+    status: Done
+    related: ["#850", "#853"]
+    notes: >
+      Una sola «Ayuda» en la cabecera, sin enlace a /dev/ en el pie. La imagen ya no
+      lleva la documentación interna. Los catálogos nuevos se cargan con tildes.

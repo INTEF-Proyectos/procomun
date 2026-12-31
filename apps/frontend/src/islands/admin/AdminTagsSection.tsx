@@ -282,7 +282,7 @@ export function AdminTagsSection() {
 			<div className="admin-section-header">
 				<h1>Etiquetas</h1>
 				<p>
-					Gestion atomizada de tags: edicion, fusion de duplicados y migracion
+					Gestión atomizada de tags: edición, fusión de duplicados y migración
 					desde keywords.
 				</p>
 			</div>
@@ -375,7 +375,7 @@ export function AdminTagsSection() {
 							/>
 						</div>
 						<div className="admin-form-field">
-							<label htmlFor="tag-edit-desc">Descripcion</label>
+							<label htmlFor="tag-edit-desc">Descripción</label>
 							<textarea
 								id="tag-edit-desc"
 								rows={3}

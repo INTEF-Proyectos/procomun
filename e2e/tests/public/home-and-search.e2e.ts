@@ -75,3 +75,31 @@ test.describe("Search", () => {
 		).toBeVisible();
 	});
 });
+
+test("al buscar en Explorar se puede ordenar por relevancia o por fecha (#851)", async ({
+	page,
+}) => {
+	const sorted = (sort: string) =>
+		page.waitForResponse(
+			(response) =>
+				response.url().includes(`/api/v1/resources?q=robots`) &&
+				response.url().includes(`sort=${sort}`),
+		);
+	const byRelevance = sorted("relevance");
+	await page.goto("/explorar?q=robots");
+	expect((await byRelevance).ok()).toBe(true);
+
+	const byDate = sorted("recent");
+	await page.getByRole("button", { name: "Recientes" }).click();
+	expect((await byDate).ok()).toBe(true);
+	await expect(page).toHaveURL(/sort=recent/);
+	await page.reload();
+	await expect(page.getByRole("button", { name: "Recientes" })).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+
+	await page.goto("/explorar");
+	await expect(page.getByRole("heading").first()).toBeVisible();
+	await expect(page.getByRole("button", { name: "Recientes" })).toHaveCount(0);
+});

@@ -20,7 +20,7 @@ test("el alta de colecciones avisa si falla el catálogo de áreas y deja reinte
 
 	const form = page
 		.locator("section.admin-inline-form")
-		.filter({ hasText: "Nueva coleccion" });
+		.filter({ hasText: "Nueva colección" });
 	const title = `Colección sin catálogo ${Date.now()}`;
 	await form.getByLabel("Título", { exact: true }).fill(title);
 	await form
@@ -50,6 +50,6 @@ test("el alta de colecciones avisa si falla el catálogo de áreas y deja reinte
 		form.getByRole("button", { name: "Quitar Química" }),
 	).toBeVisible();
 
-	await form.getByRole("button", { name: "Crear coleccion" }).click();
-	await expect(form.getByText("Coleccion creada.")).toBeVisible();
+	await form.getByRole("button", { name: "Crear colección" }).click();
+	await expect(form.getByText("Colección creada.")).toBeVisible();
 });

@@ -90,7 +90,7 @@ export function AdminPageIsland() {
 
 	if (loading) {
 		return (
-			<div className="admin-loading">Cargando panel de administracion...</div>
+			<div className="admin-loading">Cargando panel de administración...</div>
 		);
 	}
 
