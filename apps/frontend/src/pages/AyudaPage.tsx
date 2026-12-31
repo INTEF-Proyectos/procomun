@@ -168,6 +168,15 @@ export default function AyudaPage() {
 									))}
 								</ul>
 							)}
+							{section.links ? (
+								<p className="help-section-links">
+									{section.links.map((link) => (
+										<a key={link.href} href={link.href}>
+											{link.label}
+										</a>
+									))}
+								</p>
+							) : null}
 						</article>
 					))}
 				</div>

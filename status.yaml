@@ -7203,6 +7203,15 @@ tasks:
       junto al menú lateral y los accesos repetidos de la cabecera se ocultan
       por debajo de 1280 píxeles.
 
+  T-2026-12-31-12120489:
+    date: 2026-12-31
+    agent: "documentacion-y-roadmap"
+    task: "Apartado de eXeLearning en la ayuda y en el pie"
+    status: Done
+    related: ["#852", "#831"]
+    notes: >
+      Los textos institucionales siguen en #831.
+
   T-2026-12-31-09270502:
     date: 2026-12-31
     agent: "backend-api-servicios"
