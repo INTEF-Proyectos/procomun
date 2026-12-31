@@ -1,0 +1,7 @@
+# Avisos sin versión corregida compatible. Cada entrada caduca y OSV-Scanner vuelve
+# a mostrar el aviso en esa fecha: mirar entonces si ya se han actualizado.
+
+[[IgnoredVulns]]
+id = "GHSA-67mh-4wv8-2f99"
+effectiveUntil = 2027-03-31
+reason = "esbuild de @esbuild-kit: drizzle-kit lo declara, pero su código no lo carga."

@@ -7497,3 +7497,13 @@ tasks:
     notes: >
       Solo cambian sus dos líneas de bun.lock. Las traen cheerio y mammoth, que
       extraen el texto de los HTML y DOCX subidos.
+
+  T-2026-12-31-18475248:
+    date: 2026-12-31
+    agent: "devops-sre"
+    task: "Avisos con caducidad en lugar de overrides de versión mayor"
+    status: Done
+    related: ["ADR-0053", "ADR-0056"]
+    notes: >
+      Se retiran el override de minimatch en tools/mutation y el que cambiaba
+      @esbuild-kit/esm-loader por tsx. Sus avisos caducan el 2027-03-31.

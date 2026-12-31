@@ -1,0 +1,12 @@
+# Avisos sin versión corregida compatible. Cada entrada caduca y OSV-Scanner vuelve
+# a mostrar el aviso en esa fecha: mirar entonces si ya se han actualizado.
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+effectiveUntil = 2027-03-31
+reason = "minimatch en StrykerJS: solo desarrollo y con patrones de este repositorio."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+effectiveUntil = 2027-03-31
+reason = "minimatch en StrykerJS: solo desarrollo y con patrones de este repositorio."
