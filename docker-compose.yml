@@ -1,6 +1,12 @@
 services:
   db:
     image: postgres:18-alpine
+    # Sin root ni permisos especiales (#859).
+    user: postgres
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_USER: procomun
       POSTGRES_PASSWORD: procomun
@@ -19,6 +25,10 @@ services:
     # El CI publica esta imagen; `make up-docker-images` la descarga en vez
     # de construirla. Con `--build` se etiqueta así la construida en local.
     image: ghcr.io/intef-proyectos/procomun:main
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     build:
       context: .
       target: app

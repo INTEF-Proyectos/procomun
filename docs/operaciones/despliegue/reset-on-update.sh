@@ -5,7 +5,7 @@
 # Un simple reinicio del mismo contenedor conserva los datos: la marca vive
 # en la capa del contenedor, no en un volumen.
 set -e
-if [ ! -f /app/.datos-regenerados ]; then
+if [ ! -f /tmp/.datos-regenerados ]; then
 	echo "==> Contenedor nuevo: se vacían la base de datos y las subidas"
 	bun -e "
 		const sql = new Bun.SQL(process.env.DATABASE_URL);
@@ -15,7 +15,7 @@ if [ ! -f /app/.datos-regenerados ]; then
 		await sql.end();
 	"
 	find /app/local-data/uploads -mindepth 1 -delete
-	touch /app/.datos-regenerados
+	touch /tmp/.datos-regenerados
 fi
 # Mismo arranque que docker-entrypoint.sh de la imagen, más el encolado de
 # miniaturas: el seed crea los paquetes sin pedir su captura.

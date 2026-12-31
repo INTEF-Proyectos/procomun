@@ -7264,3 +7264,14 @@ tasks:
     notes: >
       Una sola «Ayuda» en la cabecera, sin enlace a /dev/ en el pie. La imagen ya no
       lleva la documentación interna. Los catálogos nuevos se cargan con tildes.
+
+  T-2026-12-31-13555177:
+    date: 2026-12-31
+    agent: "devops-sre"
+    task: "La imagen de Procomún no se ejecuta como root"
+    status: Done
+    related: ["#859", "ADR-0015"]
+    notes: >
+      Usuario bun, sin permisos especiales en la aplicación ni en la base de
+      datos. Un servidor con subidas anteriores tiene que cambiarles el dueño una
+      vez. Ensayado con el Compose de despliegue.

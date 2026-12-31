@@ -1,6 +1,14 @@
 #!/bin/sh
 set -e
 
+# La aplicación no es root (#859): las subidas de una instalación anterior sí lo
+# son. Mejor no arrancar que fallar al subir el primer fichero.
+UPLOADS="${UPLOAD_STORAGE_DIR:-/app/local-data/uploads}"
+if [ ! -w "$UPLOADS" ]; then
+	echo "No se puede escribir en $UPLOADS. Ver «Pasar a la imagen sin root» en docs/operaciones/versiones-y-actualizacion.md" >&2
+	exit 1
+fi
+
 # En producción no se cargan los datos de ejemplo: se aplican las migraciones
 # pendientes y, si fallan, la API no arranca (#787).
 if [ "${LOAD_SAMPLE_DATA:-true}" = "false" ]; then
