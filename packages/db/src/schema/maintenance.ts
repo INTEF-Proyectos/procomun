@@ -3,7 +3,6 @@ import {
 	boolean,
 	index,
 	integer,
-	jsonb,
 	pgTable,
 	text,
 	timestamp,
@@ -11,6 +10,7 @@ import {
 	varchar,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.ts";
+import { jsonb } from "./jsonb.ts";
 
 /**
  * Ejecuciones del mantenimiento automático (#664): una fila por pasada, con

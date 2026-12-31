@@ -2,7 +2,6 @@ import { sql } from "drizzle-orm";
 import {
 	index,
 	integer,
-	jsonb,
 	pgTable,
 	primaryKey,
 	text,
@@ -16,6 +15,7 @@ import { user } from "./auth.ts";
 import { knowledgeAreas } from "./knowledge-areas.ts";
 import { resources } from "./resources.ts";
 import { tags } from "./tags.ts";
+import { jsonb } from "./jsonb.ts";
 
 /**
  * Comunidades (#493, ADR-0050, migración 0040). La modalidad (`visibility`) y

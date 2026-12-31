@@ -20,6 +20,7 @@ import {
 	collectionKnowledgeAreas,
 	collections,
 } from "../schema/collections.ts";
+import { toJsonb } from "../schema/jsonb.ts";
 import { knowledgeAreas } from "../schema/knowledge-areas.ts";
 import { tags } from "../schema/tags.ts";
 import { type CollectionVisibility, VALID_LANGUAGES } from "../validation.ts";
@@ -131,7 +132,7 @@ export async function listCollections(
 			...(opts.educationalOption && { optionId: opts.educationalOption }),
 		};
 		conditions.push(
-			sql`${collections.educationalAreas} @> ${JSON.stringify([assignment])}::jsonb`,
+			sql`${collections.educationalAreas} @> ${toJsonb([assignment])}`,
 		);
 	}
 	if (opts.curatorId)

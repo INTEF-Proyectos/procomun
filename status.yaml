@@ -7180,3 +7180,14 @@ tasks:
       paso de la 17 a la 18 con las imágenes publicadas. Pendiente: pedir la
       versión a Sistemas, validar en PRE y decidir quién hace las copias cuando
       la base esté fuera de Docker.
+
+  T-2026-12-31-08542242:
+    date: 2026-12-31
+    agent: "backend-api-servicios"
+    task: "Los campos jsonb se guardan como lista u objeto con PostgreSQL real"
+    status: Done
+    related: ["#843", "ADR-0006"]
+    notes: >
+      El cliente de Bun volvía a convertir el JSON que ya convierte Drizzle. Las
+      columnas jsonb usan ahora packages/db/src/schema/jsonb.ts y una prueba
+      avisa si una nueva no lo hace. Sin migración: PRE y PRO no tienen datos.
