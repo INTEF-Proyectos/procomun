@@ -28,3 +28,9 @@ Retirar el flujo de sincronización. Dependabot comprobará las versiones de Bun
 ## Notas de Implementación
 
 Si falla la instalación congelada en una PR de seguridad, revisar los cambios del manifiesto y ejecutar `bun install --lockfile-only --ignore-scripts` en el directorio afectado con la versión de Bun de CI. Revisar el diff, verificar la versión corregida y ejecutar `bun install --frozen-lockfile` antes de incluir el lock en la PR.
+
+## Nota del 2026-12-31: avisos de seguridad de bun.lock
+
+El grafo de dependencias de GitHub no lee `bun.lock`: recoge 43 paquetes de npm, los que declaran los `package.json`, frente a los 575 de los dos archivos de bloqueo. Por eso Dependabot no avisa de las dependencias indirectas.
+
+De esa parte se ocupa OSV-Scanner (`.github/workflows/osv-scanner.yml`). Una PR falla si introduce un aviso nuevo; el análisis completo de `main`, semanal y al cambiar un `bun.lock`, publica sus resultados en Code scanning sin bloquear nada. Si GitHub empieza a leer `bun.lock`, se puede retirar.

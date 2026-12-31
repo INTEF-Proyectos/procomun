@@ -266,3 +266,7 @@ Factores adicionales de ranking a implementar progresivamente:
 - [ ] Los recursos actualizados se reindexa automáticamente.
 - [ ] Existe un mecanismo de reindexación masiva.
 - [ ] El texto extraído respeta las mismas restricciones de acceso que el recurso.
+
+## Nota del 2026-12-31: parse5 en lugar de cheerio
+
+El texto de los HTML se extrae con `parse5`, el analizador que `cheerio` usaba por dentro. Solo hacía falta recorrer los nodos de texto, y `cheerio` arrastraba unas veinte dependencias que no se usaban. El resultado es el mismo.

@@ -126,4 +126,16 @@ describe("Extract module — unit helpers", () => {
 	test("extractTextFromHtml devuelve cadena vacía si no hay texto", () => {
 		expect(extractTextFromHtml("<img src='x'><script>1</script>")).toBe("");
 	});
+
+	test("stripHtml conserva el orden, el título y las plantillas, y omite comentarios y noscript", () => {
+		const result = stripHtml(
+			"<title>T </title><!-- no --><noscript>no</noscript><p>uno <b>dos</b> tres</p><template><p> cuatro</p></template>",
+		);
+		expect(result).toBe("T uno dos tres cuatro");
+	});
+
+	test("stripHtml admite HTML muy anidado y con muchos elementos seguidos", () => {
+		expect(stripHtml(`${"<div>".repeat(50_000)}fin`)).toBe("fin");
+		expect(stripHtml("<i>a</i>".repeat(200_000))).toHaveLength(200_000);
+	});
 });

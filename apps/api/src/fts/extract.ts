@@ -3,6 +3,7 @@
  * Supports: TXT, MD, CSV, HTML, PDF, DOCX.
  */
 import { readFile } from "node:fs/promises";
+import { type DefaultTreeAdapterTypes, parse } from "parse5";
 
 /** Maximum extracted text size in bytes (~500 KB) */
 const MAX_EXTRACTED_TEXT_BYTES = 500 * 1024;
@@ -98,12 +99,22 @@ export function extractTextFromHtml(html: string): string {
 	return normalizeText(stripHtml(html));
 }
 
+/** Elementos cuyo texto no se indexa. */
+const OMITTED_ELEMENTS = new Set(["script", "style", "noscript"]);
+
+/** Une los nodos de texto de un HTML, sin recursión: puede venir muy anidado. */
 export function stripHtml(html: string): string {
-	const { load } = require("cheerio");
-	const $ = load(html);
-	// Remove script and style elements
-	$("script, style, noscript").remove();
-	return $.text();
+	const texts: string[] = [];
+	const pending: DefaultTreeAdapterTypes.Node[] = [parse(html)];
+	for (let node = pending.pop(); node; node = pending.pop()) {
+		if ("value" in node) texts.push(node.value);
+		if (OMITTED_ELEMENTS.has(node.nodeName)) continue;
+		// El contenido de <template> cuelga de `content`, no de `childNodes`.
+		const parent = "content" in node ? node.content : node;
+		if (!("childNodes" in parent)) continue;
+		for (const child of parent.childNodes.toReversed()) pending.push(child);
+	}
+	return texts.join("");
 }
 
 async function extractPdf(filePath: string): Promise<string> {

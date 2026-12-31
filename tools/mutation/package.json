@@ -9,5 +9,10 @@
 		"@hughescr/stryker-bun-runner": "1.9.0",
 		"@stryker-mutator/core": "10.3.0",
 		"mutation-testing-metrics": "3.9.0"
+	},
+	"overrides": {
+		"minimatch": "^11.0.8",
+		"qs": "^6.16.1",
+		"ws": "^8.23.4"
 	}
 }
