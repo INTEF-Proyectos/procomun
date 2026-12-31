@@ -303,6 +303,8 @@
 }
 .home-collections-header {
 	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-4);
 	justify-content: space-between;
 	align-items: center;
 	margin-bottom: var(--space-12);
