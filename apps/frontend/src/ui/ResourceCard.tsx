@@ -161,7 +161,9 @@ export function ResourceCard({
 				<div className="rc-footer">
 					<div className="rc-author">
 						<div className="rc-author-avatar">
-							<span className="material-symbols-outlined">person</span>
+							<span className="material-symbols-outlined" aria-hidden="true">
+								person
+							</span>
 						</div>
 						<span className="rc-author-name">
 							<ResourceByline resource={resource} />
@@ -179,6 +181,7 @@ export function ResourceCard({
 						>
 							<span
 								className="material-symbols-outlined"
+								aria-hidden="true"
 								style={
 									favorited ? { fontVariationSettings: "'FILL' 1" } : undefined
 								}
@@ -192,7 +195,7 @@ export function ResourceCard({
 							onClick={handleShare}
 							type="button"
 						>
-							<span className="material-symbols-outlined">
+							<span className="material-symbols-outlined" aria-hidden="true">
 								{copied ? "check" : "share"}
 							</span>
 						</button>

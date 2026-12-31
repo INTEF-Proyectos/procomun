@@ -13,11 +13,9 @@ test.describe("Resource detail page", () => {
 
 	test("shows resource description", async ({ page }) => {
 		await page.goto(`/recurso?slug=${PUBLISHED_RESOURCE.slug}`);
-		const description = page
-			.getByRole("main")
-			.locator(".description-section p");
-		await expect(description).toBeVisible();
-		await expect(description).toHaveText(/\S/);
+		await expect(
+			page.getByRole("main").getByText(PUBLISHED_RESOURCE.description).first(),
+		).toBeVisible();
 	});
 
 	test("shows resource metadata fields", async ({ page }) => {

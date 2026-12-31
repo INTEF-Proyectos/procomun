@@ -7385,6 +7385,17 @@ tasks:
       columnas jsonb usan ahora packages/db/src/schema/jsonb.ts y una prueba
       avisa si una nueva no lo hace. Sin migración: PRE y PRO no tienen datos.
 
+  T-2026-12-31-10452461:
+    date: 2026-12-31
+    agent: "frontend-ux-accesibilidad"
+    task: "El panel, la cabecera y las páginas públicas no se salen de la pantalla"
+    status: Done
+    related: ["#826", "#819"]
+    notes: >
+      Las reglas de #819 valen para cualquier ancho. El panel usa todo el ancho
+      junto al menú lateral y los accesos repetidos de la cabecera se ocultan
+      por debajo de 1280 píxeles.
+
   T-2026-12-31-09270502:
     date: 2026-12-31
     agent: "backend-api-servicios"
@@ -7395,3 +7406,15 @@ tasks:
       Los catálogos y los ajustes pasan a SCHEMA_STATEMENTS, que usan db:migrate,
       la carga de ejemplo y PGlite. Sin migración: no hay servidores de
       producción instalados.
+
+  T-2026-12-31-10303133:
+    date: 2026-12-31
+    agent: "qa-validacion"
+    task: "Las E2E de la CI se ejecutan contra PostgreSQL 18"
+    status: Done
+    related: ["#847", "ADR-0058"]
+    notes: >
+      Con PGlite no se vieron #843 ni #845. Los iconos de las tarjetas de
+      recurso van ocultos a los lectores de pantalla y la prueba de la
+      descripción comprueba el texto. En local, las E2E siguen con PGlite salvo
+      que se indique DATABASE_URL.

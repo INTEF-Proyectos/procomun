@@ -158,6 +158,7 @@
 /* Controls row: view toggle + sort toggle */
 .toolbar-right {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-3);
 	flex-shrink: 0;
