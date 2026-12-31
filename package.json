@@ -55,5 +55,10 @@
 	"dependencies": {
 		"@electric-sql/pglite": "0.6.4",
 		"drizzle-orm": "^0.45.4"
+	},
+	"overrides": {
+		"@esbuild-kit/core-utils": {
+			"esbuild": "^0.25.4"
+		}
 	}
 }
