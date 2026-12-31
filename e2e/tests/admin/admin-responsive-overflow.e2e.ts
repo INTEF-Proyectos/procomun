@@ -6,7 +6,8 @@ import { loginAs } from "../../utils/auth";
 // the site header left the account menu outside the viewport on tablets.
 type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
 
-const WIDTHS = [320, 390, 768, 769];
+// 1024 and up: #826.
+const WIDTHS = [320, 390, 768, 769, 1024, 1280, 1440];
 const CURATOR_SECTIONS = [
 	"dashboard",
 	"resources",
@@ -281,8 +282,10 @@ async function expectHeaderFits(page: Page, context: string) {
 	expect(heading?.y, context).toBeGreaterThanOrEqual(bottom);
 }
 
-test("la cabecera cabe sin sesión en tabletas", async ({ page }) => {
-	for (const width of [768, 769, 1023]) {
+test("la cabecera cabe sin sesión en tabletas y portátiles", async ({
+	page,
+}) => {
+	for (const width of [768, 769, 1023, 1024, 1100]) {
 		for (const path of ["/", "/explorar"]) {
 			await open(page, path, width);
 			const nav = page.getByRole("navigation", {
@@ -297,13 +300,22 @@ test("la cabecera cabe sin sesión en tabletas", async ({ page }) => {
 });
 
 for (const role of ["curator", "admin"] as const) {
-	test(`el menú de la cuenta se abre en tabletas - ${role}`, async ({
+	test(`el menú de la cuenta se abre en tabletas y portátiles - ${role}`, async ({
 		page,
 	}) => {
 		await loginAs(page, role);
-		for (const width of [768, 769, 1023]) {
-			await openSection(page, "dashboard", width);
-			await expectHeaderFits(page, `admin at ${width}px`);
+		for (const [path, width] of [
+			["/admin?section=dashboard", 768],
+			["/admin?section=dashboard", 769],
+			["/admin?section=dashboard", 1023],
+			["/admin?section=dashboard", 1024],
+			// With the search box in the header, the row is at its widest (#826).
+			["/explorar", 1024],
+			["/explorar", 1100],
+			["/explorar", 1200],
+		] as const) {
+			await open(page, path, width);
+			await expectHeaderFits(page, `${path} at ${width}px`);
 			const avatar = page.locator(".pnav-avatar-btn");
 			await avatar.tap();
 			const items = page.locator(".pnav-dropdown").getByRole("menuitem");
@@ -317,6 +329,45 @@ for (const role of ["curator", "admin"] as const) {
 		}
 	});
 }
+
+test("en una pantalla grande las tablas caben sin desplazarse (#826)", async ({
+	page,
+}) => {
+	await loginAs(page, "admin");
+	for (const section of ["users", "resources", "collections"]) {
+		await openSection(page, section, 1920);
+		await expect(page.locator(".admin-table tbody tr").first()).toBeVisible();
+		await expect(
+			page.getByRole("region", { name: "Tabla desplazable" }),
+		).toHaveCount(0);
+	}
+});
+
+test("los totales caben en su tarjeta (#826)", async ({ page }) => {
+	await loginAs(page, "admin");
+	await openSection(page, "resources", 1280);
+	const cards = page.locator(".admin-stat-card");
+	await expect(cards).toHaveCount(5);
+	for (const width of [320, 768, 1024, 1280]) {
+		await page.setViewportSize({ width, height: 740 });
+		const overflowing = await cards.evaluateAll((els) =>
+			els
+				.filter((el) => el.scrollWidth > el.clientWidth)
+				.map((el) => el.textContent),
+		);
+		expect(overflowing, `cards at ${width}px`).toEqual([]);
+	}
+});
+
+test("las páginas públicas caben en el móvil (#826)", async ({ page }) => {
+	for (const path of ["/", "/explorar", "/colecciones", "/comunidades"]) {
+		await open(page, path, 320);
+		for (const width of [320, 390]) {
+			await page.setViewportSize({ width, height: 740 });
+			await expectNoOverflow(page, `${path} at ${width}px`);
+		}
+	}
+});
 
 for (const [section, width] of [
 	["users", 390],

@@ -335,6 +335,22 @@ body.nav-search-visible .public-nav-search {
 	}
 }
 
+/* #826: tighter header on small laptops, with room for wider fonts than the
+   ones on a Mac: on Linux the last button did not fit at 1024px. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+	.public-nav-left {
+		gap: 1.5rem;
+	}
+
+	.public-nav-links {
+		gap: 1rem;
+	}
+
+	.public-nav-search {
+		margin: 0 0.75rem;
+	}
+}
+
 /* #819: below the desktop width the links do not fit next to the search and the
    account actions, so they take a second row and the header stays in the flow. */
 @media (max-width: 1023px) {

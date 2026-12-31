@@ -7192,6 +7192,17 @@ tasks:
       columnas jsonb usan ahora packages/db/src/schema/jsonb.ts y una prueba
       avisa si una nueva no lo hace. Sin migración: PRE y PRO no tienen datos.
 
+  T-2026-12-31-10452461:
+    date: 2026-12-31
+    agent: "frontend-ux-accesibilidad"
+    task: "El panel, la cabecera y las páginas públicas no se salen de la pantalla"
+    status: Done
+    related: ["#826", "#819"]
+    notes: >
+      Las reglas de #819 valen para cualquier ancho. El panel usa todo el ancho
+      junto al menú lateral y los accesos repetidos de la cabecera se ocultan
+      por debajo de 1280 píxeles.
+
   T-2026-12-31-09270502:
     date: 2026-12-31
     agent: "backend-api-servicios"

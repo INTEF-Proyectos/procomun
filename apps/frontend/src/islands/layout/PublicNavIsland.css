@@ -415,8 +415,9 @@
 }
 
 /* Responsive */
-/* Help is also in the main links and the rest in the account menu. */
-@media (max-width: 1023px) {
+/* They do not fit next to the search box (#826). Help is also in the main links
+   and the rest in the account menu. */
+@media (max-width: 1279px) {
 	.pnav-nav-link {
 		display: none;
 	}
