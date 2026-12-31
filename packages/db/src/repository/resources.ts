@@ -88,8 +88,12 @@ type ResourceListOptions = {
 	validatedOnly?: boolean;
 	/** Same condition as `isResourceValidated` (#806): published with the seal. */
 	validation?: "validated" | "not_validated";
-	/** Orden descendente por fecha de alta (por defecto) o de edición (#530). */
-	orderBy?: "createdAt" | "updatedAt";
+	/**
+	 * Orden descendente por fecha de alta (por defecto) o de edición (#530).
+	 * «relevance» pone antes lo que lleva `search` en el título y luego en las
+	 * palabras clave (#851); sin `search`, ordena por fecha de alta.
+	 */
+	orderBy?: "createdAt" | "updatedAt" | "relevance";
 	/**
 	 * Busca solo en título, descripción y palabras clave, sin la autoría.
 	 * Para «Mis recursos» (#530): todos son suyos y el autor suele ser su nombre.
@@ -382,6 +386,17 @@ export async function listResources(db: DrizzleDB, opts: ResourceListOptions) {
 	// #530: «Mis recursos» enseña primero lo último editado.
 	const orderColumn =
 		opts.orderBy === "updatedAt" ? resources.updatedAt : resources.createdAt;
+	const order = [desc(orderColumn), desc(resources.id)];
+	if (opts.orderBy === "relevance" && opts.search) {
+		const term = buildSearchTerm(opts.search);
+		order.unshift(
+			sql`case
+				when ${normalizeSearch(resources.title)} like ${term} then 0
+				when ${normalizeSearch(resources.keywords)} like ${term} then 1
+				else 2
+			end`,
+		);
+	}
 	const rows = await db
 		.select(resourceListSelection)
 		.from(resources)
@@ -389,7 +404,7 @@ export async function listResources(db: DrizzleDB, opts: ResourceListOptions) {
 		.where(where)
 		.limit(limit)
 		.offset(offset)
-		.orderBy(desc(orderColumn), desc(resources.id));
+		.orderBy(...order);
 
 	const countResult = await db
 		.select({ count: sql<number>`count(*)` })
