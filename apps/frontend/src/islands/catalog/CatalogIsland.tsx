@@ -705,7 +705,7 @@ export function CatalogIsland() {
 					{listingState.tag ? (
 						<p className="filter-tag-link">
 							<a href={url(`tags/${listingState.tag}`)}>
-								Ver pagina de esta etiqueta
+								Ver página de esta etiqueta
 							</a>
 						</p>
 					) : null}

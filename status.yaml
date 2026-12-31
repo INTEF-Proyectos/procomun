@@ -7225,3 +7225,13 @@ tasks:
       recurso van ocultos a los lectores de pantalla y la prueba de la
       descripción comprueba el texto. En local, las E2E siguen con PGlite salvo
       que se indique DATABASE_URL.
+
+  T-2026-12-31-12120486:
+    date: 2026-12-31
+    agent: "frontend-ux-accesibilidad"
+    task: "Restos de desarrollo fuera de la cabecera, el pie y la imagen, y tildes de la interfaz"
+    status: Done
+    related: ["#850", "#853"]
+    notes: >
+      Una sola «Ayuda» en la cabecera, sin enlace a /dev/ en el pie. La imagen ya no
+      lleva la documentación interna. Los catálogos nuevos se cargan con tildes.

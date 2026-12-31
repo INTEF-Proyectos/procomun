@@ -14,7 +14,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
 	{
 		id: "dashboard",
-		label: "Panel de gestion",
+		label: "Panel de gestión",
 		icon: "dashboard",
 		minRole: ROLE_LEVELS.curator,
 	},
@@ -32,7 +32,7 @@ const NAV_ITEMS: NavItem[] = [
 	},
 	{
 		id: "categories",
-		label: "Categorias",
+		label: "Categorías",
 		icon: "category",
 		minRole: ROLE_LEVELS.curator,
 	},
@@ -154,10 +154,10 @@ export function AdminSidebar({
 			<aside
 				id="admin-menu"
 				className={`admin-sidebar${open ? " admin-sidebar-open" : ""}`}
-				aria-label="Menu de administracion"
+				aria-label="Menú de administración"
 			>
 				<div className="admin-sidebar-header">
-					<div className="admin-sidebar-title">Gestion Procomun</div>
+					<div className="admin-sidebar-title">Gestión Procomún</div>
 					<div className="admin-sidebar-subtitle">
 						Backoffice Administrativo
 					</div>
