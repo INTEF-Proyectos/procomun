@@ -4,7 +4,6 @@ import type { RelatedResourcesResult, Resource } from "../../lib/api-client.ts";
 import { url } from "../../lib/paths.ts";
 import { ResourceCard } from "../../ui/ResourceCard.tsx";
 import { CatalogIsland, CatalogResourceCard } from "./CatalogIsland.tsx";
-import { CatalogSearchIsland } from "./CatalogSearchIsland.tsx";
 import { KnowledgeAreaSearchFilters } from "./KnowledgeAreaSearchFilters.tsx";
 import {
 	ResourceDetailContent,
@@ -52,22 +51,6 @@ function renderDetail(
 }
 
 describe("Catalog islands", () => {
-	test("CatalogSearchIsland renderiza el buscador de cabecera", () => {
-		const html = renderToStaticMarkup(
-			<CatalogSearchIsland initialQuery="matematicas" />,
-		);
-
-		expect(html).toContain("Buscar recursos...");
-		expect(html).toContain("matematicas");
-		expect(html).toContain("Limpiar búsqueda");
-	});
-
-	test("CatalogSearchIsland oculta el limpiador si no hay término", () => {
-		const html = renderToStaticMarkup(<CatalogSearchIsland initialQuery="" />);
-
-		expect(html).not.toContain("Limpiar búsqueda");
-	});
-
 	test("la tarjeta muestra la imagen de metadatos y no el iframe del paquete", () => {
 		const html = renderToStaticMarkup(
 			<CatalogResourceCard

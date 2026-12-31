@@ -54,7 +54,7 @@ export const VALID_LICENSES = [
 
 /**
  * Licencia por defecto de la plataforma: la que preseleccionan el alta y la
- * edición de recursos (NuevoPage, ResourceFormIsland, EditarPageBase) y la
+ * edición de recursos (NuevoPage, EditarPageBase) y la
  * del borrador vacío de `POST /admin/resources/draft`.
  * El importador legacy la asigna a los artículos, que no traen licencia (#446).
  */
