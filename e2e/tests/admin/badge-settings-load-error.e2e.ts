@@ -55,18 +55,18 @@ test("un fallo al cargar los umbrales de badges bloquea el guardado (#749)", asy
 	await alert.getByRole("button", { name: "Reintentar" }).click();
 
 	await expect(alert).toHaveCount(0);
-	const novedad = page.getByLabel("Novedad: dias desde creacion");
+	const novedad = page.getByLabel("Novedad: días desde creación");
 	await expect(novedad).toHaveValue("45");
-	await expect(page.getByLabel("Destacado: minimo valoraciones")).toHaveValue(
+	await expect(page.getByLabel("Destacado: mínimo valoraciones")).toHaveValue(
 		"7",
 	);
-	await expect(page.getByLabel("Destacado: media minima")).toHaveValue("4.7");
-	await expect(page.getByLabel("Destacado: minimo favoritos")).toHaveValue("9");
+	await expect(page.getByLabel("Destacado: media mínima")).toHaveValue("4.7");
+	await expect(page.getByLabel("Destacado: mínimo favoritos")).toHaveValue("9");
 
 	await novedad.fill("60");
 	await save.click();
 
-	await expect(page.getByText("Configuracion guardada")).toBeVisible();
+	await expect(page.getByText("Configuración guardada")).toBeVisible();
 	expect(putBodies).toHaveLength(1);
 	expect(putBodies[0]).toMatchObject({
 		...REAL_SETTINGS,

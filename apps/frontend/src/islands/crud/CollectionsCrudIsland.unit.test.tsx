@@ -35,10 +35,10 @@ describe("CollectionsCrudIsland", () => {
 	test("renderiza el shell inicial de colecciones", () => {
 		const html = renderToStaticMarkup(<CollectionsCrudIsland />);
 
-		expect(html).toContain("Nueva coleccion");
+		expect(html).toContain("Nueva colección");
 		expect(html).toContain("Cargando");
 		expect(html).toContain("Título o descripción");
-		expect(html).toContain("Crear coleccion");
+		expect(html).toContain("Crear colección");
 		expect(html).toContain("No hay colecciones para los filtros actuales.");
 		expect(html).toContain("admin-inline-form");
 		expect(html).toContain("admin-table");
@@ -58,7 +58,7 @@ describe("CollectionsCrudIsland", () => {
 	test("quien no es curator crea colecciones y solo borra sus privadas", () => {
 		const user = { id: "user-1", role: "editor" };
 		const html = renderToStaticMarkup(<CollectionsCrudIsland user={user} />);
-		expect(html).toContain("Nueva coleccion");
+		expect(html).toContain("Nueva colección");
 		const columns = buildCollectionColumns({
 			editHref,
 			onDelete: () => undefined,
@@ -92,7 +92,7 @@ describe("CollectionsCrudIsland", () => {
 		const html = renderToStaticMarkup(
 			<CollectionsCrudIsland user={{ id: "lector", role: "reader" }} />,
 		);
-		expect(html).toContain("Nueva coleccion");
+		expect(html).toContain("Nueva colección");
 		expect(html).toContain("<legend>Visibilidad</legend>");
 		expect(html).toContain(
 			"Solo el equipo editorial puede hacer pública una colección",

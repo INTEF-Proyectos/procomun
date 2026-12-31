@@ -169,7 +169,7 @@ test("listados vacíos y con textos largos caben en la pantalla", async ({
 	// The 100 page buttons and the last action of each row stay reachable.
 	await page.setViewportSize({ width: 320, height: 740 });
 	for (const control of [
-		page.getByRole("button", { name: "Pagina siguiente" }),
+		page.getByRole("button", { name: "Página siguiente" }),
 		page.getByRole("button", { name: "Eliminar" }).first(),
 	]) {
 		await control.focus();

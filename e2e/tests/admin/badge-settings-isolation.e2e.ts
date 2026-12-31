@@ -48,7 +48,7 @@ test("guardar un umbral de badges no reenvía el resto de ajustes de la platafor
 
 	await page.goto("/admin");
 
-	const novedad = page.getByLabel("Novedad: dias desde creacion");
+	const novedad = page.getByLabel("Novedad: días desde creación");
 	await expect(novedad).toHaveValue("30");
 
 	// Otra pestaña cambia el aviso mientras el formulario de badges está abierto.
@@ -56,7 +56,7 @@ test("guardar un umbral de badges no reenvía el resto de ajustes de la platafor
 
 	await novedad.fill("45");
 	await page.getByRole("button", { name: "Guardar cambios" }).click();
-	await expect(page.getByText("Configuracion guardada")).toBeVisible();
+	await expect(page.getByText("Configuración guardada")).toBeVisible();
 
 	expect(putBodies).toHaveLength(1);
 	const [put] = putBodies;

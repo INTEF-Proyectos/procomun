@@ -77,8 +77,8 @@ export function AdminDashboardSection({
 	return (
 		<>
 			<div className="admin-section-header">
-				<h1>Panel de Gestion</h1>
-				<p>Vista general de recursos educativos y accesos rapidos</p>
+				<h1>Panel de Gestión</h1>
+				<p>Vista general de recursos educativos y accesos rápidos</p>
 			</div>
 
 			<div className="admin-stats-grid">
@@ -117,13 +117,13 @@ export function AdminDashboardSection({
 						<div className="admin-stat-icon admin-stat-icon--review">
 							<span className="material-symbols-outlined">pending_actions</span>
 						</div>
-						<span className="admin-stat-label">En Revision</span>
+						<span className="admin-stat-label">En Revisión</span>
 					</div>
 					<div className="admin-stat-value">
 						{loading ? "..." : stats.review.toLocaleString("es-ES")}
 					</div>
 					<div className="admin-stat-subtitle admin-stat-subtitle--tertiary">
-						Requiere atencion
+						Requiere atención
 					</div>
 				</div>
 
@@ -151,7 +151,7 @@ export function AdminDashboardSection({
 						fontWeight: 700,
 					}}
 				>
-					Acciones rapidas
+					Acciones rápidas
 				</h2>
 			</div>
 
@@ -197,8 +197,8 @@ export function AdminDashboardSection({
 							<span className="material-symbols-outlined">category</span>
 						</div>
 						<div className="admin-quick-action-text">
-							<strong>Gestionar Categorias</strong>
-							<span>Taxonomias y clasificacion</span>
+							<strong>Gestionar Categorías</strong>
+							<span>Taxonomías y clasificación</span>
 						</div>
 					</button>
 				) : null}
@@ -264,7 +264,7 @@ function MaintenanceSettingsSection() {
 		try {
 			const api = await getApiClient();
 			await api.updateSettings(settings);
-			setMessage("Configuracion guardada");
+			setMessage("Configuración guardada");
 			setTimeout(() => setMessage(""), 3000);
 		} catch {
 			setMessage("Error al guardar");
@@ -303,7 +303,7 @@ function MaintenanceSettingsSection() {
 				<p>
 					Retira los recursos publicados sin visitas en 12 meses y elimina los
 					borradores vencidos. La baja automatica de cuentas inactivas esta
-					desactivada salvo que se active aqui.
+					desactivada salvo que se active aquí.
 				</p>
 			</div>
 			<div
@@ -351,7 +351,7 @@ function MaintenanceSettingsSection() {
 						}
 					/>
 					<span className="admin-dev-tools-label">
-						Dar de baja cuentas inactivas sin recursos (aviso 30 dias antes)
+						Dar de baja cuentas inactivas sin recursos (aviso 30 días antes)
 					</span>
 				</label>
 			</div>
@@ -431,7 +431,7 @@ function BadgeSettingsSection() {
 		try {
 			const api = await getApiClient();
 			await api.updateSettings(badgeSettingsToSettings(settings));
-			setMessage({ kind: "success", text: "Configuracion guardada" });
+			setMessage({ kind: "success", text: "Configuración guardada" });
 			setTimeout(() => setMessage(null), 3000);
 		} catch {
 			setMessage({ kind: "error", text: "Error al guardar" });
@@ -462,7 +462,7 @@ function BadgeSettingsSection() {
 					>
 						tune
 					</span>
-					Configuracion de Badges
+					Configuración de Badges
 				</h2>
 				<p>
 					Define los criterios para mostrar "Novedad" y "Destacado" en las
@@ -493,7 +493,7 @@ function BadgeSettingsSection() {
 					style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}
 				>
 					<span className="admin-dev-tools-label">
-						Novedad: dias desde creacion
+						Novedad: días desde creación
 					</span>
 					<input
 						type="number"
@@ -513,7 +513,7 @@ function BadgeSettingsSection() {
 					style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}
 				>
 					<span className="admin-dev-tools-label">
-						Destacado: minimo valoraciones
+						Destacado: mínimo valoraciones
 					</span>
 					<input
 						type="number"
@@ -535,7 +535,7 @@ function BadgeSettingsSection() {
 					className="admin-dev-tools-row"
 					style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}
 				>
-					<span className="admin-dev-tools-label">Destacado: media minima</span>
+					<span className="admin-dev-tools-label">Destacado: media mínima</span>
 					<input
 						type="number"
 						className="admin-dev-tools-select"
@@ -558,7 +558,7 @@ function BadgeSettingsSection() {
 					style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}
 				>
 					<span className="admin-dev-tools-label">
-						Destacado: minimo favoritos
+						Destacado: mínimo favoritos
 					</span>
 					<input
 						type="number"

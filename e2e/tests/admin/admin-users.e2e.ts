@@ -192,7 +192,7 @@ test.describe("Admin - Listado de usuarios (#719)", () => {
 					});
 				},
 			);
-			await page.getByRole("button", { name: "Pagina 2" }).click();
+			await page.getByRole("button", { name: "Página 2" }).click();
 			const staleUrl = await aHeld;
 
 			// Filtro B: termina antes que A.
@@ -261,7 +261,7 @@ test.describe("Admin - Listado de usuarios (#719)", () => {
 
 			// Once cuentas activas: diez en la primera página y una en la segunda.
 			await expectRows(page, prefix, 10);
-			await page.getByRole("button", { name: "Pagina 2" }).click();
+			await page.getByRole("button", { name: "Página 2" }).click();
 			await expectRows(page, prefix, 1);
 
 			await page.getByRole("button", { name: "Bloquear" }).click();
@@ -273,7 +273,7 @@ test.describe("Admin - Listado de usuarios (#719)", () => {
 				page.getByRole("button", { name: "Activos", exact: true }),
 			).toHaveClass(/admin-status-pill-active/);
 			await expect(search).toHaveValue(prefix);
-			await expect(page.getByRole("button", { name: "Pagina 2" })).toHaveCount(
+			await expect(page.getByRole("button", { name: "Página 2" })).toHaveCount(
 				0,
 			);
 		} finally {

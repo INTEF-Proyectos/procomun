@@ -40,7 +40,11 @@ test.describe("Search filters", () => {
 	test("filter by knowledge area", async ({ page }) => {
 		const search = page.getByRole("combobox", { name: "Buscar un área" });
 		await search.fill("ingles");
-		await page.getByRole("option", { name: "Inglés" }).click();
+		// «Inglés» también es una opción del filtro de idioma.
+		await page
+			.getByRole("listbox")
+			.getByRole("option", { name: "Inglés" })
+			.click();
 		await expect(page).toHaveURL(/knowledgeAreas=ingles/);
 		await search.fill("quimica");
 		await search.press("ArrowDown");

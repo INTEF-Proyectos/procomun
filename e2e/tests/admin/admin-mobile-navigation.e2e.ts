@@ -6,10 +6,10 @@ import { loginAs } from "../../utils/auth";
 type AxePage = ConstructorParameters<typeof AxeBuilder>[0]["page"];
 
 const CURATOR_SECTIONS = [
-	["dashboard", "Panel de gestion"],
+	["dashboard", "Panel de gestión"],
 	["resources", "Recursos"],
 	["collections", "Colecciones"],
-	["categories", "Categorias"],
+	["categories", "Categorías"],
 	["knowledge-areas", "Áreas de conocimiento"],
 	["keywords", "Palabras clave"],
 	["tags", "Etiquetas"],
@@ -26,7 +26,7 @@ const ADMIN_SECTIONS = [
 const toggleOf = (page: Page) =>
 	page.getByRole("button", { name: /^Menú de administración/ });
 const menuOf = (page: Page) =>
-	page.getByRole("complementary", { name: "Menu de administracion" });
+	page.getByRole("complementary", { name: "Menú de administración" });
 
 async function openPanel(page: Page, width: number, section = "dashboard") {
 	await page.setViewportSize({ width, height: 740 });
@@ -141,7 +141,7 @@ for (const role of ["curator", "admin"] as const) {
 			).toHaveAttribute("aria-current", "page");
 			await page.keyboard.press(tab);
 			await expect(
-				menu.getByRole("button", { name: "Panel de gestion" }),
+				menu.getByRole("button", { name: "Panel de gestión" }),
 			).toBeFocused();
 			await page.keyboard.press("Escape");
 			await expect(menu).toBeHidden();
@@ -175,7 +175,7 @@ test("Escape cierra el menú abierto con el ratón", async ({ page }) => {
 test("los botones de página de las tablas caben a 320 px", async ({ page }) => {
 	await loginAs(page, "admin");
 	await openPanel(page, 320, "resources");
-	const next = page.getByRole("button", { name: "Pagina siguiente" });
+	const next = page.getByRole("button", { name: "Página siguiente" });
 	await expect(next).toBeVisible();
 	const box = await next.boundingBox();
 	expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320 - 32);

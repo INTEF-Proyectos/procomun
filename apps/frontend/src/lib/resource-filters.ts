@@ -18,14 +18,14 @@ export const RESOURCE_TYPE_OPTIONS: FilterOption[] = [
 
 export const LANGUAGE_OPTIONS: FilterOption[] = [
 	{ value: "", label: "Todos los idiomas" },
-	{ value: "es", label: "Espanol" },
-	{ value: "en", label: "Ingles" },
-	{ value: "ca", label: "Catalan" },
+	{ value: "es", label: "Español" },
+	{ value: "en", label: "Inglés" },
+	{ value: "ca", label: "Catalán" },
 	{ value: "eu", label: "Euskera" },
 	{ value: "gl", label: "Gallego" },
-	{ value: "fr", label: "Frances" },
-	{ value: "pt", label: "Portugues" },
-	{ value: "de", label: "Aleman" },
+	{ value: "fr", label: "Francés" },
+	{ value: "pt", label: "Portugués" },
+	{ value: "de", label: "Alemán" },
 	{ value: "it", label: "Italiano" },
 ];
 

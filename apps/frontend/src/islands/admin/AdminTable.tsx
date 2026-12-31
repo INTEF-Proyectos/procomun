@@ -180,7 +180,7 @@ export function AdminTable<T>({
 							className="admin-page-nav"
 							disabled={page <= 1}
 							onClick={() => onPageChange(page - 1)}
-							aria-label="Pagina anterior"
+							aria-label="Página anterior"
 						>
 							<span className="material-symbols-outlined">chevron_left</span>
 						</button>
@@ -195,7 +195,7 @@ export function AdminTable<T>({
 									type="button"
 									className={`admin-page-btn${item.value === page ? " admin-page-btn-active" : ""}`}
 									onClick={() => onPageChange(item.value as number)}
-									aria-label={`Pagina ${item.value}`}
+									aria-label={`Página ${item.value}`}
 									aria-current={item.value === page ? "page" : undefined}
 								>
 									{item.value.toLocaleString("es-ES")}
@@ -207,7 +207,7 @@ export function AdminTable<T>({
 							className="admin-page-nav"
 							disabled={page >= totalPages}
 							onClick={() => onPageChange(page + 1)}
-							aria-label="Pagina siguiente"
+							aria-label="Página siguiente"
 						>
 							<span className="material-symbols-outlined">chevron_right</span>
 						</button>
