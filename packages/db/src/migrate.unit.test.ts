@@ -12,7 +12,7 @@ import {
 	readMigrationJournal,
 	readSchema,
 } from "./migrate.ts";
-import { SCHEMA_STATEMENTS } from "./setup.ts";
+import { createTables, SCHEMA_STATEMENTS } from "./setup.ts";
 
 const migrationsDir = path.resolve(import.meta.dir, "../migrations");
 
@@ -103,6 +103,46 @@ describe("línea base de migraciones (#751)", () => {
 			expect(await prepareMigrationBaseline(executor(db), migrationsDir)).toBe(
 				"upgrade",
 			);
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("base vacía: carga los catálogos y los ajustes, y al volver a migrar no recupera lo borrado", async () => {
+		const db = new PGlite();
+		const types = async () => {
+			const { rows } = await db.query<{ type: string }>(
+				"SELECT DISTINCT type FROM taxonomies ORDER BY type",
+			);
+			return rows.map((row) => row.type);
+		};
+		try {
+			await prepareMigrationBaseline(executor(db), migrationsDir);
+			expect(await types()).toEqual(["language", "license", "resource-type"]);
+			const settings = await db.query("SELECT key FROM platform_settings");
+			expect(settings.rows.length).toBeGreaterThan(0);
+
+			await db.exec("DELETE FROM taxonomies WHERE type = 'license'");
+			await prepareMigrationBaseline(executor(db), migrationsDir);
+			await migrate(drizzle(db), { migrationsFolder: migrationsDir });
+			expect(await types()).toEqual(["language", "resource-type"]);
+		} finally {
+			await db.close();
+		}
+	});
+
+	test("los catálogos no fallan si ya hay una entrada con el mismo slug", async () => {
+		const db = new PGlite();
+		try {
+			await createTables(db);
+			await db.exec(
+				"UPDATE taxonomies SET id = 'propia', name = 'Mi vídeo' WHERE slug = 'video'",
+			);
+			await createTables(db);
+			const { rows } = await db.query(
+				"SELECT id, name FROM taxonomies WHERE slug = 'video'",
+			);
+			expect(rows).toEqual([{ id: "propia", name: "Mi vídeo" }]);
 		} finally {
 			await db.close();
 		}
