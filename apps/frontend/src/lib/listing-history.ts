@@ -2,6 +2,8 @@ import { parseCatalogIdList } from "@procomun/db/knowledge-areas";
 
 export type HistoryUpdateMode = "push" | "replace";
 
+export type SortMode = "relevance" | "recent";
+
 export interface ListingState {
 	query: string;
 	page: number;
@@ -18,6 +20,8 @@ export interface ListingState {
 	knowledgeAreas?: string[];
 	/** Familias profesionales (#448): solo junto a Formación Profesional. */
 	professionalFamilies?: string[];
+	/** Orden de los resultados de una búsqueda (#851). */
+	sort?: SortMode;
 }
 
 function setOrDelete(params: URLSearchParams, name: string, value: string) {
@@ -49,6 +53,7 @@ export function readListingState(search: string): ListingState {
 		professionalFamilies: parseCatalogIdList(
 			params.get("professionalFamilies"),
 		),
+		sort: params.get("sort") === "recent" ? "recent" : "relevance",
 	};
 }
 
@@ -111,6 +116,11 @@ export function buildListingUrl(
 		params,
 		"professionalFamilies",
 		(state.professionalFamilies ?? []).join(","),
+	);
+	setOrDelete(
+		params,
+		"sort",
+		state.query && state.sort === "recent" ? "recent" : "",
 	);
 
 	const queryString = params.toString();

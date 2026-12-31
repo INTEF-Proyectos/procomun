@@ -22,6 +22,7 @@ import {
 	buildListingUrl,
 	type ListingState,
 	readListingState,
+	type SortMode,
 	writeListingStateToHistory,
 } from "../../lib/listing-history.ts";
 import { DEFAULT_PAGE_SIZE, getPaginationState } from "../../lib/pagination.ts";
@@ -48,7 +49,6 @@ import "../../lib/paraglide-client.ts";
 import * as m from "../../paraglide/messages.js";
 
 type ViewMode = "grid" | "list";
-type SortMode = "relevance" | "recent";
 type HistoryMode = "push" | "replace";
 
 const DEFAULT_LISTING_STATE: ListingState = {
@@ -302,7 +302,6 @@ export function CatalogIsland() {
 		DEFAULT_LISTING_STATE,
 	);
 	const [viewMode, setViewMode] = useState<ViewMode>("grid");
-	const [sortMode, setSortMode] = useState<SortMode>("relevance");
 	const [resourceTypeOptions, setResourceTypeOptions] = useState<
 		FilterOption[]
 	>(RESOURCE_TYPE_OPTIONS);
@@ -377,6 +376,7 @@ export function CatalogIsland() {
 						educational.categoryId,
 						nextState.professionalFamilies,
 					),
+					sort: nextState.query ? (nextState.sort ?? "relevance") : undefined,
 				});
 
 				if (requestId !== requestIdRef.current) return;
@@ -541,9 +541,10 @@ export function CatalogIsland() {
 	}
 
 	function updateSortMode(nextSort: SortMode) {
-		setSortMode(nextSort);
-		// TODO: pass sort param to API when backend supports it
-		void applyListingState({ ...listingState, page: 1 }, "replace");
+		void applyListingState(
+			{ ...listingState, sort: nextSort, page: 1 },
+			"replace",
+		);
 	}
 
 	const paginationPagesRaw = renderPaginationPages(
@@ -775,24 +776,32 @@ export function CatalogIsland() {
 								<span className="material-symbols-outlined">view_list</span>
 							</button>
 						</div>
-						{/* Sort toggle: relevance / recent */}
-						<span className="toolbar-sort-label">{m.catalog_sort_by()}</span>
-						<div className="sort-toggle">
-							<button
-								className={`sort-toggle-btn${sortMode === "relevance" ? " active" : ""}`}
-								type="button"
-								onClick={() => updateSortMode("relevance")}
-							>
-								{m.catalog_sort_relevance()}
-							</button>
-							<button
-								className={`sort-toggle-btn${sortMode === "recent" ? " active" : ""}`}
-								type="button"
-								onClick={() => updateSortMode("recent")}
-							>
-								{m.catalog_sort_recent()}
-							</button>
-						</div>
+						{/* Sin búsqueda no hay relevancia que medir (#851). */}
+						{listingState.query ? (
+							<>
+								<span className="toolbar-sort-label">
+									{m.catalog_sort_by()}
+								</span>
+								<div className="sort-toggle">
+									{(["relevance", "recent"] as const).map((mode) => {
+										const active = (listingState.sort ?? "relevance") === mode;
+										return (
+											<button
+												key={mode}
+												className={`sort-toggle-btn${active ? " active" : ""}`}
+												type="button"
+												aria-pressed={active}
+												onClick={() => updateSortMode(mode)}
+											>
+												{mode === "relevance"
+													? m.catalog_sort_relevance()
+													: m.catalog_sort_recent()}
+											</button>
+										);
+									})}
+								</div>
+							</>
+						) : null}
 					</div>
 				</div>
 

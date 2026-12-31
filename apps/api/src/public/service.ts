@@ -25,6 +25,8 @@ export async function listPublishedResources(opts: {
 	 * del autor pide también sus publicados sin sello.
 	 */
 	includeUnvalidated?: boolean;
+	/** #851: por fecha si no se indica. */
+	orderBy?: "relevance";
 }) {
 	const db = getDb().db;
 	const result = await repo.listResources(db, {
@@ -42,6 +44,7 @@ export async function listPublishedResources(opts: {
 		professionalFamilyIds: opts.professionalFamilies,
 		status: "published",
 		validatedOnly: !opts.includeUnvalidated,
+		orderBy: opts.orderBy,
 	});
 
 	const resourceIds = result.data.map(

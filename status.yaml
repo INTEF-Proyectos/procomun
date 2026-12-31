@@ -7214,6 +7214,16 @@ tasks:
       la carga de ejemplo y PGlite. Sin migración: no hay servidores de
       producción instalados.
 
+  T-2026-12-31-12120429:
+    date: 2026-12-31
+    agent: "busqueda-y-descubrimiento"
+    task: "El orden de Explorar funciona: relevancia o fecha"
+    status: Done
+    related: ["#851"]
+    notes: >
+      La API acepta sort=relevance: primero el título, luego las palabras clave y
+      luego el resto. Sin el parámetro ordena por fecha, como antes.
+
   T-2026-12-31-10303133:
     date: 2026-12-31
     agent: "qa-validacion"
