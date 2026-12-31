@@ -38,6 +38,32 @@ describe("formatPostgresSeedTarget", () => {
 	});
 });
 
+describe("insertSeedElpxProject", () => {
+	test("envía los metadatos como texto y los convierte PostgreSQL (#843)", async () => {
+		let sent = "";
+		await insertSeedElpxProject(
+			{
+				query: async (statement) => {
+					sent = statement;
+					return [];
+				},
+			},
+			{
+				id: "elpx",
+				resourceId: "res",
+				hash: "hash",
+				extractPath: "/tmp/x",
+				filename: "x.elpx",
+				hasPreview: true,
+				hasScreenshot: false,
+				metadata: {},
+				now: "2026-12-31T10:00:00.000Z",
+			},
+		);
+		expect(sent).toContain("$8::text::jsonb");
+	});
+});
+
 describe("seedWithClient", () => {
 	test(
 		"limpia la semilla y vuelve a insertarla, conservando los usuarios de demo",

@@ -1,13 +1,7 @@
-import {
-	index,
-	jsonb,
-	pgTable,
-	text,
-	timestamp,
-	varchar,
-} from "drizzle-orm/pg-core";
+import { index, pgTable, text, timestamp, varchar } from "drizzle-orm/pg-core";
 import { user } from "./auth.ts";
 import { resources } from "./resources.ts";
+import { jsonb } from "./jsonb.ts";
 
 /**
  * Historial editorial append-only (#496, ADR-0049): cada cambio de estado

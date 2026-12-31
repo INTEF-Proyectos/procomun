@@ -3,7 +3,6 @@ import {
 	boolean,
 	index,
 	integer,
-	jsonb,
 	pgTable,
 	primaryKey,
 	text,
@@ -16,6 +15,7 @@ import { user } from "./auth.ts";
 import { knowledgeAreas } from "./knowledge-areas.ts";
 import { resources } from "./resources.ts";
 import { tags } from "./tags.ts";
+import { jsonb } from "./jsonb.ts";
 
 export type LegacyImportedCollectionMetadata = {
 	knowledgeAreaIds: string[];

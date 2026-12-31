@@ -2,7 +2,6 @@ import { relations, sql } from "drizzle-orm";
 import {
 	check,
 	integer,
-	jsonb,
 	pgTable,
 	primaryKey,
 	text,
@@ -13,6 +12,7 @@ import {
 import { user } from "./auth.ts";
 import { collections } from "./collections.ts";
 import { resources } from "./resources.ts";
+import { jsonb } from "./jsonb.ts";
 
 // Ratings: one rating per user per resource, score 1-5
 export const ratings = pgTable(
