@@ -1,4 +1,4 @@
-.PHONY: deps up down clean format lint test test-unit test-integration test-ui test-e2e test-e2e-firefox test-e2e-postgres check-coverage mutation-deps test-mutation test-mutation-api test-mutation-db test-mutation-frontend test-mutation-cli test-mutation-thumbnailer test-mutation-changed cli seed up-docker up-docker-images down-docker seed-docker up-postgres download-exelearning-editor
+.PHONY: deps up down clean format lint test test-unit test-integration test-ui test-e2e test-e2e-firefox test-e2e-postgres check-coverage mutation-deps test-mutation test-mutation-api test-mutation-db test-mutation-frontend test-mutation-cli test-mutation-thumbnailer test-mutation-changed cli seed up-docker up-docker-images down-docker seed-docker up-postgres download-exelearning-editor check-exelearning-editor
 
 # Variables
 BUN = bun
@@ -185,6 +185,10 @@ download-exelearning-editor:
 	unzip -o -q /tmp/exelearning-static.zip -d $(EXELEARNING_EDITOR_DIR); \
 	rm /tmp/exelearning-static.zip; \
 	echo "Editor eXeLearning descargado en $(EXELEARNING_EDITOR_DIR)/"
+	@$(MAKE) check-exelearning-editor
+
+check-exelearning-editor:
+	@sh apps/api/scripts/check-editor.sh "$(EXELEARNING_EDITOR_DIR)/static"
 
 # Docker — levanta sistema completo (db + api + frontend + seed)
 up-docker:

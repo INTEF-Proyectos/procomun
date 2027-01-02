@@ -612,6 +612,7 @@ export interface ApiTokenStats {
 }
 
 export interface AppConfig {
+	exelearningEditorAvailable?: boolean;
 	oidcEnabled: boolean;
 	oidcEndSessionUrl: string | null;
 	emailVerificationRequired: boolean;

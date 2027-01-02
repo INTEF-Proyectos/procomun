@@ -359,6 +359,16 @@ ADR-0046:
     por la URL estable solo si pertenece a un recurso publicado (public,
     max-age=3600); lo no publicado, por enlace firmado (private, no-store).
 
+ADR-0048:
+  title: "Visor aislado de eXeLearning y vista previa local"
+  status: Propuesto
+  date: 2026-12-19
+  file: 0048-migracion-bridge-medios-compartido-exelearning.md
+  notes: >
+    PR #317. Mantiene el origen opaco de ADR-0026 y propone sustituir el
+    diálogo de ADR-0027 por el reproductor de eXe. El editor previsualiza
+    en el navegador y la API solo versiona los guardados.
+
 ADR-0049:
   title: "Flujo de revisión editorial, comentarios privados y sello «Validado»"
   status: Propuesto

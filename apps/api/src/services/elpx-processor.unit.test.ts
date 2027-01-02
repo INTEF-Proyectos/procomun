@@ -215,6 +215,20 @@ afterAll(async () => {
 // parseElpxMetadata
 // ---------------------------------------------------------------------------
 describe("parseElpxMetadata", () => {
+	for (const [file, title] of [
+		["really-simple-test-project.elpx", "Really Simple Test Project"],
+		["propiedades.elpx", "propiedades"],
+	] as const) {
+		it(`lee el título de ${file} en la ruta de importación`, async () => {
+			const filePath = path.join(
+				import.meta.dir,
+				"../test-fixtures/elpx",
+				file,
+			);
+			expect((await parseElpxMetadata(filePath)).title).toBe(title);
+		});
+	}
+
 	it("extrae los 6 campos de metadatos correctamente", async () => {
 		const metadata = await parseElpxMetadata(validElpxPath);
 
@@ -320,6 +334,21 @@ describe("processElpxUpload", () => {
 		const files = await readdir(result.extractPath);
 		expect(files).toContain("index.html");
 		expect(files).toContain("content.xml");
+	});
+
+	it("limpia una entrega sin content.xml y respeta las extracciones anteriores", async () => {
+		const base = path.join(tempDir, "entregas");
+		const hash = crypto.randomUUID();
+		await expect(
+			processElpxUpload(noContentXmlElpxPath, base, { hash }),
+		).rejects.toThrow("no contiene content.xml");
+		expect(await readdir(path.join(base, "elpx"))).toEqual([]);
+
+		const saved = await processElpxUpload(elpxWithIndexPath, base, { hash });
+		await expect(
+			processElpxUpload(noContentXmlElpxPath, base, { hash }),
+		).rejects.toThrow(/EEXIST/);
+		expect(await readdir(saved.extractPath)).toContain("index.html");
 	});
 
 	it("detecta hasPreview=false cuando no hay index.html", async () => {
@@ -514,7 +543,7 @@ describe("elpxContentRoutes", () => {
 
 		expect(res.status).toBe(200);
 		expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
-		expect(res.headers.get("Referrer-Policy")).toBe("same-origin");
+		expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
 		expect(res.headers.get("Content-Security-Policy")).toBeTruthy();
 	});
 
@@ -529,9 +558,12 @@ describe("elpxContentRoutes", () => {
 		expect(csp).toContain("sandbox");
 		expect(csp).toContain("allow-scripts");
 		expect(csp).not.toContain("allow-same-origin");
+		expect(csp).not.toContain("allow-popups");
+		expect(csp).toContain("sandbox allow-scripts allow-forms allow-downloads");
+		expect(csp).toContain("frame-src 'self';");
 	});
 
-	it("inyecta el shim de embeds antes de </head> en el HTML (ADR-0027)", async () => {
+	it("carga el reproductor del contenido en la cabecera del paquete", async () => {
 		const res = await app.request(`/api/v1/elpx/${fakeHash}`);
 
 		expect(res.status).toBe(200);
@@ -550,7 +582,7 @@ describe("elpxContentRoutes", () => {
 		expect(shimIndex).toBeLessThan(headClose);
 	});
 
-	it("sirve el shim de embeds como JavaScript con CORS (ADR-0027)", async () => {
+	it("sirve solo el reproductor hijo dentro del contenido, con CORS", async () => {
 		const res = await app.request("/api/v1/elpx/embed-shim.js");
 
 		expect(res.status).toBe(200);
@@ -558,7 +590,8 @@ describe("elpxContentRoutes", () => {
 		expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
 		expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
 		const js = await res.text();
-		expect(js).toContain("procomun-elpx-embed");
+		expect(js).toContain("exeExternalMediaChild");
+		expect(js).not.toContain("exeExternalMediaHost");
 	});
 
 	it("sirve el contenido .elpx con CORS y crossorigin en scripts propios (ADR-0027)", async () => {

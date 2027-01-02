@@ -50,6 +50,7 @@ export type ZipEntryInfo = {
 	compressedSize: number;
 	compressionMethod: number;
 	flags: number;
+	crc32: number;
 	localHeaderOffset: number;
 	isSymlink: boolean;
 };
@@ -61,6 +62,8 @@ const ZIP64_SENTINEL = 0xffffffff;
 const S_IFMT = 0xf000;
 const S_IFLNK = 0xa000;
 const ZIP_FLAG_ENCRYPTED = 0x0001;
+const ZIP_FLAG_DESCRIPTOR = 0x0008;
+const DESCRIPTOR_SIGNATURE = 0x08074b50;
 const ZIP_METHOD_STORE = 0;
 const ZIP_METHOD_DEFLATE = 8;
 
@@ -83,6 +86,16 @@ export function isUnsafeZipEntry(name: string): boolean {
 	// Cada nivel es una carpeta en disco. Los cursos reales no pasan de 6.
 	if (name.split("/").length - 1 > 20) return true;
 	return false;
+}
+
+/** El paquete es seguro, pero un nombre impide abrirlo en Windows. */
+export class ElpxFilenameError extends Error {
+	constructor(name: string) {
+		super(
+			`El archivo «${name}» del paquete lleva un signo de interrogación en el nombre. Cámbialo y vuelve a subir el paquete.`,
+		);
+		this.name = "ElpxFilenameError";
+	}
 }
 
 function findEocdOffset(buf: Buffer): number {
@@ -167,6 +180,7 @@ export function readZipCentralDirectory(buf: Buffer): ZipEntryInfo[] {
 			compressedSize,
 			compressionMethod,
 			flags,
+			crc32: buf.readUInt32LE(offset + 16),
 			localHeaderOffset,
 			isSymlink,
 		});
@@ -181,10 +195,13 @@ export function readZipCentralDirectory(buf: Buffer): ZipEntryInfo[] {
  * Inspecciona el manifiesto del .elpx y rechaza cualquier archivo peligroso
  * (nombre inseguro, symlink, cifrado, método no soportado o rutas duplicadas) o
  * que exceda los límites anti zip-bomb, ANTES de tocar el disco.
+ * `allowQuestionMark` es para paquetes que ya existían: uno nuevo ha de poder
+ * abrirse también en Windows.
  */
 export function inspectZipEntries(
 	buf: Buffer,
 	limits: ElpxExtractLimits = DEFAULT_ELPX_EXTRACT_LIMITS,
+	allowQuestionMark = false,
 ): ZipEntryInfo[] {
 	const entries = readZipCentralDirectory(buf);
 
@@ -201,6 +218,9 @@ export function inspectZipEntries(
 	for (const entry of entries) {
 		if (isUnsafeZipEntry(entry.name)) {
 			throw new Error(`Entrada de ZIP no segura: ${entry.name}`);
+		}
+		if (!allowQuestionMark && entry.name.includes("?")) {
+			throw new ElpxFilenameError(entry.name);
 		}
 		if (entry.isSymlink) {
 			throw new Error(`El .elpx contiene un enlace simbólico: ${entry.name}`);
@@ -304,6 +324,27 @@ export async function assertExtractionContained(
 
 type ExtractionCounter = { bytes: number };
 
+// fflate en eXe marca el descriptor solo en la cabecera local. Exigimos los tres valores del directorio.
+function matchesStreamingDescriptor(
+	buf: Buffer,
+	entry: ZipEntryInfo,
+	localFlags: number,
+	end: number,
+): boolean {
+	const offset = entry.localHeaderOffset;
+	return (
+		localFlags === (entry.flags | ZIP_FLAG_DESCRIPTOR) &&
+		buf.readUInt32LE(offset + 14) === 0 &&
+		buf.readUInt32LE(offset + 18) === 0 &&
+		buf.readUInt32LE(offset + 22) === 0 &&
+		end + 16 <= buf.length &&
+		buf.readUInt32LE(end) === DESCRIPTOR_SIGNATURE &&
+		buf.readUInt32LE(end + 4) === entry.crc32 &&
+		buf.readUInt32LE(end + 8) === entry.compressedSize &&
+		buf.readUInt32LE(end + 12) === entry.uncompressedSize
+	);
+}
+
 function entryCompressedBytes(buf: Buffer, entry: ZipEntryInfo): Uint8Array {
 	const offset = entry.localHeaderOffset;
 	if (offset + 30 > buf.length || buf.readUInt32LE(offset) !== LFH_SIGNATURE) {
@@ -324,7 +365,8 @@ function entryCompressedBytes(buf: Buffer, entry: ZipEntryInfo): Uint8Array {
 	const localName = buf.toString("utf8", nameStart, nameStart + nameLen);
 	if (
 		localName !== entry.name ||
-		localFlags !== entry.flags ||
+		(localFlags !== entry.flags &&
+			!matchesStreamingDescriptor(buf, entry, localFlags, dataEnd)) ||
 		localMethod !== entry.compressionMethod
 	) {
 		throw new Error(`Cabecera local ZIP inconsistente para ${entry.name}`);
@@ -408,11 +450,12 @@ export async function safeExtractElpx(
 	filePath: string,
 	extractPath: string,
 	limits: ElpxExtractLimits = DEFAULT_ELPX_EXTRACT_LIMITS,
-): Promise<void> {
-	const buf = Buffer.from(await Bun.file(filePath).bytes());
+	allowQuestionMark = false,
+): Promise<string[]> {
+	const buf = Buffer.from(await Bun.file(filePath).arrayBuffer());
 
 	try {
-		const entries = inspectZipEntries(buf, limits);
+		const entries = inspectZipEntries(buf, limits, allowQuestionMark);
 		await mkdir(extractPath, { recursive: true });
 		const root = path.resolve(extractPath);
 		const counter: ExtractionCounter = { bytes: 0 };
@@ -439,6 +482,9 @@ export async function safeExtractElpx(
 		}
 
 		await assertExtractionContained(extractPath, limits.maxTotalUncompressed);
+		return entries
+			.filter((entry) => entry.name.includes("?"))
+			.map((entry) => path.posix.normalize(entry.name).replace(/\/$/, ""));
 	} catch (error) {
 		await rm(extractPath, { recursive: true, force: true });
 		throw error;

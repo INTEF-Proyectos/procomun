@@ -4,6 +4,7 @@ import { realpath } from "node:fs/promises";
 import path from "node:path";
 import * as repo from "@procomun/db/repository";
 import { type Context, Hono } from "hono";
+import { getFrontendUrl } from "../auth/urls.ts";
 import { getDb } from "../db.ts";
 import {
 	ELPX_PREVIEW_PREFIX,
@@ -48,25 +49,31 @@ const MIME_TYPES: Record<string, string> = {
 // límite superior coincide con elpx_projects.hash varchar(64).
 const HASH_PATTERN = /^[a-f0-9-]{8,64}$/i;
 
-// Script de promoción de embeds inyectado en el HTML del .elpx (ADR-0027).
-const EMBED_SHIM_URL = "/api/v1/elpx/embed-shim.js";
-// `crossorigin` para que el script se cargue en modo CORS: el contenido del
-// .elpx se ejecuta en origen opaco (ADR-0026) y es embebible cross-origin, así
-// que sus propios scripts deben pedirse con CORS (servimos ACAO `*`). Sin esto,
-// el dev server de Vite los bloquea ("[Vite] Cross-origin requests for classic
-// scripts must be made with CORS mode enabled").
-const EMBED_SHIM_TAG = `<script src="${EMBED_SHIM_URL}" crossorigin="anonymous"></script>`;
-const EMBED_SHIM_PATH = path.join(
-	import.meta.dir,
-	"../../static/elpx/embed-shim.js",
-);
-let embedShimCache: string | null = null;
+const SANDBOX = "allow-scripts allow-forms allow-downloads";
+const VIEWER_SCRIPT = "/api/v1/elpx/visor.js";
 
-async function readEmbedShim(): Promise<string> {
-	if (embedShimCache === null) {
-		embedShimCache = await Bun.file(EMBED_SHIM_PATH).text();
-	}
-	return embedShimCache;
+// La dirección del curso se conserva, incluido el prefijo firmado. El src="?"
+// quita la consulta del visor sin interpolar datos del recurso en el padre.
+function standaloneViewer(): Response {
+	return new Response(
+		`<!doctype html>
+<html lang="es"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visor de eXeLearning · Procomún</title>
+<style>body{margin:0}iframe[data-elpx]{display:block;border:0;width:100%;height:100dvh}</style>
+<script type="module" src="${VIEWER_SCRIPT}"></script>
+<iframe data-elpx title="Contenido eXeLearning" sandbox="${SANDBOX}" referrerpolicy="no-referrer" allowfullscreen src="?"></iframe></html>`,
+		{
+			headers: {
+				"Content-Type": "text/html; charset=utf-8",
+				"Content-Security-Policy":
+					"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self' https:; base-uri 'none'; form-action 'none'",
+				"X-Content-Type-Options": "nosniff",
+				"Referrer-Policy": "no-referrer",
+				"Cache-Control": "private, no-store",
+			},
+		},
+	);
 }
 
 // Las expresiones que leen etiquetas o url() se detienen en el siguiente «<» o
@@ -93,11 +100,15 @@ export function addCrossOriginToLocalScripts(html: string): string {
 	);
 }
 
-function injectEmbedShim(html: string): string {
-	if (html.includes("</head>")) {
-		return html.replace("</head>", `${EMBED_SHIM_TAG}</head>`);
-	}
-	return `${EMBED_SHIM_TAG}${html}`;
+// El reproductor hijo debe instalar el almacenamiento efímero antes que los
+// scripts del tema. Mantener el doctype evita activar el modo de compatibilidad.
+function injectPlayer(html: string): string {
+	const prologue =
+		/^\s*(?:<!doctype\b[^>]*>\s*)?(?:<html\b[^>]*>\s*)?(?:<head\b[^>]*>)?/i;
+	return html.replace(
+		prologue,
+		'$&<script src="/api/v1/elpx/embed-shim.js" crossorigin="anonymous"></script>',
+	);
 }
 
 function sanitizePath(raw: string): string | null {
@@ -178,7 +189,7 @@ function rewriteRelativeUrls(
 	});
 
 	const attrPattern =
-		/(<[^<>]+\s)(src|href|poster|background)(\s*=\s*["'])(?!https?:\/\/|data:|\/\/|#|javascript:)([^"']+)(["'])/gi;
+		/(<[^<>]+\s)(src|href|poster|background)(\s*=\s*["'])(?!https?:\/\/|data:|\/\/|[?#]|mailto:|tel:|javascript:)([^"']+)(["'])/gi;
 	html = html.replace(attrPattern, (match, prefix, attr, eq, url, quote) => {
 		const absolute = absoluteUrl(url);
 		return absolute ? `${prefix}${attr}${eq}${absolute}${quote}` : match;
@@ -369,13 +380,15 @@ function authorAssetHeaders(contentType: string): Record<string, string> {
 // de eXeLearning, una diapositiva…) tiene ese origen como ancestro. Chromium y
 // WebKit no lo casan con ninguna fuente, ni con `'self'` ni con `*`, y
 // bloquean el hijo. Sin la directiva carga, y «Ponlo en tu web» también.
-export const ELPX_HTML_CSP =
-	"default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self' https:; form-action 'self'; base-uri 'self'; sandbox allow-scripts allow-popups allow-forms allow-popups-to-escape-sandbox";
+// En WebKit, 'self' no basta para cargar las plantillas desde un marco opaco.
+// Solo añadimos el directorio de paquetes de la URL pública configurada.
+const elpxSource = new URL("/api/v1/elpx/", getFrontendUrl()).href;
+export const ELPX_HTML_CSP = `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ${elpxSource}; frame-src 'self'; form-action 'none'; object-src 'none'; base-uri 'none'; sandbox ${SANDBOX}`;
 
 const AUTHOR_HTML_HEADERS = {
 	"Content-Type": "text/html",
 	"X-Content-Type-Options": "nosniff",
-	"Referrer-Policy": "same-origin",
+	"Referrer-Policy": "no-referrer",
 	"Cache-Control": "no-cache, must-revalidate",
 	// El contenido del .elpx es embebible cross-origin y se ejecuta en
 	// origen opaco, por lo que sus propios recursos se piden en modo CORS.
@@ -410,7 +423,7 @@ export async function serveElpxExtractedContent(options: {
 	hash: string;
 	rawFile: string;
 	rewriteBaseUrl: string;
-	corsLocalScripts?: boolean;
+	standalone?: boolean;
 }): Promise<Response> {
 	const file = sanitizePath(options.rawFile);
 	if (!file) return elpxJsonError("Ruta no válida", 404);
@@ -441,6 +454,8 @@ export async function serveElpxExtractedContent(options: {
 
 	const isHtml = ext === "html" || ext === "htm";
 
+	if (isHtml && options.standalone) return standaloneViewer();
+
 	if ((isHtml || ext === "css") && bunFile.size > MAX_REWRITTEN_BYTES) {
 		return new Response(bunFile, {
 			headers: isHtml ? AUTHOR_HTML_HEADERS : authorAssetHeaders("text/css"),
@@ -463,12 +478,9 @@ export async function serveElpxExtractedContent(options: {
 			},
 			file,
 		);
-		let rewritten = injectEmbedShim(
-			rewriteRelativeUrls(html, options.rewriteBaseUrl, file),
+		const rewritten = addCrossOriginToLocalScripts(
+			injectPlayer(rewriteRelativeUrls(html, options.rewriteBaseUrl, file)),
 		);
-		if (options.corsLocalScripts !== false) {
-			rewritten = addCrossOriginToLocalScripts(rewritten);
-		}
 		return new Response(rewritten, { headers: AUTHOR_HTML_HEADERS });
 	}
 
@@ -507,13 +519,24 @@ async function handleContent(c: Context) {
 
 	const url = new URL(c.req.url);
 	const rawFile = remainingPathAfter(url.pathname, hash);
+	// Las inserciones antiguas apuntan a la raíz sin ?visor. El marco del visor
+	// y los enlaces del curso usan no-referrer y no deben anidar otro visor.
+	const legacyEmbed =
+		rawFile === "index.html" &&
+		c.req.header("Sec-Fetch-Dest") === "iframe" &&
+		c.req.header("Sec-Fetch-Site") !== "same-origin" &&
+		Boolean(c.req.header("Referer"));
 
-	return serveElpxExtractedContent({
+	const response = await serveElpxExtractedContent({
 		hash,
 		rawFile,
 		rewriteBaseUrl: `/api/v1/elpx/${hash}/`,
-		corsLocalScripts: true,
+		standalone: legacyEmbed || c.req.query("visor") !== undefined,
 	});
+	if (rawFile === "index.html") {
+		response.headers.append("Vary", "Sec-Fetch-Dest, Sec-Fetch-Site, Referer");
+	}
+	return response;
 }
 
 // Vista previa de un recurso no publicado (issue #466, ADR-0026 adenda
@@ -542,7 +565,7 @@ async function handleSignedPreview(c: Context) {
 		hash,
 		rawFile,
 		rewriteBaseUrl: base,
-		corsLocalScripts: true,
+		standalone: c.req.query("visor") !== undefined,
 	});
 	// Revisión de #481: la miniatura de un recurso no publicado no se guarda en
 	// ninguna caché, igual que la generada. El resto del paquete conserva la
@@ -561,19 +584,28 @@ function isRootScreenshot(rawFile: string): boolean {
 	}
 }
 
-// Ruta estática del shim de embeds. Debe registrarse ANTES de "/:hash" para
-// que no la capture el patrón de hash (ADR-0027).
-elpxContentRoutes.get("/embed-shim.js", async () => {
-	const shim = await readEmbedShim();
-	return new Response(shim, {
-		headers: {
-			"Content-Type": "application/javascript; charset=utf-8",
-			"X-Content-Type-Options": "nosniff",
-			"Cache-Control": "public, max-age=3600",
-			"Access-Control-Allow-Origin": "*",
-		},
-	});
-});
+// Solo estos puntos de entrada fijos, nunca una ruta del paquete de autor.
+for (const [url, file] of [
+	["/embed-shim.js", "exe_external_media/exe-external-media-child.min.js"],
+	["/media-host.js", "exe_external_media/exe-external-media-host.min.js"],
+	["/visor.js", "visor.js"],
+] as const) {
+	elpxContentRoutes.get(
+		url,
+		() =>
+			new Response(
+				Bun.file(path.join(import.meta.dir, "../../static/elpx", file)),
+				{
+					headers: {
+						"Content-Type": "application/javascript; charset=utf-8",
+						"X-Content-Type-Options": "nosniff",
+						"Cache-Control": "public, max-age=3600",
+						"Access-Control-Allow-Origin": "*",
+					},
+				},
+			),
+	);
+}
 
 elpxContentRoutes.get("/preview/:hash/:token", handleSignedPreview);
 elpxContentRoutes.get("/preview/:hash/:token/*", handleSignedPreview);

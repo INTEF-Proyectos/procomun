@@ -108,3 +108,16 @@ Se adopta la **Opción 2** (defensa en profundidad A + B).
 **Implementación.** `handleHistoricalPreview` en `apps/api/src/routes/admin/versions.ts` y `handleSignedPreview` en `apps/api/src/routes/elpx-content.ts`, que deja de rechazar los hashes históricos.
 
 **Validación.** `apps/api/src/routes/version-preview-access.unit.test.ts` (nuevo): la autora, el curator y el admin abren la vista previa con sesión solo en la primera petición y cargan sin cookies, sobre la app completa, el CSS, el script, la imagen y la subpágina (rojo → verde: respondían 401). Sin acceso, el historial y la vista previa dan 403 sin redirigir. Sin sesión, la ruta no redirige. El hash histórico sigue en 404 por la URL estable y con un token alterado. `public-version-access.unit.test.ts` pasa a esperar la redirección.
+
+## Adenda 2026-12-22 — inserciones externas y archivos históricos (#317)
+
+**Problema.** Las inserciones publicadas antes de [ADR-0048](0048-migracion-bridge-medios-compartido-exelearning.md) apuntan al paquete sin el visor que tramita los enlaces externos. Además, algunos recursos anteriores a la validación portable llevan un signo de interrogación en el nombre de un archivo y no se podían volver a guardar.
+
+**Decisión.**
+
+- El visor y el HTML del curso mantienen el aislamiento sin permisos para abrir ventanas. Tras comprobar la publicación del recurso, la entrada pública del curso usa el visor si la solicita un marco externo con referencia de origen. Sus marcos y los enlaces del curso usan `no-referrer`, de modo que no se anida otro visor al volver al inicio. Las cabeceras solo seleccionan la presentación. Ningún permiso depende de ellas.
+- Las páginas que omiten la referencia o los navegadores sin metadatos de navegación pueden volver a copiar «Ponlo en tu web» para pedir el visor explícitamente con `?visor`. Las vistas firmadas mantienen el contrato anterior.
+- El editor puede guardar las rutas con `?` ya presentes en la copia de trabajo. Se comprueban antes de crear la versión dentro de la transacción. No se lee el directorio anterior si todos los nombres son portables. Una nueva entrega por la ruta de subida devuelve el nombre que se debe corregir. La importación histórica y la generación de miniaturas conservan las rutas antiguas.
+- La subida de adjuntos por tus sigue conservando un archivo que no se puede procesar como adjunto sin vista previa y deja constancia en el registro.
+
+**Pruebas.** Se comprueban la elección del visor, el aislamiento de la navegación, el rechazo de altas y cambios de ruta y la conservación del historial si falla el guardado.
