@@ -13,13 +13,36 @@ La plataforma debe permitir:
 - Exponer API e interoperabilidad con otros sistemas.
 - Mantener trazabilidad documental de decisiones, requisitos y tareas.
 
-## Stack tecnológico base
+## Stack y mapa del código
 
-- **Lenguaje**: TypeScript (strict mode)
-- **Runtime**: Bun (velocidad de desarrollo, test runner nativo, bundler)
-- **Evaluación de tecnologías**: abierta y documentada para cada capa del sistema
+Monorepo de Bun con TypeScript en modo estricto. Cada elección está en un ADR de `docs/negocio/decisiones/`; cambiar una pide otro ADR.
 
-La elección de tecnologías concretas para cada capa (frontend, API, CMS, base de datos, búsqueda) se decide mediante ADRs, no de forma previa. El stack TypeScript + Bun garantiza coherencia de lenguaje en todo el sistema.
+| Ruta | Qué es |
+|---|---|
+| `apps/api/` | API HTTP con Hono y Better Auth: rutas públicas y de administración, subidas, `.elpx`, feeds, correo |
+| `apps/frontend/` | SPA con React 19, Vite y React Router: catálogo, backoffice y editor. Textos en `messages/` (Paraglide) |
+| `apps/cli/` | Seed, importación del Procomún antiguo y mantenimiento |
+| `apps/thumbnailer/` | Servicio que genera las miniaturas de los recursos con Chromium |
+| `packages/db/` | Esquema Drizzle, migraciones, repositorios, validación e importación. PostgreSQL 18 en producción, PGlite en local y en los tests |
+| `e2e/` | Pruebas de Playwright |
+| `docs/` | Producto, ADR, épicas y operación |
+
+La arquitectura vigente está en [`docs/producto/arquitectura.md`](docs/producto/arquitectura.md).
+
+## Comandos
+
+```bash
+cp .env.example .env
+make up                 # instala, carga datos de prueba y arranca: web en :5173, API en :3000
+make lint               # bun lint y formato; make format lo aplica
+make check-types        # compila Paraglide y ejecuta bun check
+make test-unit          # también test-integration y test-ui
+make test               # lo anterior más la paridad archivo-test y la cobertura
+make test-e2e           # Playwright en Chromium
+make check-tracking     # valida status.yaml y decision-log.yaml
+```
+
+Un solo fichero: `bun test ruta/al/fichero.unit.test.ts`. El resto de comandos está en el `Makefile` y en el [README](README.md#desarrollo-local).
 
 ## Reglas operativas
 
@@ -55,7 +78,7 @@ La elección de tecnologías concretas para cada capa (frontend, API, CMS, base 
 ### Secuencia mínima
 
 1. Definir problema, contexto y objetivos.
-2. Evaluar opciones tecnológicas para la capa afectada.
+2. Evaluar opciones tecnológicas si el stack actual no cubre la necesidad.
 3. Diseñar solución funcional y técnica.
 4. Desglosar tareas.
 5. Implementar con TypeScript + Bun.
@@ -64,80 +87,27 @@ La elección de tecnologías concretas para cada capa (frontend, API, CMS, base 
 
 ## Roles de la empresa virtual
 
-### 1. Dirección de Producto
-Usa `@.agents/skills/empresa-y-producto/SKILL.md`
+Cada rol tiene su skill en `.agents/skills/<skill>/SKILL.md`. Lee solo la del rol que necesite la tarea.
 
-Define visión, objetivos, usuarios, métricas, alcance y prioridades.
+| Rol | Skill | Qué hace |
+|---|---|---|
+| Dirección de Producto | `empresa-y-producto` | Define visión, objetivos, usuarios, métricas, alcance y prioridades. |
+| Dirección de Plataforma | `direccion-de-plataforma` | Decide la arquitectura de capas y cómo se integran los servicios. |
+| Arquitectura de Solución | `arquitectura-solucion` | Transforma necesidades en diseño técnico trazable. |
+| Evaluación Tecnológica | `evaluacion-tecnologica` | Evalúa y decide qué tecnología usar en cada capa, documentando la decisión como ADR. |
+| Metadatos y Curación | `metadatos-y-curacion` | Define esquemas, perfiles de aplicación, taxonomías, calidad descriptiva y criterios editoriales. |
+| Ingestas y Migraciones | `ingestas-y-migraciones` | Diseña importaciones, mapeos, deduplicación, normalización y cargas masivas. |
+| Búsqueda y Descubrimiento | `busqueda-y-descubrimiento` | Diseña relevancia, facetas, ranking, navegación temática y recomendación. |
+| Frontend, UX y Accesibilidad | `frontend-ux-accesibilidad` | Diseña experiencia pública y editorial con criterios WCAG, claridad y rendimiento. |
+| Backend, API y Servicios | `backend-api-servicios` | Implementa servicios, endpoints, validaciones y automatizaciones con TypeScript + Bun. |
+| Interoperabilidad Educativa | `interoperabilidad-educativa` | Define import/export, estándares, conectores y contratos de integración. |
+| Seguridad, Privacidad y Legal | `seguridad-privacidad-legal` | Evalúa riesgos, protección de datos, licencias, moderación y auditoría. |
+| DevOps y SRE | `devops-sre` | Define entornos, contenedores, despliegue, copias, logs y operación. |
+| QA y Validación | `qa-validacion` | Valida aceptación, regresión, accesibilidad, datos y calidad. |
+| Analítica y Observabilidad | `analitica-y-observabilidad` | Define métricas de uso, calidad, descubrimiento y salud del sistema. |
+| Documentación y Roadmap | `documentacion-y-roadmap` | Mantiene coherencia documental, ADRs, roadmap y estado. |
 
-### 2. Dirección de Plataforma
-Usa `@.agents/skills/direccion-de-plataforma/SKILL.md`
-
-Decide la arquitectura de capas y cómo se integran los servicios.
-
-### 3. Arquitectura de Solución
-Usa `@.agents/skills/arquitectura-solucion/SKILL.md`
-
-Transforma necesidades en diseño técnico trazable.
-
-### 4. Evaluación Tecnológica
-Usa `@.agents/skills/evaluacion-tecnologica/SKILL.md`
-
-Evalúa y decide qué tecnología usar en cada capa, documentando la decisión como ADR.
-
-### 5. Metadatos y Curación
-Usa `@.agents/skills/metadatos-y-curacion/SKILL.md`
-
-Define esquemas, perfiles de aplicación, taxonomías, calidad descriptiva y criterios editoriales.
-
-### 6. Ingestas y Migraciones
-Usa `@.agents/skills/ingestas-y-migraciones/SKILL.md`
-
-Diseña importaciones, mapeos, deduplicación, normalización y cargas masivas.
-
-### 7. Búsqueda y Descubrimiento
-Usa `@.agents/skills/busqueda-y-descubrimiento/SKILL.md`
-
-Diseña relevancia, facetas, ranking, navegación temática y recomendación.
-
-### 8. Frontend, UX y Accesibilidad
-Usa `@.agents/skills/frontend-ux-accesibilidad/SKILL.md`
-
-Diseña experiencia pública y editorial con criterios WCAG, claridad y rendimiento.
-
-### 9. Backend, API y Servicios
-Usa `@.agents/skills/backend-api-servicios/SKILL.md`
-
-Implementa servicios, endpoints, validaciones y automatizaciones con TypeScript + Bun.
-
-### 10. Interoperabilidad Educativa
-Usa `@.agents/skills/interoperabilidad-educativa/SKILL.md`
-
-Define import/export, estándares, conectores y contratos de integración.
-
-### 11. Seguridad, Privacidad y Legal
-Usa `@.agents/skills/seguridad-privacidad-legal/SKILL.md`
-
-Evalúa riesgos, protección de datos, licencias, moderación y auditoría.
-
-### 12. DevOps y SRE
-Usa `@.agents/skills/devops-sre/SKILL.md`
-
-Define entornos, contenedores, despliegue, copias, logs y operación.
-
-### 13. QA y Validación
-Usa `@.agents/skills/qa-validacion/SKILL.md`
-
-Valida aceptación, regresión, accesibilidad, datos y calidad.
-
-### 14. Analítica y Observabilidad
-Usa `@.agents/skills/analitica-y-observabilidad/SKILL.md`
-
-Define métricas de uso, calidad, descubrimiento y salud del sistema.
-
-### 15. Documentación y Roadmap
-Usa `@.agents/skills/documentacion-y-roadmap/SKILL.md`
-
-Mantiene coherencia documental, ADRs, roadmap y estado.
+Para las pruebas de mutación está la skill `mutation-testing`.
 
 ## Formato esperado de salida por defecto
 
